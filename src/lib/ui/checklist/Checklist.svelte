@@ -46,18 +46,13 @@
 	let layout = $state<'grid' | 'list'>('grid');
 
 	$effect(() => {
-		if (typeof window === 'undefined') return;
 		const stored = localStorage.getItem(LAYOUT_STORAGE_KEY);
-		if (stored === 'grid' || stored === 'list') {
-			layout = stored;
-		}
+		if (stored === 'grid' || stored === 'list') layout = stored;
 	});
 
 	function toggleLayout() {
 		layout = layout === 'grid' ? 'list' : 'grid';
-		if (typeof window !== 'undefined') {
-			localStorage.setItem(LAYOUT_STORAGE_KEY, layout);
-		}
+		localStorage.setItem(LAYOUT_STORAGE_KEY, layout);
 	}
 
 	const openItems = $derived(draftOpen ?? checklist.unpaid);
@@ -274,7 +269,6 @@
 		place-items: center;
 		cursor: pointer;
 		padding: 0;
-		transition: color var(--duration-fast), border-color var(--duration-fast);
 	}
 
 	.layout-toggle:hover {

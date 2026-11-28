@@ -5,3 +5,4 @@ package-lock.json
 /coverage/
 /docs/screenshots/
 /.svelte-kit/
+/.workflow/
