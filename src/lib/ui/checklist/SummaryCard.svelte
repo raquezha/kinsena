@@ -171,7 +171,9 @@
 		place-items: center;
 		cursor: pointer;
 		padding: 0;
-		transition: color var(--duration-fast), border-color var(--duration-fast);
+		transition:
+			color var(--duration-fast),
+			border-color var(--duration-fast);
 	}
 
 	.privacy-toggle:hover {
