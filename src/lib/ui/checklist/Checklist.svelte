@@ -12,6 +12,7 @@
 	import type { CurrencyCode } from '../../domain/currency.ts';
 	import type { Destination, RouteItem, TemplateItem } from '../../domain/models.ts';
 	import ChecklistRow from './ChecklistRow.svelte';
+	import Icon from '../icons/Icon.svelte';
 	import './checklist-dnd.css';
 
 	let {
@@ -40,6 +41,24 @@
 	let draftOpen = $state<RouteItem[] | null>(null);
 	let saving = $state(false);
 	let openListEl = $state<HTMLUListElement | null>(null);
+
+	const LAYOUT_STORAGE_KEY = 'kinsena:checklist-layout';
+	let layout = $state<'grid' | 'list'>('grid');
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const stored = localStorage.getItem(LAYOUT_STORAGE_KEY);
+		if (stored === 'grid' || stored === 'list') {
+			layout = stored;
+		}
+	});
+
+	function toggleLayout() {
+		layout = layout === 'grid' ? 'list' : 'grid';
+		if (typeof window !== 'undefined') {
+			localStorage.setItem(LAYOUT_STORAGE_KEY, layout);
+		}
+	}
 
 	const openItems = $derived(draftOpen ?? checklist.unpaid);
 	/** Grip column stays visible whenever there are 2+ opens — never toggled by saving. */
@@ -120,7 +139,7 @@
 {#snippet staticSection(title: string, count: string, items: RouteItem[], kind: string)}
 	<section class="group" aria-labelledby="{kind}-heading">
 		<h2 id="{kind}-heading">{title} <span class="count">{count}</span></h2>
-		<ul class="rows">
+		<ul class="rows" class:list={layout === 'list'}>
 			{#each items as item (item.id)}
 				<li
 					class="row-wrap"
@@ -155,12 +174,24 @@
 	{/if}
 	{#if openItems.length > 0}
 		<section class="group" aria-labelledby="open-heading">
-			<h2 id="open-heading">
-				{checklist.routing ? 'To route' : 'Planned'}
-				<span class="count">{openItems.length}</span>
-			</h2>
+			<div class="group-header">
+				<h2 id="open-heading">
+					{checklist.routing ? 'To route' : 'Planned'}
+					<span class="count">{openItems.length}</span>
+				</h2>
+				<button
+					type="button"
+					class="layout-toggle"
+					aria-label={layout === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+					title={layout === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+					onclick={toggleLayout}
+				>
+					<Icon name={layout === 'grid' ? 'list' : 'layoutGrid'} size={18} />
+				</button>
+			</div>
 			<ul
 				class="rows"
+				class:list={layout === 'list'}
 				class:saving
 				bind:this={openListEl}
 				aria-label={checklist.routing ? 'To route' : 'Planned'}
@@ -225,6 +256,32 @@
 		gap: var(--space-5);
 	}
 
+	.group-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+
+	.layout-toggle {
+		background: transparent;
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+		color: var(--text-muted);
+		width: 32px;
+		height: 32px;
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+		padding: 0;
+		transition: color var(--duration-fast), border-color var(--duration-fast);
+	}
+
+	.layout-toggle:hover {
+		color: var(--text);
+		border-color: var(--border-strong);
+	}
+
 	h2 {
 		font-size: 1.45rem;
 	}
@@ -259,14 +316,14 @@
 	}
 
 	@media (min-width: 640px) {
-		.rows {
+		.rows:not(.list) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0.875rem;
 		}
 	}
 
 	@media (min-width: 1024px) {
-		.rows {
+		.rows:not(.list) {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 0.875rem;
 		}
