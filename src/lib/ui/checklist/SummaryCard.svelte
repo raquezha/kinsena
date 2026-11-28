@@ -12,6 +12,8 @@
 		currency
 	}: { payday: Payday; summary: PaydaySummary; currency: CurrencyCode } = $props();
 
+	let hidden = $state(false);
+
 	const received = $derived(isReceived(payday));
 	const progress = $derived(summary.plannedFull === 0 ? 0 : summary.routed / summary.plannedFull);
 	const kept = $derived(
@@ -31,24 +33,40 @@
 
 <section class="wallet" aria-label="Payday summary">
 	<header>
-		<span class="emblem"><Icon name="salary" size={22} /></span>
-		<span class="eyebrow">
-			{#if kept}
-				Kept in full
-			{:else if received}
-				Left to route
-			{:else}
-				Expected salary
-			{/if}
-		</span>
+		<div class="brand">
+			<span class="emblem"><Icon name="salary" size={22} /></span>
+			<span class="eyebrow">
+				{#if kept}
+					Kept in full
+				{:else if received}
+					Left to route
+				{:else}
+					Expected salary
+				{/if}
+			</span>
+		</div>
+		<button
+			type="button"
+			class="privacy-toggle"
+			aria-label={hidden ? 'Show numbers' : 'Hide numbers'}
+			aria-pressed={hidden}
+			title={hidden ? 'Show numbers' : 'Hide numbers'}
+			onclick={() => (hidden = !hidden)}
+		>
+			<Icon name={hidden ? 'eye' : 'eyeOff'} size={18} />
+		</button>
 	</header>
 
 	<div class="hero" class:negative={(summary.leftToRoute ?? 0) < 0}>
-		<Amount
-			cents={received ? (summary.leftToRoute ?? summary.salary ?? 0) : (summary.salary ?? 0)}
-			{currency}
-			size="hero"
-		/>
+		{#if hidden}
+			<span class="masked" aria-label="Amount hidden">••••••</span>
+		{:else}
+			<Amount
+				cents={received ? (summary.leftToRoute ?? summary.salary ?? 0) : (summary.salary ?? 0)}
+				{currency}
+				size="hero"
+			/>
+		{/if}
 	</div>
 
 	<div
@@ -66,7 +84,9 @@
 		<div>
 			<dt>Salary</dt>
 			<dd>
-				{#if summary.salary !== null}
+				{#if hidden}
+					<span class="masked-stat">••••••</span>
+				{:else if summary.salary !== null}
 					<Amount cents={summary.salary} {currency} />
 				{:else}
 					<span class="muted">Not set</span>
@@ -75,11 +95,23 @@
 		</div>
 		<div>
 			<dt>Planned</dt>
-			<dd class="tabular">{range}</dd>
+			<dd class="tabular">
+				{#if hidden}
+					<span class="masked-stat">••••••</span>
+				{:else}
+					{range}
+				{/if}
+			</dd>
 		</div>
 		<div>
 			<dt>Routed</dt>
-			<dd><Amount cents={summary.routed} {currency} /></dd>
+			<dd>
+				{#if hidden}
+					<span class="masked-stat">••••••</span>
+				{:else}
+					<Amount cents={summary.routed} {currency} />
+				{/if}
+			</dd>
 		</div>
 		<div>
 			<dt>Done</dt>
@@ -118,7 +150,45 @@
 	header {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-3);
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
+	.privacy-toggle {
+		background: transparent;
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+		color: var(--text-muted);
+		width: 32px;
+		height: 32px;
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+		padding: 0;
+		transition: color var(--duration-fast), border-color var(--duration-fast);
+	}
+
+	.privacy-toggle:hover {
+		color: var(--text);
+		border-color: var(--border-strong);
+	}
+
+	.masked {
+		letter-spacing: 0.18em;
+		color: var(--text-muted);
+		user-select: none;
+	}
+
+	.masked-stat {
+		letter-spacing: 0.12em;
+		color: var(--text-muted);
+		user-select: none;
 	}
 
 	.emblem {
