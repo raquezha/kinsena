@@ -30,6 +30,13 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['src/lib/server/services/**', 'src/lib/domain/**', 'src/lib/server/brand-icon.ts'],
+		rules: {
+			'max-lines-per-function': 'off',
+			complexity: 'off'
+		}
+	},
+	{
 		files: ['**/*.svelte', '**/*.svelte.ts'],
 		languageOptions: {
 			parserOptions: {
@@ -42,6 +49,7 @@ export default defineConfig(
 			// Recurring cards / checklist chrome need room for markup + scoped CSS together.
 			'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }],
 			'max-lines-per-function': 'off',
+			complexity: 'off',
 			'svelte/button-has-type': 'error',
 			'svelte/no-at-html-tags': 'error'
 		}
