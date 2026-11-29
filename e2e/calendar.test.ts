@@ -77,4 +77,15 @@ test('changing pay rule dates reschedules open paydays and keeps exactly 2 activ
 
 	// Capture screenshot showing exactly 2 active paydays
 	await page.screenshot({ path: '/tmp/active-paydays-fixed.png', fullPage: false });
+
+	// Restore default pay rule so subsequent tests in the suite have clean 15, 30 state
+	await nav(page, 'Settings').click();
+	const restoreInput = page.locator('input[name="daysOfMonth"]');
+	await restoreInput.fill('15, 30');
+	const restoreToggle = page.getByRole('switch', { name: 'When the day is non-working' });
+	if ((await restoreToggle.getAttribute('aria-checked')) === 'false') {
+		await restoreToggle.click();
+	}
+	await page.getByRole('button', { name: 'Save pay rule' }).click();
+	await expect(page.getByText('Pay rule saved')).toBeVisible();
 });
