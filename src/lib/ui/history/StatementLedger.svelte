@@ -37,13 +37,26 @@
 			<h2>{payday.title}</h2>
 			<p class="meta">{formatCycleDate(payday.scheduledDate)}</p>
 		</div>
-		<div class="figures">
-			<span class="label">Kept</span>
-			<span class="kept tabular">
-				{summary.leftToRoute === null ? '—' : formatMoney(summary.leftToRoute, currency)}
-			</span>
-		</div>
 	</header>
+
+	<dl class="figures">
+		<div class="figure">
+			<dt class="label">Salary</dt>
+			<dd class="value tabular">
+				{summary.salary === null ? '—' : formatMoney(summary.salary, currency)}
+			</dd>
+		</div>
+		<div class="figure">
+			<dt class="label">Transferred</dt>
+			<dd class="value tabular">{formatMoney(summary.routed, currency)}</dd>
+		</div>
+		<div class="figure">
+			<dt class="label">Kept</dt>
+			<dd class="value kept tabular">
+				{summary.leftToRoute === null ? '—' : formatMoney(summary.leftToRoute, currency)}
+			</dd>
+		</div>
+	</dl>
 
 	{#if payday.note}<p class="note">{payday.note}</p>{/if}
 
@@ -128,21 +141,50 @@
 
 	.figures {
 		display: grid;
-		gap: 0.15rem;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.5rem 0.75rem;
+		margin: 0;
+		padding: 0.75rem 0.875rem;
+		border-radius: 0.625rem;
+		background: rgb(255 255 255 / 0.03);
+		border: 1px solid rgb(255 255 255 / 0.06);
+	}
+
+	.figure {
+		display: grid;
+		gap: 0.2rem;
+		min-width: 0;
+	}
+
+	.figure:last-child {
 		text-align: right;
 	}
 
 	.label {
 		color: rgb(255 255 255 / 0.45);
-		font-size: 0.75rem;
-		font-weight: 600;
+		font-size: 0.6875rem;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
-	.kept {
-		font-size: 1.35rem;
-		font-weight: 800;
-		color: var(--accent);
+	.value {
+		margin: 0;
+		font-size: 1.05rem;
+		font-weight: 750;
+		color: #f3efe6;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.value.kept {
+		color: var(--accent);
+		font-weight: 800;
 	}
 
 	.note {

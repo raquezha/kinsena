@@ -77,12 +77,17 @@ test('History Activity feed lists key actions only and stays screenshot-stable',
 		name: /Open statement for (November 15|October 15)/
 	});
 	await expect(openStatement).toBeVisible();
+	await expect(openStatement.getByText(/Transferred/)).toBeVisible();
+	await expect(openStatement.getByText(/Salary/)).toBeVisible();
 	await openStatement.click();
 	const statement = page.getByRole('dialog', { name: /November 15|October 15/ });
 	await expect(statement).toBeVisible();
 	await expect(
 		statement.getByRole('region', { name: /Statement for (November 15|October 15)/ })
 	).toBeVisible();
+	await expect(statement.getByText('Salary', { exact: true })).toBeVisible();
+	await expect(statement.getByText('Transferred', { exact: true })).toBeVisible();
+	await expect(statement.getByText('Kept', { exact: true })).toBeVisible();
 	await expect(page.locator('aside.detail')).toHaveCount(0);
 	await statement.getByRole('link', { name: 'Close' }).click();
 	await expect(statement).toBeHidden();

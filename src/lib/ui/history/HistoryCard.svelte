@@ -83,10 +83,19 @@
 		</div>
 
 		<footer class="foot">
-			<span>{summary.doneCount} of {summary.itemCount} routed</span>
-			<span class="salary">
-				Salary {summary.salary === null ? '—' : formatMoney(summary.salary, currency)}
-			</span>
+			<span class="count">{summary.doneCount} of {summary.itemCount} routed</span>
+			<div class="totals">
+				<span class="stat">
+					<span class="stat-label">Transferred</span>
+					<span class="stat-amt tabular">{formatMoney(summary.routed, currency)}</span>
+				</span>
+				<span class="stat">
+					<span class="stat-label">Salary</span>
+					<span class="stat-amt tabular">
+						{summary.salary === null ? '—' : formatMoney(summary.salary, currency)}
+					</span>
+				</span>
+			</div>
 		</footer>
 	</button>
 </article>
@@ -241,14 +250,39 @@
 
 	.foot {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		justify-content: space-between;
-		gap: 0.75rem;
+		gap: 0.4rem 0.875rem;
 		color: rgb(255 255 255 / 0.5);
 		font-size: 0.75rem;
 	}
 
-	.salary {
-		color: rgb(255 255 255 / 0.72);
+	.count {
+		white-space: nowrap;
+	}
+
+	.totals {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.4rem 0.875rem;
+		margin-left: auto;
+	}
+
+	.stat {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		white-space: nowrap;
+	}
+
+	.stat-label {
+		color: rgb(255 255 255 / 0.5);
+	}
+
+	.stat-amt {
+		color: rgb(255 255 255 / 0.75);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
