@@ -23,6 +23,7 @@ import {
 
 export interface PayRuleInput {
 	daysOfMonth: string;
+	shiftOnNonWorking?: boolean;
 	shift: ShiftDirection;
 	weekendDays: string;
 	includeNationalHolidays: boolean;
@@ -71,6 +72,7 @@ export function parsePayRuleInput(input: PayRuleInput): PayRule {
 	ensure(weekends !== null, 'Choose which weekdays are non-working');
 	return normalizePayRule({
 		daysOfMonth: days,
+		shiftOnNonWorking: input.shiftOnNonWorking ?? true,
 		shift: input.shift,
 		weekendDays: weekends,
 		includeNationalHolidays: input.includeNationalHolidays,

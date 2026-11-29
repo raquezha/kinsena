@@ -38,6 +38,8 @@ export interface PayRule {
 	daysOfMonth: [number, number];
 	/** When a day does not exist in a month (Feb 30), use the last day. */
 	shortMonthPolicy: ShortMonthPolicy;
+	/** Whether to shift the date when a payday lands on a non-working day. */
+	shiftOnNonWorking: boolean;
 	shift: ShiftDirection;
 	weekendDays: WeekdayIndex[];
 	includeNationalHolidays: boolean;
@@ -47,6 +49,7 @@ export interface PayRule {
 export const DEFAULT_PAY_RULE: PayRule = {
 	daysOfMonth: [15, 30],
 	shortMonthPolicy: 'LAST_DAY',
+	shiftOnNonWorking: true,
 	shift: 'PREVIOUS',
 	weekendDays: [0, 6],
 	includeNationalHolidays: true,
@@ -89,6 +92,7 @@ export function normalizePayRule(input: Partial<PayRule> | null | undefined): Pa
 	return {
 		daysOfMonth: days ?? DEFAULT_PAY_RULE.daysOfMonth,
 		shortMonthPolicy: 'LAST_DAY',
+		shiftOnNonWorking: input?.shiftOnNonWorking ?? true,
 		shift: input?.shift === 'NEXT' ? 'NEXT' : 'PREVIOUS',
 		weekendDays: weekends,
 		includeNationalHolidays: input?.includeNationalHolidays ?? true,

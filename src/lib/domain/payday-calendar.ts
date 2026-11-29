@@ -102,6 +102,7 @@ export function payDate(
 	rule: PayRule = DEFAULT_PAY_RULE,
 	holidays: readonly HolidayRef[] = []
 ): string {
+	if (!rule.shiftOnNonWorking) return scheduled;
 	const step = rule.shift === 'NEXT' ? 1 : -1;
 	let current = scheduled;
 	for (let guard = 0; guard < 366; guard += 1) {

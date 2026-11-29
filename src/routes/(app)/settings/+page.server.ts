@@ -20,6 +20,7 @@ export const actions: Actions = {
 	payRule: formAction(
 		{
 			daysOfMonth: fields.name,
+			shiftOnNonWorking: fields.flag,
 			shift: fields.shift,
 			weekendDays: fields.name,
 			includeNationalHolidays: fields.flag,

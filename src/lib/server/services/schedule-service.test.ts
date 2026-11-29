@@ -54,6 +54,17 @@ describe('schedule service', () => {
 		const open = services.paydays.listOpen().map((payday) => payday.scheduledDate);
 		expect(open).toEqual(['2026-10-15', '2026-10-30']);
 		expect(services.paydays.view(mid.id).payday.payDate).toBe('2026-10-16');
+
+		services.schedule.setPayRule({
+			daysOfMonth: '10, 25',
+			shiftOnNonWorking: false,
+			shift: 'NEXT',
+			weekendDays: '0,6',
+			includeNationalHolidays: true,
+			includeLocalHolidays: true
+		});
+		expect(services.schedule.rule().shiftOnNonWorking).toBe(false);
+		expect(services.paydays.view(mid.id).payday.payDate).toBe('2026-10-15');
 	});
 
 	it('keeps overrides through a recompute and restores the computed date on reset', () => {

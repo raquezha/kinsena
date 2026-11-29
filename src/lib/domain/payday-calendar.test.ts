@@ -78,6 +78,17 @@ describe('payDate shift', () => {
 		);
 	});
 
+	it('honors fixed scheduled dates without shifting when shiftOnNonWorking is disabled', () => {
+		const holidays = [
+			holiday('2026-11-13', 'Town fiesta', 'LOCAL'),
+			holiday('2026-11-15', 'National Holiday')
+		];
+		const disabled = rule({ shiftOnNonWorking: false });
+		// 15 Nov 2026 is Sunday, but shifting is disabled.
+		expect(payDate('2026-11-15', disabled, holidays)).toBe('2026-11-15');
+		expect(arrivalReason('2026-11-15', '2026-11-15', disabled, holidays)).toBeNull();
+	});
+
 	it('can step into the previous month when the 1st is non-working', () => {
 		const holidays = [holiday('2027-01-01', "New Year's Day")];
 		expect(payDate('2027-01-01', rule(), holidays)).toBe('2026-12-31');
