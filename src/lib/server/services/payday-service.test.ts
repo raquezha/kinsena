@@ -74,6 +74,27 @@ describe('payday service', () => {
 		]);
 	});
 
+	it('reschedules unstarted open paydays when daysOfMonth changes without duplicating', () => {
+		services.paydays.ensureUpcoming();
+		expect(services.paydays.listOpen().map((p) => p.scheduledDate)).toEqual([
+			'2026-10-15',
+			'2026-10-30'
+		]);
+		services.schedule.setPayRule({
+			daysOfMonth: '2, 17',
+			shiftOnNonWorking: false,
+			shift: 'PREVIOUS',
+			weekendDays: '0,6',
+			includeNationalHolidays: true,
+			includeLocalHolidays: true
+		});
+		services.paydays.ensureUpcoming();
+		expect(services.paydays.listOpen().map((p) => p.scheduledDate)).toEqual([
+			'2026-10-17',
+			'2026-11-02'
+		]);
+	});
+
 	it('prefers a received payday as the active one', () => {
 		services.paydays.ensureUpcoming();
 		const end = services.paydays.listOpen().find((payday) => payday.cadence === 'MONTH_END')!;

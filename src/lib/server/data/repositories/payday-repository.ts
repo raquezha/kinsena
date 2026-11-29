@@ -2,7 +2,7 @@ import { asc, desc, eq } from 'drizzle-orm';
 import type { Payday } from '../../../domain/models.ts';
 import type { PaydayRepository } from '../../ports.ts';
 import type { Db } from '../database.ts';
-import { paydays } from '../schema.ts';
+import { paydays, routeItems } from '../schema.ts';
 
 const columns = {
 	id: paydays.id,
@@ -54,6 +54,10 @@ export function createPaydayRepository(db: Db): PaydayRepository {
 		update(id, patch) {
 			if (Object.keys(patch).length === 0) return false;
 			return db.update(paydays).set(patch).where(eq(paydays.id, id)).run().changes === 1;
+		},
+		remove(id) {
+			db.delete(routeItems).where(eq(routeItems.paydayId, id)).run();
+			return db.delete(paydays).where(eq(paydays.id, id)).run().changes === 1;
 		}
 	};
 }

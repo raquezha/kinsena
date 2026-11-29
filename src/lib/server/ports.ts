@@ -56,7 +56,14 @@ export type NewPayday = Omit<Payday, 'id' | 'isClosed'> & { createdAt: number };
 export type PaydayPatch = Partial<
 	Pick<
 		Payday,
-		'title' | 'payDate' | 'expectedAmount' | 'receivedAmount' | 'receivedAt' | 'note' | 'isClosed'
+		| 'title'
+		| 'scheduledDate'
+		| 'payDate'
+		| 'expectedAmount'
+		| 'receivedAmount'
+		| 'receivedAt'
+		| 'note'
+		| 'isClosed'
 	>
 >;
 
@@ -70,6 +77,7 @@ export interface PaydayRepository {
 	findLatest(): Payday | null;
 	create(payday: NewPayday): number;
 	update(id: number, patch: PaydayPatch): boolean;
+	remove(id: number): boolean;
 }
 
 export type NewRouteItem = Omit<RouteItem, 'id'>;

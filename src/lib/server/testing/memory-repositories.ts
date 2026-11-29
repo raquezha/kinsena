@@ -212,7 +212,16 @@ function memoryPaydaysAndItems(): Pick<Repositories, 'paydays' | 'items'> {
 			});
 			return id;
 		},
-		update: (id, patch) => patchRow<Payday>(paydayRows, id, patch)
+		update: (id, patch) => patchRow<Payday>(paydayRows, id, patch),
+		remove(id) {
+			const idx = paydayRows.findIndex((row) => row.id === id);
+			if (idx === -1) return false;
+			paydayRows.splice(idx, 1);
+			for (let i = itemRows.length - 1; i >= 0; i--) {
+				if (itemRows[i]?.paydayId === id) itemRows.splice(i, 1);
+			}
+			return true;
+		}
 	};
 	return { paydays, items };
 }

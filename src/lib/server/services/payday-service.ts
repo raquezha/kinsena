@@ -19,7 +19,8 @@ import {
 	arrivalNoteFor,
 	isLockedPayday,
 	recomputeOpenPayDates,
-	resolvePayDate
+	resolvePayDate,
+	syncUpcomingScheduledPaydays
 } from './schedule-support.ts';
 
 export interface NewOtherPayday {
@@ -128,6 +129,7 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 			recomputeOpenPayDates(repos);
 			const today = localIsoDate(clock.now());
 			const rule = settings.get().payRule;
+			syncUpcomingScheduledPaydays(repos, today, rule);
 			ensureDate(nextScheduledOnOrAfter(today, 'MID_MONTH', rule), 'MID_MONTH');
 			ensureDate(nextScheduledOnOrAfter(today, 'MONTH_END', rule), 'MONTH_END');
 		},

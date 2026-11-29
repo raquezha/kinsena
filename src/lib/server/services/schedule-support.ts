@@ -1,10 +1,12 @@
-import { arrivalReason, payDate } from '../../domain/payday-calendar.ts';
+import { arrivalReason, nextScheduledOnOrAfter, payDate } from '../../domain/payday-calendar.ts';
+import { formatPaydayTitle } from '../../domain/calendar.ts';
+import type { PayRule } from '../../domain/pay-rule.ts';
 import { isReceived, type Payday } from '../../domain/models.ts';
 import type { Repositories } from '../ports.ts';
 
 export type ScheduleRepos = Pick<
 	Repositories,
-	'paydays' | 'settings' | 'holidays' | 'payOverrides'
+	'paydays' | 'items' | 'settings' | 'holidays' | 'payOverrides'
 >;
 
 export function isLockedPayday(payday: Pick<Payday, 'receivedAt' | 'isClosed'>): boolean {
@@ -44,4 +46,40 @@ export function lockedPayDates(repos: ScheduleRepos): Record<string, string> {
 		if (isLockedPayday(payday)) locked[payday.scheduledDate] = payday.payDate;
 	}
 	return locked;
+}
+
+/** Reschedule or prune unreceived, untouched open paydays when the schedule dates change. */
+export function syncUpcomingScheduledPaydays(
+	repos: ScheduleRepos,
+	today: string,
+	rule: PayRule
+): void {
+	const targetMid = nextScheduledOnOrAfter(today, 'MID_MONTH', rule);
+	const targetEnd = nextScheduledOnOrAfter(today, 'MONTH_END', rule);
+	const validDates = new Set([targetMid, targetEnd]);
+
+	for (const payday of repos.paydays.listOpen()) {
+		if (payday.cadence === 'OTHER' || isLockedPayday(payday)) continue;
+		if (!validDates.has(payday.scheduledDate)) {
+			const items = repos.items.listByPayday(payday.id);
+			const hasUserProgress = items.some((item) => item.isDone);
+			if (!hasUserProgress) {
+				const targetForCadence = payday.cadence === 'MID_MONTH' ? targetMid : targetEnd;
+				const targetAlreadyOpen = repos.paydays
+					.listOpen()
+					.some((p) => p.scheduledDate === targetForCadence);
+				if (!targetAlreadyOpen) {
+					const nextPayDate = resolvePayDate(repos, targetForCadence);
+					repos.paydays.update(payday.id, {
+						title: formatPaydayTitle(targetForCadence),
+						scheduledDate: targetForCadence,
+						payDate: nextPayDate
+					});
+					validDates.delete(targetForCadence);
+				} else {
+					repos.paydays.remove(payday.id);
+				}
+			}
+		}
+	}
 }
