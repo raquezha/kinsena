@@ -44,3 +44,37 @@ test('disabling when the day is non-working keeps paydays on scheduled dates', a
 	await expect(page.getByText('Arrives on the scheduled day').first()).toBeVisible();
 	await expect(page.getByText('Arrives November 13')).toHaveCount(0);
 });
+
+test('changing pay rule dates reschedules open paydays and keeps exactly 2 active paydays without orphans', async ({
+	page
+}) => {
+	await signIn(page);
+	await nav(page, 'Settings').click();
+	await expect(page.getByRole('heading', { name: 'Pay rule' })).toBeVisible();
+
+	// Set pay days of the month to 2, 17
+	const input = page.locator('input[name="daysOfMonth"]');
+	await input.fill('2, 17');
+
+	// Ensure "When the day is non-working" is unchecked
+	const toggle = page.getByRole('switch', { name: 'When the day is non-working' });
+	if ((await toggle.getAttribute('aria-checked')) === 'true') {
+		await toggle.click();
+	}
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+	// Save
+	await page.getByRole('button', { name: 'Save pay rule' }).click();
+	await expect(page.getByText('Pay rule saved')).toBeVisible();
+
+	// Navigate to Active page
+	await nav(page, 'Active').click();
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+	// Verify that the switcher has exactly 2 paydays (not 4)
+	const switcher = page.locator('nav.switcher a.chip');
+	await expect(switcher).toHaveCount(2);
+
+	// Capture screenshot showing exactly 2 active paydays
+	await page.screenshot({ path: '/tmp/active-paydays-fixed.png', fullPage: false });
+});
