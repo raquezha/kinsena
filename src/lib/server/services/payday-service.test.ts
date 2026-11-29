@@ -7,9 +7,11 @@ import { applyTemplateToUpcoming } from './template-apply.ts';
 
 describe('payday service', () => {
 	let services: Services;
+	let repos: ReturnType<typeof createMemoryRepositories>;
 
 	beforeEach(() => {
-		services = createServices(createMemoryRepositories(), 'test-passphrase-16c', createTestClock());
+		repos = createMemoryRepositories();
+		services = createServices(repos, 'test-passphrase-16c', createTestClock());
 	});
 
 	it('auto-creates the next 15th and month-end with default salaries and templates', () => {
@@ -87,6 +89,24 @@ describe('payday service', () => {
 			weekendDays: '0,6',
 			includeNationalHolidays: true,
 			includeLocalHolidays: true
+		});
+		services.paydays.ensureUpcoming();
+		expect(services.paydays.listOpen().map((p) => p.scheduledDate)).toEqual([
+			'2026-10-17',
+			'2026-11-02'
+		]);
+
+		// Extra orphan with target already covered is removed
+		repos.paydays.create({
+			title: 'Old Payday',
+			cadence: 'MID_MONTH',
+			scheduledDate: '2026-10-10',
+			payDate: '2026-10-10',
+			expectedAmount: 1000,
+			receivedAmount: null,
+			receivedAt: null,
+			note: null,
+			createdAt: 1
 		});
 		services.paydays.ensureUpcoming();
 		expect(services.paydays.listOpen().map((p) => p.scheduledDate)).toEqual([

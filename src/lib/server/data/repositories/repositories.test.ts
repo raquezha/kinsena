@@ -99,10 +99,15 @@ describe.each([
 		expect(paydays.findById(9999)).toBeNull();
 		expect(paydays.update(9999, { note: 'missing' })).toBe(false);
 		expect(paydays.findByScheduledDate('1999-01-01')).toBeNull();
-		expect(
-			paydays.create({ ...newPayday, scheduledDate: '2026-11-15', title: 'November 15' })
-		).toBeGreaterThan(id);
+		const secondId = paydays.create({
+			...newPayday,
+			scheduledDate: '2026-11-15',
+			title: 'November 15'
+		});
+		expect(secondId).toBeGreaterThan(id);
 		expect(paydays.findLatest()?.isClosed).toBe(false);
+		expect(paydays.remove(secondId)).toBe(true);
+		expect(paydays.remove(9999)).toBe(false);
 	});
 
 	it('updates, removes and orders route items, including the inbox', () => {
