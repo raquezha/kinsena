@@ -3,11 +3,7 @@ import { parseOptionalAmount } from '../../domain/amount-parser.ts';
 import type { PaydayCadence, ScheduledCadence } from '../../domain/cadence.ts';
 import { formatPaydayTitle } from '../../domain/calendar.ts';
 import { localIsoDate } from '../../domain/dates.ts';
-import {
-	inferSlotCadence,
-	nextScheduledAfter,
-	nextScheduledOnOrAfter
-} from '../../domain/payday-calendar.ts';
+import { inferSlotCadence, nextScheduledAfter } from '../../domain/payday-calendar.ts';
 import { ensure } from '../../domain/errors.ts';
 import { isReceived, type Payday } from '../../domain/models.ts';
 import { ensureMoney, normalizeDate, normalizeNote, normalizeTitle } from '../../domain/rules.ts';
@@ -18,6 +14,7 @@ import { applyMissingDefaultsToPayday, type ApplyMissingResult } from './templat
 import {
 	arrivalNoteFor,
 	isLockedPayday,
+	nextOpenSlot,
 	recomputeOpenPayDates,
 	resolvePayDate,
 	syncUpcomingScheduledPaydays
@@ -130,8 +127,8 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 			const today = localIsoDate(clock.now());
 			const rule = settings.get().payRule;
 			syncUpcomingScheduledPaydays(repos, today, rule);
-			ensureDate(nextScheduledOnOrAfter(today, 'MID_MONTH', rule), 'MID_MONTH');
-			ensureDate(nextScheduledOnOrAfter(today, 'MONTH_END', rule), 'MONTH_END');
+			ensureDate(nextOpenSlot(repos, today, 'MID_MONTH', rule), 'MID_MONTH');
+			ensureDate(nextOpenSlot(repos, today, 'MONTH_END', rule), 'MONTH_END');
 		},
 		listOpen: () => paydays.listOpen(),
 		view(paydayId) {

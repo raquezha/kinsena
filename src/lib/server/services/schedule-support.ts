@@ -1,5 +1,11 @@
-import { arrivalReason, nextScheduledOnOrAfter, payDate } from '../../domain/payday-calendar.ts';
+import {
+	arrivalReason,
+	nextScheduledAfter,
+	nextScheduledOnOrAfter,
+	payDate
+} from '../../domain/payday-calendar.ts';
 import { formatPaydayTitle } from '../../domain/calendar.ts';
+import type { ScheduledCadence } from '../../domain/cadence.ts';
 import type { PayRule } from '../../domain/pay-rule.ts';
 import { isReceived, type Payday } from '../../domain/models.ts';
 import type { Repositories } from '../ports.ts';
@@ -48,14 +54,33 @@ export function lockedPayDates(repos: ScheduleRepos): Record<string, string> {
 	return locked;
 }
 
+/** Find the next scheduled date for a cadence that is not already closed in history. */
+export function nextOpenSlot(
+	repos: ScheduleRepos,
+	startDate: string,
+	cadence: ScheduledCadence,
+	rule: PayRule
+): string {
+	let current = nextScheduledOnOrAfter(startDate, cadence, rule);
+	for (let guard = 0; guard < 48; guard += 1) {
+		const existing = repos.paydays.findByScheduledDate(current);
+		if (existing?.isClosed) {
+			current = nextScheduledAfter(current, cadence, rule);
+			continue;
+		}
+		return current;
+	}
+	return current;
+}
+
 /** Reschedule or prune unreceived, untouched open paydays when the schedule dates change. */
 export function syncUpcomingScheduledPaydays(
 	repos: ScheduleRepos,
 	today: string,
 	rule: PayRule
 ): void {
-	const targetMid = nextScheduledOnOrAfter(today, 'MID_MONTH', rule);
-	const targetEnd = nextScheduledOnOrAfter(today, 'MONTH_END', rule);
+	const targetMid = nextOpenSlot(repos, today, 'MID_MONTH', rule);
+	const targetEnd = nextOpenSlot(repos, today, 'MONTH_END', rule);
 	const validDates = new Set([targetMid, targetEnd]);
 
 	for (const payday of repos.paydays.listOpen()) {
