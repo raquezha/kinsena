@@ -31,6 +31,25 @@ export type RemovedItem = Pick<
 	| 'icon'
 >;
 
+export interface NewItemInput {
+	paydayId: number | null;
+	name: string;
+	amount: string;
+	minimum: string;
+	dueDate: string;
+	destinationId: number | null;
+	icon?: string | null;
+}
+
+export interface ItemEditInput {
+	name: string;
+	amount: string;
+	minimum: string;
+	dueDate: string;
+	destinationId: number | null;
+	icon?: string | null;
+}
+
 export function adjustInstallmentProgress(
 	templates: Templates,
 	templateId: number | null,

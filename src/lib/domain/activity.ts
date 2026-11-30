@@ -8,6 +8,7 @@ export const ACTIVITY_ACTIONS = [
 	'decide',
 	'skip',
 	'add',
+	'update',
 	'remove',
 	'finish',
 	'toggle_done'
@@ -53,6 +54,36 @@ export function activityAddSummary(
 		return `Added ${name} (${formatMoney(amount, currency)})`;
 	}
 	return `Added ${name}`;
+}
+
+export function activityUpdateSummary(
+	name: string,
+	newAmount: Cents,
+	currency: CurrencyCode,
+	oldAmount?: Cents,
+	oldName?: string
+): string {
+	if (oldName && oldName !== name && oldAmount !== undefined && oldAmount !== newAmount) {
+		return `Updated ${name} to ${formatMoney(newAmount, currency)} (renamed from ${oldName})`;
+	}
+	if (oldName && oldName !== name && (oldAmount === undefined || oldAmount === newAmount)) {
+		return `Renamed ${oldName} to ${name}`;
+	}
+	if (oldAmount !== undefined && oldAmount !== newAmount) {
+		return `Updated ${name} to ${formatMoney(newAmount, currency)}`;
+	}
+	return `Updated ${name}`;
+}
+
+export function activityRemoveSummary(
+	name: string,
+	amount?: Cents | null,
+	currency?: CurrencyCode
+): string {
+	if (amount !== undefined && amount !== null && amount > 0 && currency) {
+		return `Removed ${name} (${formatMoney(amount, currency)})`;
+	}
+	return `Removed ${name}`;
 }
 
 export function activitySkipSummary(name: string, moveToNext: boolean): string {

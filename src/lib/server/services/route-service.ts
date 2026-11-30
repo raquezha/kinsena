@@ -1,7 +1,9 @@
 import {
 	activityAddSummary,
 	activityDecideSummary,
-	activitySkipSummary
+	activityRemoveSummary,
+	activitySkipSummary,
+	activityUpdateSummary
 } from '../../domain/activity.ts';
 import { parseAmount, parseOptionalAmount } from '../../domain/amount-parser.ts';
 import type { Decision } from '../../domain/decision.ts';
@@ -18,29 +20,12 @@ import {
 	chosenFor,
 	toggleDoneItem,
 	toRemoved,
+	type ItemEditInput,
+	type NewItemInput,
 	type RemovedItem
 } from './route-helpers.ts';
 
-export type { RemovedItem };
-
-export interface NewItemInput {
-	paydayId: number | null;
-	name: string;
-	amount: string;
-	minimum: string;
-	dueDate: string;
-	destinationId: number | null;
-	icon?: string | null;
-}
-
-export interface ItemEditInput {
-	name: string;
-	amount: string;
-	minimum: string;
-	dueDate: string;
-	destinationId: number | null;
-	icon?: string | null;
-}
+export type { ItemEditInput, NewItemInput, RemovedItem };
 
 export interface RouteService {
 	add(input: NewItemInput): number;
@@ -129,31 +114,48 @@ export function createRouteService(
 			});
 		},
 		update(itemId, input) {
-			requireActiveItem(paydays, items, itemId);
-			const parsed = parseAmount(input.amount);
-			const minimum = parseOptionalAmount(input.minimum);
-			ensureMoney(minimum, 'minimum');
-			const current = items.findById(itemId);
-			ensure(current !== null, 'Unknown item');
-			const decision = current.decision;
-			const chosen =
-				decision === 'PENDING' || decision === 'SKIPPED'
-					? current.chosenAmount
-					: chosenFor(
-							decision,
-							{ ...current, fullAmount: parsed.cents, minimumAmount: minimum },
-							undefined
-						);
-			items.update(itemId, {
-				name: normalizeName(input.name),
-				fullAmount: parsed.cents,
-				fullAmountExpr: parsed.expression,
-				minimumAmount: minimum,
-				dueDate: normalizeOptionalDate(input.dueDate, 'due date'),
-				destinationId: input.destinationId,
-				icon: parseStoredIcon(input.icon),
-				chosenAmount:
-					decision === 'FULL' ? parsed.cents : decision === 'MINIMUM' ? (minimum ?? 0) : chosen
+			return transaction(() => {
+				requireActiveItem(paydays, items, itemId);
+				const parsed = parseAmount(input.amount);
+				const minimum = parseOptionalAmount(input.minimum);
+				ensureMoney(minimum, 'minimum');
+				const current = items.findById(itemId);
+				ensure(current !== null, 'Unknown item');
+				const decision = current.decision;
+				const chosen =
+					decision === 'PENDING' || decision === 'SKIPPED'
+						? current.chosenAmount
+						: chosenFor(
+								decision,
+								{ ...current, fullAmount: parsed.cents, minimumAmount: minimum },
+								undefined
+							);
+				const newName = normalizeName(input.name);
+				const newAmount = parsed.cents;
+				const oldAmount = current.fullAmount;
+				const oldName = current.name;
+				items.update(itemId, {
+					name: newName,
+					fullAmount: newAmount,
+					fullAmountExpr: parsed.expression,
+					minimumAmount: minimum,
+					dueDate: normalizeOptionalDate(input.dueDate, 'due date'),
+					destinationId: input.destinationId,
+					icon: parseStoredIcon(input.icon),
+					chosenAmount:
+						decision === 'FULL' ? parsed.cents : decision === 'MINIMUM' ? (minimum ?? 0) : chosen
+				});
+				if (oldAmount !== newAmount || oldName !== newName) {
+					const currency = settings.get().currency;
+					activity.add({
+						createdAt: clock.now().getTime(),
+						action: 'update',
+						paydayId: current.paydayId,
+						entityType: 'item',
+						entityId: itemId,
+						summary: activityUpdateSummary(newName, newAmount, currency, oldAmount, oldName)
+					});
+				}
 			});
 		},
 		decide(itemId, decision, customAmount) {
@@ -230,13 +232,15 @@ export function createRouteService(
 				const item = requireActiveItem(paydays, items, itemId);
 				if (item.isDone) adjustInstallmentProgress(templates, item.templateId, -1);
 				items.remove(itemId);
+				const currency = settings.get().currency;
+				const amount = item.chosenAmount > 0 ? item.chosenAmount : item.fullAmount;
 				activity.add({
 					createdAt: clock.now().getTime(),
 					action: 'remove',
 					paydayId: item.paydayId,
 					entityType: 'item',
 					entityId: itemId,
-					summary: `Removed ${item.name}`
+					summary: activityRemoveSummary(item.name, amount, currency)
 				});
 				return toRemoved(item);
 			});

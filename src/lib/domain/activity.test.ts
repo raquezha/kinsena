@@ -3,16 +3,19 @@ import {
 	ACTIVITY_ACTIONS,
 	activityAddSummary,
 	activityDecideSummary,
+	activityRemoveSummary,
 	activitySkipSummary,
-	activityToggleDoneSummary
+	activityToggleDoneSummary,
+	activityUpdateSummary
 } from './activity.ts';
 
 describe('activity summaries', () => {
-	it('exposes exactly the six History-feed actions', () => {
+	it('exposes exactly the seven History-feed actions', () => {
 		expect([...ACTIVITY_ACTIONS]).toEqual([
 			'decide',
 			'skip',
 			'add',
+			'update',
 			'remove',
 			'finish',
 			'toggle_done'
@@ -47,6 +50,20 @@ describe('activity summaries', () => {
 		expect(activityAddSummary('Rent', 250000, 'PHP')).toBe('Added Rent (₱2,500.00)');
 		expect(activityAddSummary('Rent', 0, 'PHP')).toBe('Added Rent');
 		expect(activityAddSummary('Rent')).toBe('Added Rent');
+	});
+
+	it('formats update and remove summaries with amounts', () => {
+		expect(activityUpdateSummary('Water', 60000, 'PHP', 50000)).toBe('Updated Water to ₱600.00');
+		expect(activityUpdateSummary('Water', 10000, 'PHP', 60000)).toBe('Updated Water to ₱100.00');
+		expect(activityUpdateSummary('Cold Water', 60000, 'PHP', 50000, 'Water')).toBe(
+			'Updated Cold Water to ₱600.00 (renamed from Water)'
+		);
+		expect(activityUpdateSummary('Cold Water', 50000, 'PHP', 50000, 'Water')).toBe(
+			'Renamed Water to Cold Water'
+		);
+		expect(activityUpdateSummary('Water', 50000, 'PHP')).toBe('Updated Water');
+		expect(activityRemoveSummary('Water', 10000, 'PHP')).toBe('Removed Water (₱100.00)');
+		expect(activityRemoveSummary('Water', 0, 'PHP')).toBe('Removed Water');
 	});
 
 	it('formats skip and toggle-done summaries', () => {

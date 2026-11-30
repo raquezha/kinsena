@@ -96,7 +96,7 @@ describe('activity feed', () => {
 		]);
 	});
 
-	it('does not emit for receive, reorder, plan approve, restore, reopen, update, or archive', () => {
+	it('does not emit for receive, reorder, plan approve, restore, reopen, or archive', () => {
 		const services = memoryServices();
 		services.paydays.ensureUpcoming();
 		const paydayId = services.paydays.active()!.payday.id;
@@ -148,13 +148,59 @@ describe('activity feed', () => {
 		services.templates.archive(templateId);
 
 		const fresh = services.paydays.history().activity.filter((event) => !setupIds.has(event.id));
-		expect(fresh.map((event) => event.action)).toEqual(['finish', 'remove']);
-		expect(
-			fresh.some((event) => /renamed|receive|archive|reopen|approve|cut/i.test(event.summary))
-		).toBe(false);
+		expect(fresh.map((event) => event.action)).toEqual(['finish', 'remove', 'update']);
+		expect(fresh.some((event) => /receive|archive|reopen|approve|cut/i.test(event.summary))).toBe(
+			false
+		);
 		expect(services.paydays.view(paydayId).items.find((item) => item.id === a)?.name).toBe(
 			'A renamed'
 		);
+	});
+
+	it('tracks audit progression: add 500 -> update 600 -> update 100 -> remove 100', () => {
+		const services = memoryServices();
+		services.paydays.ensureUpcoming();
+		const paydayId = services.paydays.active()!.payday.id;
+
+		// 1. Added Water 500
+		const id = services.items.add({
+			paydayId,
+			name: 'Water',
+			amount: '500',
+			minimum: '',
+			dueDate: '',
+			destinationId: null
+		});
+
+		// 2. Updated to 600
+		services.items.update(id, {
+			name: 'Water',
+			amount: '600',
+			minimum: '',
+			dueDate: '',
+			destinationId: null
+		});
+
+		// 3. Updated to 100
+		services.items.update(id, {
+			name: 'Water',
+			amount: '100',
+			minimum: '',
+			dueDate: '',
+			destinationId: null
+		});
+
+		// 4. Removed
+		services.items.remove(id);
+
+		const events = services.paydays.history().activity;
+		const waterEvents = events.filter((e) => e.summary.includes('Water'));
+		expect(waterEvents.map((e) => e.summary)).toEqual([
+			'Removed Water (₱100.00)',
+			'Updated Water to ₱100.00',
+			'Updated Water to ₱600.00',
+			'Added Water (₱500.00)'
+		]);
 	});
 
 	it('does not emit when decide, toggle, or skip fail', () => {
