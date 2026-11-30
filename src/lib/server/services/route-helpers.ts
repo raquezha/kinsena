@@ -7,7 +7,10 @@ import type { Clock, Repositories } from '../ports.ts';
 import { requireActiveItem } from './guards.ts';
 
 type Templates = Pick<Repositories, 'templates'>['templates'];
-type ToggleDeps = Pick<Repositories, 'paydays' | 'items' | 'templates' | 'activity'> & {
+type ToggleDeps = Pick<
+	Repositories,
+	'paydays' | 'items' | 'templates' | 'settings' | 'activity'
+> & {
 	clock: Clock;
 };
 
@@ -87,13 +90,14 @@ export function toggleDoneItem(deps: ToggleDeps, itemId: number): boolean {
 	if (nextDone && !isRoutedDecision(item.decision)) {
 		const chosenAmount = chosenFor('FULL', item, undefined);
 		items.update(itemId, { decision: 'FULL', chosenAmount, isDone: true });
+		const currency = deps.settings.get().currency;
 		activity.add({
 			createdAt: clock.now().getTime(),
 			action: 'decide',
 			paydayId: item.paydayId,
 			entityType: 'item',
 			entityId: itemId,
-			summary: activityDecideSummary(item.name, 'FULL')
+			summary: activityDecideSummary(item.name, 'FULL', chosenAmount, currency)
 		});
 	} else {
 		items.update(itemId, { isDone: nextDone });

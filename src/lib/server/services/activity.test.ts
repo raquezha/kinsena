@@ -67,8 +67,33 @@ describe('activity feed', () => {
 		expect(activity.some((event) => /note|Bonus|Should not/i.test(event.summary))).toBe(false);
 		expect(activity.find((event) => event.action === 'finish')?.summary).toMatch(/^Finished /);
 		expect(activity.find((event) => event.action === 'decide')?.summary).toBe(
-			'Chose full for Rent'
+			'Chose full for Rent (₱10,000.00)'
 		);
+	});
+
+	it('records chosen amounts in decide activity summaries for custom and full', () => {
+		const services = memoryServices();
+		services.paydays.ensureUpcoming();
+		const paydayId = services.paydays.active()!.payday.id;
+		const id = services.items.add({
+			paydayId,
+			name: 'Meralco',
+			amount: '2500',
+			minimum: '',
+			dueDate: '',
+			destinationId: null
+		});
+		services.items.decide(id, 'CUSTOM', '100');
+		services.items.decide(id, 'CUSTOM', '1500');
+		services.items.decide(id, 'FULL', undefined);
+
+		const events = services.paydays.history().activity;
+		const decideEvents = events.filter((e) => e.action === 'decide');
+		expect(decideEvents.map((e) => e.summary)).toEqual([
+			'Chose full for Meralco (₱2,500.00)',
+			'Chose custom for Meralco (₱1,500.00)',
+			'Chose custom for Meralco (₱100.00)'
+		]);
 	});
 
 	it('does not emit for receive, reorder, plan approve, restore, reopen, update, or archive', () => {
@@ -204,10 +229,10 @@ describe('activity feed', () => {
 		expect(
 			activity.filter((event) => event.action === 'decide').map((event) => event.summary)
 		).toEqual([
-			'Chose full for Rent',
+			'Chose full for Rent (₱10,000.00)',
 			'Cleared decision for Rent',
-			'Chose custom for Rent',
-			'Chose minimum for Rent'
+			'Chose custom for Rent (₱2,500.00)',
+			'Chose minimum for Rent (₱1,000.00)'
 		]);
 		expect(activity.find((event) => event.action === 'skip')).toMatchObject({
 			summary: 'Moved Rent to next payday',
@@ -219,7 +244,7 @@ describe('activity feed', () => {
 		expect(activity.find((event) => event.entityId === inbox)).toMatchObject({
 			action: 'add',
 			paydayId: null,
-			summary: 'Added Loose'
+			summary: 'Added Loose (₱50.00)'
 		});
 		expect(activity.filter((event) => event.action === 'finish')).toHaveLength(2);
 		expect(activity[0]?.createdAt).toBeGreaterThanOrEqual(activity[1]?.createdAt ?? 0);

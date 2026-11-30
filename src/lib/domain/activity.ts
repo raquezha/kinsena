@@ -1,4 +1,7 @@
+import type { CurrencyCode } from './currency.ts';
 import type { Decision } from './decision.ts';
+import type { Cents } from './models.ts';
+import { formatMoney } from './money.ts';
 
 /** Six History-feed actions only (no receive/reorder/approve/template archive). */
 export const ACTIVITY_ACTIONS = [
@@ -24,12 +27,32 @@ export interface ActivityEvent {
 	summary: string;
 }
 
-export function activityDecideSummary(name: string, decision: Decision): string {
-	if (decision === 'FULL') return `Chose full for ${name}`;
-	if (decision === 'MINIMUM') return `Chose minimum for ${name}`;
-	if (decision === 'CUSTOM') return `Chose custom for ${name}`;
+export function activityDecideSummary(
+	name: string,
+	decision: Decision,
+	amount?: Cents | null,
+	currency?: CurrencyCode
+): string {
+	const formatted =
+		amount !== undefined && amount !== null && currency
+			? ` (${formatMoney(amount, currency)})`
+			: '';
+	if (decision === 'FULL') return `Chose full for ${name}${formatted}`;
+	if (decision === 'MINIMUM') return `Chose minimum for ${name}${formatted}`;
+	if (decision === 'CUSTOM') return `Chose custom for ${name}${formatted}`;
 	if (decision === 'PENDING') return `Cleared decision for ${name}`;
-	return `Updated ${name}`;
+	return `Updated ${name}${formatted}`;
+}
+
+export function activityAddSummary(
+	name: string,
+	amount?: Cents | null,
+	currency?: CurrencyCode
+): string {
+	if (amount !== undefined && amount !== null && amount > 0 && currency) {
+		return `Added ${name} (${formatMoney(amount, currency)})`;
+	}
+	return `Added ${name}`;
 }
 
 export function activitySkipSummary(name: string, moveToNext: boolean): string {

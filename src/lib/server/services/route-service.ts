@@ -1,4 +1,8 @@
-import { activityDecideSummary, activitySkipSummary } from '../../domain/activity.ts';
+import {
+	activityAddSummary,
+	activityDecideSummary,
+	activitySkipSummary
+} from '../../domain/activity.ts';
 import { parseAmount, parseOptionalAmount } from '../../domain/amount-parser.ts';
 import type { Decision } from '../../domain/decision.ts';
 import { ensure } from '../../domain/errors.ts';
@@ -51,14 +55,17 @@ export interface RouteService {
 	restore(removed: RemovedItem): number;
 }
 
-type Deps = Pick<Repositories, 'paydays' | 'items' | 'templates' | 'activity' | 'transaction'>;
+type Deps = Pick<
+	Repositories,
+	'paydays' | 'items' | 'templates' | 'settings' | 'activity' | 'transaction'
+>;
 
 export function createRouteService(
 	repos: Deps,
 	paydaysService: PaydayService,
 	clock: Clock
 ): RouteService {
-	const { paydays, items, templates, activity, transaction } = repos;
+	const { paydays, items, templates, settings, activity, transaction } = repos;
 
 	const insert = (
 		item: Omit<RouteItem, 'id' | 'fullAmount'> & {
@@ -93,11 +100,12 @@ export function createRouteService(
 				const minimum = parseOptionalAmount(input.minimum);
 				ensureMoney(minimum, 'minimum');
 				const name = normalizeName(input.name);
+				const parsed = parseAmount(input.amount);
 				const id = insert({
 					paydayId: input.paydayId,
 					destinationId: input.destinationId,
 					name,
-					fullAmountExpr: input.amount,
+					fullAmountExpr: parsed.expression,
 					minimumAmount: minimum,
 					chosenAmount: 0,
 					decision: 'PENDING',
@@ -108,13 +116,14 @@ export function createRouteService(
 					templateId: null,
 					icon: parseStoredIcon(input.icon)
 				});
+				const currency = settings.get().currency;
 				activity.add({
 					createdAt: clock.now().getTime(),
 					action: 'add',
 					paydayId: input.paydayId,
 					entityType: 'item',
 					entityId: id,
-					summary: `Added ${name}`
+					summary: activityAddSummary(name, parsed.cents, currency)
 				});
 				return id;
 			});
@@ -157,13 +166,14 @@ export function createRouteService(
 					chosenAmount,
 					isDone: decision === 'PENDING' ? false : item.isDone
 				});
+				const currency = settings.get().currency;
 				activity.add({
 					createdAt: clock.now().getTime(),
 					action: 'decide',
 					paydayId: item.paydayId,
 					entityType: 'item',
 					entityId: itemId,
-					summary: activityDecideSummary(item.name, decision)
+					summary: activityDecideSummary(item.name, decision, chosenAmount, currency)
 				});
 			});
 		},
@@ -199,7 +209,7 @@ export function createRouteService(
 		},
 		toggleDone(itemId) {
 			return transaction(() =>
-				toggleDoneItem({ paydays, items, templates, activity, clock }, itemId)
+				toggleDoneItem({ paydays, items, templates, settings, activity, clock }, itemId)
 			);
 		},
 		assign(itemId, paydayId) {
