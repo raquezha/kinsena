@@ -20,13 +20,16 @@ export function normalizeCameFrom(raw: string): string {
 	return label;
 }
 
+type SalaryAddPatch =
+	{ expectedAmount: number; note: string } | { receivedAmount: number; note: string };
+
 /** Bump expected or received salary and append “+₱X — source” to the payday note. */
 export function applySalaryAdd(
 	payday: Payday,
 	amount: string,
 	cameFrom: string,
 	currency: CurrencyCode
-): Pick<Payday, 'expectedAmount' | 'receivedAmount' | 'note'> {
+): SalaryAddPatch {
 	const delta = parseOptionalAmount(amount);
 	ensure(delta !== null && delta > 0, 'Enter an amount to add');
 	ensureMoney(delta, 'amount');
