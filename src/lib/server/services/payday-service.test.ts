@@ -230,6 +230,14 @@ describe('payday service', () => {
 			'+₱25,000.00 — 13th month\n+₱5,000.00 — other job'
 		);
 
+		services.paydays.addAmount(mid.id, '1,000', '  ');
+		expect(services.paydays.view(mid.id).payday.note).toContain('+₱1,000.00 — salary');
+		expect(() => services.paydays.addAmount(mid.id, '1', 'x'.repeat(200))).toThrow(
+			'Came from is too long'
+		);
+		services.paydays.setNote(mid.id, 'n'.repeat(270));
+		expect(() => services.paydays.addAmount(mid.id, '1', 'overflow')).toThrow('Note is full');
+
 		expect(() => services.paydays.addAmount(mid.id, '')).toThrow('Enter an amount to add');
 		expect(() => services.paydays.addAmount(mid.id, '0')).toThrow('Enter an amount to add');
 		services.paydays.close(mid.id);
