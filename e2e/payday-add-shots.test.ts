@@ -83,9 +83,7 @@ test('captures Add to payday and title edit sheets', async ({ page }) => {
 	await clearToasts(page);
 
 	await page.goto('/');
-	await expect(page.getByRole('navigation', { name: 'Paydays' }).getByRole('link')).toHaveCount(
-		3
-	);
+	await expect(page.getByRole('navigation', { name: 'Paydays' }).getByRole('link')).toHaveCount(3);
 
 	cycle = await openThisPayday(page);
 	await cycle.getByRole('link', { name: 'Add to this payday' }).click();
@@ -104,7 +102,10 @@ test('captures Add to payday and title edit sheets', async ({ page }) => {
 	await clearToasts(page);
 
 	// Switch to the one-off and confirm the bumped expected amount + source line.
-	await page.getByRole('navigation', { name: 'Paydays' }).getByRole('link', { name: 'Bonus day' }).click();
+	await page
+		.getByRole('navigation', { name: 'Paydays' })
+		.getByRole('link', { name: 'Bonus day' })
+		.click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Bonus day' })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Payday summary' })).toContainText('₱15,000.00');
 	await expect(page.getByText('+₱5,000.00 — other job')).toBeVisible();

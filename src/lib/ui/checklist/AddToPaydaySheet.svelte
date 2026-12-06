@@ -60,26 +60,14 @@
 		use:enhance={form.enhance({ success: 'Added to salary' })}
 	>
 		{#if paydays.length > 1}
-			<ChoiceGroup
-				name="paydayId"
-				legend="Payday"
-				bind:value={selectedId}
-				options={options}
-				required
-			/>
+			<ChoiceGroup name="paydayId" legend="Payday" bind:value={selectedId} {options} required />
 		{:else if selected}
 			<input type="hidden" name="paydayId" value={selected.id} />
 		{/if}
 
 		<label class="field">
 			<span>Amount to add</span>
-			<input
-				class="input money"
-				name="amount"
-				inputmode="decimal"
-				autocomplete="off"
-				required
-			/>
+			<input class="input money" name="amount" inputmode="decimal" autocomplete="off" required />
 			<small>
 				{#if selected && currentSalary !== null}
 					{selected.title} is currently {formatMoney(currentSalary, currency)}.
