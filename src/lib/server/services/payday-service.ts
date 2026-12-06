@@ -6,7 +6,15 @@ import { localIsoDate } from '../../domain/dates.ts';
 import { inferSlotCadence, nextScheduledAfter } from '../../domain/payday-calendar.ts';
 import { ensure } from '../../domain/errors.ts';
 import { isReceived, type Payday } from '../../domain/models.ts';
-import { ensureMoney, normalizeDate, normalizeNote, normalizeTitle } from '../../domain/rules.ts';
+import { formatMoney } from '../../domain/money.ts';
+import {
+	ensureMoney,
+	MAX_NAME_LENGTH,
+	MAX_NOTE_LENGTH,
+	normalizeDate,
+	normalizeNote,
+	normalizeTitle
+} from '../../domain/rules.ts';
 import { sortForChecklist, summarize, type PaydayView } from '../../domain/summary.ts';
 import type { Clock, Repositories } from '../ports.ts';
 import { requireOpenPayday, requirePayday } from './guards.ts';
@@ -19,6 +27,16 @@ import {
 	resolvePayDate,
 	syncUpcomingScheduledPaydays
 } from './schedule-support.ts';
+
+const DEFAULT_CAME_FROM = 'salary';
+
+/** Blank falls back to “salary”; amount line uses this label, not free note text. */
+function normalizeCameFrom(raw: string): string {
+	const label = raw.trim();
+	if (label === '') return DEFAULT_CAME_FROM;
+	ensure(label.length <= MAX_NAME_LENGTH, 'Came from is too long');
+	return label;
+}
 
 export interface NewOtherPayday {
 	title: string;
@@ -40,7 +58,10 @@ export interface PaydayService {
 	active(preferredId?: number | null): PaydayView | null;
 	createOther(input: NewOtherPayday): number;
 	setExpected(paydayId: number, salary: string): void;
+	/** Add to expected (upcoming) or received (already marked) salary on an open payday. */
+	addAmount(paydayId: number, amount: string, cameFrom?: string): void;
 	setPayDate(paydayId: number, payDate: string): void;
+	setTitle(paydayId: number, title: string): void;
 	setNote(paydayId: number, note: string): void;
 	receive(paydayId: number, salary: string): void;
 	/** Clear Mark received so the open payday returns to Upcoming. */
@@ -172,6 +193,29 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 			requireOpenPayday(paydays, paydayId);
 			paydays.update(paydayId, { expectedAmount: amount });
 		},
+		addAmount(paydayId, amount, cameFrom = DEFAULT_CAME_FROM) {
+			const payday = requireOpenPayday(paydays, paydayId);
+			const delta = parseOptionalAmount(amount);
+			ensure(delta !== null && delta > 0, 'Enter an amount to add');
+			ensureMoney(delta, 'amount');
+			const source = normalizeCameFrom(cameFrom);
+			const line = `+${formatMoney(delta, settings.get().currency)} — ${source}`;
+			const nextNote = payday.note ? `${payday.note}\n${line}` : line;
+			ensure(
+				nextNote.length <= MAX_NOTE_LENGTH,
+				'Note is full — shorten it before adding again'
+			);
+			normalizeNote(nextNote);
+			if (isReceived(payday)) {
+				const next = (payday.receivedAmount ?? 0) + delta;
+				ensureMoney(next, 'salary');
+				paydays.update(paydayId, { receivedAmount: next, note: nextNote });
+				return;
+			}
+			const next = (payday.expectedAmount ?? 0) + delta;
+			ensureMoney(next, 'salary');
+			paydays.update(paydayId, { expectedAmount: next, note: nextNote });
+		},
 		setPayDate(paydayId, payDate) {
 			const payday = requireOpenPayday(paydays, paydayId);
 			ensure(!isLockedPayday(payday), 'Received or finished paydays cannot move');
@@ -188,6 +232,10 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 		applyMissingDefaults(paydayId) {
 			const payday = requireOpenPayday(paydays, paydayId);
 			return applyMissingDefaultsToPayday(repos, payday);
+		},
+		setTitle(paydayId, title) {
+			const payday = requireOpenPayday(paydays, paydayId);
+			paydays.update(paydayId, { title: normalizeTitle(title, payday.scheduledDate) });
 		},
 		setNote(paydayId, note) {
 			requireOpenPayday(paydays, paydayId);

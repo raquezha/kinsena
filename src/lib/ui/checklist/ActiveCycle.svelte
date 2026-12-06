@@ -7,6 +7,7 @@
 	import PaydaySwitcher from '../payday/PaydaySwitcher.svelte';
 	import AddFab from './AddFab.svelte';
 	import AddItemSheet from './AddItemSheet.svelte';
+	import AddToPaydaySheet from './AddToPaydaySheet.svelte';
 	import Checklist from './Checklist.svelte';
 	import CustomAmountSheet from './CustomAmountSheet.svelte';
 	import CycleHeader from './CycleHeader.svelte';
@@ -92,6 +93,12 @@
 <FinishCheckSheet open={sheet === 'finish-check'} paydayId={view.payday.id} issues={finishIssues} />
 <ItemSheet item={editing} {destinations} ondelete={(item) => checklist.remove(item)} />
 <OtherPaydaySheet open={sheet === 'other'} />
+<AddToPaydaySheet
+	open={sheet === 'add-to-payday'}
+	{paydays}
+	activePaydayId={view.payday.id}
+	{currency}
+/>
 <SkipSheet item={skipping} {nextScheduledDate} />
 <CustomAmountSheet item={custom} />
 

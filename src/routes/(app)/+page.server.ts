@@ -75,11 +75,18 @@ export const actions: Actions = {
 	expected: formAction({ paydayId, salary: fields.amount }, (form, { paydays }) =>
 		paydays.setExpected(form.paydayId, form.salary)
 	),
+	addAmount: formAction(
+		{ paydayId, amount: fields.amount, cameFrom: fields.title },
+		(form, { paydays }) => paydays.addAmount(form.paydayId, form.amount, form.cameFrom)
+	),
 	payDate: formAction({ paydayId, payDate: fields.date }, (form, { paydays }) =>
 		paydays.setPayDate(form.paydayId, form.payDate)
 	),
 	resetPayDate: formAction({ paydayId }, (form, { paydays }) =>
 		paydays.resetPayDate(form.paydayId)
+	),
+	title: formAction({ paydayId, title: fields.title }, (form, { paydays }) =>
+		paydays.setTitle(form.paydayId, form.title)
 	),
 	note: formAction({ paydayId, note: fields.note }, (form, { paydays }) =>
 		paydays.setNote(form.paydayId, form.note)

@@ -15,7 +15,8 @@ const shotSuites = [
 	{ name: 'step2-shots', file: 'step2-shots.test.ts', port: 4308 },
 	{ name: 'step3-shots', file: 'step3-shots.test.ts', port: 4309 },
 	/** Isolated DB so finishing a payday cannot pollute checklist serial suites. */
-	{ name: 'activity-e2e', file: 'activity.test.ts', port: 4310 }
+	{ name: 'activity-e2e', file: 'activity.test.ts', port: 4310 },
+	{ name: 'payday-add-shots', file: 'payday-add-shots.test.ts', port: 4311 }
 ] as const;
 
 const shotFiles = shotSuites.map(({ file }) => `**/${file}`);

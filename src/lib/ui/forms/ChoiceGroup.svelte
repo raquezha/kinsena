@@ -4,7 +4,7 @@
 	let {
 		name,
 		legend,
-		value = '',
+		value = $bindable(''),
 		options,
 		required = false
 	}: {
@@ -27,6 +27,7 @@
 					value={option.value}
 					checked={option.value === value}
 					{required}
+					onchange={() => (value = option.value)}
 				/>
 				<span>{option.label}</span>
 			</label>

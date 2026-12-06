@@ -177,6 +177,20 @@ describe('payday service', () => {
 		expect(() => services.paydays.reopen(mid.payday.id)).toThrow('Only the most recent');
 	});
 
+	it('renames an open payday title', () => {
+		const id = services.paydays.createOther({
+			title: 'Bonus day',
+			date: '2026-11-20',
+			salary: '10,000'
+		});
+		services.paydays.setTitle(id, '13th month');
+		expect(services.paydays.view(id).payday.title).toBe('13th month');
+		services.paydays.setTitle(id, '  ');
+		expect(services.paydays.view(id).payday.title).toBe('November 20');
+		services.paydays.close(id);
+		expect(() => services.paydays.setTitle(id, 'Closed')).toThrow(DomainError);
+	});
+
 	it('creates an OTHER payday on a custom date', () => {
 		const id = services.paydays.createOther({ title: '', date: '2026-11-20', salary: '10,000' });
 		expect(services.paydays.view(id).payday).toMatchObject({
@@ -190,6 +204,36 @@ describe('payday service', () => {
 		expect(() =>
 			services.paydays.createOther({ title: 'Bad', date: '2026-11-31', salary: '' })
 		).toThrow(DomainError);
+	});
+
+	it('adds an amount onto expected or received salary for an open payday', () => {
+		services.settings.setSalaries('75,000', '80,000');
+		services.paydays.ensureUpcoming();
+		const mid = services.paydays.listOpen().find((payday) => payday.cadence === 'MID_MONTH')!;
+		const end = services.paydays.listOpen().find((payday) => payday.cadence === 'MONTH_END')!;
+
+		services.paydays.addAmount(mid.id, '25,000', '13th month');
+		expect(services.paydays.view(mid.id).payday).toMatchObject({
+			expectedAmount: 10_000_000,
+			note: '+₱25,000.00 — 13th month'
+		});
+
+		services.paydays.receive(end.id, '');
+		services.paydays.addAmount(end.id, '10,000.50');
+		expect(services.paydays.view(end.id).payday).toMatchObject({
+			receivedAmount: 9_000_050,
+			note: '+₱10,000.50 — salary'
+		});
+
+		services.paydays.addAmount(mid.id, '5,000', 'other job');
+		expect(services.paydays.view(mid.id).payday.note).toBe(
+			'+₱25,000.00 — 13th month\n+₱5,000.00 — other job'
+		);
+
+		expect(() => services.paydays.addAmount(mid.id, '')).toThrow('Enter an amount to add');
+		expect(() => services.paydays.addAmount(mid.id, '0')).toThrow('Enter an amount to add');
+		services.paydays.close(mid.id);
+		expect(() => services.paydays.addAmount(mid.id, '1,000')).toThrow(DomainError);
 	});
 
 	it('creates the following payday when none is open after this one', () => {
