@@ -118,7 +118,7 @@
 </section>
 
 <AddTemplateSheet open={sheet === 'new'} destinations={data.destinations} />
-<TemplateSheet template={editing} destinations={data.destinations} />
+<TemplateSheet template={editing} destinations={data.destinations} currency={data.currency} />
 <AddDestinationSheet open={sheet === 'place'} />
 <DestinationSheet destination={editingDestination} />
 

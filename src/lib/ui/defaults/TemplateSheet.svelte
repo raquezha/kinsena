@@ -2,31 +2,49 @@
 	import { enhance } from '$app/forms';
 	import { FormState } from '../../client/form-state.svelte.ts';
 	import { closeSheet } from '../../client/sheet-route.ts';
-	import { FUND_FROM_LABELS, FUND_FROMS } from '../../domain/fund-from.ts';
+	import { everyPaydayShares } from '../../domain/every-split.ts';
+	import { FUND_FROM_LABELS, FUND_FROMS, type FundFrom } from '../../domain/fund-from.ts';
 	import type { Destination, TemplateItem } from '../../domain/models.ts';
-	import { formatEdit } from '../../domain/money.ts';
+	import { formatEdit, formatMoney } from '../../domain/money.ts';
 	import ConfirmButton from '../checklist/ConfirmButton.svelte';
 	import DestinationSelect from '../checklist/DestinationSelect.svelte';
 	import Sheet from '../overlay/Sheet.svelte';
 	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
 	import IconPicker from './IconPicker.svelte';
+	import type { CurrencyCode } from '../../domain/currency.ts';
 
 	let {
 		template,
-		destinations
-	}: { template: TemplateItem | undefined; destinations: Destination[] } = $props();
+		destinations,
+		currency = 'PHP'
+	}: {
+		template: TemplateItem | undefined;
+		destinations: Destination[];
+		currency?: CurrencyCode;
+	} = $props();
 
 	const form = new FormState();
 	const archive = new FormState();
 	let shown: TemplateItem | undefined = $state();
 	let title = $state('');
 	let icon = $state<string | null>(null);
+	let fundFrom = $state('EVERY');
 	$effect(() => {
 		if (template) {
 			shown = template;
 			title = template.name;
 			icon = template.icon;
+			fundFrom = template.fundFrom;
 		}
+	});
+	const monthlySplit = $derived(
+		(fundFrom as FundFrom) === 'EVERY' && shown?.installmentCount === null
+	);
+	const perPaydayHint = $derived.by(() => {
+		if (!monthlySplit || !shown || shown.defaultAmount === null) return null;
+		const { mid, end } = everyPaydayShares(shown.defaultAmount);
+		if (mid === end) return `${formatMoney(mid, currency)} each payday`;
+		return `${formatMoney(mid, currency)} mid · ${formatMoney(end, currency)} end`;
 	});
 </script>
 
@@ -48,7 +66,7 @@
 				<input type="hidden" name="templateId" value={shown.id} />
 				<IconPicker bind:title bind:value={icon} />
 				<label class="field">
-					<span>Default amount</span>
+					<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
 					<input
 						class="input money"
 						name="amount"
@@ -56,9 +74,17 @@
 						autocomplete="off"
 						value={shown.defaultAmount === null ? '' : formatEdit(shown.defaultAmount)}
 					/>
+					{#if monthlySplit}
+						<small>
+							Split evenly across mid-month and month-end
+							{#if perPaydayHint}
+								· {perPaydayHint}
+							{/if}
+						</small>
+					{/if}
 				</label>
 				<label class="field">
-					<span>Minimum</span>
+					<span>{monthlySplit ? 'Monthly minimum' : 'Minimum'}</span>
 					<input
 						class="input money"
 						name="minimum"
@@ -95,7 +121,7 @@
 				<ChoiceGroup
 					name="fundFrom"
 					legend="Fund from"
-					value={shown.fundFrom}
+					bind:value={fundFrom}
 					options={FUND_FROMS.map((value) => ({
 						value,
 						label: FUND_FROM_LABELS[value]

@@ -3,7 +3,8 @@ import { dueDateInMonth, fromIsoDate, fundPaydayDate } from './calendar.ts';
 
 /**
  * Which payday a saved item is copied into.
- * EVERY is the old "any payday" rule: both the 15th and month-end.
+ * EVERY targets both mid-month and month-end; non-installment amounts are a
+ * monthly total split evenly across those two slots.
  */
 export const FUND_FROMS = ['BEFORE_DUE', 'MID_MONTH', 'MONTH_END', 'EVERY'] as const;
 
@@ -13,7 +14,7 @@ export const FUND_FROM_LABELS: Record<FundFrom, string> = {
 	BEFORE_DUE: 'Payday before due date',
 	MID_MONTH: 'Mid-month',
 	MONTH_END: 'Month end',
-	EVERY: 'Every payday'
+	EVERY: 'Every payday (split monthly)'
 };
 
 export function isFundFrom(value: string): value is FundFrom {

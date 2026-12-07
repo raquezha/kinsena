@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
+	import { everyPaydayShares } from '../../domain/every-split.ts';
 	import { FUND_FROM_LABELS } from '../../domain/fund-from.ts';
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
 	import type { Destination, TemplateItem } from '../../domain/models.ts';
@@ -25,9 +26,20 @@
 	const sheet = $derived(`saved-${template.id}`);
 	const icon = $derived(getRecurringIcon(template.name, destination?.kind, template.icon));
 	const brandIcon = $derived(template.resolvedBrandIcon ?? null);
-	const amountLabel = $derived(
-		template.defaultAmount === null ? 'Varies' : formatMoney(template.defaultAmount, currency)
+	const monthlySplit = $derived(
+		template.fundFrom === 'EVERY' && template.installmentCount === null
 	);
+	const amountLabel = $derived.by(() => {
+		if (template.defaultAmount === null) return 'Varies';
+		const monthly = formatMoney(template.defaultAmount, currency);
+		if (!monthlySplit) return monthly;
+		const { mid, end } = everyPaydayShares(template.defaultAmount);
+		const shares =
+			mid === end
+				? `${formatMoney(mid, currency)} each`
+				: `${formatMoney(mid, currency)} mid · ${formatMoney(end, currency)} end`;
+		return `${monthly}/mo · ${shares}`;
+	});
 	const scheduleLabel = $derived.by(() => {
 		const parts = [FUND_FROM_LABELS[template.fundFrom]];
 		if (template.dueDay) parts.push(`Due day ${template.dueDay}`);

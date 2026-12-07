@@ -1,3 +1,4 @@
+import { spawnAmountFromTemplate } from '../../domain/every-split.ts';
 import { dueDateForPayday, templateFitsPayday } from '../../domain/fund-from.ts';
 import { isReceived, type Payday, type TemplateItem } from '../../domain/models.ts';
 import { formatEdit } from '../../domain/money.ts';
@@ -5,18 +6,18 @@ import type { NewRouteItem, Repositories } from '../ports.ts';
 
 export function itemFromTemplate(
 	template: TemplateItem,
-	paydayId: number,
+	payday: Pick<Payday, 'id' | 'cadence'>,
 	dueDate: string | null,
 	sortOrder: number
 ): NewRouteItem {
-	const amount = template.defaultAmount;
+	const { fullAmount, minimumAmount } = spawnAmountFromTemplate(template, payday.cadence);
 	return {
-		paydayId,
+		paydayId: payday.id,
 		destinationId: template.destinationId,
 		name: template.name,
-		fullAmount: amount ?? 0,
-		fullAmountExpr: amount === null ? '' : formatEdit(amount),
-		minimumAmount: template.minimumAmount,
+		fullAmount: fullAmount ?? 0,
+		fullAmountExpr: fullAmount === null ? '' : formatEdit(fullAmount),
+		minimumAmount,
 		chosenAmount: 0,
 		decision: 'PENDING',
 		decisionReason: null,
@@ -92,7 +93,7 @@ export function applyMissingDefaultsToPayday(
 			continue;
 		}
 		const dueDate = dueDateForPayday(template, payday);
-		repos.items.add(itemFromTemplate(template, payday.id, dueDate, ++order));
+		repos.items.add(itemFromTemplate(template, payday, dueDate, ++order));
 		added += 1;
 	}
 	return { added, alreadyPresent, skippedByRule };
@@ -107,6 +108,6 @@ export function applyTemplateToUpcoming(
 		if (!shouldSpawnTemplate(repos, template, payday)) continue;
 		const dueDate = dueDateForPayday(template, payday);
 		const sortOrder = repos.items.maxSortOrder(payday.id) + 1;
-		repos.items.add(itemFromTemplate(template, payday.id, dueDate, sortOrder));
+		repos.items.add(itemFromTemplate(template, payday, dueDate, sortOrder));
 	}
 }

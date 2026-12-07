@@ -15,7 +15,10 @@ export interface Destination {
 export interface TemplateItem {
 	id: number;
 	name: string;
-	/** null means the amount varies each payday. */
+	/**
+	 * null means the amount varies each payday.
+	 * For EVERY (non-installment), this is the monthly total split across mid + end.
+	 */
 	defaultAmount: Cents | null;
 	minimumAmount: Cents | null;
 	dueDay: number | null;

@@ -78,7 +78,7 @@ export async function addDefault(page: Page, name: string, amount = ''): Promise
 	await page.getByRole('link', { name: 'Add item' }).click();
 	const dialog = sheet(page, 'New saved item');
 	await dialog.getByLabel('Name').fill(name);
-	await dialog.getByRole('textbox', { name: /^Default amount/ }).fill(amount);
+	await dialog.getByRole('textbox', { name: /^(Monthly|Default) amount/ }).fill(amount);
 	await dialog.getByRole('button', { name: 'Save item' }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByText(name, { exact: true }).first()).toBeVisible();

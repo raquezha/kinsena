@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { FormState } from '../../client/form-state.svelte.ts';
 	import { closeSheet } from '../../client/sheet-route.ts';
-	import { FUND_FROM_LABELS, FUND_FROMS } from '../../domain/fund-from.ts';
+	import { FUND_FROM_LABELS, FUND_FROMS, type FundFrom } from '../../domain/fund-from.ts';
 	import type { Destination } from '../../domain/models.ts';
 	import DestinationSelect from '../checklist/DestinationSelect.svelte';
 	import Sheet from '../overlay/Sheet.svelte';
@@ -13,12 +13,19 @@
 	const form = new FormState();
 	let title = $state('');
 	let icon = $state<string | null>(null);
+	let fundFrom = $state('EVERY');
+	let installmentCount = $state('');
 	$effect(() => {
 		if (open) {
 			title = '';
 			icon = null;
+			fundFrom = 'EVERY';
+			installmentCount = '';
 		}
 	});
+	const monthlySplit = $derived(
+		(fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() === ''
+	);
 </script>
 
 <Sheet
@@ -31,12 +38,18 @@
 	<form method="POST" action="?/add" class="stack" use:enhance={form.enhance({ success: 'Saved' })}>
 		<IconPicker bind:title bind:value={icon} />
 		<label class="field">
-			<span>Default amount</span>
+			<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
 			<input class="input money" name="amount" inputmode="decimal" autocomplete="off" />
-			<small>Leave blank for bills that change every time.</small>
+			{#if monthlySplit}
+				<small
+					>Monthly total — split evenly across mid-month and month-end. Leave blank if it varies.</small
+				>
+			{:else}
+				<small>Leave blank for bills that change every time.</small>
+			{/if}
 		</label>
 		<label class="field">
-			<span>Minimum</span>
+			<span>{monthlySplit ? 'Monthly minimum' : 'Minimum'}</span>
 			<input class="input money" name="minimum" inputmode="decimal" autocomplete="off" />
 		</label>
 		<label class="field">
@@ -51,13 +64,20 @@
 				inputmode="numeric"
 				maxlength="3"
 				placeholder="e.g. 6"
+				bind:value={installmentCount}
 			/>
-			<small>Fixed N payments of that amount. Leave blank for a normal recurring item.</small>
+			<small>
+				{#if (fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() !== ''}
+					Installment + Every payday uses the full amount once per month (not split).
+				{:else}
+					Fixed N payments of that amount. Leave blank for a normal recurring item.
+				{/if}
+			</small>
 		</label>
 		<ChoiceGroup
 			name="fundFrom"
 			legend="Fund from"
-			value="EVERY"
+			bind:value={fundFrom}
 			options={FUND_FROMS.map((value) => ({
 				value,
 				label: FUND_FROM_LABELS[value]
