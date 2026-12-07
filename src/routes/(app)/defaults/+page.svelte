@@ -9,6 +9,7 @@
 	import DestinationRow from '#lib/ui/defaults/DestinationRow.svelte';
 	import DestinationSheet from '#lib/ui/defaults/DestinationSheet.svelte';
 	import Icon from '#lib/ui/icons/Icon.svelte';
+	import RefreshButton from '#lib/ui/layout/RefreshButton.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -44,6 +45,7 @@
 
 <header class="defaults-header">
 	<div class="actions">
+		<RefreshButton />
 		<a
 			class="button destination"
 			href={sheetHref('place')}

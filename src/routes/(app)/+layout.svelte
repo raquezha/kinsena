@@ -5,6 +5,7 @@
 	import { shortcutFor } from '#lib/client/shortcuts.ts';
 	import { undoStack } from '#lib/client/undo.svelte.ts';
 	import AppNav from '#lib/ui/layout/AppNav.svelte';
+	import PullToRefresh from '#lib/ui/layout/PullToRefresh.svelte';
 	import Toaster from '#lib/ui/layout/Toaster.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -64,7 +65,9 @@
 <div class="shell" class:sidebar-collapsed={sidebarCollapsed}>
 	<AppNav version={data.version} paydays={data.openPaydays} bind:collapsed={sidebarCollapsed} />
 	<main class="content">
-		{@render children()}
+		<PullToRefresh>
+			{@render children()}
+		</PullToRefresh>
 	</main>
 	<Toaster />
 </div>

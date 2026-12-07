@@ -2,6 +2,7 @@
 	import { openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import { isReceived, type Payday } from '../../domain/models.ts';
 	import Icon from '../icons/Icon.svelte';
+	import RefreshButton from '../layout/RefreshButton.svelte';
 
 	let { payday, arrivalNote = null }: { payday: Payday; arrivalNote?: string | null } = $props();
 
@@ -40,6 +41,7 @@
 		<a class="button add" href={sheetHref('add')} onclick={open('add')} data-sveltekit-noscroll>
 			<Icon name="plus" size={18} /> Add item <kbd class="kbd">n</kbd>
 		</a>
+		<RefreshButton />
 		<a
 			class="button icon-only"
 			href={sheetHref('cycle')}
