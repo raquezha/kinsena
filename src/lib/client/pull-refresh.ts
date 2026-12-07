@@ -3,20 +3,24 @@
 export const PULL_THRESHOLD_PX = 72;
 export const PULL_MAX_PX = 112;
 
+type PullTarget = {
+	closest?: (selectors: string) => unknown;
+};
+
 export function canStartPull(input: {
 	scrollY: number;
 	touches: number;
 	sheetOpen: boolean;
 	busy: boolean;
-	target: EventTarget | null;
+	target: PullTarget | EventTarget | null;
 }): boolean {
 	if (input.busy || input.sheetOpen || input.touches !== 1) return false;
 	if (input.scrollY > 1) return false;
 	const el =
-		input.target && typeof (input.target as { closest?: unknown }).closest === 'function'
-			? (input.target as Element)
+		input.target && typeof (input.target as PullTarget).closest === 'function'
+			? (input.target as PullTarget)
 			: null;
-	if (!el) return true;
+	if (!el?.closest) return true;
 	if (el.closest('dialog[open], input, textarea, select, [data-no-pull]')) return false;
 	return true;
 }
