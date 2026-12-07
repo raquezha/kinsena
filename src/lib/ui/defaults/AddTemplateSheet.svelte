@@ -41,9 +41,9 @@
 			<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
 			<input class="input money" name="amount" inputmode="decimal" autocomplete="off" />
 			{#if monthlySplit}
-				<small
-					>Monthly total — split evenly across mid-month and month-end. Leave blank if it varies.</small
-				>
+				<small>
+					Monthly total — split evenly across mid-month and month-end. Leave blank if it varies.
+				</small>
 			{:else}
 				<small>Leave blank for bills that change every time.</small>
 			{/if}
