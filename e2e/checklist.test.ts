@@ -29,14 +29,15 @@ test('copies defaults into the upcoming payday and tracks planned amounts', asyn
 	await addDefault(page, 'Rent', '12,000');
 	await addDefault(page, 'Electricity');
 	await page.goto('/');
-	await expect(row(page, 'Rent')).toContainText('₱12,000.00');
+	// EVERY monthly total splits across mid + end (₱12,000 → ₱6,000 here).
+	await expect(row(page, 'Rent')).toContainText('₱6,000.00');
 	await expect(row(page, 'Electricity')).toContainText('Set amount');
 	await expect(page.getByRole('note')).toContainText('1 amount missing');
 
 	await addItem(page, 'Groceries', '10,538.91 + 3403');
 	await expect(row(page, 'Groceries')).toContainText('₱13,941.91');
 	const summary = page.getByRole('region', { name: 'Payday summary' });
-	await expect(summary).toContainText('₱25,941.91');
+	await expect(summary).toContainText('₱19,941.91');
 });
 
 test('enters routing mode, decides amounts, and marks items routed with undo', async ({ page }) => {
@@ -166,5 +167,5 @@ test('changes the currency symbol', async ({ page }) => {
 	await page.getByRole('radio', { name: /\$ USD/ }).check();
 	await expect(page.getByRole('status')).toContainText('Currency updated');
 	await nav(page, 'Active').click();
-	await expect(row(page, 'Rent')).toContainText('$12,000.00');
+	await expect(row(page, 'Rent')).toContainText('$6,000.00');
 });

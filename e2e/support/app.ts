@@ -44,6 +44,7 @@ export function row(page: Page, name: string): Locator {
 /** Opens the item editor sheet (card has both Edit and Open links). */
 export async function openItem(page: Page, name: string): Promise<Locator> {
 	await row(page, name)
+		.first()
 		.getByRole('link', { name: `Edit ${name}` })
 		.click();
 	const dialog = sheet(page, name);
@@ -180,10 +181,15 @@ export async function ensureEmptyOpenList(page: Page): Promise<void> {
 		const names = await openRowNames(page);
 		if (names.length === 0) break;
 		const name = names[0]!;
+		const beforeCount = names.filter((entry) => entry === name).length;
 		const dialog = await openItem(page, name);
 		await dialog.getByRole('button', { name: 'Delete' }).click();
 		await expect(dialog).toBeHidden();
-		await expect.poll(async () => openRowNames(page), { timeout: 10_000 }).not.toContain(name);
+		await expect
+			.poll(async () => (await openRowNames(page)).filter((entry) => entry === name).length, {
+				timeout: 10_000
+			})
+			.toBe(beforeCount - 1);
 	}
 	await clearToasts(page);
 }
