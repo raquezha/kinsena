@@ -29,7 +29,8 @@ const templateFields = {
 	dueDay: fields.dueDay,
 	fundFrom: fields.fundFrom,
 	destinationId: fields.optionalId,
-	installmentCount: fields.dueDay,
+	installmentCount: fields.count,
+	installmentsCompleted: fields.count,
 	icon: fields.icon
 };
 

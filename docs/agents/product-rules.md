@@ -11,7 +11,7 @@ Condensed durable behavior. Prefer these over session notes.
 ## Defaults
 
 - Recurring templates can be paused (`isActive = false`); paused templates do not spawn into new paydays.
-- `EVERY` (non-installment): `defaultAmount` / `minimumAmount` are monthly totals, split evenly onto mid-month and month-end (shares always sum to the monthly cents).
+- `EVERY` (non-installment): `defaultAmount` / `minimumAmount` are monthly totals, split evenly onto mid-month and month-end (shares always sum to the monthly cents). Migration `0011_every_monthly_amounts` doubles older per-payday EVERY amounts once and reseeds open PENDING spawned rows.
 - Fixed-N installments: X = default amount; stop when completed reaches N; `EVERY` spawns at most once per calendar month per template (full X, not split).
 - “Add missing defaults” applies templates to the current open payday with existing gates (`hasTemplate`, fund-from fit, installment remaining).
 

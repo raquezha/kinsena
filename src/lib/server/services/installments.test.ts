@@ -134,4 +134,97 @@ describe('fixed-N installments', () => {
 			0
 		);
 	});
+
+	it('creates and updates already-paid progress within installment bounds', () => {
+		const services = createServices(
+			createMemoryRepositories(),
+			'test-passphrase-16c',
+			createTestClock()
+		);
+		const id = services.templates.add({
+			name: 'Phone',
+			amount: '1,000',
+			minimum: '',
+			dueDay: '',
+			fundFrom: 'MID_MONTH',
+			destinationId: null,
+			installmentCount: '21',
+			installmentsCompleted: '15',
+			applyToOpen: false
+		});
+		expect(services.templates.list().find((entry) => entry.id === id)?.installmentsCompleted).toBe(
+			15
+		);
+
+		services.templates.update(id, {
+			name: 'Phone',
+			amount: '1,000',
+			minimum: '',
+			dueDay: '',
+			fundFrom: 'MID_MONTH',
+			destinationId: null,
+			installmentCount: '21',
+			installmentsCompleted: '16'
+		});
+		expect(services.templates.list().find((entry) => entry.id === id)?.installmentsCompleted).toBe(
+			16
+		);
+
+		services.templates.update(id, {
+			name: 'Phone',
+			amount: '1,000',
+			minimum: '',
+			dueDay: '',
+			fundFrom: 'EVERY',
+			destinationId: null,
+			installmentCount: '',
+			installmentsCompleted: '16'
+		});
+		const cleared = services.templates.list().find((entry) => entry.id === id)!;
+		expect(cleared.installmentCount).toBeNull();
+		expect(cleared.installmentsCompleted).toBe(0);
+	});
+
+	it('rejects already-paid above installment count', () => {
+		const services = createServices(
+			createMemoryRepositories(),
+			'test-passphrase-16c',
+			createTestClock()
+		);
+		expect(() =>
+			services.templates.add({
+				name: 'Phone',
+				amount: '1,000',
+				minimum: '',
+				dueDay: '',
+				fundFrom: 'MID_MONTH',
+				destinationId: null,
+				installmentCount: '6',
+				installmentsCompleted: '7',
+				applyToOpen: false
+			})
+		).toThrow(/already paid/i);
+	});
+
+	it('skips spawning when already paid meets installment count', () => {
+		const services = createServices(
+			createMemoryRepositories(),
+			'test-passphrase-16c',
+			createTestClock()
+		);
+		services.paydays.ensureUpcoming();
+		const mid = services.paydays.active()!.payday;
+		const id = services.templates.add({
+			name: 'Done plan',
+			amount: '500',
+			minimum: '',
+			dueDay: '',
+			fundFrom: 'MID_MONTH',
+			destinationId: null,
+			installmentCount: '3',
+			installmentsCompleted: '3',
+			applyToOpen: true
+		});
+		expect(services.paydays.view(mid.id).items.some((item) => item.templateId === id)).toBe(false);
+	});
 });

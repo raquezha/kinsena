@@ -15,17 +15,39 @@
 	let icon = $state<string | null>(null);
 	let fundFrom = $state('EVERY');
 	let installmentCount = $state('');
+	let installmentsCompleted = $state('');
 	$effect(() => {
 		if (open) {
 			title = '';
 			icon = null;
 			fundFrom = 'EVERY';
 			installmentCount = '';
+			installmentsCompleted = '';
 		}
 	});
 	const monthlySplit = $derived(
 		(fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() === ''
 	);
+	const isInstallment = $derived(installmentCount.trim() !== '');
+	const installmentCap = $derived.by(() => {
+		const n = Number(installmentCount.trim());
+		return Number.isInteger(n) && n >= 1 ? n : null;
+	});
+
+	function clampAlreadyPaid() {
+		if (installmentCap === null) return;
+		const text = installmentsCompleted.trim();
+		if (text === '') return;
+		const n = Number(text);
+		if (!Number.isInteger(n)) return;
+		if (n > installmentCap) installmentsCompleted = String(installmentCap);
+		else if (n < 0) installmentsCompleted = '0';
+	}
+
+	$effect(() => {
+		void installmentCount;
+		clampAlreadyPaid();
+	});
 </script>
 
 <Sheet
@@ -67,13 +89,27 @@
 				bind:value={installmentCount}
 			/>
 			<small>
-				{#if (fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() !== ''}
+				{#if (fundFrom as FundFrom) === 'EVERY' && isInstallment}
 					Installment + Every payday uses the full amount once per month (not split).
 				{:else}
 					Fixed N payments of that amount. Leave blank for a normal recurring item.
 				{/if}
 			</small>
 		</label>
+		{#if isInstallment}
+			<label class="field">
+				<span>Already paid</span>
+				<input
+					class="input"
+					name="installmentsCompleted"
+					inputmode="numeric"
+					maxlength="3"
+					placeholder="0"
+					bind:value={installmentsCompleted}
+				/>
+				<small>Start at e.g. 15 of 21 if some payments already happened.</small>
+			</label>
+		{/if}
 		<ChoiceGroup
 			name="fundFrom"
 			legend="Fund from"

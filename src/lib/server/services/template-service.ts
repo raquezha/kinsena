@@ -16,6 +16,8 @@ export interface TemplateInput {
 	destinationId: number | null;
 	/** Blank = not an installment plan. */
 	installmentCount?: string;
+	/** Already paid toward installmentCount. Ignored when not an installment plan. */
+	installmentsCompleted?: string;
 	/** When adding: copy into matching open paydays if missing. Default true. */
 	applyToOpen?: boolean;
 	/** null/auto = keyword inference; category key or brand:<key>. */
@@ -46,6 +48,19 @@ function parseInstallmentCount(raw: string | null | undefined): number | null {
 	return value;
 }
 
+function parseInstallmentsCompleted(
+	raw: string | null | undefined,
+	installmentCount: number | null
+): number {
+	if (installmentCount === null) return 0;
+	const text = (raw ?? '').trim();
+	if (text === '') return 0;
+	const value = Number(text);
+	ensure(Number.isInteger(value) && value >= 0, 'Already paid must be 0 or more');
+	ensure(value <= installmentCount, 'Already paid cannot exceed installments');
+	return value;
+}
+
 function parsed(input: TemplateInput) {
 	const defaultAmount = parseOptionalAmount(input.amount);
 	const minimumAmount = parseOptionalAmount(input.minimum);
@@ -64,6 +79,10 @@ function parsed(input: TemplateInput) {
 		fundFrom: input.fundFrom,
 		destinationId: input.destinationId,
 		installmentCount,
+		installmentsCompleted: parseInstallmentsCompleted(
+			input.installmentsCompleted,
+			installmentCount
+		),
 		icon: parseStoredIcon(input.icon)
 	};
 }
@@ -76,7 +95,6 @@ export function createTemplateService(repos: Repositories, clock: Clock): Templa
 			const fields = parsed(input);
 			const id = templates.add({
 				...fields,
-				installmentsCompleted: 0,
 				isActive: true,
 				createdAt: clock.now().getTime()
 			});

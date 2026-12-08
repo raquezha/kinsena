@@ -29,22 +29,44 @@
 	let title = $state('');
 	let icon = $state<string | null>(null);
 	let fundFrom = $state('EVERY');
+	let installmentCount = $state('');
+	let installmentsCompleted = $state('');
 	$effect(() => {
 		if (template) {
 			shown = template;
 			title = template.name;
 			icon = template.icon;
 			fundFrom = template.fundFrom;
+			installmentCount = template.installmentCount?.toString() ?? '';
+			installmentsCompleted = template.installmentsCompleted.toString();
 		}
 	});
-	const monthlySplit = $derived(
-		(fundFrom as FundFrom) === 'EVERY' && shown?.installmentCount === null
-	);
+	const isInstallment = $derived(installmentCount.trim() !== '');
+	const monthlySplit = $derived((fundFrom as FundFrom) === 'EVERY' && !isInstallment);
+	const installmentCap = $derived.by(() => {
+		const n = Number(installmentCount.trim());
+		return Number.isInteger(n) && n >= 1 ? n : null;
+	});
 	const perPaydayHint = $derived.by(() => {
 		if (!monthlySplit || !shown || shown.defaultAmount === null) return null;
 		const { mid, end } = everyPaydayShares(shown.defaultAmount);
 		if (mid === end) return `${formatMoney(mid, currency)} each payday`;
 		return `${formatMoney(mid, currency)} mid · ${formatMoney(end, currency)} end`;
+	});
+
+	function clampAlreadyPaid() {
+		if (installmentCap === null) return;
+		const text = installmentsCompleted.trim();
+		if (text === '') return;
+		const n = Number(text);
+		if (!Number.isInteger(n)) return;
+		if (n > installmentCap) installmentsCompleted = String(installmentCap);
+		else if (n < 0) installmentsCompleted = '0';
+	}
+
+	$effect(() => {
+		void installmentCount;
+		clampAlreadyPaid();
 	});
 </script>
 
@@ -110,14 +132,34 @@
 						name="installmentCount"
 						inputmode="numeric"
 						maxlength="3"
-						value={shown.installmentCount ?? ''}
+						bind:value={installmentCount}
 					/>
-					{#if shown.installmentCount !== null}
-						<small>{shown.installmentsCompleted} of {shown.installmentCount} paid</small>
-					{:else}
-						<small>Fixed N payments of that amount. Leave blank for a normal recurring item.</small>
-					{/if}
+					<small>
+						{#if (fundFrom as FundFrom) === 'EVERY' && isInstallment}
+							Installment + Every payday uses the full amount once per month (not split).
+						{:else if isInstallment}
+							Fixed N payments of that amount.
+						{:else}
+							Fixed N payments of that amount. Leave blank for a normal recurring item.
+						{/if}
+					</small>
 				</label>
+				{#if isInstallment}
+					<label class="field">
+						<span>Already paid</span>
+						<input
+							class="input"
+							name="installmentsCompleted"
+							inputmode="numeric"
+							maxlength="3"
+							bind:value={installmentsCompleted}
+						/>
+						<small>
+							{installmentsCompleted.trim() || '0'} of {installmentCount.trim()} paid — edit if the
+							plan already started.
+						</small>
+					</label>
+				{/if}
 				<ChoiceGroup
 					name="fundFrom"
 					legend="Fund from"

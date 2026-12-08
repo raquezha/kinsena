@@ -36,6 +36,8 @@ export const fields = {
 		.default(''),
 	date: text(32),
 	dueDay: text(2),
+	/** Installment count / already-paid count (up to 3 digits). */
+	count: text(3),
 	cadence: z.enum(PAYDAY_CADENCES).default('OTHER'),
 	fundFrom: z.enum(FUND_FROMS).default('BEFORE_DUE'),
 	decision: z.enum(DECISIONS),

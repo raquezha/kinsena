@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
@@ -11,6 +11,7 @@ import { migrateDatabase } from './migrate.ts';
 import { summarize } from '../../domain/summary.ts';
 
 const MIGRATIONS = resolve('drizzle');
+const EVERY_MONTHLY_SQL = resolve('drizzle/0011_every_monthly_amounts.sql');
 
 function fixtureDb(schemaSql: string): string {
 	const path = join(mkdtempSync(join(tmpdir(), 'kinsena-migrate-')), 'kinsena.db');
@@ -63,7 +64,8 @@ describe('database migration', () => {
 				{
 					id: 1,
 					name: 'Rent',
-					defaultAmount: 1_850_050,
+					// 0011 doubles EVERY non-installment per-payday → monthly.
+					defaultAmount: 3_700_100,
 					minimumAmount: null,
 					dueDay: null,
 					fundFrom: 'EVERY',
@@ -119,13 +121,14 @@ describe('database migration', () => {
 		for (let run = 0; run < 2; run++) {
 			const { handle, repos } = openMigrated(path);
 			const [rent, variable] = repos.templates.listActive();
-			expect(rent?.defaultAmount).toBe(1_850_050);
+			expect(rent?.defaultAmount).toBe(3_700_100);
 			expect(variable?.defaultAmount).toBeNull();
 			const payday = repos.paydays.listOpen()[0];
 			expect(payday?.expectedAmount).toBe(7_500_000);
 			expect(payday?.receivedAmount).toBe(7_500_000);
 			expect(payday?.receivedAt).toBe('2026-10-15');
 			const items = repos.items.listByPayday(payday?.id ?? 0);
+			// Legacy cycle_items had no template_id, so open rows stay as stored.
 			expect(items[0]?.fullAmount).toBe(1_850_050);
 			expect(items[0]?.decision).toBe('PENDING');
 			expect(summarize(payday!, items).salary).toBe(7_500_000);
@@ -134,5 +137,72 @@ describe('database migration', () => {
 			expect(isFloatingColumn(handle.sqlite, 'route_items', 'full_amount')).toBe(false);
 			handle.close();
 		}
+	});
+
+	it('doubles EVERY non-installment amounts and reseeds open pending mid/end shares', () => {
+		const { handle, repos } = openMigrated(':memory:');
+		const now = 1;
+		handle.sqlite
+			.prepare(
+				`INSERT INTO template_items
+					(id, name, default_amount, minimum_amount, fund_from, installment_count,
+					 installments_completed, is_active, is_archived, created_at, cadence)
+				 VALUES
+					(10, 'Rent', 200000, 40000, 'EVERY', NULL, 0, 1, 0, ?, 'ANY'),
+					(11, 'Phone plan', 500000, NULL, 'EVERY', 10, 2, 1, 0, ?, 'ANY'),
+					(12, 'Mid only', 300000, NULL, 'MID_MONTH', NULL, 0, 1, 0, ?, 'ANY')`
+			)
+			.run(now, now, now);
+		handle.sqlite
+			.prepare(
+				`INSERT INTO paydays
+					(id, title, cadence, scheduled_date, pay_date, is_closed, created_at)
+				 VALUES
+					(20, 'Mid', 'MID_MONTH', '2026-12-15', '2026-12-15', 0, ?),
+					(21, 'End', 'MONTH_END', '2026-12-31', '2026-12-31', 0, ?),
+					(22, 'Done', 'MID_MONTH', '2026-11-15', '2026-11-15', 1, ?)`
+			)
+			.run(now, now, now);
+		handle.sqlite
+			.prepare(
+				`INSERT INTO route_items
+					(id, payday_id, name, full_amount, minimum_amount, chosen_amount, decision,
+					 is_done, sort_order, template_id)
+				 VALUES
+					(30, 20, 'Rent', 100000, 20000, 0, 'PENDING', 0, 0, 10),
+					(31, 21, 'Rent', 100000, 20000, 0, 'PENDING', 0, 0, 10),
+					(32, 22, 'Rent', 200000, 40000, 200000, 'FULL', 1, 0, 10),
+					(33, 20, 'Phone plan', 500000, NULL, 0, 'PENDING', 0, 1, 11)`
+			)
+			.run();
+
+		for (const statement of readFileSync(EVERY_MONTHLY_SQL, 'utf8').split('--> statement-breakpoint')) {
+			const sql = statement.trim();
+			if (sql) handle.sqlite.exec(sql);
+		}
+
+		const [rent, phone, midOnly] = [10, 11, 12].map(
+			(id) => repos.templates.listActive().find((t) => t.id === id)!
+		);
+		expect(rent.defaultAmount).toBe(400_000);
+		expect(rent.minimumAmount).toBe(80_000);
+		expect(phone.defaultAmount).toBe(500_000);
+		expect(midOnly.defaultAmount).toBe(300_000);
+
+		expect(repos.items.listByPayday(20).find((i) => i.id === 30)).toMatchObject({
+			fullAmount: 200_000,
+			minimumAmount: 40_000
+		});
+		expect(repos.items.listByPayday(21).find((i) => i.id === 31)).toMatchObject({
+			fullAmount: 200_000,
+			minimumAmount: 40_000
+		});
+		expect(repos.items.listByPayday(22).find((i) => i.id === 32)).toMatchObject({
+			fullAmount: 200_000,
+			minimumAmount: 40_000,
+			decision: 'FULL'
+		});
+		expect(repos.items.listByPayday(20).find((i) => i.id === 33)?.fullAmount).toBe(500_000);
+		handle.close();
 	});
 });
