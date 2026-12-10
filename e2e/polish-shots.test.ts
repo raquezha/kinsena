@@ -156,7 +156,9 @@ test('captures every screen and state for visual review', async ({ page }) => {
 			await page.keyboard.press('Escape');
 			await expect(sheet(page, 'Custom amount')).toBeHidden();
 
-			await row(page, 'Card statement').getByRole('button', { name: 'Skip' }).click();
+			const card = row(page, 'Card statement');
+			await card.getByRole('button', { name: 'More routing actions for Card statement' }).click();
+			await card.getByRole('menuitem', { name: 'Skip' }).click();
 			const skip = sheet(page, /Skip Card statement/);
 			await expect(skip).toBeVisible();
 			await expect(skip.getByRole('status')).toBeVisible();

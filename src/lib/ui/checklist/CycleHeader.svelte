@@ -36,11 +36,9 @@
 			title="Add money in (i)"
 			data-sveltekit-noscroll
 		>
-			{#if received}
-				<Icon name="plus" size={18} /> Add money
-			{:else}
-				Add money in <kbd class="kbd">i</kbd>
-			{/if}
+			{#if received}<Icon name="plus" size={18} />{/if}
+			Add money in
+			{#if !received}<kbd class="kbd">i</kbd>{/if}
 		</a>
 		<a class="button add" href={sheetHref('add')} onclick={open('add')} data-sveltekit-noscroll>
 			<Icon name="plus" size={18} /> Add item <kbd class="kbd">n</kbd>

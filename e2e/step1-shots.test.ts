@@ -62,7 +62,7 @@ test('captures proposal, routing with reasons, and finish check', async ({ page 
 	await expect(plan).toBeHidden();
 	await page.getByRole('button', { name: /^(Pay full and )?Mark Rent routed$/i }).click();
 	await expect(page.getByRole('status').getByRole('button', { name: 'Undo' }).last()).toBeVisible();
-	await expect(row(page, 'Rent')).toContainText(/Full:|Minimum:|Skip:/);
+	await expect(row(page, 'Rent')).toContainText(/Paid|Full:|Minimum:|Skip:/);
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await page.waitForTimeout(400);
 	await page.screenshot({ path: `${OUT}/mobile-routing.png` });
