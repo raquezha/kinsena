@@ -116,7 +116,7 @@
 	}
 
 	.sync-button {
-		min-height: 2.5rem;
+		min-height: var(--tap);
 		padding-inline: var(--space-4);
 		border-color: var(--accent);
 		color: var(--accent);
@@ -134,7 +134,7 @@
 		width: min(92vw, 24rem);
 		max-height: 86dvh;
 		margin: auto;
-		padding: var(--space-5);
+		padding: var(--space-6);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);
 		background: var(--surface-raised);
@@ -147,13 +147,13 @@
 	}
 
 	h2 {
-		margin: 0 0 var(--space-3);
+		margin: 0 0 var(--space-4);
 		font-size: var(--text-lg);
 	}
 
 	.rows {
 		margin: 0;
-		padding: var(--space-2) 0;
+		padding: var(--space-1) 0;
 		list-style: none;
 		border-top: 1px solid var(--border-subtle);
 		border-bottom: 1px solid var(--border-subtle);
@@ -162,11 +162,11 @@
 	}
 
 	.row {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: baseline;
-		justify-content: space-between;
 		gap: var(--space-3);
-		padding: 0.55rem 0;
+		padding: 0.8rem 0;
 		font-size: var(--text-sm);
 	}
 
@@ -207,10 +207,9 @@
 	}
 
 	.buttons {
-		display: flex;
-		justify-content: flex-end;
-		align-items: center;
-		gap: var(--space-2);
-		margin-top: var(--space-4);
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-3);
+		margin-top: var(--space-5);
 	}
 </style>

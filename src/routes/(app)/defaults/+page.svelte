@@ -49,17 +49,6 @@
 		<RefreshButton />
 		<SyncDefaults preview={data.sync} />
 		<a
-			class="button destination"
-			href={sheetHref('place')}
-			data-sveltekit-noscroll
-			onclick={openNewDestination}
-			aria-label="Add destination"
-			title="Add destination"
-		>
-			<Icon name="plus" size={18} />
-			<span class="destination-label">Add destination</span>
-		</a>
-		<a
 			class="button primary add-item"
 			href={sheetHref('new')}
 			data-sveltekit-noscroll
@@ -103,7 +92,15 @@
 <section class="block">
 	<h2>Accounts and billers</h2>
 	{#if data.destinations.length === 0}
-		<p class="empty" in:fade>Add a bank account or biller so you can route salary to it.</p>
+		<a
+			class="empty empty-add"
+			aria-label="Add destination"
+			href={sheetHref('place')}
+			data-sveltekit-noscroll
+			onclick={openNewDestination}
+		>
+			Add a bank account or biller so you can route salary to it.
+		</a>
 	{:else}
 		<ul class="saved places">
 			{#each data.destinations as destination (destination.id)}
@@ -116,6 +113,16 @@
 				</li>
 			{/each}
 		</ul>
+		<a
+			class="add-slot add-destination"
+			aria-label="Add destination"
+			href={sheetHref('place')}
+			data-sveltekit-noscroll
+			onclick={openNewDestination}
+		>
+			<Icon name="plus" size={18} />
+			<span>Add account or biller</span>
+		</a>
 	{/if}
 </section>
 
@@ -128,7 +135,7 @@
 	.defaults-header {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
+		gap: var(--space-5);
 		margin-bottom: var(--space-8);
 	}
 
@@ -136,34 +143,16 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: var(--space-2);
+		gap: var(--space-3);
 	}
 
 	.actions :global(.refresh) {
 		margin-right: auto;
 	}
 
-	.actions :global(.label) {
+	.actions :global(.label),
+	.add-item {
 		white-space: nowrap;
-	}
-
-	.destination {
-		width: var(--tap);
-		min-width: var(--tap);
-		padding-inline: 0;
-		justify-content: center;
-	}
-
-	.destination-label {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 
 	.copy h1 {
@@ -191,6 +180,11 @@
 		font-size: 1.45rem;
 	}
 
+	.empty-add {
+		display: block;
+		text-decoration: none;
+	}
+
 	.saved {
 		list-style: none;
 		margin: 0;
@@ -207,6 +201,10 @@
 		border-radius: var(--radius-lg);
 		color: var(--text-muted);
 		text-align: center;
+	}
+
+	.add-destination {
+		margin-top: 0.75rem;
 	}
 
 	.add-slot-item {
@@ -253,35 +251,15 @@
 		.actions {
 			order: 2;
 			flex: none;
-			flex-direction: column-reverse;
-			align-items: stretch;
-			justify-content: flex-start;
-			gap: 0.5rem;
+			flex-direction: row;
+			align-items: center;
+			justify-content: flex-end;
+			gap: var(--space-3);
 		}
 
 		.copy {
 			order: 1;
 			min-width: 0;
-		}
-
-		.destination {
-			width: auto;
-			min-width: 0;
-			padding-inline: var(--space-4);
-		}
-
-		.destination-label {
-			position: static;
-			width: auto;
-			height: auto;
-			margin: 0;
-			clip: auto;
-			overflow: visible;
-			white-space: nowrap;
-		}
-
-		.destination :global(svg) {
-			display: none;
 		}
 
 		.desc.short {
