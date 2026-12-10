@@ -17,11 +17,6 @@ export interface SyncInput {
 	items: RouteItem[];
 	/** Every saved (non-archived) default, paused ones included. */
 	templates: TemplateItem[];
-	/**
-	 * Templates already spawned on another payday in the same calendar month
-	 * (once-per-month rule for Every payday installments).
-	 */
-	spawnedElsewhereThisMonth: ReadonlySet<number>;
 }
 
 export type SyncField = 'name' | 'amount' | 'minimum' | 'dueDate' | 'destination';
@@ -193,9 +188,6 @@ export function diffPaydayWithTemplates(input: SyncInput): SyncPlan {
 	for (const template of input.templates) {
 		if (present.has(template.id)) continue;
 		if ('reason' in verdictFor(template, input.payday)) continue;
-		if (template.installmentCount !== null && template.fundFrom === 'EVERY') {
-			if (input.spawnedElsewhereThisMonth.has(template.id)) continue;
-		}
 		plan.adds.push({
 			templateId: template.id,
 			name: template.name,

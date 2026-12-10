@@ -28,17 +28,14 @@ export function everyPaydayShares(total: Cents): { mid: Cents; end: Cents } {
 }
 
 /**
- * EVERY (non-installment) amounts are monthly totals split across mid + end.
- * Installments and single-slot fund-from keep the stored amount as-is.
+ * EVERY amounts (installments included) are monthly totals split across mid +
+ * end. Single-slot fund-from keeps the stored amount as-is.
  */
 export function spawnAmountFromTemplate(
-	template: Pick<TemplateItem, 'defaultAmount' | 'minimumAmount' | 'fundFrom' | 'installmentCount'>,
+	template: Pick<TemplateItem, 'defaultAmount' | 'minimumAmount' | 'fundFrom'>,
 	cadence: PaydayCadence
 ): { fullAmount: Cents | null; minimumAmount: Cents | null } {
-	const split =
-		template.fundFrom === 'EVERY' &&
-		template.installmentCount === null &&
-		everyPaydayPartIndex(cadence) !== null;
+	const split = template.fundFrom === 'EVERY' && everyPaydayPartIndex(cadence) !== null;
 	if (!split) {
 		return { fullAmount: template.defaultAmount, minimumAmount: template.minimumAmount };
 	}

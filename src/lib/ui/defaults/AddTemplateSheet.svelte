@@ -37,9 +37,7 @@
 			dueDayText = '';
 		}
 	});
-	const monthlySplit = $derived(
-		(fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() === ''
-	);
+	const monthlySplit = $derived((fundFrom as FundFrom) === 'EVERY');
 	const isInstallment = $derived(installmentCount.trim() !== '');
 	const progress = $derived(
 		installmentProgressFromText(
@@ -127,7 +125,8 @@
 			/>
 			<small>
 				{#if (fundFrom as FundFrom) === 'EVERY' && isInstallment}
-					Installment + Every payday uses the full amount once per month (not split).
+					Installment + Every payday: the monthly amount is split across mid-month and month-end.
+					One payment counts per month.
 				{:else}
 					Fixed N payments of that amount. Leave blank for a normal recurring item.
 				{/if}

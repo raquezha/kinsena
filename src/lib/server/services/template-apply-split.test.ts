@@ -33,7 +33,7 @@ describe('EVERY monthly split on spawn', () => {
 		expect(midItem.fullAmount + endItem.fullAmount).toBe(200_000);
 	});
 
-	it('keeps installment EVERY amounts unsplit and once per month', () => {
+	it('splits installment EVERY amounts across both paydays', () => {
 		const services = createServices(
 			createMemoryRepositories(),
 			'test-passphrase-16c',
@@ -55,7 +55,8 @@ describe('EVERY monthly split on spawn', () => {
 		});
 
 		const midItem = services.paydays.view(mid.id).items.find((item) => item.templateId === id)!;
-		expect(midItem.fullAmount).toBe(100_000);
-		expect(services.paydays.view(end.id).items.some((item) => item.templateId === id)).toBe(false);
+		const endItem = services.paydays.view(end.id).items.find((item) => item.templateId === id)!;
+		expect(midItem.fullAmount).toBe(50_000);
+		expect(endItem.fullAmount).toBe(50_000);
 	});
 });

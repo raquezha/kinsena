@@ -37,9 +37,9 @@ test('captures Defaults already-paid and split contrast', async ({ page }) => {
 	await addSheet.getByRole('textbox', { name: /^Monthly amount/ }).fill('3,000');
 	await addSheet.getByLabel('Installments (optional)').fill('21');
 	await expect(addSheet.getByText('Already paid')).toBeVisible();
-	await expect(addSheet.getByText('Default amount', { exact: true })).toBeVisible();
+	await expect(addSheet.getByText('Monthly amount', { exact: true })).toBeVisible();
 	await expect(
-		addSheet.getByText(/Installment \+ Every payday uses the full amount once per month/)
+		addSheet.getByText(/Installment \+ Every payday: the monthly amount is split/)
 	).toBeVisible();
 	await addSheet.getByLabel('Already paid').scrollIntoViewIfNeeded();
 	await shot(page, '02-mobile-add-sheet-already-paid-empty');

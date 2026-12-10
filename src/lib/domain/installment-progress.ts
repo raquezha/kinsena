@@ -45,7 +45,7 @@ function nextPayday(today: string): string {
 /** First payday that funds a payment under this rule, on or after `today`. */
 function firstSlot(fundFrom: FundFrom, dueDay: number | null, today: string): string {
 	if (fundFrom === 'MID_MONTH') return midMonthOnOrAfter(today);
-	if (fundFrom === 'MONTH_END') return monthEndOnOrAfter(today);
+	if (fundFrom === 'MONTH_END' || fundFrom === 'EVERY') return monthEndOnOrAfter(today);
 	if (fundFrom === 'BEFORE_DUE' && dueDay !== null) {
 		const { year, month } = fromIsoDate(today);
 		for (const delta of [0, 1]) {
@@ -70,8 +70,9 @@ function nthSlot(first: string, n: number): string {
 
 /**
  * Paid / left amounts, progress, and an estimated finish date. Every fund-from
- * mode pays one installment per month (EVERY spends the full amount once a month),
- * starting from the next matching payday on or after `today`.
+ * mode pays one installment per month (EVERY splits it over mid-month and
+ * month-end, and the month-end half completes it), starting from the next
+ * matching payday on or after `today`.
  */
 export function installmentProgress(input: InstallmentInput, today: string): InstallmentProgress {
 	const count = Math.max(1, Math.floor(input.count));

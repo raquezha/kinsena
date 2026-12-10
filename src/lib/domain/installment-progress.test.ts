@@ -27,10 +27,10 @@ describe('installmentProgress', () => {
 		});
 	});
 
-	it('finishes N-1 months after the next payday for EVERY', () => {
-		// Next payday Dec 15, 6 payments -> May 2027.
+	it('finishes N-1 months after the current month-end for EVERY', () => {
+		// December's month-end completes the first payment; 6 left -> May 2027.
 		const p = installmentProgress(base, '2026-12-10');
-		expect(p.finishDate).toBe('2027-05-15');
+		expect(p.finishDate).toBe('2027-05-31');
 		expect(finishLabel(p)).toBe('Done by May 2027');
 	});
 

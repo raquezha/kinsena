@@ -17,6 +17,7 @@ import type { PaydayService } from './payday-service.ts';
 import { requireActiveItem, requireOpenPayday } from './guards.ts';
 import {
 	adjustInstallmentProgress,
+	cadenceOf,
 	chosenFor,
 	toggleDoneItem,
 	toRemoved,
@@ -230,7 +231,10 @@ export function createRouteService(
 		remove(itemId) {
 			return transaction(() => {
 				const item = requireActiveItem(paydays, items, itemId);
-				if (item.isDone) adjustInstallmentProgress(templates, item.templateId, -1);
+				if (item.isDone) {
+					const cadence = cadenceOf(paydays, item.paydayId);
+					adjustInstallmentProgress(templates, item.templateId, -1, cadence);
+				}
 				items.remove(itemId);
 				const currency = settings.get().currency;
 				const amount = item.chosenAmount > 0 ? item.chosenAmount : item.fullAmount;

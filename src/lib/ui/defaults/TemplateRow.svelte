@@ -29,9 +29,7 @@
 	const sheet = $derived(`saved-${template.id}`);
 	const icon = $derived(getRecurringIcon(template.name, destination?.kind, template.icon));
 	const brandIcon = $derived(template.resolvedBrandIcon ?? null);
-	const monthlySplit = $derived(
-		template.fundFrom === 'EVERY' && template.installmentCount === null
-	);
+	const monthlySplit = $derived(template.fundFrom === 'EVERY');
 	const amountLabel = $derived.by(() => {
 		if (template.defaultAmount === null) return 'Varies';
 		const monthly = formatMoney(template.defaultAmount, currency);

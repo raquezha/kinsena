@@ -44,7 +44,6 @@ function diff(over: Partial<SyncInput>) {
 		payday: mid,
 		items: [],
 		templates: [],
-		spawnedElsewhereThisMonth: new Set(),
 		...over
 	});
 }
@@ -139,13 +138,21 @@ describe('diffPaydayWithTemplates', () => {
 		expect(plan.adds[1]!.target.fullAmountExpr).toBe('');
 	});
 
-	it('respects once-per-month for EVERY installments but not other installments', () => {
-		const every = tpl({ installmentCount: 6 });
-		const mids = tpl({ id: 2, fundFrom: 'MID_MONTH', installmentCount: 6 });
-		const plan = diff({ templates: [every, mids], spawnedElsewhereThisMonth: new Set([1, 2]) });
-		expect(plan.adds.map((entry) => entry.templateId)).toEqual([2]);
-		const free = diff({ templates: [every] });
-		expect(free.adds).toHaveLength(1);
+	it('adds EVERY installments to both paydays with the split amount', () => {
+		const every = tpl({ defaultAmount: 800_000, installmentCount: 6 });
+		const plan = diff({ templates: [every] });
+		expect(plan.adds[0]!.target.fullAmount).toBe(400_000);
+		const end = diff({
+			payday: { ...mid, id: 6, cadence: 'MONTH_END', scheduledDate: '2026-12-30' },
+			templates: [every]
+		});
+		expect(end.adds[0]!.target.fullAmount).toBe(400_000);
+	});
+
+	it('updates a full-amount EVERY installment to its split share', () => {
+		const every = tpl({ defaultAmount: 800_000, installmentCount: 6 });
+		const plan = diff({ items: [item({ fullAmount: 800_000 })], templates: [every] });
+		expect(plan.updates[0]!.changes).toEqual([{ field: 'amount', from: 800_000, to: 400_000 }]);
 	});
 
 	it('adds nothing on a finished payday', () => {

@@ -3,6 +3,7 @@ import { parseAmount } from '../../domain/amount-parser.ts';
 import { isRoutedDecision, type Decision } from '../../domain/decision.ts';
 import { ensure } from '../../domain/errors.ts';
 import { hasKnownAmount, type RouteItem } from '../../domain/models.ts';
+import type { PaydayCadence } from '../../domain/cadence.ts';
 import type { Clock, Repositories } from '../ports.ts';
 import { requireActiveItem } from './guards.ts';
 
@@ -50,14 +51,27 @@ export interface ItemEditInput {
 	icon?: string | null;
 }
 
+export function cadenceOf(
+	paydays: Pick<Repositories, 'paydays'>['paydays'],
+	paydayId: number | null
+): PaydayCadence | null {
+	return paydayId === null ? null : (paydays.findById(paydayId)?.cadence ?? null);
+}
+
+/**
+ * Count one paid installment. Every payday plans split a monthly payment across
+ * two paydays, so only the month-end half completes the month's installment.
+ */
 export function adjustInstallmentProgress(
 	templates: Templates,
 	templateId: number | null,
-	delta: number
+	delta: number,
+	cadence: PaydayCadence | null
 ): void {
 	if (templateId === null || delta === 0) return;
 	const template = templates.findById(templateId);
 	if (!template || template.installmentCount === null) return;
+	if (template.fundFrom === 'EVERY' && cadence !== 'MONTH_END') return;
 	const next = Math.min(
 		template.installmentCount,
 		Math.max(0, template.installmentsCompleted + delta)
@@ -121,7 +135,8 @@ export function toggleDoneItem(deps: ToggleDeps, itemId: number): boolean {
 	} else {
 		items.update(itemId, { isDone: nextDone });
 	}
-	adjustInstallmentProgress(templates, item.templateId, nextDone ? 1 : -1);
+	const cadence = cadenceOf(paydays, item.paydayId);
+	adjustInstallmentProgress(templates, item.templateId, nextDone ? 1 : -1, cadence);
 	activity.add({
 		createdAt: clock.now().getTime(),
 		action: 'toggle_done',

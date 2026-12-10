@@ -31,12 +31,11 @@ describe('every-split', () => {
 		expect(mid + end).toBe(monthly);
 	});
 
-	it('splits EVERY non-installment amounts; keeps installments and single slots full', () => {
+	it('splits EVERY amounts (installments too); keeps single slots full', () => {
 		const every = {
 			defaultAmount: 200_000,
 			minimumAmount: 40_000,
-			fundFrom: 'EVERY' as const,
-			installmentCount: null
+			fundFrom: 'EVERY' as const
 		};
 		expect(spawnAmountFromTemplate(every, 'MID_MONTH')).toEqual({
 			fullAmount: 100_000,
@@ -47,9 +46,13 @@ describe('every-split', () => {
 			minimumAmount: 20_000
 		});
 
-		expect(spawnAmountFromTemplate({ ...every, installmentCount: 6 }, 'MID_MONTH')).toEqual({
-			fullAmount: 200_000,
-			minimumAmount: 40_000
+		expect(spawnAmountFromTemplate(every, 'MID_MONTH')).toEqual({
+			fullAmount: 100_000,
+			minimumAmount: 20_000
+		});
+		expect(spawnAmountFromTemplate({ ...every, defaultAmount: 800_001 }, 'MONTH_END')).toEqual({
+			fullAmount: 400_001,
+			minimumAmount: 20_000
 		});
 
 		expect(spawnAmountFromTemplate({ ...every, fundFrom: 'MID_MONTH' }, 'MID_MONTH')).toEqual({

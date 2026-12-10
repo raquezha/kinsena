@@ -23,21 +23,10 @@ export interface SyncResult {
 
 function planFor(repos: Deps, payday: Payday): SyncPlan {
 	const templates = repos.templates.listActive();
-	const month = payday.scheduledDate.slice(0, 7);
-	const spawnedElsewhereThisMonth = new Set<number>();
-	const others = [...repos.paydays.listOpen(), ...repos.paydays.listClosed()].filter(
-		(other) => other.id !== payday.id && other.scheduledDate.slice(0, 7) === month
-	);
-	for (const template of templates) {
-		if (others.some((other) => repos.items.hasTemplate(other.id, template.id))) {
-			spawnedElsewhereThisMonth.add(template.id);
-		}
-	}
 	return diffPaydayWithTemplates({
 		payday,
 		items: repos.items.listByPayday(payday.id),
-		templates,
-		spawnedElsewhereThisMonth
+		templates
 	});
 }
 

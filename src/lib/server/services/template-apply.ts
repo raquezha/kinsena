@@ -35,26 +35,9 @@ export interface ApplyMissingResult {
 	skippedByRule: number;
 }
 
-function calendarMonth(isoDate: string): string {
-	return isoDate.slice(0, 7);
-}
-
-function hasSpawnInCalendarMonth(
-	repos: Pick<Repositories, 'paydays' | 'items'>,
-	templateId: number,
-	scheduledDate: string
-): boolean {
-	const month = calendarMonth(scheduledDate);
-	for (const payday of [...repos.paydays.listOpen(), ...repos.paydays.listClosed()]) {
-		if (calendarMonth(payday.scheduledDate) !== month) continue;
-		if (repos.items.hasTemplate(payday.id, templateId)) return true;
-	}
-	return false;
-}
-
 /** Shared spawn gates for create/apply/pull. Caller still checks received/closed. */
 export function shouldSpawnTemplate(
-	repos: Pick<Repositories, 'paydays' | 'items'>,
+	repos: Pick<Repositories, 'items'>,
 	template: TemplateItem,
 	payday: Payday
 ): boolean {
@@ -63,12 +46,6 @@ export function shouldSpawnTemplate(
 	if (!templateFitsPayday(template, payday)) return false;
 	if (template.installmentCount !== null) {
 		if (template.installmentsCompleted >= template.installmentCount) return false;
-		if (
-			template.fundFrom === 'EVERY' &&
-			hasSpawnInCalendarMonth(repos, template.id, payday.scheduledDate)
-		) {
-			return false;
-		}
 	}
 	return true;
 }

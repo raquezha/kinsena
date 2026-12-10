@@ -85,7 +85,7 @@ describe('fixed-N installments', () => {
 		);
 	});
 
-	it('spawns at most one EVERY installment per calendar month', () => {
+	it('splits EVERY installments across both paydays and counts one per month', () => {
 		const services = createServices(
 			createMemoryRepositories(),
 			'test-passphrase-16c',
@@ -104,8 +104,22 @@ describe('fixed-N installments', () => {
 			installmentCount: '6',
 			applyToOpen: true
 		});
-		expect(services.paydays.view(mid.id).items.some((item) => item.templateId === id)).toBe(true);
-		expect(services.paydays.view(end.id).items.some((item) => item.templateId === id)).toBe(false);
+		const midItem = services.paydays.view(mid.id).items.find((item) => item.templateId === id)!;
+		const endItem = services.paydays.view(end.id).items.find((item) => item.templateId === id)!;
+		expect(midItem.fullAmount + endItem.fullAmount).toBe(50_000);
+		expect(midItem.fullAmount).toBe(25_000);
+		const done = () => services.templates.list().find((entry) => entry.id === id)!;
+		services.paydays.addIncome(mid.id, { amount: '50,000', source: 'SALARY' });
+		services.paydays.addIncome(end.id, { amount: '50,000', source: 'SALARY' });
+		services.items.toggleDone(midItem.id);
+		expect(done().installmentsCompleted).toBe(0);
+		services.items.toggleDone(endItem.id);
+		expect(done().installmentsCompleted).toBe(1);
+		services.items.toggleDone(endItem.id);
+		expect(done().installmentsCompleted).toBe(0);
+		services.items.toggleDone(endItem.id);
+		services.items.remove(endItem.id);
+		expect(done().installmentsCompleted).toBe(0);
 	});
 
 	it('decrements the counter when a done installment is removed', () => {
