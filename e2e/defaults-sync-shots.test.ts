@@ -32,7 +32,7 @@ test('sync previews drift, then updates and deletes after confirm', async ({ pag
 	await page.goto('/defaults');
 	await page.getByRole('button', { name: 'Sync' }).click();
 	await expect(page.getByText(/Already in sync with/)).toBeVisible();
-	await expect(page.getByRole('dialog', { name: 'Sync current payday?' })).toBeHidden();
+	await expect(page.getByRole('dialog', { name: 'Sync November 15 payday?' })).toBeHidden();
 	await clearToasts(page);
 
 	// Gym -> Month end (no longer fits the mid-month payday); Phone -> bigger amount.
@@ -49,24 +49,29 @@ test('sync previews drift, then updates and deletes after confirm', async ({ pag
 
 	await page.goto('/defaults');
 	await page.getByRole('button', { name: 'Sync' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Sync current payday?' });
+	const dialog = page.getByRole('dialog', { name: 'Sync November 15 payday?' });
 	await expect(dialog).toBeVisible();
-	await expect(dialog.getByText('This will be deleted')).toBeVisible();
-	await expect(dialog.getByText('This will update')).toBeVisible();
-	await expect(dialog.getByText(/No longer fits this payday/)).toBeVisible();
-	await expect(dialog.getByText('Amount: ₱500.00 → ₱1,500.00')).toBeVisible();
-	await expect(dialog.getByText(/edit the payday by hand/)).toBeVisible();
+	await expect(dialog.locator('li', { hasText: 'Gym' })).toContainText('removed');
+	await expect(dialog.locator('li', { hasText: 'Phone' })).toContainText('₱500.00 → ₱1,500.00');
+	await expect(dialog.getByText(/Double-check/)).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+	await shot(page, '02-header');
+
+	await page.getByRole('button', { name: 'Sync' }).click();
+	await expect(dialog).toBeVisible();
+
 	const serious = (await new AxeBuilder({ page }).analyze()).violations.filter(
 		(violation) => violation.impact === 'critical' || violation.impact === 'serious'
 	);
 	expect(serious).toEqual([]);
-	await shot(page, '01-mobile-sync-dialog');
+	await shot(page, '03-dialog');
 
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toBeHidden();
 
 	await page.getByRole('button', { name: 'Sync' }).click();
-	await dialog.getByRole('button', { name: 'Sync 2 changes' }).click();
+	await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByText(/Synced .*: 1 updated, 1 deleted/)).toBeVisible();
 

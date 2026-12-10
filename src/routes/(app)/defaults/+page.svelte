@@ -47,6 +47,7 @@
 <header class="defaults-header">
 	<div class="actions">
 		<RefreshButton />
+		<SyncDefaults preview={data.sync} />
 		<a
 			class="button destination"
 			href={sheetHref('place')}
@@ -78,10 +79,7 @@
 </header>
 
 <section class="block">
-	<div class="block-head">
-		<h2>Recurring items</h2>
-		<SyncDefaults preview={data.sync} />
-	</div>
+	<h2>Recurring items</h2>
 	{#if data.templates.length === 0}
 		<p class="empty" in:fade>
 			Nothing saved yet. Add rent, a card statement, or a savings transfer.
@@ -137,8 +135,16 @@
 	.actions {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		justify-content: flex-end;
 		gap: var(--space-2);
+	}
+
+	.actions :global(.refresh) {
+		margin-right: auto;
+	}
+
+	.actions :global(.label) {
+		white-space: nowrap;
 	}
 
 	.destination {
@@ -183,13 +189,6 @@
 	h2 {
 		margin-bottom: var(--space-3);
 		font-size: 1.45rem;
-	}
-
-	.block-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-3);
 	}
 
 	.saved {

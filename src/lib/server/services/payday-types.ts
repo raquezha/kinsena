@@ -2,7 +2,7 @@ import type { ActivityEvent } from '../../domain/activity.ts';
 import type { PaydayIncome } from '../../domain/income.ts';
 import type { Payday } from '../../domain/models.ts';
 import type { PaydayView } from '../../domain/summary.ts';
-import type { SyncPreview } from '../../domain/payday-sync-describe.ts';
+import type { SyncCompact } from '../../domain/payday-sync-lines.ts';
 import type { SyncResult } from './payday-sync.ts';
 import type { ApplyMissingResult } from './template-apply.ts';
 
@@ -56,7 +56,7 @@ export interface PaydayService {
 	/** Add active defaults missing from this open payday. */
 	applyMissingDefaults(paydayId: number): ApplyMissingResult;
 	/** What "Sync with defaults" would add, update and delete on this open payday. */
-	syncPreview(paydayId: number): SyncPreview;
+	syncPreview(paydayId: number): SyncCompact;
 	/** Apply the previewed sync; refuses when the preview is stale. */
 	syncWithDefaults(paydayId: number, signature: string): SyncResult;
 }

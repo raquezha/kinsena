@@ -5,7 +5,7 @@ import {
 } from '../../domain/activity.ts';
 import { ensure } from '../../domain/errors.ts';
 import type { Payday } from '../../domain/models.ts';
-import { describeSync, type SyncPreview } from '../../domain/payday-sync-describe.ts';
+import { compactSync, type SyncCompact } from '../../domain/payday-sync-lines.ts';
 import { diffPaydayWithTemplates, syncSignature, type SyncPlan } from '../../domain/payday-sync.ts';
 import type { Clock, Repositories } from '../ports.ts';
 import { requireOpenPayday } from './guards.ts';
@@ -31,9 +31,9 @@ function planFor(repos: Deps, payday: Payday): SyncPlan {
 }
 
 /** What a sync would do to this open payday, ready for the confirm dialog. */
-export function previewSync(repos: Deps, payday: Payday): SyncPreview {
+export function previewSync(repos: Deps, payday: Payday): SyncCompact {
 	const names = new Map(repos.destinations.listActive().map((entry) => [entry.id, entry.name]));
-	return describeSync(planFor(repos, payday), payday, {
+	return compactSync(planFor(repos, payday), payday, {
 		currency: repos.settings.get().currency,
 		destinationName: (id) => names.get(id) ?? 'Unknown destination'
 	});
