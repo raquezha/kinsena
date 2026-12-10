@@ -11,6 +11,9 @@
 	import Sheet from '../overlay/Sheet.svelte';
 	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
 	import IconPicker from './IconPicker.svelte';
+	import InstallmentProgress from './InstallmentProgress.svelte';
+	import { installmentProgressFromText } from '../../domain/installment-progress.ts';
+	import { localIsoDate } from '../../domain/dates.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
 
 	let {
@@ -31,6 +34,8 @@
 	let fundFrom = $state('EVERY');
 	let installmentCount = $state('');
 	let installmentsCompleted = $state('');
+	let amountText = $state('');
+	let dueDayText = $state('');
 	$effect(() => {
 		if (template) {
 			shown = template;
@@ -39,10 +44,24 @@
 			fundFrom = template.fundFrom;
 			installmentCount = template.installmentCount?.toString() ?? '';
 			installmentsCompleted = template.installmentsCompleted.toString();
+			amountText = template.defaultAmount === null ? '' : formatEdit(template.defaultAmount);
+			dueDayText = template.dueDay?.toString() ?? '';
 		}
 	});
 	const isInstallment = $derived(installmentCount.trim() !== '');
 	const monthlySplit = $derived((fundFrom as FundFrom) === 'EVERY' && !isInstallment);
+	const progress = $derived(
+		installmentProgressFromText(
+			{
+				amount: amountText,
+				count: installmentCount,
+				completed: installmentsCompleted,
+				fundFrom: fundFrom as FundFrom,
+				dueDay: dueDayText
+			},
+			localIsoDate(new Date())
+		)
+	);
 	const installmentCap = $derived.by(() => {
 		const n = Number(installmentCount.trim());
 		return Number.isInteger(n) && n >= 1 ? n : null;
@@ -94,7 +113,7 @@
 						name="amount"
 						inputmode="decimal"
 						autocomplete="off"
-						value={shown.defaultAmount === null ? '' : formatEdit(shown.defaultAmount)}
+						bind:value={amountText}
 					/>
 					{#if monthlySplit}
 						<small>
@@ -122,7 +141,7 @@
 						name="dueDay"
 						inputmode="numeric"
 						maxlength="2"
-						value={shown.dueDay ?? ''}
+						bind:value={dueDayText}
 					/>
 				</label>
 				<label class="field">
@@ -159,6 +178,9 @@
 							already started.
 						</small>
 					</label>
+					{#if progress}
+						<InstallmentProgress {progress} {currency} label={title || shown.name} />
+					{/if}
 				{/if}
 				<ChoiceGroup
 					name="fundFrom"

@@ -172,3 +172,9 @@ export function formatPaydayShort(iso: string): string {
 export function compareIsoDate(left: string, right: string): number {
 	return left < right ? -1 : left > right ? 1 : 0;
 }
+
+/** "Jun 2027" — month and year, for estimated finish dates. */
+export function formatMonthYear(iso: string): string {
+	const { year, month } = fromIsoDate(iso);
+	return `${MONTHS_SHORT[month - 1]} ${year}`;
+}

@@ -45,12 +45,24 @@ test('captures Defaults already-paid and split contrast', async ({ page }) => {
 	await shot(page, '02-mobile-add-sheet-already-paid-empty');
 
 	await addSheet.getByLabel('Already paid').fill('15');
+	await expect(
+		addSheet.getByText(/₱45,000\.00 paid of ₱63,000\.00 · ₱18,000\.00 left · Done by \w{3} \d{4}/)
+	).toBeVisible();
+	await expect(addSheet.getByRole('progressbar', { name: /installments/ })).toHaveAttribute(
+		'aria-valuenow',
+		'15'
+	);
 	await shot(page, '03-mobile-add-sheet-already-paid-15');
 
 	await addSheet.getByRole('button', { name: 'Save item' }).click();
 	await expect(addSheet).toBeHidden();
 	await expect(page.getByText('Phone plan', { exact: true }).first()).toBeVisible();
 	await expect(page.getByText(/15 of 21/)).toBeVisible();
+	await expect(page.getByRole('progressbar', { name: 'Phone plan installments' })).toHaveAttribute(
+		'aria-valuetext',
+		'15 of 21 paid'
+	);
+	await expect(page.getByText(/₱18,000\.00 left · Done by \w{3} \d{4}/)).toBeVisible();
 	await clearToasts(page);
 	await shot(page, '04-mobile-defaults-list-15-of-21');
 

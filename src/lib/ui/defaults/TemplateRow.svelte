@@ -11,6 +11,9 @@
 	import type { IconName } from '../icons/paths.ts';
 	import Icon from '../icons/Icon.svelte';
 	import BrandMark from './BrandMark.svelte';
+	import InstallmentProgress from './InstallmentProgress.svelte';
+	import { templateInstallmentProgress } from '../../domain/installment-progress.ts';
+	import { localIsoDate } from '../../domain/dates.ts';
 
 	let {
 		template,
@@ -43,11 +46,10 @@
 	const scheduleLabel = $derived.by(() => {
 		const parts = [FUND_FROM_LABELS[template.fundFrom]];
 		if (template.dueDay) parts.push(`Due day ${template.dueDay}`);
-		if (template.installmentCount !== null) {
-			parts.push(`${template.installmentsCompleted} of ${template.installmentCount}`);
-		}
 		return parts.join(' · ');
 	});
+
+	const progress = $derived(templateInstallmentProgress(template, localIsoDate(new Date())));
 
 	/** Optimistic override until the server refresh lands. */
 	let pendingActive: boolean | null = $state(null);
@@ -118,6 +120,9 @@
 		aria-label={`Edit ${template.name} details`}
 	>
 		<p class="schedule">{scheduleLabel}</p>
+		{#if progress}
+			<InstallmentProgress {progress} {currency} label={template.name} compact />
+		{/if}
 		<div class="divider" aria-hidden="true"></div>
 		<div class="bottom">
 			{#if destination}

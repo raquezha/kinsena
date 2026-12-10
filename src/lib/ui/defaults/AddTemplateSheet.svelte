@@ -8,14 +8,24 @@
 	import Sheet from '../overlay/Sheet.svelte';
 	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
 	import IconPicker from './IconPicker.svelte';
+	import InstallmentProgress from './InstallmentProgress.svelte';
+	import { installmentProgressFromText } from '../../domain/installment-progress.ts';
+	import { localIsoDate } from '../../domain/dates.ts';
+	import type { CurrencyCode } from '../../domain/currency.ts';
 
-	let { open, destinations }: { open: boolean; destinations: Destination[] } = $props();
+	let {
+		open,
+		destinations,
+		currency = 'PHP'
+	}: { open: boolean; destinations: Destination[]; currency?: CurrencyCode } = $props();
 	const form = new FormState();
 	let title = $state('');
 	let icon = $state<string | null>(null);
 	let fundFrom = $state('EVERY');
 	let installmentCount = $state('');
 	let installmentsCompleted = $state('');
+	let amountText = $state('');
+	let dueDayText = $state('');
 	$effect(() => {
 		if (open) {
 			title = '';
@@ -23,12 +33,26 @@
 			fundFrom = 'EVERY';
 			installmentCount = '';
 			installmentsCompleted = '';
+			amountText = '';
+			dueDayText = '';
 		}
 	});
 	const monthlySplit = $derived(
 		(fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() === ''
 	);
 	const isInstallment = $derived(installmentCount.trim() !== '');
+	const progress = $derived(
+		installmentProgressFromText(
+			{
+				amount: amountText,
+				count: installmentCount,
+				completed: installmentsCompleted,
+				fundFrom: fundFrom as FundFrom,
+				dueDay: dueDayText
+			},
+			localIsoDate(new Date())
+		)
+	);
 	const installmentCap = $derived.by(() => {
 		const n = Number(installmentCount.trim());
 		return Number.isInteger(n) && n >= 1 ? n : null;
@@ -61,7 +85,13 @@
 		<IconPicker bind:title bind:value={icon} />
 		<label class="field">
 			<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
-			<input class="input money" name="amount" inputmode="decimal" autocomplete="off" />
+			<input
+				class="input money"
+				name="amount"
+				inputmode="decimal"
+				autocomplete="off"
+				bind:value={amountText}
+			/>
 			{#if monthlySplit}
 				<small>
 					Monthly total — split evenly across mid-month and month-end. Leave blank if it varies.
@@ -76,7 +106,14 @@
 		</label>
 		<label class="field">
 			<span>Due day of month</span>
-			<input class="input" name="dueDay" inputmode="numeric" maxlength="2" placeholder="e.g. 20" />
+			<input
+				class="input"
+				name="dueDay"
+				inputmode="numeric"
+				maxlength="2"
+				placeholder="e.g. 20"
+				bind:value={dueDayText}
+			/>
 		</label>
 		<label class="field">
 			<span>Installments (optional)</span>
@@ -109,6 +146,9 @@
 				/>
 				<small>Start at e.g. 15 of 21 if some payments already happened.</small>
 			</label>
+			{#if progress}
+				<InstallmentProgress {progress} {currency} label={title || 'New item'} />
+			{/if}
 		{/if}
 		<ChoiceGroup
 			name="fundFrom"

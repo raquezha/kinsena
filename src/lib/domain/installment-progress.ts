@@ -1,0 +1,165 @@
+import { parseOptionalAmount } from './amount-parser.ts';
+import {
+	addMonths,
+	dueDateInMonth,
+	formatMonthYear,
+	fromIsoDate,
+	fundPaydayDate,
+	lastDayOfMonth,
+	midMonthOnOrAfter,
+	monthEndOnOrAfter,
+	toIsoDate
+} from './calendar.ts';
+import type { FundFrom } from './fund-from.ts';
+import type { Cents, TemplateItem } from './models.ts';
+
+export interface InstallmentInput {
+	/** Per-payment amount; null when it varies. */
+	amount: Cents | null;
+	count: number;
+	completed: number;
+	fundFrom: FundFrom;
+	dueDay: number | null;
+}
+
+export interface InstallmentProgress {
+	count: number;
+	completed: number;
+	remaining: number;
+	/** 0–100, whole percent. */
+	percent: number;
+	/** Null when the per-payment amount varies. */
+	total: Cents | null;
+	paid: Cents | null;
+	left: Cents | null;
+	/** ISO date of the last payment; null when nothing is left. */
+	finishDate: string | null;
+}
+
+function nextPayday(today: string): string {
+	const mid = midMonthOnOrAfter(today);
+	const end = monthEndOnOrAfter(today);
+	return mid < end ? mid : end;
+}
+
+/** First payday that funds a payment under this rule, on or after `today`. */
+function firstSlot(fundFrom: FundFrom, dueDay: number | null, today: string): string {
+	if (fundFrom === 'MID_MONTH') return midMonthOnOrAfter(today);
+	if (fundFrom === 'MONTH_END') return monthEndOnOrAfter(today);
+	if (fundFrom === 'BEFORE_DUE' && dueDay !== null) {
+		const { year, month } = fromIsoDate(today);
+		for (const delta of [0, 1]) {
+			const target = addMonths(year, month, delta);
+			const funding = fundPaydayDate(dueDateInMonth(target.year, target.month, dueDay));
+			if (funding >= today) return funding;
+		}
+	}
+	return nextPayday(today);
+}
+
+/** Date of the nth (1-based) payment: one per month; a month-end stays a month-end. */
+function nthSlot(first: string, n: number): string {
+	const { year, month, day } = fromIsoDate(first);
+	const target = addMonths(year, month, n - 1);
+	const last = lastDayOfMonth(target.year, target.month);
+	return toIsoDate({
+		...target,
+		day: day >= lastDayOfMonth(year, month) ? last : Math.min(day, last)
+	});
+}
+
+/**
+ * Paid / left amounts, progress, and an estimated finish date. Every fund-from
+ * mode pays one installment per month (EVERY spends the full amount once a month),
+ * starting from the next matching payday on or after `today`.
+ */
+export function installmentProgress(input: InstallmentInput, today: string): InstallmentProgress {
+	const count = Math.max(1, Math.floor(input.count));
+	const completed = Math.min(Math.max(Math.floor(input.completed), 0), count);
+	const remaining = count - completed;
+	const total = input.amount === null ? null : input.amount * count;
+	const paid = input.amount === null ? null : input.amount * completed;
+	return {
+		count,
+		completed,
+		remaining,
+		percent: Math.round((completed / count) * 100),
+		total,
+		paid,
+		left: total === null || paid === null ? null : total - paid,
+		finishDate:
+			remaining === 0 ? null : nthSlot(firstSlot(input.fundFrom, input.dueDay, today), remaining)
+	};
+}
+
+/** "Done by Jun 2027", or "Fully paid" when nothing is left. */
+export function finishLabel(progress: InstallmentProgress): string {
+	return progress.finishDate === null
+		? 'Fully paid'
+		: `Done by ${formatMonthYear(progress.finishDate)}`;
+}
+
+function safeAmount(text: string): Cents | null {
+	try {
+		return parseOptionalAmount(text);
+	} catch {
+		return null;
+	}
+}
+
+function wholeNumber(text: string): number | null {
+	const trimmed = text.trim();
+	if (!/^\d{1,3}$/.test(trimmed)) return null;
+	return Number(trimmed);
+}
+
+/**
+ * Builds progress from raw form text (live while typing). Null when the count
+ * isn't a positive whole number. A blank or unreadable amount means "varies".
+ */
+export function installmentProgressFromText(
+	fields: {
+		amount: string;
+		count: string;
+		completed: string;
+		fundFrom: FundFrom;
+		dueDay: string;
+	},
+	today: string
+): InstallmentProgress | null {
+	const count = wholeNumber(fields.count);
+	if (count === null || count < 1) return null;
+	const amount = safeAmount(fields.amount);
+	const dueDay = wholeNumber(fields.dueDay);
+	return installmentProgress(
+		{
+			amount,
+			count,
+			completed: wholeNumber(fields.completed) ?? 0,
+			fundFrom: fields.fundFrom,
+			dueDay: dueDay !== null && dueDay >= 1 && dueDay <= 31 ? dueDay : null
+		},
+		today
+	);
+}
+
+/** Progress for a saved item, or null when it isn't an installment plan. */
+export function templateInstallmentProgress(
+	template: Pick<
+		TemplateItem,
+		'defaultAmount' | 'installmentCount' | 'installmentsCompleted' | 'fundFrom' | 'dueDay'
+	>,
+	today: string
+): InstallmentProgress | null {
+	if (template.installmentCount === null) return null;
+	return installmentProgress(
+		{
+			amount: template.defaultAmount,
+			count: template.installmentCount,
+			completed: template.installmentsCompleted,
+			fundFrom: template.fundFrom,
+			dueDay: template.dueDay
+		},
+		today
+	);
+}
