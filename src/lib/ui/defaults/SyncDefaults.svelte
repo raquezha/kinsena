@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { failureMessage } from '../../client/actions.ts';
 	import { toasts } from '../../client/toasts.svelte.ts';
@@ -8,17 +9,20 @@
 	let { preview }: { preview: SyncPreview | null } = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
+	let opened = $state(false);
 	let busy = $state(false);
 	let error: string | null = $state(null);
 	const hasDeletes = $derived((preview?.deletes.length ?? 0) > 0);
 
-	function begin() {
+	async function begin() {
 		if (!preview) return;
 		if (preview.count === 0) {
 			toasts.show(`Already in sync with ${preview.paydayTitle}`);
 			return;
 		}
 		error = null;
+		opened = true;
+		await tick();
 		dialog?.showModal();
 	}
 
@@ -56,7 +60,7 @@
 		class="button ghost sync-button"
 		disabled={!preview}
 		aria-describedby={preview ? undefined : 'sync-hint'}
-		onclick={begin}
+		onclick={() => void begin()}
 	>
 		<Icon name="refresh" size={16} /> Sync
 	</button>
@@ -64,56 +68,63 @@
 </div>
 
 {#if preview}
-	<dialog bind:this={dialog} class="sync-dialog" aria-labelledby="sync-title">
-		<form
-			method="POST"
-			action="?/sync"
-			use:enhance={() => {
-				busy = true;
-				error = null;
-				return async ({ result, update }) => {
-					error = failureMessage(result);
-					if (!error) {
-						await update({ reset: false, navigate: false });
-						dialog?.close();
-						if (result.type === 'success' && result.data) {
-							toasts.show(summary(result.data as never));
+	<dialog
+		bind:this={dialog}
+		class="sync-dialog"
+		aria-labelledby="sync-title"
+		onclose={() => (opened = false)}
+	>
+		{#if opened}
+			<form
+				method="POST"
+				action="?/sync"
+				use:enhance={() => {
+					busy = true;
+					error = null;
+					return async ({ result, update }) => {
+						error = failureMessage(result);
+						if (!error) {
+							await update({ reset: false, navigate: false });
+							dialog?.close();
+							if (result.type === 'success' && result.data) {
+								toasts.show(summary(result.data as never));
+							}
 						}
-					}
-					busy = false;
-				};
-			}}
-		>
-			<input type="hidden" name="paydayId" value={preview.paydayId} />
-			<input type="hidden" name="signature" value={preview.signature} />
-			<h2 id="sync-title">Sync current payday?</h2>
-			<p class="lead">
-				Payday: <strong>{preview.paydayTitle}</strong>. Routed and hand-added items stay.
-			</p>
-			<div class="groups">
-				{@render group('This will update', preview.updates, 'update')}
-				{@render group('This will be deleted', preview.deletes, 'delete')}
-				{@render group('This will be added', preview.adds, 'add')}
-				{@render group('Kept, already routed', preview.kept, 'kept')}
-			</div>
-			<p class="note">
-				Double-check. If you'd rather not sync, cancel and edit the payday by hand.
-			</p>
-			{#if error}<p class="form-error" role="alert">{error}</p>{/if}
-			<div class="buttons">
-				<button type="button" class="button ghost" onclick={() => dialog?.close()}>Cancel</button>
-				<button
-					type="submit"
-					class="button"
-					class:danger={hasDeletes}
-					class:primary={!hasDeletes}
-					disabled={busy}
-				>
-					Sync {preview.count}
-					{preview.count === 1 ? 'change' : 'changes'}
-				</button>
-			</div>
-		</form>
+						busy = false;
+					};
+				}}
+			>
+				<input type="hidden" name="paydayId" value={preview.paydayId} />
+				<input type="hidden" name="signature" value={preview.signature} />
+				<h2 id="sync-title">Sync current payday?</h2>
+				<p class="lead">
+					Payday: <strong>{preview.paydayTitle}</strong>. Routed and hand-added items stay.
+				</p>
+				<div class="groups">
+					{@render group('This will update', preview.updates, 'update')}
+					{@render group('This will be deleted', preview.deletes, 'delete')}
+					{@render group('This will be added', preview.adds, 'add')}
+					{@render group('Kept, already routed', preview.kept, 'kept')}
+				</div>
+				<p class="note">
+					Double-check. If you'd rather not sync, cancel and edit the payday by hand.
+				</p>
+				{#if error}<p class="form-error" role="alert">{error}</p>{/if}
+				<div class="buttons">
+					<button type="button" class="button ghost" onclick={() => dialog?.close()}>Cancel</button>
+					<button
+						type="submit"
+						class="button"
+						class:danger={hasDeletes}
+						class:primary={!hasDeletes}
+						disabled={busy}
+					>
+						Sync {preview.count}
+						{preview.count === 1 ? 'change' : 'changes'}
+					</button>
+				</div>
+			</form>
+		{/if}
 	</dialog>
 {/if}
 
