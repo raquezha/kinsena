@@ -26,6 +26,7 @@ const templateFields = {
 	name: fields.name,
 	amount: fields.amount,
 	minimum: fields.amount,
+	amountBasis: fields.everyAmountBasis,
 	dueDay: fields.dueDay,
 	fundFrom: fields.fundFrom,
 	destinationId: fields.optionalId,
