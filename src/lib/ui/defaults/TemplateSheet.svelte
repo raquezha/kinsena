@@ -155,8 +155,8 @@
 							bind:value={installmentsCompleted}
 						/>
 						<small>
-							{installmentsCompleted.trim() || '0'} of {installmentCount.trim()} paid — edit if the
-							plan already started.
+							{installmentsCompleted.trim() || '0'} of {installmentCount.trim()} paid — edit if the plan
+							already started.
 						</small>
 					</label>
 				{/if}

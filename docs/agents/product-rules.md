@@ -8,6 +8,14 @@ Condensed durable behavior. Prefer these over session notes.
 - Auto-plan salary cuts keep higher-rank items after due-after-next hard skips; due date is not the cut key among opens.
 - Drag the grip to reorder open items only; done/skipped rows are not reorder targets.
 
+## Money in
+
+- `payday_incomes` (migration `0012_payday_incomes`, backfills one SALARY entry per already-received payday): `source` is `SALARY` or `OTHER`; OTHER requires a label in `note` (e.g. "13th month", "gig"). Paydays already received before 0012 become one SALARY entry with their full received amount.
+- Any entry makes the payday received: `paydays.received_amount` = sum of entries, `received_at` = earliest entry date, so `isReceived` and every reader of those columns keep working. Removing the last entry returns the payday to Upcoming.
+- One **Add money in** sheet replaces "Salary in" and "Add to this payday". Default source is Salary until a salary entry exists, then Other. Only Salary is prefilled, with the expected salary; Other never reuses it (no double count).
+- Summary card chips: Salary total, then Other grouped by label (case-insensitive), plus "Salary pending" with the expected salary while no SALARY entry exists.
+- Early-lock rules: the pay date can still move while only OTHER money is in; it is fixed once a SALARY entry exists or the payday is finished. Schedule syncs never move or prune a payday with money in. New or edited Defaults copy into open paydays without a SALARY entry; explicit "Add missing defaults" works on any open payday.
+
 ## Defaults
 
 - Recurring templates can be paused (`isActive = false`); paused templates do not spawn into new paydays.

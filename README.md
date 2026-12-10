@@ -72,13 +72,13 @@ The image runs as the unprivileged `node` user (UID 1000) and checks `/login` fo
 
 1. Add destinations (accounts and billers) and recurring items under **Defaults**. Leave the amount blank when it varies. Pick when each is funded: every payday, mid-month, month-end, or before the due date. Pause a recurring item so future paydays skip it. Optional fixed-N installment plans stop spawning after N completed payments. Icons can stay **Auto** (keyword/brand match from the name) or be overridden in the item sheet.
 2. Kinsena creates the next 15th and month-end paydays automatically. In plan mode, add statements and bills to an upcoming payday, or **Add missing defaults** for templates that are not already on that payday. You can also add a payday on any other date.
-3. When salary arrives, **Salary in** switches to routing mode. For each item choose Full, Min, Custom, or Skip (optionally move it to the next payday). Drag the grip on open rows to reorder priority. Tick a routed item to mark it done; an **Undo** toast appears. Tap the row to edit it. On a phone you can also swipe a row left to delete it, with undo. Sums like `10,538.91 + 3403` work.
+3. When any money arrives — salary, 13th month, gig or sales — record it with **Add money in**. Pick **Salary**, or **Other** and type what it was (for example 13th month). The first entry switches the payday to routing mode, even before salary arrives; the card then shows **Money in** by source and **Salary pending** with the expected salary. Remove entries one at a time in the same sheet; removing the last one puts the payday back to Upcoming. For each item choose Full, Min, Custom, or Skip (optionally move it to the next payday). Drag the grip on open rows to reorder priority. Tick a routed item to mark it done; an **Undo** toast appears. Tap the row to edit it. On a phone you can also swipe a row left to delete it, with undo. Sums like `10,538.91 + 3403` work.
 4. **Salary**, **Planned** (minimum through full), **Routed**, and **Left to route** skip blank amounts, and a warning counts them. An explicit `0` is different from blank.
 5. Finish the payday to keep a read-only record in **History**. **History** also shows a newest-first **Activity** feed for decide, skip, add, remove, finish, and toggle-done. Finished one by mistake? Reopen the most recent finished payday.
 
 Amounts are stored as integer centavos, and values with more than two decimals round half-up. **Settings** changes the currency symbol only; it does not convert amounts. Default mid-month and month-end salaries live in Settings too.
 
-Keyboard shortcuts (outside text fields): `1`–`4` switch tabs, `n` adds an item, `i` marks salary in, `c` opens salary, note and finish, `Esc` closes the editor. In an item sheet, `F`, `M`, `U`, and `S` choose Full, Min, Custom, and Skip.
+Keyboard shortcuts (outside text fields): `1`–`4` switch tabs, `n` adds an item, `i` opens Add money in, `c` opens salary, note and finish, `Esc` closes the editor. In an item sheet, `F`, `M`, `U`, and `S` choose Full, Min, Custom, and Skip.
 
 ## Install on a phone
 
