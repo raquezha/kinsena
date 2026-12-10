@@ -2,14 +2,19 @@
 	import { enhance } from '$app/forms';
 	import { FormState } from '../../client/form-state.svelte.ts';
 	import { closeSheet } from '../../client/sheet-route.ts';
-	import { everyPaydayShares } from '../../domain/every-split.ts';
+	import {
+		everyEditBasis,
+		everyEntryFromMonthly,
+		type EveryAmountBasis
+	} from '../../domain/every-split.ts';
 	import { FUND_FROM_LABELS, FUND_FROMS, type FundFrom } from '../../domain/fund-from.ts';
 	import type { Destination, TemplateItem } from '../../domain/models.ts';
-	import { formatEdit, formatMoney } from '../../domain/money.ts';
+	import { formatEdit } from '../../domain/money.ts';
 	import ConfirmButton from '../checklist/ConfirmButton.svelte';
 	import DestinationSelect from '../checklist/DestinationSelect.svelte';
 	import Sheet from '../overlay/Sheet.svelte';
 	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
+	import AmountFields from './AmountFields.svelte';
 	import IconPicker from './IconPicker.svelte';
 	import type { CurrencyCode } from '../../domain/currency.ts';
 
@@ -28,6 +33,9 @@
 	let shown: TemplateItem | undefined = $state();
 	let title = $state('');
 	let icon = $state<string | null>(null);
+	let amount = $state('');
+	let minimum = $state('');
+	let basis = $state('PER_PAYDAY');
 	let fundFrom = $state('EVERY');
 	let installmentCount = $state('');
 	let installmentsCompleted = $state('');
@@ -37,23 +45,31 @@
 			title = template.name;
 			icon = template.icon;
 			fundFrom = template.fundFrom;
+			const everySplit = template.fundFrom === 'EVERY' && template.installmentCount === null;
+			// Installments keep their stored amount as-is if the plan is later removed.
+			basis = everySplit
+				? everyEditBasis([template.defaultAmount, template.minimumAmount])
+				: template.installmentCount === null
+					? 'PER_PAYDAY'
+					: 'PER_MONTH';
+			const shownAmount = (cents: number | null) =>
+				cents === null
+					? ''
+					: formatEdit(
+							everySplit ? everyEntryFromMonthly(cents, basis as EveryAmountBasis) : cents
+						);
+			amount = shownAmount(template.defaultAmount);
+			minimum = shownAmount(template.minimumAmount);
 			installmentCount = template.installmentCount?.toString() ?? '';
 			installmentsCompleted = template.installmentsCompleted.toString();
 		}
 	});
 	const isInstallment = $derived(installmentCount.trim() !== '');
-	const monthlySplit = $derived((fundFrom as FundFrom) === 'EVERY' && !isInstallment);
+	const everyPayday = $derived((fundFrom as FundFrom) === 'EVERY' && !isInstallment);
 	const installmentCap = $derived.by(() => {
 		const n = Number(installmentCount.trim());
 		return Number.isInteger(n) && n >= 1 ? n : null;
 	});
-	const perPaydayHint = $derived.by(() => {
-		if (!monthlySplit || !shown || shown.defaultAmount === null) return null;
-		const { mid, end } = everyPaydayShares(shown.defaultAmount);
-		if (mid === end) return `${formatMoney(mid, currency)} each payday`;
-		return `${formatMoney(mid, currency)} mid · ${formatMoney(end, currency)} end`;
-	});
-
 	function clampAlreadyPaid() {
 		if (installmentCap === null) return;
 		const text = installmentsCompleted.trim();
@@ -87,34 +103,7 @@
 			>
 				<input type="hidden" name="templateId" value={shown.id} />
 				<IconPicker bind:title bind:value={icon} />
-				<label class="field">
-					<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
-					<input
-						class="input money"
-						name="amount"
-						inputmode="decimal"
-						autocomplete="off"
-						value={shown.defaultAmount === null ? '' : formatEdit(shown.defaultAmount)}
-					/>
-					{#if monthlySplit}
-						<small>
-							Split evenly across mid-month and month-end
-							{#if perPaydayHint}
-								· {perPaydayHint}
-							{/if}
-						</small>
-					{/if}
-				</label>
-				<label class="field">
-					<span>{monthlySplit ? 'Monthly minimum' : 'Minimum'}</span>
-					<input
-						class="input money"
-						name="minimum"
-						inputmode="decimal"
-						autocomplete="off"
-						value={shown.minimumAmount === null ? '' : formatEdit(shown.minimumAmount)}
-					/>
-				</label>
+				<AmountFields every={everyPayday} {currency} bind:amount bind:minimum bind:basis />
 				<label class="field">
 					<span>Due day of month</span>
 					<input
@@ -155,8 +144,8 @@
 							bind:value={installmentsCompleted}
 						/>
 						<small>
-							{installmentsCompleted.trim() || '0'} of {installmentCount.trim()} paid — edit if the
-							plan already started.
+							{installmentsCompleted.trim() || '0'} of {installmentCount.trim()} paid — edit if the plan
+							already started.
 						</small>
 					</label>
 				{/if}

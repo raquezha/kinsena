@@ -1,14 +1,19 @@
-// Screenshots for Defaults monthly total + even split on Every payday.
-// Run: npm run build && npx playwright test --project=defaults-split-shots
-import { expect, test, type Page } from '@playwright/test';
+// Screenshots for the Every payday per payday / per month amount entry.
+// Run: npm run build && npx playwright test --project=defaults-every-ux-shots
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { addDefault, clearToasts, sheet, signIn } from './support/app.ts';
 
-const OUT = '.e2e-artifacts/defaults-split-shots';
+const OUT = '.e2e-artifacts/defaults-every-ux-shots';
 const LAYOUTS = [
 	{ name: 'mobile', width: 390, height: 844 },
 	{ name: 'desktop', width: 1440, height: 900 }
 ] as const;
+
+/** Centers the preview table in the scrolling sheet. */
+async function showPreview(sheetDialog: Locator): Promise<void> {
+	await sheetDialog.locator('table').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+}
 
 async function shot(page: Page, name: string): Promise<void> {
 	await clearToasts(page);
@@ -16,77 +21,72 @@ async function shot(page: Page, name: string): Promise<void> {
 	await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false, animations: 'disabled' });
 }
 
-test('captures Defaults monthly-split list and sheets', async ({ page }) => {
-	test.setTimeout(120_000);
+test('captures Every payday add sheet, edit sheet and defaults list', async ({ page }) => {
+	test.setTimeout(180_000);
 	mkdirSync(OUT, { recursive: true });
 
-	await page.setViewportSize(LAYOUTS[0]);
-	await signIn(page);
+	for (const layout of LAYOUTS) {
+		const prefix = layout.name;
+		await page.setViewportSize(layout);
+		await signIn(page);
 
-	await page.goto('/defaults');
-	await expect(page.getByRole('heading', { name: 'Defaults' })).toBeVisible();
+		await page.goto('/defaults');
+		await expect(page.getByRole('heading', { name: 'Defaults' })).toBeVisible();
 
-	await page.getByRole('link', { name: 'Add item' }).click();
-	const addSheet = sheet(page, 'New saved item');
-	await expect(addSheet).toBeVisible();
-	await expect(addSheet.getByText('Monthly amount', { exact: true })).toBeVisible();
-	await expect(addSheet.getByText(/split evenly across mid-month and month-end/i)).toBeVisible();
-	await shot(page, '01-mobile-add-sheet-every');
+		// Add sheet: empty, then filled with a minimum.
+		await page.getByRole('link', { name: 'Add item' }).click();
+		const add = sheet(page, 'New saved item');
+		await expect(add).toBeVisible();
+		await shot(page, `${prefix}-01-add-sheet-empty`);
 
-	await addSheet.getByLabel('Name').fill('Internet');
-	await addSheet.getByRole('textbox', { name: /^Monthly amount/ }).fill('2,000');
-	await addSheet.getByRole('radio', { name: 'Every payday (split monthly)' }).check();
-	await shot(page, '02-mobile-add-sheet-filled');
+		const name = layout.name === 'mobile' ? 'Internet' : 'Electricity';
+		await add.getByLabel('Name').fill(name);
+		await add.getByRole('textbox', { name: /^Amount per payday/ }).fill('1,000');
+		await add.getByRole('textbox', { name: /^Minimum per payday/ }).fill('250');
+		await expect(add.getByRole('row', { name: /^Per month/ })).toContainText('₱2,000.00');
+		await shot(page, `${prefix}-02-add-sheet-per-payday`);
+		await showPreview(add);
+		await shot(page, `${prefix}-03-add-sheet-preview`);
 
-	await addSheet.getByRole('button', { name: 'Save item' }).click();
-	await expect(addSheet).toBeHidden();
-	await expect(page.getByText('Internet', { exact: true }).first()).toBeVisible();
-	await expect(page.getByText(/₱2,000\.00\/mo · ₱1,000\.00 each/)).toBeVisible();
-	await clearToasts(page);
-	await shot(page, '03-mobile-defaults-list-split');
+		// Per month with an odd cent.
+		await add.getByRole('radio', { name: 'Per month' }).check();
+		await add.getByRole('textbox', { name: /^Amount per month/ }).fill('2,000.01');
+		await add.getByRole('textbox', { name: /^Minimum per month/ }).fill('');
+		await expect(add.getByText(/extra cent/)).toBeVisible();
+		await showPreview(add);
+		await shot(page, `${prefix}-04-add-sheet-per-month-odd-cent`);
 
-	// Mid-month only keeps a full (non-split) default amount label.
-	await addDefault(page, 'Mid rent', '12,000');
-	await page.goto('/defaults');
-	const midRow = page.getByRole('listitem').filter({ hasText: 'Mid rent' });
-	await midRow.getByRole('link', { name: 'Edit Mid rent', exact: true }).click();
-	const midEdit = sheet(page, 'Mid rent');
-	await expect(midEdit).toBeVisible();
-	await midEdit.getByRole('radio', { name: 'Mid-month' }).scrollIntoViewIfNeeded();
-	await midEdit.getByRole('radio', { name: 'Mid-month' }).check();
-	await expect(midEdit.getByText('Default amount', { exact: true })).toBeVisible();
-	await midEdit.getByRole('button', { name: 'Save' }).click();
-	await expect(midEdit).toBeHidden();
-	await clearToasts(page);
+		await add.getByRole('radio', { name: 'Per payday' }).check();
+		await add.getByRole('textbox', { name: /^Amount per payday/ }).fill('1,000');
+		await add.getByRole('textbox', { name: /^Minimum per payday/ }).fill('250');
+		await add.getByRole('button', { name: 'Save item' }).click();
+		await expect(add).toBeHidden();
+		await clearToasts(page);
 
-	await page.getByRole('link', { name: 'Edit Internet', exact: true }).click();
-	const edit = sheet(page, 'Internet');
-	await expect(edit).toBeVisible();
-	await expect(edit.getByText('Monthly amount', { exact: true })).toBeVisible();
-	await expect(edit.getByText(/₱1,000\.00 each payday/)).toBeVisible();
-	await edit.getByText('Monthly amount', { exact: true }).scrollIntoViewIfNeeded();
-	await shot(page, '04-mobile-edit-sheet-split');
+		// A second item typed per month with an odd cent, plus a mid-month item.
+		await addDefault(page, `${name} odd`, '2,000.01');
+		await addDefault(page, `${name} rent`, '12,000');
+		const rent = sheet(page, `${name} rent`);
+		await page.getByRole('link', { name: `Edit ${name} rent`, exact: true }).click();
+		await rent.getByRole('radio', { name: 'Mid-month' }).check();
+		await rent.getByRole('textbox', { name: /^Default amount/ }).fill('12,000');
+		await rent.getByRole('button', { name: 'Save' }).click();
+		await expect(rent).toBeHidden();
+		await clearToasts(page);
 
-	await page.goto('/defaults');
-	await expect(page.getByText(/₱2,000\.00\/mo · ₱1,000\.00 each/)).toBeVisible();
-	await expect(page.getByText('Mid rent', { exact: true }).first()).toBeVisible();
-	await shot(page, '05-mobile-defaults-mixed');
+		await page.goto('/defaults');
+		await expect(page.getByText('₱1,000.00 per payday').first()).toBeVisible();
+		await expect(page.getByText('₱1,000.00 mid · ₱1,000.01 end').first()).toBeVisible();
+		await shot(page, `${prefix}-05-defaults-list`);
 
-	await page.setViewportSize(LAYOUTS[1]);
-	await page.goto('/defaults');
-	await expect(page.getByText(/₱2,000\.00\/mo · ₱1,000\.00 each/)).toBeVisible();
-	await shot(page, '06-desktop-defaults-list');
-
-	await page.getByRole('link', { name: 'Add item' }).click();
-	const desktopAdd = sheet(page, 'New saved item');
-	await expect(desktopAdd).toBeVisible();
-	await expect(desktopAdd.getByText('Monthly amount', { exact: true })).toBeVisible();
-	await shot(page, '07-desktop-add-sheet-every');
-
-	await page.goto('/defaults');
-	await page.getByRole('link', { name: 'Edit Internet', exact: true }).click();
-	const desktopEdit = sheet(page, 'Internet');
-	await expect(desktopEdit).toBeVisible();
-	await expect(desktopEdit.getByText(/₱1,000\.00 each payday/)).toBeVisible();
-	await shot(page, '08-desktop-edit-sheet-split');
+		// Edit sheet reopens per payday, with the preview.
+		await page.getByRole('link', { name: `Edit ${name}`, exact: true }).click();
+		const edit = sheet(page, name);
+		await expect(edit.getByRole('radio', { name: 'Per payday' })).toBeChecked();
+		await expect(edit.getByRole('textbox', { name: /^Amount per payday/ })).toHaveValue('1,000.00');
+		await shot(page, `${prefix}-06-edit-sheet-top`);
+		await showPreview(edit);
+		await shot(page, `${prefix}-07-edit-sheet-preview`);
+		await page.context().clearCookies();
+	}
 });

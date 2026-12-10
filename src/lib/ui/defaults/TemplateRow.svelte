@@ -2,15 +2,14 @@
 	import { enhance } from '$app/forms';
 	import { openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
-	import { everyPaydayShares } from '../../domain/every-split.ts';
 	import { FUND_FROM_LABELS } from '../../domain/fund-from.ts';
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
 	import type { Destination, TemplateItem } from '../../domain/models.ts';
-	import { formatMoney } from '../../domain/money.ts';
 	import { getRecurringIcon } from '../../domain/recurring-icon.ts';
 	import type { IconName } from '../icons/paths.ts';
 	import Icon from '../icons/Icon.svelte';
 	import BrandMark from './BrandMark.svelte';
+	import TemplateAmount from './TemplateAmount.svelte';
 
 	let {
 		template,
@@ -26,20 +25,6 @@
 	const sheet = $derived(`saved-${template.id}`);
 	const icon = $derived(getRecurringIcon(template.name, destination?.kind, template.icon));
 	const brandIcon = $derived(template.resolvedBrandIcon ?? null);
-	const monthlySplit = $derived(
-		template.fundFrom === 'EVERY' && template.installmentCount === null
-	);
-	const amountLabel = $derived.by(() => {
-		if (template.defaultAmount === null) return 'Varies';
-		const monthly = formatMoney(template.defaultAmount, currency);
-		if (!monthlySplit) return monthly;
-		const { mid, end } = everyPaydayShares(template.defaultAmount);
-		const shares =
-			mid === end
-				? `${formatMoney(mid, currency)} each`
-				: `${formatMoney(mid, currency)} mid · ${formatMoney(end, currency)} end`;
-		return `${monthly}/mo · ${shares}`;
-	});
 	const scheduleLabel = $derived.by(() => {
 		const parts = [FUND_FROM_LABELS[template.fundFrom]];
 		if (template.dueDay) parts.push(`Due day ${template.dueDay}`);
@@ -131,7 +116,7 @@
 					<span class="dest">No destination</span>
 				</span>
 			{/if}
-			<span class="amount tabular">{amountLabel}</span>
+			<TemplateAmount {template} {currency} />
 		</div>
 	</a>
 </div>
@@ -230,6 +215,7 @@
 
 	.bottom {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
@@ -264,13 +250,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.amount {
-		flex-shrink: 0;
-		font-size: 0.9375rem;
-		font-weight: 600;
-		color: var(--text);
 	}
 
 	.toggle-form {

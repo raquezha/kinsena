@@ -74,12 +74,19 @@ function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function addDefault(page: Page, name: string, amount = ''): Promise<void> {
+/** `amount` is typed as a monthly total unless `basis` says "Per payday". */
+export async function addDefault(
+	page: Page,
+	name: string,
+	amount = '',
+	basis: 'Per month' | 'Per payday' = 'Per month'
+): Promise<void> {
 	await page.goto('/defaults');
 	await page.getByRole('link', { name: 'Add item' }).click();
 	const dialog = sheet(page, 'New saved item');
 	await dialog.getByLabel('Name').fill(name);
-	await dialog.getByRole('textbox', { name: /^(Monthly|Default) amount/ }).fill(amount);
+	await dialog.getByRole('radio', { name: basis }).check();
+	await dialog.getByRole('textbox', { name: /^(Amount|Default amount)/ }).fill(amount);
 	await dialog.getByRole('button', { name: 'Save item' }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
