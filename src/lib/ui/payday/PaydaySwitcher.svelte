@@ -24,7 +24,7 @@
 				<span class="title">{payday.title}</span>
 				<span class="meta">
 					{#if isReceived(payday)}
-						Received
+						Money in
 					{:else if payday.payDate !== payday.scheduledDate}
 						Arrives {formatShortDate(payday.payDate)}
 					{:else}

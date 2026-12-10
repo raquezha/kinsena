@@ -7,7 +7,6 @@
 	import PaydaySwitcher from '../payday/PaydaySwitcher.svelte';
 	import AddFab from './AddFab.svelte';
 	import AddItemSheet from './AddItemSheet.svelte';
-	import AddToPaydaySheet from './AddToPaydaySheet.svelte';
 	import Checklist from './Checklist.svelte';
 	import CustomAmountSheet from './CustomAmountSheet.svelte';
 	import CycleHeader from './CycleHeader.svelte';
@@ -17,7 +16,7 @@
 	import OtherPaydaySheet from './OtherPaydaySheet.svelte';
 	import PlanSheet from './PlanSheet.svelte';
 	import ProgressBar from './ProgressBar.svelte';
-	import ReceiveSheet from './ReceiveSheet.svelte';
+	import MoneyInSheet from './MoneyInSheet.svelte';
 	import SkipSheet from './SkipSheet.svelte';
 	import SummaryCard from './SummaryCard.svelte';
 
@@ -69,7 +68,12 @@
 <div class="active">
 	<div class="header"><CycleHeader payday={view.payday} arrivalNote={view.arrivalNote} /></div>
 	<div class="summary">
-		<SummaryCard payday={view.payday} summary={checklist.summary} {currency} />
+		<SummaryCard
+			payday={view.payday}
+			incomes={view.incomes}
+			summary={checklist.summary}
+			{currency}
+		/>
 	</div>
 	<div class="list">
 		{#if checklist.routing}
@@ -81,10 +85,11 @@
 
 <AddFab />
 <AddItemSheet open={sheet === 'add'} paydayId={view.payday.id} {destinations} />
-<ReceiveSheet open={sheet === 'receive'} payday={view.payday} {currency} />
+<MoneyInSheet open={sheet === 'receive'} payday={view.payday} incomes={view.incomes} {currency} />
 <CycleSheet
 	open={sheet === 'cycle'}
 	payday={view.payday}
+	incomes={view.incomes}
 	unpaidCount={checklist.unpaid.length}
 	missingCount={checklist.summary.missingCount}
 	issuesCount={finishIssues.length}
@@ -93,12 +98,6 @@
 <FinishCheckSheet open={sheet === 'finish-check'} paydayId={view.payday.id} issues={finishIssues} />
 <ItemSheet item={editing} {destinations} ondelete={(item) => checklist.remove(item)} />
 <OtherPaydaySheet open={sheet === 'other'} />
-<AddToPaydaySheet
-	open={sheet === 'add-to-payday'}
-	{paydays}
-	activePaydayId={view.payday.id}
-	{currency}
-/>
 <SkipSheet item={skipping} {nextScheduledDate} />
 <CustomAmountSheet item={custom} />
 

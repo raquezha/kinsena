@@ -15,7 +15,7 @@
 	const activeId = $derived(Number(page.url.searchParams.get('p')) || paydays[0]?.id);
 
 	function statusLabel(payday: Payday): string {
-		if (isReceived(payday)) return 'Received';
+		if (isReceived(payday)) return 'Money in';
 		if (payday.payDate !== payday.scheduledDate)
 			return `Arrives ${formatShortDate(payday.payDate)}`;
 		return 'Upcoming';

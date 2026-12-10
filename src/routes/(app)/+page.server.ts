@@ -68,16 +68,15 @@ const itemFields = {
 };
 
 export const actions: Actions = {
-	receive: formAction({ paydayId, salary: fields.amount }, (form, { paydays }) =>
-		paydays.receive(form.paydayId, form.salary)
+	addIncome: formAction(
+		{ paydayId, amount: fields.amount, source: fields.incomeSource, note: fields.note },
+		(form, { paydays }) => ({ incomeId: paydays.addIncome(form.paydayId, form) })
 	),
-	unreceive: formAction({ paydayId }, (form, { paydays }) => paydays.unreceive(form.paydayId)),
+	removeIncome: formAction({ incomeId: fields.id }, (form, { paydays }) => {
+		paydays.removeIncome(form.incomeId);
+	}),
 	expected: formAction({ paydayId, salary: fields.amount }, (form, { paydays }) =>
 		paydays.setExpected(form.paydayId, form.salary)
-	),
-	addAmount: formAction(
-		{ paydayId, amount: fields.amount, cameFrom: fields.title },
-		(form, { paydays }) => paydays.addAmount(form.paydayId, form.amount, form.cameFrom)
 	),
 	payDate: formAction({ paydayId, payDate: fields.date }, (form, { paydays }) =>
 		paydays.setPayDate(form.paydayId, form.payDate)

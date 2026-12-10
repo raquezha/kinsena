@@ -16,9 +16,9 @@
 	}
 </script>
 
-<header class="cycle-header" class:has-receive={!received}>
+<header class="cycle-header">
 	<div class="titles">
-		<p class="date">{received ? 'Received' : 'Upcoming'}</p>
+		<p class="date">{received ? 'Money in' : 'Upcoming'}</p>
 		<h1>{payday.title}</h1>
 		{#if arrivalNote}
 			<p class="arrival">{arrivalNote}</p>
@@ -28,16 +28,20 @@
 		{/if}
 	</div>
 	<div class="actions">
-		{#if !received}
-			<a
-				class="button primary receive"
-				href={sheetHref('receive')}
-				onclick={open('receive')}
-				data-sveltekit-noscroll
-			>
-				Salary in <kbd class="kbd">i</kbd>
-			</a>
-		{/if}
+		<a
+			class="button receive"
+			class:primary={!received}
+			href={sheetHref('receive')}
+			onclick={open('receive')}
+			title="Add money in (i)"
+			data-sveltekit-noscroll
+		>
+			{#if received}
+				<Icon name="plus" size={18} /> Add money
+			{:else}
+				Add money in <kbd class="kbd">i</kbd>
+			{/if}
+		</a>
 		<a class="button add" href={sheetHref('add')} onclick={open('add')} data-sveltekit-noscroll>
 			<Icon name="plus" size={18} /> Add item <kbd class="kbd">n</kbd>
 		</a>
@@ -108,7 +112,7 @@
 	}
 
 	/* The shortcut badge sits on the gold primary fill; keep it on accent-ink like the label. */
-	.receive .kbd {
+	.receive.primary .kbd {
 		color: var(--accent-ink);
 		border-color: rgb(26 22 14 / 0.35);
 	}
@@ -128,12 +132,12 @@
 	}
 
 	@media (max-width: 639.98px) {
-		.cycle-header.has-receive {
+		.cycle-header {
 			flex-direction: column;
 			align-items: stretch;
 		}
 
-		.has-receive .actions {
+		.cycle-header .actions {
 			justify-content: flex-end;
 		}
 	}

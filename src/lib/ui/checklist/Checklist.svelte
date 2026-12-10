@@ -161,7 +161,7 @@
 	{#if checklist.items.length === 0}
 		<p class="empty" in:fade>
 			{#if checklist.routing}
-				No bills on this payday. Salary stays unrouted — or add a transfer to an account.
+				No bills on this payday. Money in stays unrouted — or add a transfer to an account.
 			{:else}
 				Add statements and bills you will pay from this payday.
 			{/if}

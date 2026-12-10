@@ -100,14 +100,12 @@ export async function markSalaryIn(
 	amount = '',
 	options: { reviewPlan?: boolean } = {}
 ): Promise<Locator> {
-	await page
-		.getByRole('link', { name: /Salary in/ })
-		.first()
-		.click();
-	const dialog = sheet(page, 'Salary in');
+	await page.getByRole('link', { name: 'Add money in' }).first().click();
+	const dialog = sheet(page, 'Add money in');
 	await expect(dialog).toBeVisible();
-	if (amount) await dialog.getByLabel('Amount received').fill(amount);
-	await dialog.getByRole('button', { name: 'Mark received' }).click();
+	await dialog.getByRole('radio', { name: 'Salary' }).check();
+	if (amount) await dialog.getByLabel('Amount').fill(amount);
+	await dialog.getByRole('button', { name: 'Add money in' }).click();
 	const plan = sheet(page, 'Proposed split');
 	await expect(plan).toBeVisible();
 	await expect(dialog).toBeHidden();
@@ -162,7 +160,7 @@ export async function openRowNamesPrefixed(page: Page, prefix: string): Promise<
 
 /**
  * Leave an unpaid payday with an empty open list for the next suite.
- * Finish a Received payday first (so Salary in returns), then delete any
+ * Finish a payday with money in first (so it returns to Upcoming), then delete any
  * defaults that copied onto the next payday.
  */
 export async function ensureEmptyOpenList(page: Page): Promise<void> {
@@ -172,8 +170,8 @@ export async function ensureEmptyOpenList(page: Page): Promise<void> {
 		page.getByRole('list', { name: /^(Planned|To route)$/ }).or(page.locator('.checklist .empty'))
 	).toBeVisible({ timeout: 10_000 });
 
-	const salaryIn = page.getByRole('link', { name: /Salary in/ }).first();
-	if (!(await salaryIn.isVisible())) {
+	const status = page.locator('.cycle-header .date');
+	if ((await status.textContent())?.trim() !== 'Upcoming') {
 		await finishPayday(page);
 	}
 

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { FormState } from '../../client/form-state.svelte.ts';
-	import { closeSheet, openSheet } from '../../client/sheet-route.ts';
-	import { isReceived, type Payday } from '../../domain/models.ts';
+	import { closeSheet, openSheet, sheetHref } from '../../client/sheet-route.ts';
+	import { summarizeIncomes, type PaydayIncome } from '../../domain/income.ts';
+	import type { Payday } from '../../domain/models.ts';
 	import { formatEdit } from '../../domain/money.ts';
 	import Sheet from '../overlay/Sheet.svelte';
 	import ConfirmButton from './ConfirmButton.svelte';
@@ -10,12 +11,14 @@
 	let {
 		open,
 		payday,
+		incomes = [],
 		unpaidCount,
 		missingCount,
 		issuesCount = 0
 	}: {
 		open: boolean;
 		payday: Payday;
+		incomes?: PaydayIncome[];
 		unpaidCount: number;
 		missingCount: number;
 		issuesCount?: number;
@@ -27,8 +30,7 @@
 	const title = new FormState();
 	const note = new FormState();
 	const finish = new FormState();
-	const unreceive = new FormState();
-	const received = $derived(isReceived(payday));
+	const hasSalary = $derived(summarizeIncomes(incomes).hasSalary);
 	const finishHint = $derived.by(() => {
 		const parts: string[] = [];
 		if (unpaidCount > 0) parts.push(`${unpaidCount} not routed yet`);
@@ -39,7 +41,7 @@
 
 <Sheet {open} title="This payday" description={payday.title} closeHref="./" onclose={closeSheet}>
 	<div class="sections">
-		{#if !received}
+		{#if !hasSalary}
 			<form
 				method="POST"
 				action="?/expected"
@@ -64,21 +66,11 @@
 			</form>
 		{/if}
 
-		{#if received}
-			<div class="stack">
-				<p class="hint">Arrived {payday.payDate}. Received paydays cannot move.</p>
-				<ConfirmButton
-					action="?/unreceive"
-					fields={{ paydayId: payday.id }}
-					confirm="Yes, undo received"
-					onsubmit={unreceive.enhance({ success: 'Back to Upcoming — salary not marked received' })}
-				>
-					Undo received
-				</ConfirmButton>
-				{#if unreceive.error}
-					<p class="form-error" role="alert">{unreceive.error}</p>
-				{/if}
-			</div>
+		{#if hasSalary}
+			<p class="hint">
+				Salary is in, so the pay date is fixed. Remove the salary entry under Add money in to move
+				it.
+			</p>
 		{:else}
 			<form
 				method="POST"
@@ -139,7 +131,7 @@
 		</form>
 
 		<p class="links">
-			<a href="?sheet=add-to-payday">Add to this payday</a>
+			<a href={sheetHref('receive')}>Add money in</a>
 			<a href="?sheet=other">Add a one-off payday</a>
 		</p>
 

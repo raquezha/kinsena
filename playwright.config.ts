@@ -16,7 +16,7 @@ const shotSuites = [
 	{ name: 'step3-shots', file: 'step3-shots.test.ts', port: 4309 },
 	/** Isolated DB so finishing a payday cannot pollute checklist serial suites. */
 	{ name: 'activity-e2e', file: 'activity.test.ts', port: 4310 },
-	{ name: 'payday-add-shots', file: 'payday-add-shots.test.ts', port: 4311 },
+	{ name: 'money-in-shots', file: 'money-in-shots.test.ts', port: 4311 },
 	{ name: 'defaults-split-shots', file: 'defaults-split-shots.test.ts', port: 4312 },
 	{ name: 'defaults-already-paid-shots', file: 'defaults-already-paid-shots.test.ts', port: 4313 }
 ] as const;

@@ -119,15 +119,12 @@ test('captures every screen and state for visual review', async ({ page }) => {
 		for (const layout of LAYOUTS) {
 			await resize(page, layout);
 			await page.goto('/');
-			await page
-				.getByRole('link', { name: /Salary in/ })
-				.first()
-				.click();
-			await expect(sheet(page, 'Salary in')).toBeVisible();
+			await page.getByRole('link', { name: 'Add money in' }).first().click();
+			await expect(sheet(page, 'Add money in')).toBeVisible();
 			await page.waitForTimeout(250);
-			await shot(page, scheme, layout.name, '08-salary-in-sheet');
+			await shot(page, scheme, layout.name, '08-money-in-sheet');
 			await page.keyboard.press('Escape');
-			await expect(sheet(page, 'Salary in')).toBeHidden();
+			await expect(sheet(page, 'Add money in')).toBeHidden();
 		}
 	}
 
@@ -150,7 +147,9 @@ test('captures every screen and state for visual review', async ({ page }) => {
 		for (const layout of LAYOUTS) {
 			await resize(page, layout);
 			await page.goto('/');
-			await row(page, 'Internet').getByRole('button', { name: 'Custom' }).click();
+			const internet = row(page, 'Internet');
+			await internet.getByRole('button', { name: 'More routing actions for Internet' }).click();
+			await internet.getByRole('menuitem', { name: 'Custom' }).click();
 			await expect(sheet(page, 'Custom amount')).toBeVisible();
 			await page.waitForTimeout(250);
 			await shot(page, scheme, layout.name, '10-custom-amount');
@@ -180,7 +179,7 @@ test('captures every screen and state for visual review', async ({ page }) => {
 	const other = page.getByRole('navigation', { name: 'Paydays' }).getByRole('link').nth(1);
 	if ((await other.count()) > 0) {
 		await other.click();
-		if ((await page.getByRole('link', { name: /Salary in/ }).count()) > 0) {
+		if ((await page.locator('.cycle-header .date').textContent())?.trim() === 'Upcoming') {
 			await markSalaryIn(page, '20,000');
 		}
 		await clearToasts(page);
@@ -215,7 +214,7 @@ test('captures every screen and state for visual review', async ({ page }) => {
 		await expect(activity.getByText(/^Finished /).first()).toBeVisible();
 		await activity.getByRole('link', { name: 'Close' }).click();
 		await expect(
-			page.locator('section.activity').getByText(/receive|Salary in|approve/i)
+			page.locator('section.activity').getByText(/receive|Salary in|money in|approve/i)
 		).toHaveCount(0);
 	});
 });

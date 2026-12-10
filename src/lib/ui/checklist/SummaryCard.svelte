@@ -1,16 +1,24 @@
 <script lang="ts">
+	import type { PaydayIncome } from '../../domain/income.ts';
 	import { isReceived, type Payday } from '../../domain/models.ts';
 	import { formatMoney } from '../../domain/money.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
 	import type { PaydaySummary } from '../../domain/summary.ts';
 	import Amount from '../money/Amount.svelte';
 	import Icon from '../icons/Icon.svelte';
+	import MoneyInBreakdown from './MoneyInBreakdown.svelte';
 
 	let {
 		payday,
+		incomes = [],
 		summary,
 		currency
-	}: { payday: Payday; summary: PaydaySummary; currency: CurrencyCode } = $props();
+	}: {
+		payday: Payday;
+		incomes?: PaydayIncome[];
+		summary: PaydaySummary;
+		currency: CurrencyCode;
+	} = $props();
 
 	let hidden = $state(false);
 
@@ -69,6 +77,10 @@
 		{/if}
 	</div>
 
+	{#if received}
+		<MoneyInBreakdown {payday} {incomes} {currency} {hidden} />
+	{/if}
+
 	<div
 		class="progress"
 		role="progressbar"
@@ -82,7 +94,7 @@
 
 	<dl class="stats">
 		<div>
-			<dt>Salary</dt>
+			<dt>{received ? 'Money in' : 'Salary'}</dt>
 			<dd>
 				{#if hidden}
 					<span class="masked-stat">••••••</span>
