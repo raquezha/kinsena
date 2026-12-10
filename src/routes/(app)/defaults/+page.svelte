@@ -8,6 +8,7 @@
 	import AddDestinationSheet from '#lib/ui/defaults/AddDestinationSheet.svelte';
 	import DestinationRow from '#lib/ui/defaults/DestinationRow.svelte';
 	import DestinationSheet from '#lib/ui/defaults/DestinationSheet.svelte';
+	import SyncDefaults from '#lib/ui/defaults/SyncDefaults.svelte';
 	import Icon from '#lib/ui/icons/Icon.svelte';
 	import RefreshButton from '#lib/ui/layout/RefreshButton.svelte';
 	import type { PageProps } from './$types';
@@ -77,7 +78,10 @@
 </header>
 
 <section class="block">
-	<h2>Recurring items</h2>
+	<div class="block-head">
+		<h2>Recurring items</h2>
+		<SyncDefaults preview={data.sync} />
+	</div>
 	{#if data.templates.length === 0}
 		<p class="empty" in:fade>
 			Nothing saved yet. Add rent, a card statement, or a savings transfer.
@@ -179,6 +183,13 @@
 	h2 {
 		margin-bottom: var(--space-3);
 		font-size: 1.45rem;
+	}
+
+	.block-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-3);
 	}
 
 	.saved {

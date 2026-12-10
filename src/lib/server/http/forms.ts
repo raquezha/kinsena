@@ -27,6 +27,8 @@ export const fields = {
 			if (!Number.isInteger(id) || id <= 0) throw new DomainError('Check the form and try again');
 			return id;
 		}),
+	/** Opaque fingerprint echoed back from a preview. */
+	signature: z.string().max(8000).default(''),
 	name: text(128),
 	title: text(128),
 	note: text(280),

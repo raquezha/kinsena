@@ -4,23 +4,28 @@ import { formAction } from '#lib/server/http/actions.ts';
 import { fields } from '#lib/server/http/forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => ({
-	templates: locals.services.templates.list().map((template) => {
-		const brandKey = brandKeyFromIcon(template.icon ?? '');
-		const resolvedBrandIcon = brandKey
-			? resolveBrandIcon(brandKey)
-			: template.icon
-				? null
-				: resolveBrandIcon(template.name);
-		return { ...template, resolvedBrandIcon };
-	}),
-	destinations: locals.services.destinations.list().map((destination) => ({
-		...destination,
-		brandIcon: resolveBrandIcon(destination.name)
-	}))
-});
+export const load: PageServerLoad = ({ locals }) => {
+	const active = locals.services.paydays.active();
+	return {
+		sync: active ? locals.services.paydays.syncPreview(active.payday.id) : null,
+		templates: locals.services.templates.list().map((template) => {
+			const brandKey = brandKeyFromIcon(template.icon ?? '');
+			const resolvedBrandIcon = brandKey
+				? resolveBrandIcon(brandKey)
+				: template.icon
+					? null
+					: resolveBrandIcon(template.name);
+			return { ...template, resolvedBrandIcon };
+		}),
+		destinations: locals.services.destinations.list().map((destination) => ({
+			...destination,
+			brandIcon: resolveBrandIcon(destination.name)
+		}))
+	};
+};
 
 const templateId = fields.id;
+const paydayId = fields.id;
 const destinationId = fields.id;
 const templateFields = {
 	name: fields.name,
@@ -45,6 +50,9 @@ export const actions: Actions = {
 		isActive: templates.toggleActive(form.templateId)
 	})),
 	archive: formAction({ templateId }, (form, { templates }) => templates.archive(form.templateId)),
+	sync: formAction({ paydayId, signature: fields.signature }, (form, { paydays }) =>
+		paydays.syncWithDefaults(form.paydayId, form.signature)
+	),
 	addDestination: formAction(
 		{ name: fields.name, kind: fields.kind },
 		(form, { destinations }) => ({

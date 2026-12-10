@@ -12,6 +12,7 @@ import type { Clock, Repositories } from '../ports.ts';
 import { requireOpenPayday, requirePayday } from './guards.ts';
 import { createIncomeOps } from './payday-income.ts';
 import type { PaydayService } from './payday-types.ts';
+import { applySync, previewSync } from './payday-sync.ts';
 import { applyMissingDefaultsToPayday } from './template-apply.ts';
 import {
 	arrivalNoteFor,
@@ -31,6 +32,7 @@ type Deps = Pick<
 	| 'items'
 	| 'incomes'
 	| 'templates'
+	| 'destinations'
 	| 'settings'
 	| 'holidays'
 	| 'payOverrides'
@@ -162,6 +164,12 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 		applyMissingDefaults(paydayId) {
 			const payday = requireOpenPayday(paydays, paydayId);
 			return applyMissingDefaultsToPayday(repos, payday);
+		},
+		syncPreview(paydayId) {
+			return previewSync(repos, requireOpenPayday(paydays, paydayId));
+		},
+		syncWithDefaults(paydayId, signature) {
+			return applySync(repos, clock, paydayId, signature);
 		},
 		setTitle(paydayId, title) {
 			const payday = requireOpenPayday(paydays, paydayId);

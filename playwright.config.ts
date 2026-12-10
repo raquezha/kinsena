@@ -18,7 +18,8 @@ const shotSuites = [
 	{ name: 'activity-e2e', file: 'activity.test.ts', port: 4310 },
 	{ name: 'money-in-shots', file: 'money-in-shots.test.ts', port: 4311 },
 	{ name: 'defaults-split-shots', file: 'defaults-split-shots.test.ts', port: 4312 },
-	{ name: 'defaults-already-paid-shots', file: 'defaults-already-paid-shots.test.ts', port: 4313 }
+	{ name: 'defaults-already-paid-shots', file: 'defaults-already-paid-shots.test.ts', port: 4313 },
+	{ name: 'defaults-sync-shots', file: 'defaults-sync-shots.test.ts', port: 4314 }
 ] as const;
 
 const shotFiles = shotSuites.map(({ file }) => `**/${file}`);
