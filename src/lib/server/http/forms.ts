@@ -4,6 +4,7 @@ import { CURRENCY_CODES } from '../../domain/currency.ts';
 import { DECISIONS } from '../../domain/decision.ts';
 import { DESTINATION_KINDS } from '../../domain/destination.ts';
 import { DomainError } from '../../domain/errors.ts';
+import { EVERY_AMOUNT_BASES } from '../../domain/every-split.ts';
 import { FUND_FROMS } from '../../domain/fund-from.ts';
 import { HOLIDAY_KINDS, SHIFT_DIRECTIONS } from '../../domain/pay-rule.ts';
 import { MAX_EXPRESSION_LENGTH } from '../../domain/amount-parser.ts';
@@ -34,6 +35,8 @@ export const fields = {
 		.string()
 		.max(MAX_EXPRESSION_LENGTH * 2)
 		.default(''),
+	/** Omitted = PER_MONTH (stored monthly total), so old forms never double amounts. */
+	everyAmountBasis: z.enum(EVERY_AMOUNT_BASES).default('PER_MONTH'),
 	date: text(32),
 	dueDay: text(2),
 	/** Installment count / already-paid count (up to 3 digits). */

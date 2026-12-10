@@ -4,15 +4,24 @@
 	import { closeSheet } from '../../client/sheet-route.ts';
 	import { FUND_FROM_LABELS, FUND_FROMS, type FundFrom } from '../../domain/fund-from.ts';
 	import type { Destination } from '../../domain/models.ts';
+	import type { CurrencyCode } from '../../domain/currency.ts';
 	import DestinationSelect from '../checklist/DestinationSelect.svelte';
 	import Sheet from '../overlay/Sheet.svelte';
 	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
+	import AmountFields from './AmountFields.svelte';
 	import IconPicker from './IconPicker.svelte';
 
-	let { open, destinations }: { open: boolean; destinations: Destination[] } = $props();
+	let {
+		open,
+		destinations,
+		currency = 'PHP'
+	}: { open: boolean; destinations: Destination[]; currency?: CurrencyCode } = $props();
 	const form = new FormState();
 	let title = $state('');
 	let icon = $state<string | null>(null);
+	let amount = $state('');
+	let minimum = $state('');
+	let basis = $state('PER_PAYDAY');
 	let fundFrom = $state('EVERY');
 	let installmentCount = $state('');
 	let installmentsCompleted = $state('');
@@ -20,12 +29,15 @@
 		if (open) {
 			title = '';
 			icon = null;
+			amount = '';
+			minimum = '';
+			basis = 'PER_PAYDAY';
 			fundFrom = 'EVERY';
 			installmentCount = '';
 			installmentsCompleted = '';
 		}
 	});
-	const monthlySplit = $derived(
+	const everyPayday = $derived(
 		(fundFrom as FundFrom) === 'EVERY' && installmentCount.trim() === ''
 	);
 	const isInstallment = $derived(installmentCount.trim() !== '');
@@ -59,21 +71,7 @@
 >
 	<form method="POST" action="?/add" class="stack" use:enhance={form.enhance({ success: 'Saved' })}>
 		<IconPicker bind:title bind:value={icon} />
-		<label class="field">
-			<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
-			<input class="input money" name="amount" inputmode="decimal" autocomplete="off" />
-			{#if monthlySplit}
-				<small>
-					Monthly total — split evenly across mid-month and month-end. Leave blank if it varies.
-				</small>
-			{:else}
-				<small>Leave blank for bills that change every time.</small>
-			{/if}
-		</label>
-		<label class="field">
-			<span>{monthlySplit ? 'Monthly minimum' : 'Minimum'}</span>
-			<input class="input money" name="minimum" inputmode="decimal" autocomplete="off" />
-		</label>
+		<AmountFields every={everyPayday} {currency} bind:amount bind:minimum bind:basis />
 		<label class="field">
 			<span>Due day of month</span>
 			<input class="input" name="dueDay" inputmode="numeric" maxlength="2" placeholder="e.g. 20" />

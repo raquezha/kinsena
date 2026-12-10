@@ -1,4 +1,5 @@
 import { parseOptionalAmount } from '../../domain/amount-parser.ts';
+import { everyMonthlyFromEntry, type EveryAmountBasis } from '../../domain/every-split.ts';
 import { ensure } from '../../domain/errors.ts';
 import type { FundFrom } from '../../domain/fund-from.ts';
 import type { TemplateItem } from '../../domain/models.ts';
@@ -11,6 +12,11 @@ export interface TemplateInput {
 	name: string;
 	amount: string;
 	minimum: string;
+	/**
+	 * How `amount` / `minimum` were typed for an Every-payday item (non-installment).
+	 * Omitted means PER_MONTH, i.e. already the stored monthly total.
+	 */
+	amountBasis?: EveryAmountBasis;
 	dueDay: string;
 	fundFrom: FundFrom;
 	destinationId: number | null;
@@ -61,12 +67,22 @@ function parseInstallmentsCompleted(
 	return value;
 }
 
+function toStoredAmount(
+	cents: number | null,
+	input: TemplateInput,
+	installmentCount: number | null
+): number | null {
+	const perPayday =
+		input.fundFrom === 'EVERY' && installmentCount === null && input.amountBasis === 'PER_PAYDAY';
+	return cents !== null && perPayday ? everyMonthlyFromEntry(cents, 'PER_PAYDAY') : cents;
+}
+
 function parsed(input: TemplateInput) {
-	const defaultAmount = parseOptionalAmount(input.amount);
-	const minimumAmount = parseOptionalAmount(input.minimum);
+	const installmentCount = parseInstallmentCount(input.installmentCount);
+	const defaultAmount = toStoredAmount(parseOptionalAmount(input.amount), input, installmentCount);
+	const minimumAmount = toStoredAmount(parseOptionalAmount(input.minimum), input, installmentCount);
 	ensureMoney(defaultAmount, 'amount');
 	ensureMoney(minimumAmount, 'minimum');
-	const installmentCount = parseInstallmentCount(input.installmentCount);
 	ensure(
 		installmentCount === null || defaultAmount !== null,
 		'Installment plans need a default amount'

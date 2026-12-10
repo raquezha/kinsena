@@ -1,4 +1,4 @@
-// Screenshots for Defaults already-paid installments vs monthly-split.
+// Screenshots for Defaults already-paid installments vs Every payday.
 // Run: npm run build && npx playwright test --project=defaults-already-paid-shots
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -30,11 +30,11 @@ test('captures Defaults already-paid and split contrast', async ({ page }) => {
 	const addSheet = sheet(page, 'New saved item');
 	await expect(addSheet).toBeVisible();
 	await expect(addSheet.getByText('Already paid')).toHaveCount(0);
-	await expect(addSheet.getByText('Monthly amount', { exact: true })).toBeVisible();
+	await expect(addSheet.getByText('Amount per payday', { exact: true })).toBeVisible();
 	await shot(page, '01-mobile-add-sheet-split-default');
 
 	await addSheet.getByLabel('Name').fill('Phone plan');
-	await addSheet.getByRole('textbox', { name: /^Monthly amount/ }).fill('3,000');
+	await addSheet.getByRole('textbox', { name: /^Amount per payday/ }).fill('3,000');
 	await addSheet.getByLabel('Installments (optional)').fill('21');
 	await expect(addSheet.getByText('Already paid')).toBeVisible();
 	await expect(addSheet.getByText('Default amount', { exact: true })).toBeVisible();
@@ -73,14 +73,14 @@ test('captures Defaults already-paid and split contrast', async ({ page }) => {
 	const splitAdd = sheet(page, 'New saved item');
 	await expect(splitAdd).toBeVisible();
 	await splitAdd.getByLabel('Name').fill('Internet split');
-	await splitAdd.getByRole('textbox', { name: /^Monthly amount/ }).fill('1,700');
+	await splitAdd.getByRole('textbox', { name: /^Amount per payday/ }).fill('1,700');
 	await expect(splitAdd.getByText('Already paid')).toHaveCount(0);
-	await expect(splitAdd.getByText(/split evenly across mid-month and month-end/i)).toBeVisible();
+	await expect(splitAdd.getByText(/shows up on both paydays/i)).toBeVisible();
 	await shot(page, '06-mobile-add-sheet-split-contrast');
 
 	await splitAdd.getByRole('button', { name: 'Save item' }).click();
 	await expect(splitAdd).toBeHidden();
-	await expect(page.getByText(/₱1,700\.00\/mo · ₱850\.00 each/)).toBeVisible();
+	await expect(page.getByText(/₱1,700\.00 per payday/)).toBeVisible();
 	await expect(page.getByText(/16 of 21/)).toBeVisible();
 	await clearToasts(page);
 	await shot(page, '07-mobile-defaults-list-mixed');
@@ -88,7 +88,7 @@ test('captures Defaults already-paid and split contrast', async ({ page }) => {
 	await page.setViewportSize(LAYOUTS[1]);
 	await page.goto('/defaults');
 	await expect(page.getByText(/16 of 21/)).toBeVisible();
-	await expect(page.getByText(/₱1,700\.00\/mo · ₱850\.00 each/)).toBeVisible();
+	await expect(page.getByText(/₱1,700\.00 per payday/)).toBeVisible();
 	await shot(page, '08-desktop-defaults-list-mixed');
 
 	await page.getByRole('link', { name: 'Edit Phone plan', exact: true }).click();
