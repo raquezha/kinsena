@@ -45,8 +45,7 @@ function compact(items: RouteItem[], templates: TemplateItem[]) {
 		diffPaydayWithTemplates({
 			payday: mid,
 			items,
-			templates,
-			spawnedElsewhereThisMonth: new Set()
+			templates
 		}),
 		mid,
 		labels
