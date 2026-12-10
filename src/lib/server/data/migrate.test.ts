@@ -176,14 +176,17 @@ describe('database migration', () => {
 			)
 			.run();
 
-		for (const statement of readFileSync(EVERY_MONTHLY_SQL, 'utf8').split('--> statement-breakpoint')) {
+		for (const statement of readFileSync(EVERY_MONTHLY_SQL, 'utf8').split(
+			'--> statement-breakpoint'
+		)) {
 			const sql = statement.trim();
 			if (sql) handle.sqlite.exec(sql);
 		}
 
-		const [rent, phone, midOnly] = [10, 11, 12].map(
-			(id) => repos.templates.listActive().find((t) => t.id === id)!
-		);
+		const template = (id: number) => repos.templates.listActive().find((t) => t.id === id)!;
+		const rent = template(10);
+		const phone = template(11);
+		const midOnly = template(12);
 		expect(rent.defaultAmount).toBe(400_000);
 		expect(rent.minimumAmount).toBe(80_000);
 		expect(phone.defaultAmount).toBe(500_000);
