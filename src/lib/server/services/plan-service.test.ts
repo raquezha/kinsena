@@ -123,7 +123,7 @@ describe('plan service', () => {
 
 	it('refuses to approve before salary is in, and rejects a bad plan', () => {
 		const { services, nextMid } = setup();
-		expect(() => services.plans.approve(nextMid.id, [])).toThrow('Mark salary as received first');
+		expect(() => services.plans.approve(nextMid.id, [])).toThrow('Add money in first');
 		services.paydays.receive(nextMid.id, '20,000');
 		expect(() =>
 			services.plans.approve(nextMid.id, [

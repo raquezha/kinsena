@@ -100,10 +100,10 @@ describe('schedule service', () => {
 		services.paydays.receive(mid.id, '75,000');
 		services.paydays.close(end.id);
 		expect(() => services.schedule.setOverride('2026-10-15', '2026-10-12')).toThrow(
-			'Received or finished paydays cannot move'
+			'Paydays with salary in or finished cannot move'
 		);
 		expect(() => services.schedule.resetOverride('2026-10-30')).toThrow(
-			'Received or finished paydays cannot move'
+			'Paydays with salary in or finished cannot move'
 		);
 		services.schedule.addHoliday({
 			date: '2026-10-15',

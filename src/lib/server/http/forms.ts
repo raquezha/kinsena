@@ -6,6 +6,7 @@ import { DESTINATION_KINDS } from '../../domain/destination.ts';
 import { DomainError } from '../../domain/errors.ts';
 import { FUND_FROMS } from '../../domain/fund-from.ts';
 import { HOLIDAY_KINDS, SHIFT_DIRECTIONS } from '../../domain/pay-rule.ts';
+import { INCOME_SOURCES } from '../../domain/income.ts';
 import { MAX_EXPRESSION_LENGTH } from '../../domain/amount-parser.ts';
 
 const text = (max: number) =>
@@ -41,6 +42,7 @@ export const fields = {
 	cadence: z.enum(PAYDAY_CADENCES).default('OTHER'),
 	fundFrom: z.enum(FUND_FROMS).default('BEFORE_DUE'),
 	decision: z.enum(DECISIONS),
+	incomeSource: z.enum(INCOME_SOURCES).default('SALARY'),
 	kind: z.enum(DESTINATION_KINDS),
 	currency: z.enum(CURRENCY_CODES as [string, ...string[]]),
 	shift: z.enum(SHIFT_DIRECTIONS),

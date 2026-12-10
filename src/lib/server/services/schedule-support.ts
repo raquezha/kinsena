@@ -12,11 +12,21 @@ import type { Repositories } from '../ports.ts';
 
 export type ScheduleRepos = Pick<
 	Repositories,
-	'paydays' | 'items' | 'settings' | 'holidays' | 'payOverrides'
+	'paydays' | 'items' | 'incomes' | 'settings' | 'holidays' | 'payOverrides'
 >;
 
-export function isLockedPayday(payday: Pick<Payday, 'receivedAt' | 'isClosed'>): boolean {
-	return isReceived(payday) || payday.isClosed;
+export const LOCKED_PAY_DATE_MESSAGE = 'Paydays with salary in or finished cannot move';
+
+/**
+ * A payday's dates are fixed once its salary is in or it is finished. Extra money
+ * (13th month, gig, sales) arriving early does not pin the salary pay date.
+ */
+export function isLockedPayday(
+	repos: Pick<Repositories, 'incomes'>,
+	payday: Pick<Payday, 'id' | 'isClosed'>,
+	salaryIds: ReadonlySet<number> = repos.incomes.salaryPaydayIds()
+): boolean {
+	return payday.isClosed || salaryIds.has(payday.id);
 }
 
 export function resolvePayDate(repos: ScheduleRepos, scheduledDate: string): string {
@@ -34,13 +44,14 @@ export function arrivalNoteFor(repos: ScheduleRepos, payday: Payday): string | n
 	);
 }
 
-/** Recompute pay dates for open, unreceived, scheduled (non-OTHER) paydays. */
+/** Recompute pay dates for open, scheduled (non-OTHER) paydays whose salary is not in. */
 export function recomputeOpenPayDates(repos: ScheduleRepos): void {
 	const rule = repos.settings.get().payRule;
 	const holidays = repos.holidays.list();
 	const overrides = repos.payOverrides.all();
+	const salaryIds = repos.incomes.salaryPaydayIds();
 	for (const payday of repos.paydays.listOpen()) {
-		if (isLockedPayday(payday) || payday.cadence === 'OTHER') continue;
+		if (isLockedPayday(repos, payday, salaryIds) || payday.cadence === 'OTHER') continue;
 		const next = overrides[payday.scheduledDate] ?? payDate(payday.scheduledDate, rule, holidays);
 		if (next !== payday.payDate) repos.paydays.update(payday.id, { payDate: next });
 	}
@@ -48,8 +59,9 @@ export function recomputeOpenPayDates(repos: ScheduleRepos): void {
 
 export function lockedPayDates(repos: ScheduleRepos): Record<string, string> {
 	const locked: Record<string, string> = {};
+	const salaryIds = repos.incomes.salaryPaydayIds();
 	for (const payday of [...repos.paydays.listOpen(), ...repos.paydays.listClosed()]) {
-		if (isLockedPayday(payday)) locked[payday.scheduledDate] = payday.payDate;
+		if (isLockedPayday(repos, payday, salaryIds)) locked[payday.scheduledDate] = payday.payDate;
 	}
 	return locked;
 }
@@ -73,7 +85,7 @@ export function nextOpenSlot(
 	return current;
 }
 
-/** Reschedule or prune unreceived, untouched open paydays when the schedule dates change. */
+/** Reschedule or prune open paydays with no money in and no routed items when dates change. */
 export function syncUpcomingScheduledPaydays(
 	repos: ScheduleRepos,
 	today: string,
@@ -84,7 +96,8 @@ export function syncUpcomingScheduledPaydays(
 	const validDates = new Set([targetMid, targetEnd]);
 
 	for (const payday of repos.paydays.listOpen()) {
-		if (payday.cadence === 'OTHER' || isLockedPayday(payday)) continue;
+		// Any money in (even without salary) counts as user progress: never move or prune it.
+		if (payday.cadence === 'OTHER' || payday.isClosed || isReceived(payday)) continue;
 		if (!validDates.has(payday.scheduledDate)) {
 			const items = repos.items.listByPayday(payday.id);
 			const hasUserProgress = items.some((item) => item.isDone);

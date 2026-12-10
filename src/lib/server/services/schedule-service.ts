@@ -15,6 +15,7 @@ import { normalizeDate, normalizeName } from '../../domain/rules.ts';
 import type { Clock } from '../ports.ts';
 import {
 	isLockedPayday,
+	LOCKED_PAY_DATE_MESSAGE,
 	lockedPayDates,
 	recomputeOpenPayDates,
 	resolvePayDate,
@@ -61,7 +62,7 @@ function paydayIds(repos: ScheduleRepos): Map<string, number> {
 
 function applyToOpenPayday(repos: ScheduleRepos, scheduledDate: string, payDate: string): void {
 	const payday = repos.paydays.findByScheduledDate(scheduledDate);
-	if (!payday || isLockedPayday(payday)) return;
+	if (!payday || isLockedPayday(repos, payday)) return;
 	if (payday.payDate !== payDate) repos.paydays.update(payday.id, { payDate });
 }
 
@@ -123,14 +124,14 @@ export function createScheduleService(repos: ScheduleRepos, clock: Clock): Sched
 			const scheduled = normalizeDate(scheduledDate);
 			const actual = normalizeDate(payDate, 'pay date');
 			const payday = repos.paydays.findByScheduledDate(scheduled);
-			ensure(!payday || !isLockedPayday(payday), 'Received or finished paydays cannot move');
+			ensure(!payday || !isLockedPayday(repos, payday), LOCKED_PAY_DATE_MESSAGE);
 			repos.payOverrides.set(scheduled, actual);
 			applyToOpenPayday(repos, scheduled, actual);
 		},
 		resetOverride(scheduledDate) {
 			const scheduled = normalizeDate(scheduledDate);
 			const payday = repos.paydays.findByScheduledDate(scheduled);
-			ensure(!payday || !isLockedPayday(payday), 'Received or finished paydays cannot move');
+			ensure(!payday || !isLockedPayday(repos, payday), LOCKED_PAY_DATE_MESSAGE);
 			repos.payOverrides.remove(scheduled);
 			if (payday) applyToOpenPayday(repos, scheduled, resolvePayDate(repos, scheduled));
 		}

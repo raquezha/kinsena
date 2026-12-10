@@ -85,6 +85,13 @@
 			"when": 1794840000000,
 			"tag": "0011_every_monthly_amounts",
 			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "6",
+			"when": 1794930000000,
+			"tag": "0012_payday_incomes",
+			"breakpoints": true
 		}
 	]
 }

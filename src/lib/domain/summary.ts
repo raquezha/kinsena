@@ -66,6 +66,8 @@ export function sortForChecklist(items: RouteItem[]): RouteItem[] {
 
 export interface PaydayView {
 	payday: Payday;
+	/** Money-in entries, oldest first. */
+	incomes: import('./income.ts').PaydayIncome[];
 	items: RouteItem[];
 	summary: PaydaySummary;
 	/** Arrival explanation when payDate differs from the scheduled day. */

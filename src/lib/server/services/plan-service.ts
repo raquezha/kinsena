@@ -126,7 +126,7 @@ export function createPlanService(repos: Repositories, paydays: PaydayService): 
 		},
 		approve(paydayId, lines) {
 			requireOpenPayday(repos.paydays, paydayId);
-			ensure(isReceived(paydays.view(paydayId).payday), 'Mark salary as received first');
+			ensure(isReceived(paydays.view(paydayId).payday), 'Add money in first');
 			const undo = capture(lines.map((line) => line.itemId));
 			for (const line of lines) {
 				const item = repos.items.findById(line.itemId);

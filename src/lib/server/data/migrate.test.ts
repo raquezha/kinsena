@@ -12,6 +12,7 @@ import { summarize } from '../../domain/summary.ts';
 
 const MIGRATIONS = resolve('drizzle');
 const EVERY_MONTHLY_SQL = resolve('drizzle/0011_every_monthly_amounts.sql');
+const PAYDAY_INCOMES_SQL = resolve('drizzle/0012_payday_incomes.sql');
 
 function fixtureDb(schemaSql: string): string {
 	const path = join(mkdtempSync(join(tmpdir(), 'kinsena-migrate-')), 'kinsena.db');
@@ -92,6 +93,15 @@ describe('database migration', () => {
 				decision: 'FULL',
 				chosenAmount: 1_850_050
 			});
+			// 0012 turns each received payday into one Salary money-in entry.
+			expect(repos.incomes.listByPayday(closed?.id ?? 0)).toEqual([
+				expect.objectContaining({
+					amount: 7_500_000,
+					source: 'SALARY',
+					note: null,
+					receivedAt: '2026-09-30'
+				})
+			]);
 			const open = repos.paydays.listOpen()[0];
 			expect(open).toMatchObject({
 				title: 'October 15',
@@ -137,6 +147,37 @@ describe('database migration', () => {
 			expect(isFloatingColumn(handle.sqlite, 'route_items', 'full_amount')).toBe(false);
 			handle.close();
 		}
+	});
+
+	it('backfills one Salary entry per received payday, once', () => {
+		const { handle, repos } = openMigrated(':memory:');
+		handle.sqlite
+			.prepare(
+				`INSERT INTO paydays
+					(id, title, cadence, scheduled_date, pay_date, received_amount, received_at,
+					 is_closed, created_at)
+				 VALUES
+					(40, 'Paid', 'MID_MONTH', '2026-12-15', '2026-12-15', 5000000, '2026-12-14', 0, 1),
+					(41, 'Zero', 'MONTH_END', '2026-12-31', '2026-12-31', NULL, '2026-12-31', 0, 1),
+					(42, 'Waiting', 'MID_MONTH', '2027-01-15', '2027-01-15', NULL, NULL, 0, 1)`
+			)
+			.run();
+		for (let run = 0; run < 2; run++) {
+			for (const statement of readFileSync(PAYDAY_INCOMES_SQL, 'utf8').split(
+				'--> statement-breakpoint'
+			)) {
+				const sql = statement.trim();
+				if (sql) handle.sqlite.exec(sql);
+			}
+		}
+		expect(repos.incomes.listByPayday(40)).toEqual([
+			expect.objectContaining({ amount: 5_000_000, source: 'SALARY', receivedAt: '2026-12-14' })
+		]);
+		expect(repos.incomes.listByPayday(41)).toEqual([
+			expect.objectContaining({ amount: 0, source: 'SALARY' })
+		]);
+		expect(repos.incomes.listByPayday(42)).toEqual([]);
+		handle.close();
 	});
 
 	it('doubles EVERY non-installment amounts and reseeds open pending mid/end shares', () => {

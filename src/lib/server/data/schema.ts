@@ -5,6 +5,7 @@ import type { Decision } from '../../domain/decision.ts';
 import type { DestinationKind } from '../../domain/destination.ts';
 import type { FundFrom } from '../../domain/fund-from.ts';
 import type { HolidayKind, PayRule } from '../../domain/pay-rule.ts';
+import type { IncomeSource } from '../../domain/income.ts';
 
 // template_items and settings keep the names from Kinsena 0.1 so existing
 // databases can be altered in place. cycles / cycle_items are migrated
@@ -54,6 +55,26 @@ export const paydays = sqliteTable('paydays', {
 	isClosed: integer('is_closed', { mode: 'boolean' }).notNull().default(false),
 	createdAt: integer('created_at').notNull()
 });
+
+/**
+ * Money that arrived on a payday. paydays.received_amount / received_at stay as a
+ * cache of these rows (sum / earliest date) so older readers keep working.
+ */
+export const paydayIncomes = sqliteTable(
+	'payday_incomes',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		paydayId: integer('payday_id')
+			.notNull()
+			.references(() => paydays.id),
+		amount: integer('amount').notNull(),
+		source: text('source', { length: 32 }).$type<IncomeSource>().notNull(),
+		note: text('note', { length: 128 }),
+		receivedAt: text('received_at', { length: 32 }).notNull(),
+		createdAt: integer('created_at').notNull()
+	},
+	(table) => [index('payday_incomes_payday_id_idx').on(table.paydayId)]
+);
 
 export const routeItems = sqliteTable(
 	'route_items',

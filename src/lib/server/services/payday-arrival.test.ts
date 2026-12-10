@@ -56,7 +56,7 @@ describe('payday arrival dates', () => {
 		expect(mid.payDate).toBe('2026-10-15');
 		services.paydays.receive(mid.id, '75,000');
 		expect(() => services.paydays.setPayDate(mid.id, '2026-10-12')).toThrow(
-			'Received or finished paydays cannot move'
+			'Paydays with salary in or finished cannot move'
 		);
 		repos.holidays.add({
 			date: '2026-10-15',

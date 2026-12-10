@@ -1,4 +1,5 @@
 import type { ActivityEvent } from '../../domain/activity.ts';
+import type { PaydayIncome } from '../../domain/income.ts';
 import type { Payday } from '../../domain/models.ts';
 import type { PaydayView } from '../../domain/summary.ts';
 import type { ApplyMissingResult } from './template-apply.ts';
@@ -7,6 +8,13 @@ export interface NewOtherPayday {
 	title: string;
 	date: string;
 	salary: string;
+}
+
+export interface NewIncome {
+	amount: string;
+	/** One of INCOME_SOURCES; validated by the service. */
+	source: string;
+	note?: string | null;
 }
 
 export interface History {
@@ -23,14 +31,17 @@ export interface PaydayService {
 	active(preferredId?: number | null): PaydayView | null;
 	createOther(input: NewOtherPayday): number;
 	setExpected(paydayId: number, salary: string): void;
-	/** Add to expected (upcoming) or received (already marked) salary on an open payday. */
-	addAmount(paydayId: number, amount: string, cameFrom?: string): void;
+	/** Money-in entries on a payday, oldest first. */
+	incomes(paydayId: number): PaydayIncome[];
+	/** Record money that arrived. Any entry makes the payday received (routing on). */
+	addIncome(paydayId: number, input: NewIncome): number;
+	/** Delete one entry; removing the last one returns the payday to Upcoming. */
+	removeIncome(incomeId: number): PaydayIncome;
 	setPayDate(paydayId: number, payDate: string): void;
 	setTitle(paydayId: number, title: string): void;
 	setNote(paydayId: number, note: string): void;
-	receive(paydayId: number, salary: string): void;
-	/** Clear Mark received so the open payday returns to Upcoming. */
-	unreceive(paydayId: number): void;
+	/** Shortcut: add a Salary entry (blank uses the expected salary). */
+	receive(paydayId: number, salary: string): number;
 	close(paydayId: number): void;
 	reopen(paydayId: number): void;
 	history(): History;

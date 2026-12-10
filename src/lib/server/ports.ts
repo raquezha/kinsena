@@ -3,6 +3,7 @@ import type { PaydayCadence } from '../domain/cadence.ts';
 import type { CurrencyCode } from '../domain/currency.ts';
 import type { DestinationKind } from '../domain/destination.ts';
 import type { FundFrom } from '../domain/fund-from.ts';
+import type { PaydayIncome } from '../domain/income.ts';
 import type {
 	Cents,
 	Destination,
@@ -77,6 +78,18 @@ export interface PaydayRepository {
 	findLatest(): Payday | null;
 	create(payday: NewPayday): number;
 	update(id: number, patch: PaydayPatch): boolean;
+	remove(id: number): boolean;
+}
+
+export type NewPaydayIncome = Omit<PaydayIncome, 'id'> & { createdAt: number };
+
+export interface PaydayIncomeRepository {
+	findById(id: number): PaydayIncome | null;
+	/** Entries for one payday, oldest first. */
+	listByPayday(paydayId: number): PaydayIncome[];
+	/** Payday ids that have at least one Salary entry. */
+	salaryPaydayIds(): Set<number>;
+	add(income: NewPaydayIncome): number;
 	remove(id: number): boolean;
 }
 
@@ -168,6 +181,7 @@ export interface Repositories {
 	templates: TemplateRepository;
 	paydays: PaydayRepository;
 	items: RouteItemRepository;
+	incomes: PaydayIncomeRepository;
 	destinations: DestinationRepository;
 	settings: SettingsRepository;
 	holidays: HolidayRepository;

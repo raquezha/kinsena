@@ -47,6 +47,46 @@ describe.each([
 	['sqlite', sqliteRepositories],
 	['memory', createMemoryRepositories]
 ])('%s repositories', (_name, create) => {
+	it('stores money-in entries per payday and drops them with the payday', () => {
+		const { paydays, incomes } = create();
+		const paydayId = paydays.create(newPayday);
+		const otherId = paydays.create({ ...newPayday, scheduledDate: '2026-10-31' });
+		expect(incomes.listByPayday(paydayId)).toEqual([]);
+		expect(incomes.salaryPaydayIds().size).toBe(0);
+		const base = { paydayId, note: null, createdAt: 1 };
+		const late = incomes.add({ ...base, amount: 500, source: 'OTHER', receivedAt: '2026-10-14' });
+		const early = incomes.add({
+			...base,
+			amount: 900,
+			source: 'OTHER',
+			note: 'Dec',
+			receivedAt: '2026-10-10'
+		});
+		incomes.add({
+			...base,
+			paydayId: otherId,
+			amount: 1,
+			source: 'SALARY',
+			receivedAt: '2026-10-31'
+		});
+		expect(incomes.listByPayday(paydayId).map((entry) => entry.id)).toEqual([early, late]);
+		expect(incomes.findById(early)).toEqual({
+			id: early,
+			paydayId,
+			amount: 900,
+			source: 'OTHER',
+			note: 'Dec',
+			receivedAt: '2026-10-10'
+		});
+		expect(incomes.findById(9999)).toBeNull();
+		expect([...incomes.salaryPaydayIds()]).toEqual([otherId]);
+		expect(incomes.remove(late)).toBe(true);
+		expect(incomes.remove(late)).toBe(false);
+		expect(paydays.remove(paydayId)).toBe(true);
+		expect(incomes.findById(early)).toBeNull();
+		expect(incomes.listByPayday(otherId)).toHaveLength(1);
+	});
+
 	it('stores templates and hides archived ones', () => {
 		const { templates } = create();
 		const rent = templates.add({

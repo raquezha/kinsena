@@ -5,28 +5,31 @@ import { localIsoDate } from '../../domain/dates.ts';
 import { inferSlotCadence, nextScheduledAfter } from '../../domain/payday-calendar.ts';
 import { ensure } from '../../domain/errors.ts';
 import { isReceived, type Payday } from '../../domain/models.ts';
+import { formatEdit } from '../../domain/money.ts';
 import { ensureMoney, normalizeDate, normalizeNote, normalizeTitle } from '../../domain/rules.ts';
 import { sortForChecklist, summarize, type PaydayView } from '../../domain/summary.ts';
 import type { Clock, Repositories } from '../ports.ts';
 import { requireOpenPayday, requirePayday } from './guards.ts';
-import { applySalaryAdd, DEFAULT_CAME_FROM } from './payday-amount.ts';
+import { createIncomeOps } from './payday-income.ts';
 import type { PaydayService } from './payday-types.ts';
 import { applyMissingDefaultsToPayday } from './template-apply.ts';
 import {
 	arrivalNoteFor,
 	isLockedPayday,
+	LOCKED_PAY_DATE_MESSAGE,
 	nextOpenSlot,
 	recomputeOpenPayDates,
 	resolvePayDate,
 	syncUpcomingScheduledPaydays
 } from './schedule-support.ts';
 
-export type { History, NewOtherPayday, PaydayService } from './payday-types.ts';
+export type { History, NewIncome, NewOtherPayday, PaydayService } from './payday-types.ts';
 
 type Deps = Pick<
 	Repositories,
 	| 'paydays'
 	| 'items'
+	| 'incomes'
 	| 'templates'
 	| 'settings'
 	| 'holidays'
@@ -36,17 +39,20 @@ type Deps = Pick<
 >;
 
 export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
-	const { paydays, items, settings, activity, transaction } = repos;
+	const { paydays, items, incomes, settings, activity, transaction } = repos;
 
 	const viewOf = (payday: Payday): PaydayView => {
 		const routeItems = sortForChecklist(items.listByPayday(payday.id));
 		return {
 			payday,
+			incomes: incomes.listByPayday(payday.id),
 			items: routeItems,
 			summary: summarize(payday, routeItems),
 			arrivalNote: arrivalNoteFor(repos, payday)
 		};
 	};
+
+	const money = createIncomeOps(repos, clock);
 
 	const applyTemplates = (payday: Payday) => {
 		applyMissingDefaultsToPayday(repos, payday);
@@ -137,20 +143,19 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 			requireOpenPayday(paydays, paydayId);
 			paydays.update(paydayId, { expectedAmount: amount });
 		},
-		addAmount(paydayId, amount, cameFrom = DEFAULT_CAME_FROM) {
-			const payday = requireOpenPayday(paydays, paydayId);
-			paydays.update(paydayId, applySalaryAdd(payday, amount, cameFrom, settings.get().currency));
-		},
+		incomes: (paydayId) => incomes.listByPayday(requirePayday(paydays, paydayId).id),
+		addIncome: money.add,
+		removeIncome: money.remove,
 		setPayDate(paydayId, payDate) {
 			const payday = requireOpenPayday(paydays, paydayId);
-			ensure(!isLockedPayday(payday), 'Received or finished paydays cannot move');
+			ensure(!isLockedPayday(repos, payday), LOCKED_PAY_DATE_MESSAGE);
 			const next = normalizeDate(payDate, 'pay date');
 			repos.payOverrides.set(payday.scheduledDate, next);
 			paydays.update(paydayId, { payDate: next });
 		},
 		resetPayDate(paydayId) {
 			const payday = requireOpenPayday(paydays, paydayId);
-			ensure(!isLockedPayday(payday), 'Received or finished paydays cannot move');
+			ensure(!isLockedPayday(repos, payday), LOCKED_PAY_DATE_MESSAGE);
 			repos.payOverrides.remove(payday.scheduledDate);
 			paydays.update(paydayId, { payDate: resolvePayDate(repos, payday.scheduledDate) });
 		},
@@ -171,16 +176,7 @@ export function createPaydayService(repos: Deps, clock: Clock): PaydayService {
 			const entered = parseOptionalAmount(salary);
 			const received = entered ?? payday.expectedAmount;
 			ensure(received !== null, 'Enter the salary that arrived');
-			ensureMoney(received, 'salary');
-			paydays.update(paydayId, {
-				receivedAmount: received,
-				receivedAt: localIsoDate(clock.now())
-			});
-		},
-		unreceive(paydayId) {
-			const payday = requireOpenPayday(paydays, paydayId);
-			ensure(payday.receivedAt !== null, 'This payday is not marked received');
-			paydays.update(paydayId, { receivedAmount: null, receivedAt: null });
+			return service.addIncome(paydayId, { amount: formatEdit(received), source: 'SALARY' });
 		},
 		close(paydayId) {
 			transaction(() => {

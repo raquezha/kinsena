@@ -1,6 +1,6 @@
 import { spawnAmountFromTemplate } from '../../domain/every-split.ts';
 import { dueDateForPayday, templateFitsPayday } from '../../domain/fund-from.ts';
-import { isReceived, type Payday, type TemplateItem } from '../../domain/models.ts';
+import type { Payday, TemplateItem } from '../../domain/models.ts';
 import { formatEdit } from '../../domain/money.ts';
 import type { NewRouteItem, Repositories } from '../ports.ts';
 
@@ -73,7 +73,10 @@ export function shouldSpawnTemplate(
 	return true;
 }
 
-/** Copy active defaults onto one payday when missing (skips locked / non-fitting). */
+/**
+ * Copy active defaults onto one payday when missing (skips finished / non-fitting).
+ * This is an explicit action, so it also works after money is in.
+ */
 export function applyMissingDefaultsToPayday(
 	repos: Pick<Repositories, 'paydays' | 'items' | 'templates'>,
 	payday: Payday
@@ -81,7 +84,7 @@ export function applyMissingDefaultsToPayday(
 	let added = 0;
 	let alreadyPresent = 0;
 	let skippedByRule = 0;
-	const locked = isReceived(payday) || payday.isClosed;
+	const locked = payday.isClosed;
 	let order = repos.items.maxSortOrder(payday.id);
 	for (const template of repos.templates.listActive()) {
 		if (repos.items.hasTemplate(payday.id, template.id)) {
@@ -99,12 +102,14 @@ export function applyMissingDefaultsToPayday(
 	return { added, alreadyPresent, skippedByRule };
 }
 
+/** New or edited default: copy into open paydays whose salary is not in yet. */
 export function applyTemplateToUpcoming(
-	repos: Pick<Repositories, 'paydays' | 'items'>,
+	repos: Pick<Repositories, 'paydays' | 'items' | 'incomes'>,
 	template: TemplateItem
 ): void {
+	const salaryIds = repos.incomes.salaryPaydayIds();
 	for (const payday of repos.paydays.listOpen()) {
-		if (isReceived(payday) || payday.isClosed) continue;
+		if (payday.isClosed || salaryIds.has(payday.id)) continue;
 		if (!shouldSpawnTemplate(repos, template, payday)) continue;
 		const dueDate = dueDateForPayday(template, payday);
 		const sortOrder = repos.items.maxSortOrder(payday.id) + 1;

@@ -145,22 +145,20 @@ describe('payday service', () => {
 		);
 	});
 
-	it('marks salary received, undoes received, then finishes into history', () => {
+	it('marks salary received, removes it, then finishes into history', () => {
 		services.paydays.ensureUpcoming();
 		const mid = services.paydays.active()!;
 		expect(() => services.paydays.receive(mid.payday.id, '')).toThrow(
 			'Enter the salary that arrived'
 		);
-		expect(() => services.paydays.unreceive(mid.payday.id)).toThrow(
-			'This payday is not marked received'
-		);
-		services.paydays.receive(mid.payday.id, '75,000.25');
+		const salaryId = services.paydays.receive(mid.payday.id, '75,000.25');
 		services.paydays.setNote(mid.payday.id, 'Bonus payout');
 		const received = services.paydays.view(mid.payday.id);
 		expect(received.payday.receivedAt).toBe('2026-10-15');
 		expect(received.payday.receivedAmount).toBe(7_500_025);
 		expect(received.summary.salary).toBe(7_500_025);
-		services.paydays.unreceive(mid.payday.id);
+		expect(services.paydays.removeIncome(salaryId)).toMatchObject({ source: 'SALARY' });
+		expect(() => services.paydays.removeIncome(salaryId)).toThrow('already gone');
 		const upcoming = services.paydays.view(mid.payday.id);
 		expect(upcoming.payday.receivedAt).toBeNull();
 		expect(upcoming.payday.receivedAmount).toBeNull();
@@ -206,42 +204,87 @@ describe('payday service', () => {
 		).toThrow(DomainError);
 	});
 
-	it('adds an amount onto expected or received salary for an open payday', () => {
+	it('treats any money in (13th month before salary) as received and keeps expected salary', () => {
 		services.settings.setSalaries('75,000', '80,000');
 		services.paydays.ensureUpcoming();
 		const mid = services.paydays.listOpen().find((payday) => payday.cadence === 'MID_MONTH')!;
-		const end = services.paydays.listOpen().find((payday) => payday.cadence === 'MONTH_END')!;
 
-		services.paydays.addAmount(mid.id, '25,000', '13th month');
-		expect(services.paydays.view(mid.id).payday).toMatchObject({
-			expectedAmount: 10_000_000,
-			note: '+₱25,000.00 — 13th month'
+		const bonusId = services.paydays.addIncome(mid.id, {
+			amount: '25,000',
+			source: 'OTHER',
+			note: '13th month'
 		});
-
-		services.paydays.receive(end.id, '');
-		services.paydays.addAmount(end.id, '10,000.50');
-		expect(services.paydays.view(end.id).payday).toMatchObject({
-			receivedAmount: 9_000_050,
-			note: '+₱10,000.50 — salary'
+		let view = services.paydays.view(mid.id);
+		expect(view.payday).toMatchObject({
+			expectedAmount: 7_500_000,
+			receivedAmount: 2_500_000,
+			receivedAt: '2026-10-15',
+			note: null
 		});
+		expect(view.incomes).toEqual([
+			{
+				id: bonusId,
+				paydayId: mid.id,
+				amount: 2_500_000,
+				source: 'OTHER',
+				note: '13th month',
+				receivedAt: '2026-10-15'
+			}
+		]);
+		expect(view.summary.salary).toBe(2_500_000);
+		expect(services.paydays.active()?.payday.id).toBe(mid.id);
 
-		services.paydays.addAmount(mid.id, '5,000', 'other job');
-		expect(services.paydays.view(mid.id).payday.note).toBe(
-			'+₱25,000.00 — 13th month\n+₱5,000.00 — other job'
+		services.paydays.addIncome(mid.id, { amount: '1,500', source: 'OTHER', note: ' Client A ' });
+		services.paydays.receive(mid.id, '');
+		view = services.paydays.view(mid.id);
+		expect(view.payday.receivedAmount).toBe(10_150_000);
+		expect(view.incomes.map((entry) => [entry.source, entry.note])).toEqual([
+			['OTHER', '13th month'],
+			['OTHER', 'Client A'],
+			['SALARY', null]
+		]);
+		expect(services.paydays.incomes(mid.id)).toHaveLength(3);
+
+		services.paydays.removeIncome(bonusId);
+		expect(services.paydays.view(mid.id).payday.receivedAmount).toBe(7_650_000);
+
+		expect(() =>
+			services.paydays.addIncome(mid.id, { amount: '', source: 'OTHER', note: 'Gig' })
+		).toThrow('Enter the amount that came in');
+		expect(() =>
+			services.paydays.addIncome(mid.id, { amount: '0', source: 'OTHER', note: 'Gig' })
+		).toThrow('Enter the amount that came in');
+		expect(() => services.paydays.addIncome(mid.id, { amount: '1', source: 'LOTTO' })).toThrow(
+			'Choose where the money came from'
 		);
-
-		services.paydays.addAmount(mid.id, '1,000', '  ');
-		expect(services.paydays.view(mid.id).payday.note).toContain('+₱1,000.00 — salary');
-		expect(() => services.paydays.addAmount(mid.id, '1', 'x'.repeat(200))).toThrow(
-			'Came from is too long'
+		expect(() => services.paydays.addIncome(mid.id, { amount: '1', source: 'OTHER' })).toThrow(
+			'Say what it was, e.g. 13th month'
 		);
-		services.paydays.setNote(mid.id, 'n'.repeat(270));
-		expect(() => services.paydays.addAmount(mid.id, '1', 'overflow')).toThrow('Note is full');
-
-		expect(() => services.paydays.addAmount(mid.id, '')).toThrow('Enter an amount to add');
-		expect(() => services.paydays.addAmount(mid.id, '0')).toThrow('Enter an amount to add');
+		expect(() =>
+			services.paydays.addIncome(mid.id, { amount: '1', source: 'OTHER', note: 'x'.repeat(129) })
+		).toThrow('Keep the note under 128 characters');
 		services.paydays.close(mid.id);
-		expect(() => services.paydays.addAmount(mid.id, '1,000')).toThrow(DomainError);
+		expect(() =>
+			services.paydays.addIncome(mid.id, { amount: '1', source: 'OTHER', note: 'Sales' })
+		).toThrow(DomainError);
+		expect(() => services.paydays.removeIncome(view.incomes[1]!.id)).toThrow(DomainError);
+		expect(() => services.paydays.incomes(9999)).toThrow('Unknown payday');
+	});
+
+	it('returns to Upcoming when the last money-in entry is removed', () => {
+		services.paydays.ensureUpcoming();
+		const mid = services.paydays.active()!.payday;
+		const id = services.paydays.addIncome(mid.id, {
+			amount: '3,000',
+			source: 'OTHER',
+			note: 'Sales'
+		});
+		expect(services.paydays.view(mid.id).payday.receivedAt).toBe('2026-10-15');
+		services.paydays.removeIncome(id);
+		expect(services.paydays.view(mid.id).payday).toMatchObject({
+			receivedAmount: null,
+			receivedAt: null
+		});
 	});
 
 	it('creates the following payday when none is open after this one', () => {
@@ -333,10 +376,10 @@ describe('defaults apply-if-missing', () => {
 			applyToOpen: false
 		});
 		services.paydays.receive(mid.id, '75,000');
+		// Explicit "Add missing defaults" still works after money is in.
 		const result = services.paydays.applyMissingDefaults(mid.id);
-		expect(result.added).toBe(0);
-		expect(result.skippedByRule).toBeGreaterThan(0);
-		expect(services.paydays.view(mid.id).items.some((item) => item.name === 'Later')).toBe(false);
+		expect(result.added).toBe(1);
+		expect(services.paydays.view(mid.id).items.some((item) => item.name === 'Later')).toBe(true);
 	});
 
 	it('skips paused defaults when applying to a payday', () => {
@@ -415,6 +458,7 @@ describe('applyTemplateToUpcoming', () => {
 		applyTemplateToUpcoming(
 			{
 				paydays: { listOpen: () => [closed] },
+				incomes: { salaryPaydayIds: () => new Set<number>() },
 				items: { hasTemplate: () => false, maxSortOrder: () => 0, add }
 			} as unknown as Parameters<typeof applyTemplateToUpcoming>[0],
 			saved!

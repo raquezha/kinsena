@@ -1,5 +1,6 @@
 import type { ActivityEvent } from '../../domain/activity.ts';
 import { DEFAULT_CURRENCY, type CurrencyCode } from '../../domain/currency.ts';
+import type { PaydayIncome } from '../../domain/income.ts';
 import type {
 	Destination,
 	Holiday,
@@ -13,6 +14,7 @@ import type {
 	ActivityEventRepository,
 	DestinationRepository,
 	HolidayRepository,
+	PaydayIncomeRepository,
 	PaydayRepository,
 	PayOverrideRepository,
 	Repositories,
@@ -129,11 +131,35 @@ function memoryDestinations(): DestinationRepository {
 	};
 }
 
-function memoryPaydaysAndItems(): Pick<Repositories, 'paydays' | 'items'> {
+function memoryPaydaysAndItems(): Pick<Repositories, 'paydays' | 'items' | 'incomes'> {
 	const paydayRows: Payday[] = [];
 	const itemRows: RouteItem[] = [];
+	const incomeRows: PaydayIncome[] = [];
 	let nextPaydayId = 1;
 	let nextItemId = 1;
+	let nextIncomeId = 1;
+
+	const incomes: PaydayIncomeRepository = {
+		findById: (id) => copy(incomeRows.find((row) => row.id === id)),
+		listByPayday: (paydayId) =>
+			incomeRows
+				.filter((row) => row.paydayId === paydayId)
+				.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id - b.id)
+				.map((row) => ({ ...row })),
+		salaryPaydayIds: () =>
+			new Set(incomeRows.filter((row) => row.source === 'SALARY').map((row) => row.paydayId)),
+		add(income) {
+			const id = nextIncomeId++;
+			const { paydayId, amount, source, note, receivedAt } = income;
+			incomeRows.push({ id, paydayId, amount, source, note, receivedAt });
+			return id;
+		},
+		remove(id) {
+			const index = incomeRows.findIndex((row) => row.id === id);
+			if (index >= 0) incomeRows.splice(index, 1);
+			return index >= 0;
+		}
+	};
 
 	const items: RouteItemRepository = {
 		findById: (id) => copy(itemRows.find((row) => row.id === id)),
@@ -220,10 +246,13 @@ function memoryPaydaysAndItems(): Pick<Repositories, 'paydays' | 'items'> {
 			for (let i = itemRows.length - 1; i >= 0; i--) {
 				if (itemRows[i]?.paydayId === id) itemRows.splice(i, 1);
 			}
+			for (let i = incomeRows.length - 1; i >= 0; i--) {
+				if (incomeRows[i]?.paydayId === id) incomeRows.splice(i, 1);
+			}
 			return true;
 		}
 	};
-	return { paydays, items };
+	return { paydays, items, incomes };
 }
 
 function memorySettings(): SettingsRepository {
