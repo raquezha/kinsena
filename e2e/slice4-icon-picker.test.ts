@@ -106,7 +106,7 @@ test('destination name row shows inline brand preview', async ({ page }) => {
 	for (const viewport of VIEWPORTS) {
 		await page.setViewportSize({ width: viewport.width, height: viewport.height });
 		await page.goto('/defaults');
-		await page.getByRole('link', { name: /Add destination/i }).click();
+		await page.getByRole('link', { name: /Add (a bank account|account) or biller/i }).click();
 		await expect(page.getByRole('heading', { name: 'New destination' })).toBeVisible();
 		await clearToasts(page);
 

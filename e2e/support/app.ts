@@ -87,7 +87,7 @@ export async function addDefault(page: Page, name: string, amount = ''): Promise
 
 export async function addDestination(page: Page, name: string, kind = 'Account'): Promise<void> {
 	await page.goto('/defaults');
-	await page.getByRole('link', { name: 'Add destination' }).click();
+	await page.getByRole('link', { name: /Add (a bank account|account) or biller/ }).click();
 	const dialog = sheet(page, 'New destination');
 	await dialog.getByLabel('Name').fill(name);
 	await dialog.getByRole('radio', { name: kind }).check();

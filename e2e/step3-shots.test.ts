@@ -90,7 +90,7 @@ test('captures routing, salary header, PHP currency default, and settings', asyn
 	await shot(page, 'mobile-settings');
 
 	await page.goto('/defaults');
-	await page.getByRole('link', { name: 'Add destination' }).click();
+	await page.getByRole('link', { name: /Add (a bank account|account) or biller/ }).click();
 	const destination = sheet(page, 'New destination');
 	await expect(destination).toBeVisible();
 	await expect(destination.getByRole('radio', { name: 'Account' })).toBeChecked();

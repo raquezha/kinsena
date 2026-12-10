@@ -94,7 +94,6 @@
 	{#if data.destinations.length === 0}
 		<a
 			class="empty empty-add"
-			aria-label="Add destination"
 			href={sheetHref('place')}
 			data-sveltekit-noscroll
 			onclick={openNewDestination}
@@ -115,7 +114,6 @@
 		</ul>
 		<a
 			class="add-slot add-destination"
-			aria-label="Add destination"
 			href={sheetHref('place')}
 			data-sveltekit-noscroll
 			onclick={openNewDestination}
