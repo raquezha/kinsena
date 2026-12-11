@@ -138,6 +138,10 @@
 			align-items: stretch;
 		}
 
+		.titles {
+			flex: 0 1 auto;
+		}
+
 		.cycle-header .actions {
 			justify-content: flex-start;
 			flex-wrap: wrap;

@@ -18,3 +18,4 @@ e2e
 *.db-journal
 .env
 .env.*
+deploy

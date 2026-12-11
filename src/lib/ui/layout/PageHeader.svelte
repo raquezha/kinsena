@@ -58,6 +58,10 @@
 			align-items: stretch;
 		}
 
+		.page-header > div:first-child {
+			flex: 0 1 auto;
+		}
+
 		.actions {
 			justify-content: flex-start;
 		}
