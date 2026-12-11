@@ -176,7 +176,7 @@
 	}
 
 	.trigger.open {
-		border-color: rgb(229 201 139 / 0.45);
+		border-color: var(--accent-border);
 	}
 
 	.glyph {

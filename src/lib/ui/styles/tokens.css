@@ -17,13 +17,22 @@
 	--accent: #e0c48a;
 	--accent-strong: #f0d9a8;
 	--accent-soft: rgb(224 196 138 / 0.14);
+	--accent-border: rgb(224 196 138 / 0.35);
+	--accent-glow: rgb(224 196 138 / 0.16);
 	--accent-ink: #1a160e;
 	--notice: #e0c48a;
 	--notice-soft: rgb(224 196 138 / 0.12);
 	--danger: #f0a8a0;
 	--danger-soft: rgb(240 168 160 / 0.14);
+	--danger-border: rgb(240 168 160 / 0.28);
 	--danger-solid: #5c2a26;
+	--tint-subtle: rgb(255 255 255 / 0.04);
+	--tint-muted: rgb(255 255 255 / 0.06);
+	--tint-strong: rgb(255 255 255 / 0.1);
+	--border-glass: rgb(255 255 255 / 0.08);
+	--border-glass-strong: rgb(255 255 255 / 0.14);
 	--scrim: rgb(8 7 5 / 0.66);
+	--scrim-soft: rgb(8 7 5 / 0.45);
 	--nav-bg: #12110e;
 
 	/* Type: self-hosted Inter Variable, tabular figures for amounts */
@@ -76,6 +85,9 @@
 
 	--z-nav: 20;
 	--z-fab: 25;
+	--z-menu: 30;
+	--z-drag: 40;
+	--z-nav-overlay: 50;
 	--z-toast: 60;
 }
 

@@ -328,10 +328,10 @@ export async function assertGridDragFollowsPointer(
 	await page.mouse.move(midX, midY, { steps: 10 });
 	const ghost = page.locator('#dnd-action-dragged-el');
 	await expect(ghost).toBeVisible({ timeout: 5_000 });
-	const ghostBox = await ghost.boundingBox();
-	expect(ghostBox).toBeTruthy();
-	const ghostCenterX = (ghostBox?.x ?? 0) + (ghostBox?.width ?? 0) / 2;
-	expect(Math.abs(ghostCenterX - midX)).toBeLessThanOrEqual(48);
+	const gripBox = await ghost.locator('.grip').boundingBox();
+	expect(gripBox).toBeTruthy();
+	const gripCenterX = (gripBox?.x ?? 0) + (gripBox?.width ?? 0) / 2;
+	expect(Math.abs(gripCenterX - midX)).toBeLessThanOrEqual(48);
 	// Ghost must hug the card — no empty band under the gold outline (decision chips).
 	const ghostHeights = await ghost.evaluate((el) => {
 		const card = el.querySelector('.swipe') as HTMLElement | null;

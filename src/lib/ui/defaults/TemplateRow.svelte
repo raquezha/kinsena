@@ -2,16 +2,14 @@
 	import { enhance } from '$app/forms';
 	import { openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
-	import { everyPaydayShares } from '../../domain/every-split.ts';
-	import { FUND_FROM_LABELS } from '../../domain/fund-from.ts';
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
 	import type { Destination, TemplateItem } from '../../domain/models.ts';
-	import { formatMoney } from '../../domain/money.ts';
 	import { getRecurringIcon } from '../../domain/recurring-icon.ts';
 	import type { IconName } from '../icons/paths.ts';
 	import Icon from '../icons/Icon.svelte';
 	import BrandMark from './BrandMark.svelte';
 	import InstallmentProgress from './InstallmentProgress.svelte';
+	import { templateAmountParts, templateScheduleLabel } from './template-labels.ts';
 	import { templateInstallmentProgress } from '../../domain/installment-progress.ts';
 	import { localIsoDate } from '../../domain/dates.ts';
 
@@ -29,23 +27,8 @@
 	const sheet = $derived(`saved-${template.id}`);
 	const icon = $derived(getRecurringIcon(template.name, destination?.kind, template.icon));
 	const brandIcon = $derived(template.resolvedBrandIcon ?? null);
-	const monthlySplit = $derived(template.fundFrom === 'EVERY');
-	const amountLabel = $derived.by(() => {
-		if (template.defaultAmount === null) return 'Varies';
-		const monthly = formatMoney(template.defaultAmount, currency);
-		if (!monthlySplit) return monthly;
-		const { mid, end } = everyPaydayShares(template.defaultAmount);
-		const shares =
-			mid === end
-				? `${formatMoney(mid, currency)} each`
-				: `${formatMoney(mid, currency)} mid · ${formatMoney(end, currency)} end`;
-		return `${monthly}/mo · ${shares}`;
-	});
-	const scheduleLabel = $derived.by(() => {
-		const parts = [FUND_FROM_LABELS[template.fundFrom]];
-		if (template.dueDay) parts.push(`Due day ${template.dueDay}`);
-		return parts.join(' · ');
-	});
+	const amount = $derived(templateAmountParts(template, currency));
+	const scheduleLabel = $derived(templateScheduleLabel(template));
 
 	const progress = $derived(templateInstallmentProgress(template, localIsoDate(new Date())));
 
@@ -129,12 +112,14 @@
 					<span class="dest">{destination.name}</span>
 				</span>
 			{:else}
-				<span class="pill muted">
-					<span class="arrow" aria-hidden="true">→</span>
-					<span class="dest">No destination</span>
-				</span>
+				<span class="dest-empty">Unassigned</span>
 			{/if}
-			<span class="amount tabular">{amountLabel}</span>
+			<span class="amount tabular">
+				<span class="amt-primary">{amount.primary}</span>
+				{#if amount.secondary}
+					<span class="amt-sub">{amount.secondary}</span>
+				{/if}
+			</span>
 		</div>
 	</a>
 </div>
@@ -144,6 +129,9 @@
 		position: relative;
 		display: flex;
 		flex-direction: column;
+		height: 100%;
+		min-width: 0;
+		overflow: hidden;
 		padding: 0.875rem 1rem;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--border-subtle);
@@ -156,18 +144,15 @@
 	.card:hover {
 		border-color: var(--border);
 	}
-
 	.card.paused {
 		opacity: 0.5;
 	}
-
 	.top {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
 	}
-
 	.identity {
 		display: flex;
 		align-items: center;
@@ -180,6 +165,7 @@
 	.body {
 		display: flex;
 		flex-direction: column;
+		flex: 1;
 		min-width: 0;
 		color: inherit;
 		text-decoration: none;
@@ -189,13 +175,13 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 1.35rem;
-		height: 1.35rem;
-		border-radius: 0.35rem;
-		background: rgb(255 255 255 / 0.05);
-		border: 1px solid rgb(255 255 255 / 0.06);
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 0.375rem;
+		background: var(--tint-muted);
+		border: 1px solid var(--border-glass);
 		overflow: hidden;
-		padding: 0.1rem;
+		padding: 0.125rem;
 	}
 
 	.glyph {
@@ -228,24 +214,27 @@
 
 	.divider {
 		margin: 0.625rem 0;
-		border-top: 1px solid rgb(255 255 255 / 0.06);
+		border-top: 1px solid var(--border-glass);
 	}
 
 	.bottom {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--space-3);
+		min-width: 0;
 	}
-
+	.dest-empty {
+		color: var(--text-dim);
+		font-size: var(--text-xs);
+		font-weight: 500;
+	}
 	.pill {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		/* Never squash below the destination name: wrap the amount to its own line instead. */
-		flex: 0 0 auto;
-		max-width: 100%;
+		flex: 0 1 auto;
+		max-width: 55%;
 		min-width: 0;
 		padding: 4px 10px;
 		border-radius: 999px;
@@ -254,31 +243,37 @@
 		font-size: var(--text-xs);
 		font-weight: 500;
 	}
-
-	.pill.muted,
 	.card.paused .pill {
-		background: rgb(255 255 255 / 0.05);
-		color: rgb(255 255 255 / 0.4);
+		background: var(--tint-muted);
+		color: var(--text-dim);
 	}
-
 	.arrow {
 		flex-shrink: 0;
 	}
-
 	.dest {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-
 	.amount {
+		display: grid;
+		justify-items: end;
 		flex-shrink: 0;
 		margin-left: auto;
-		white-space: nowrap;
-		font-size: 0.9375rem;
-		font-weight: 600;
+		text-align: right;
+	}
+	.amt-primary {
+		font-size: var(--text-sm);
+		font-weight: 650;
 		color: var(--text);
+		white-space: nowrap;
+	}
+	.amt-sub {
+		font-size: var(--text-xs);
+		font-weight: 500;
+		color: var(--text-dim);
+		white-space: nowrap;
 	}
 
 	.toggle-form {
@@ -298,7 +293,7 @@
 		padding: 0;
 		border: 0;
 		border-radius: 999px;
-		background: rgb(255 255 255 / 0.1);
+		background: var(--tint-strong);
 		cursor: pointer;
 		transition: background-color var(--duration-fast) var(--ease-out);
 	}

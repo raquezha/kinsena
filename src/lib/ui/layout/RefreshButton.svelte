@@ -7,15 +7,17 @@
 
 <button
 	type="button"
-	class="button ghost refresh {className}"
+	class="button refresh {className}"
+	class:busy={appRefresh.busy}
+	class:done={appRefresh.justUpdated}
 	aria-label="Refresh"
 	title="Refresh"
 	disabled={appRefresh.busy}
 	aria-busy={appRefresh.busy}
-	onclick={() => void appRefresh.run()}
+	onclick={() => void appRefresh.run({ quiet: true })}
 >
 	<span class="glyph" class:spin={appRefresh.busy} aria-hidden="true">
-		<Icon name="refresh" size={18} />
+		<Icon name={appRefresh.justUpdated ? 'check' : 'refresh'} size={18} />
 	</span>
 </button>
 
@@ -25,6 +27,17 @@
 		min-width: var(--tap);
 		padding: 0;
 		flex: none;
+	}
+
+	.refresh.busy {
+		border-color: var(--accent-border);
+		color: var(--accent);
+	}
+
+	.refresh.done {
+		border-color: var(--accent-border);
+		background: var(--accent-soft);
+		color: var(--accent);
 	}
 
 	.glyph {

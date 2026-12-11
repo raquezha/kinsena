@@ -112,7 +112,12 @@
 	}
 
 	.empty {
+		max-width: 42rem;
+		padding: var(--space-8) var(--space-6);
+		border: 1px dashed var(--border-strong);
+		border-radius: var(--radius-lg);
 		color: var(--text-muted);
+		text-align: center;
 	}
 
 	.archive {
@@ -125,7 +130,7 @@
 		margin: 0 0 0.75rem;
 		font-size: 0.875rem;
 		font-weight: 650;
-		color: rgb(255 255 255 / 0.4);
+		color: var(--text-dim);
 	}
 
 	.cards {

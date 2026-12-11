@@ -23,6 +23,7 @@
 	let hidden = $state(false);
 
 	const received = $derived(isReceived(payday));
+	const remaining = $derived(summary.itemCount - summary.doneCount - summary.skippedCount);
 	const progress = $derived(summary.plannedFull === 0 ? 0 : summary.routed / summary.plannedFull);
 	const kept = $derived(
 		received && summary.itemCount - summary.skippedCount === 0 && summary.salary !== null
@@ -68,6 +69,8 @@
 	<div class="hero" class:negative={(summary.leftToRoute ?? 0) < 0}>
 		{#if hidden}
 			<span class="masked" aria-label="Amount hidden">••••••</span>
+		{:else if !received && summary.salary === null}
+			<span class="not-set">Not set</span>
 		{:else}
 			<Amount
 				cents={received ? (summary.leftToRoute ?? summary.salary ?? 0) : (summary.salary ?? 0)}
@@ -105,7 +108,7 @@
 				{/if}
 			</dd>
 		</div>
-		<div>
+		<div class="stat-planned">
 			<dt>Planned</dt>
 			<dd class="tabular">
 				{#if hidden}
@@ -131,7 +134,7 @@
 		</div>
 		<div>
 			<dt>Remaining</dt>
-			<dd class="tabular">{summary.itemCount - summary.doneCount - summary.skippedCount}</dd>
+			<dd class="tabular">{remaining} {remaining === 1 ? 'item' : 'items'}</dd>
 		</div>
 	</dl>
 
@@ -149,14 +152,19 @@
 		position: relative;
 		overflow: hidden;
 		display: grid;
-		gap: var(--space-5);
-		padding: var(--space-8);
+		gap: var(--space-4);
+		padding: var(--space-5);
 		border-radius: var(--radius-lg);
-		border: 1px solid rgb(224 196 138 / 0.16);
+		border: 1px solid var(--border-subtle);
 		background:
-			radial-gradient(circle at 100% 0%, rgb(224 196 138 / 0.12), transparent 55%),
-			linear-gradient(140deg, var(--surface-raised) 0%, var(--surface) 60%, var(--canvas) 100%);
+			radial-gradient(circle at 100% 0%, var(--accent-soft), transparent 55%), var(--surface);
 		box-shadow: var(--shadow-card);
+	}
+
+	@media (min-width: 640px) {
+		.wallet {
+			padding: var(--space-6);
+		}
 	}
 
 	header {
@@ -220,7 +228,14 @@
 	}
 
 	.hero {
-		font-size: var(--text-hero);
+		font-size: clamp(2rem, 6vw, 2.75rem);
+		line-height: 1.05;
+	}
+
+	.not-set {
+		font-size: var(--text-xl);
+		font-weight: 700;
+		color: var(--text-muted);
 	}
 
 	.hero.negative {
@@ -228,9 +243,9 @@
 	}
 
 	.progress {
-		height: 6px;
+		height: 4px;
 		border-radius: 999px;
-		background: rgb(255 255 255 / 0.07);
+		background: var(--tint-muted);
 		overflow: hidden;
 	}
 
@@ -247,6 +262,12 @@
 		grid-template-columns: repeat(2, 1fr);
 		gap: var(--space-3) var(--space-4);
 		margin: 0;
+	}
+
+	@media (max-width: 639.98px) {
+		.stat-planned {
+			grid-column: span 2;
+		}
 	}
 
 	dt {
@@ -272,13 +293,16 @@
 		border-radius: var(--radius-sm);
 		background: var(--notice-soft);
 		color: var(--notice);
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
 		font-weight: 600;
 	}
 
 	@media (min-width: 640px) {
 		.stats {
-			grid-template-columns: repeat(5, minmax(0, 1fr));
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			gap: var(--space-4) var(--space-6);
 		}
 	}
 </style>

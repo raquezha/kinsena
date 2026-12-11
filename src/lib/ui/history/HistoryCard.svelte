@@ -114,10 +114,10 @@
 	}
 
 	.archive-card.selected {
-		border-color: rgb(229 201 139 / 0.5);
+		border-color: var(--accent-border);
 		box-shadow:
 			0 12px 28px rgb(0 0 0 / 0.5),
-			0 0 0 1px rgb(229 201 139 / 0.25);
+			0 0 0 1px var(--accent-soft);
 	}
 
 	.hit {
@@ -151,7 +151,7 @@
 	.title {
 		font-size: 1.05rem;
 		font-weight: 700;
-		color: #f3efe6;
+		color: var(--text);
 	}
 
 	.date {
@@ -163,8 +163,8 @@
 		flex-shrink: 0;
 		padding: 0.2rem 0.55rem;
 		border-radius: 9999px;
-		background: rgb(229 201 139 / 0.16);
-		border: 1px solid rgb(229 201 139 / 0.35);
+		background: var(--accent-soft);
+		border: 1px solid var(--accent-border);
 		color: var(--accent);
 		font-size: 0.6875rem;
 		font-weight: 700;
@@ -202,7 +202,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: linear-gradient(90deg, rgb(229 201 139 / 0.75), var(--accent));
+		background: linear-gradient(90deg, var(--accent-border), var(--accent));
 	}
 
 	.chips {
@@ -220,8 +220,8 @@
 		min-width: 0;
 		padding: 0.25rem 0.55rem;
 		border-radius: 9999px;
-		background: rgb(229 201 139 / 0.1);
-		color: rgb(229 201 139 / 0.9);
+		background: var(--accent-soft);
+		color: var(--accent);
 		font-size: 0.75rem;
 		font-weight: 600;
 	}
@@ -238,7 +238,7 @@
 
 	.chip-amt {
 		flex-shrink: 0;
-		color: #f3efe6;
+		color: var(--text);
 		font-variant-numeric: tabular-nums;
 	}
 

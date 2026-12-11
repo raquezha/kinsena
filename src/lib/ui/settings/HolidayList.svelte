@@ -55,29 +55,34 @@
 		{#if add.error}<p class="form-error" role="alert">{add.error}</p>{/if}
 	</form>
 
-	{#each grouped as group (group.year)}
-		<h3>{group.year}</h3>
-		<ul>
-			{#each group.rows as holiday (holiday.id)}
-				<li>
-					<div>
-						<p class="date">{formatPaydayTitle(holiday.date)}</p>
-						<p class="name">
-							{holiday.name}
-							<span class="kind">{holiday.kind === 'LOCAL' ? 'Local' : 'National'}</span>
-						</p>
-					</div>
-					<form
-						method="POST"
-						action="?/removeHoliday"
-						use:enhance={add.enhance({ close: false, success: 'Holiday removed' })}
-					>
-						<input type="hidden" name="id" value={holiday.id} />
-						<button class="button" type="submit">Remove</button>
-					</form>
-				</li>
-			{/each}
-		</ul>
+	{#each grouped as group, index (group.year)}
+		<details class="year-group" open={index === 0}>
+			<summary class="year-summary">
+				<span>{group.year}</span>
+				<span class="year-count">{group.rows.length} holidays</span>
+			</summary>
+			<ul>
+				{#each group.rows as holiday (holiday.id)}
+					<li>
+						<div>
+							<p class="date">{formatPaydayTitle(holiday.date)}</p>
+							<p class="name">
+								{holiday.name}
+								<span class="kind">{holiday.kind === 'LOCAL' ? 'Local' : 'National'}</span>
+							</p>
+						</div>
+						<form
+							method="POST"
+							action="?/removeHoliday"
+							use:enhance={add.enhance({ close: false, success: 'Holiday removed' })}
+						>
+							<input type="hidden" name="id" value={holiday.id} />
+							<button class="button" type="submit">Remove</button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		</details>
 	{:else}
 		<p class="hint">No holidays yet.</p>
 	{/each}
@@ -89,10 +94,36 @@
 		margin-bottom: var(--space-3);
 	}
 
-	h3 {
+	.year-group {
+		margin-top: var(--space-5);
+		border-top: 1px solid var(--border-subtle);
+		padding-top: var(--space-4);
+	}
+
+	.year-summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		cursor: pointer;
 		font-size: var(--text-md);
-		margin: var(--space-6) 0 var(--space-3);
-		color: var(--text-muted);
+		font-weight: 700;
+		color: var(--text);
+		list-style: none;
+	}
+
+	.year-summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.year-count {
+		color: var(--text-dim);
+		font-size: var(--text-xs);
+		font-weight: 600;
+	}
+
+	.year-group[open] .year-summary {
+		margin-bottom: var(--space-3);
 	}
 
 	.hint {

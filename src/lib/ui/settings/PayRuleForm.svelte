@@ -160,10 +160,15 @@
 	}
 
 	.hint,
-	.help,
 	.calendar-link {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
+	}
+
+	.help {
+		color: var(--text-dim);
+		font-size: var(--text-xs);
+		margin-top: var(--space-1);
 	}
 
 	.hint {
@@ -173,10 +178,6 @@
 
 	.calendar-link {
 		margin-bottom: var(--space-4);
-	}
-
-	.help {
-		margin-top: var(--space-1);
 	}
 
 	fieldset {
@@ -196,7 +197,9 @@
 	}
 
 	.options.wrap {
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-5);
 	}
 
 	.option {

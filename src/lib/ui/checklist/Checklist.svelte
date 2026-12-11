@@ -201,9 +201,7 @@
 					dropTargetStyle: {},
 					// Tall grid cards + morph = chunky flings; keep ghost stable.
 					morphDisabled: true,
-					// Free X/Y for the 1/2/3-column Planned grid (no vertical lock).
-					dropAnimationDisabled: true,
-					centreDraggedOnCursor: true,
+					centreDraggedOnCursor: false,
 					// Handle is intentional — no long-press delay (NN/g: separate drag from swipe).
 					delayTouchStart: false,
 					transformDraggedElement: styleChecklistDragGhost,

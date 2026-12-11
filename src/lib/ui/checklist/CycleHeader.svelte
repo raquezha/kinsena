@@ -38,7 +38,7 @@
 		>
 			{#if received}<Icon name="plus" size={18} />{/if}
 			Add money in
-			{#if !received}<kbd class="kbd">i</kbd>{/if}
+			<kbd class="kbd">i</kbd>
 		</a>
 		<a class="button add" href={sheetHref('add')} onclick={open('add')} data-sveltekit-noscroll>
 			<Icon name="plus" size={18} /> Add item <kbd class="kbd">n</kbd>
@@ -60,13 +60,15 @@
 <style>
 	.cycle-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: var(--space-4);
+		gap: var(--space-3) var(--space-4);
 	}
 
 	.titles {
 		min-width: 0;
+		flex: 1 1 14rem;
 		display: grid;
 		gap: var(--space-1);
 	}
@@ -101,7 +103,8 @@
 
 	.actions {
 		display: flex;
-		flex: none;
+		flex-wrap: wrap;
+		flex: 0 1 auto;
 		gap: var(--space-2);
 	}
 
@@ -136,7 +139,8 @@
 		}
 
 		.cycle-header .actions {
-			justify-content: flex-end;
+			justify-content: flex-start;
+			flex-wrap: wrap;
 		}
 	}
 

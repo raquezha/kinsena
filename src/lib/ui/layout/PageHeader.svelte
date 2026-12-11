@@ -20,10 +20,16 @@
 <style>
 	.page-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: var(--space-4);
+		gap: var(--space-3) var(--space-4);
 		margin-bottom: var(--space-8);
+	}
+
+	.page-header > div:first-child {
+		min-width: 0;
+		flex: 1 1 14rem;
 	}
 
 	h1 {
@@ -39,8 +45,9 @@
 	}
 
 	.actions {
-		flex: none;
+		flex: 0 1 auto;
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}

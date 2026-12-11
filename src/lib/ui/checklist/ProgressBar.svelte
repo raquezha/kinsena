@@ -8,18 +8,20 @@
 	const remaining = $derived(summary.itemCount - summary.doneCount - summary.skippedCount);
 </script>
 
-<div class="progress" aria-label="Routing progress">
-	<span>{summary.doneCount} done</span>
-	<span aria-hidden="true">·</span>
-	<span>{remaining} remaining</span>
-	{#if summary.leftToRoute !== null}
+{#if summary.itemCount > 0}
+	<div class="progress" aria-label="Routing progress">
+		<span>{summary.doneCount} done</span>
 		<span aria-hidden="true">·</span>
-		<span class:over={summary.leftToRoute < 0}>
-			{summary.leftToRoute < 0 ? 'Over by' : 'Left to route'}
-			{formatMoney(Math.abs(summary.leftToRoute), currency)}
-		</span>
-	{/if}
-</div>
+		<span>{remaining} remaining</span>
+		{#if summary.leftToRoute !== null}
+			<span aria-hidden="true">·</span>
+			<span class:over={summary.leftToRoute < 0}>
+				{summary.leftToRoute < 0 ? 'Over by' : 'Left to route'}
+				{formatMoney(Math.abs(summary.leftToRoute), currency)}
+			</span>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	.progress {

@@ -108,4 +108,10 @@
 		gap: var(--space-8);
 		grid-template-columns: minmax(0, 1fr);
 	}
+
+	@media (max-width: 639.98px) {
+		.active {
+			padding-bottom: var(--space-12);
+		}
+	}
 </style>

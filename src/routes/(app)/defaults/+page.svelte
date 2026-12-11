@@ -91,7 +91,8 @@
 			data-sveltekit-noscroll
 			onclick={openNewDestination}
 		>
-			Add a bank account or biller so you can route salary to it.
+			<span class="empty-cta"><Icon name="plus" size={18} /> Add account or biller</span>
+			<span class="empty-sub">Add a bank account or biller so you can route salary to it.</span>
 		</a>
 	{:else}
 		<ul class="saved places">
@@ -157,8 +158,31 @@
 	}
 
 	.empty-add {
-		display: block;
+		display: grid;
+		place-items: center;
+		gap: var(--space-1);
 		text-decoration: none;
+		transition:
+			border-color var(--duration-fast) var(--ease-out),
+			color var(--duration-fast) var(--ease-out);
+	}
+
+	.empty-add:hover {
+		border-color: var(--accent);
+		color: var(--text);
+	}
+
+	.empty-cta {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--accent);
+		font-weight: 700;
+	}
+
+	.empty-sub {
+		font-size: var(--text-sm);
+		color: var(--text-dim);
 	}
 
 	.saved {

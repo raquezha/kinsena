@@ -159,6 +159,8 @@
 
 	.chevron {
 		flex-shrink: 0;
+		display: inline-grid;
+		place-items: center;
 		color: var(--text-muted);
 	}
 </style>

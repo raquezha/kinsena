@@ -114,7 +114,6 @@
 	data-sveltekit-noscroll
 	aria-label={`Open ${item.name}`}
 >
-	<div class="divider" aria-hidden="true"></div>
 	<div class="bottom">
 		{#if destination}
 			<span
@@ -128,10 +127,7 @@
 				<span class="dest">{destination.name}</span>
 			</span>
 		{:else}
-			<span class="pill muted">
-				<span class="arrow" aria-hidden="true">→</span>
-				<span class="dest">No destination</span>
-			</span>
+			<span class="dest-empty">Unassigned</span>
 		{/if}
 		{#if amount !== null}
 			<span class="amount tabular">{formatMoney(amount, currency)}</span>
@@ -157,9 +153,17 @@
 		cursor: grab;
 		touch-action: none;
 		user-select: none;
+		transition:
+			color var(--duration-fast) var(--ease-out),
+			transform var(--duration-fast) var(--ease-spring);
+	}
+	.grip:hover {
+		color: var(--text-muted);
 	}
 	.grip:active {
 		cursor: grabbing;
+		color: var(--accent);
+		transform: scale(0.88);
 	}
 	.identity {
 		display: flex;
@@ -177,14 +181,14 @@
 		width: 1.75rem;
 		height: 1.75rem;
 		flex-shrink: 0;
-		border-radius: 0.5rem;
-		background: rgb(229 201 139 / 0.1);
+		border-radius: var(--radius-sm);
+		background: var(--accent-soft);
 		color: var(--accent);
 		overflow: hidden;
 	}
 	.glyph.brand {
-		background: rgb(255 255 255 / 0.055);
-		border: 1px solid rgb(255 255 255 / 0.06);
+		background: var(--tint-muted);
+		border: 1px solid var(--border-glass);
 	}
 	.text {
 		min-width: 0;
@@ -194,7 +198,7 @@
 	.name {
 		font-size: 0.9375rem;
 		font-weight: 650;
-		color: #f3efe6;
+		color: var(--text);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -250,15 +254,16 @@
 		text-decoration: none;
 		margin-top: auto;
 	}
-	.divider {
-		margin: 0.625rem 0;
-		border-top: 1px solid rgb(255 255 255 / 0.05);
-	}
 	.bottom {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
+	}
+	.dest-empty {
+		color: var(--text-dim);
+		font-size: var(--text-xs);
+		font-weight: 500;
 	}
 	.pill {
 		display: inline-flex;
@@ -268,14 +273,10 @@
 		min-width: 0;
 		padding: 0.25rem 0.625rem;
 		border-radius: 9999px;
-		background: rgb(229 201 139 / 0.1);
-		color: rgb(229 201 139 / 0.9);
-		font-size: 0.75rem;
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-size: var(--text-xs);
 		font-weight: 600;
-	}
-	.pill.muted {
-		background: rgb(255 255 255 / 0.05);
-		color: var(--text-muted);
 	}
 	.arrow {
 		flex-shrink: 0;
@@ -287,6 +288,7 @@
 	}
 	.amount {
 		flex-shrink: 0;
+		margin-left: auto;
 		font-size: 0.9375rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;

@@ -287,7 +287,7 @@
 
 		.backdrop {
 			backdrop-filter: none;
-			background: rgb(2 5 3 / 0.45);
+			background: var(--scrim-soft);
 		}
 	}
 </style>

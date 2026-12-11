@@ -13,8 +13,8 @@
 		gap: 2px;
 		padding: 2.5px;
 		border-radius: 6px;
-		border: 1px solid rgb(223 198 153 / 0.35);
-		background: linear-gradient(135deg, #1c221e, #0c0f0d);
+		border: 1px solid var(--accent-border);
+		background: linear-gradient(135deg, var(--surface-raised), var(--canvas));
 		box-shadow:
 			inset 0 1px 1px rgb(255 255 255 / 0.1),
 			0 2px 6px rgb(0 0 0 / 0.6);

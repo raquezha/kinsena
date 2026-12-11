@@ -104,7 +104,7 @@
 	}
 
 	.more.open {
-		z-index: 30;
+		z-index: var(--z-menu);
 	}
 
 	.trigger {
@@ -114,30 +114,30 @@
 		height: 1.5rem;
 		padding: 0;
 		border-radius: 0.4375rem;
-		border: 1px solid rgb(255 255 255 / 0.1);
-		background: rgb(255 255 255 / 0.04);
+		border: 1px solid var(--border-glass);
+		background: var(--tint-subtle);
 		color: var(--text-muted);
 	}
 
 	.more.open .trigger,
 	.trigger:hover {
-		border-color: rgb(255 255 255 / 0.18);
+		border-color: var(--border-glass-strong);
 		color: var(--text);
-		background: rgb(255 255 255 / 0.08);
+		background: var(--tint-muted);
 	}
 
 	.popover {
 		position: absolute;
 		top: calc(100% + 0.35rem);
 		right: 0;
-		z-index: 31;
+		z-index: calc(var(--z-menu) + 1);
 		display: grid;
 		width: 8rem;
 		padding: 0.35rem;
-		border-radius: 0.625rem;
-		border: 1px solid rgb(255 255 255 / 0.12);
-		background: #1e1c18;
-		box-shadow: 0 12px 28px rgb(0 0 0 / 0.55);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-glass-strong);
+		background: var(--surface-raised);
+		box-shadow: var(--shadow-float);
 	}
 
 	.popover form {
@@ -159,7 +159,7 @@
 
 	.option:hover,
 	.option:focus-visible {
-		background: rgb(255 255 255 / 0.06);
+		background: var(--tint-muted);
 	}
 
 	.option.skip {

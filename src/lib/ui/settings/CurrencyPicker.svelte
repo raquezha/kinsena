@@ -71,12 +71,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2);
+		gap: var(--space-1);
 		min-height: var(--tap);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-md);
 		border: 1px solid var(--border-subtle);
 		background: var(--surface-sunken);
+		white-space: nowrap;
 		cursor: pointer;
 		transition:
 			border-color var(--duration-base),
@@ -101,26 +102,15 @@
 	}
 
 	.symbol {
-		font-weight: 800;
+		font-size: var(--text-sm);
+		font-weight: 750;
 		color: var(--accent);
 	}
 
 	.code {
 		color: var(--text-dim);
 		font-family: var(--font-mono);
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
 		font-weight: 600;
-	}
-
-	@media (min-width: 640px) {
-		.options {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-	}
-
-	@media (min-width: 1100px) {
-		.options {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
 	}
 </style>

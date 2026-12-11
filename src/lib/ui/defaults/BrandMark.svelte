@@ -39,18 +39,22 @@
 		white-space: nowrap;
 		font-size: 0.6875rem;
 		font-weight: 800;
-		letter-spacing: -0.03em;
+		letter-spacing: -0.04em;
 		line-height: 1;
 		text-align: center;
 		text-transform: uppercase;
 	}
 
-	.mono[data-len='4'] {
+	.mono[data-len='3'] {
 		font-size: 0.5625rem;
+	}
+
+	.mono[data-len='4'] {
+		font-size: 0.45rem;
 	}
 
 	.mono[data-len='5'],
 	.mono[data-len='6'] {
-		font-size: 0.5rem;
+		font-size: 0.4rem;
 	}
 </style>

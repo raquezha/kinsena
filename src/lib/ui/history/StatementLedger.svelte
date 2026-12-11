@@ -130,7 +130,7 @@
 		margin: 0;
 		font-size: 1.35rem;
 		font-weight: 800;
-		color: #f3efe6;
+		color: var(--text);
 	}
 
 	.meta {
@@ -175,7 +175,7 @@
 		margin: 0;
 		font-size: 1.05rem;
 		font-weight: 750;
-		color: #f3efe6;
+		color: var(--text);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 		overflow: hidden;

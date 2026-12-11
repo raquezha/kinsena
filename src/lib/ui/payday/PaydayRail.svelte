@@ -91,7 +91,7 @@
 		outline: 0;
 		box-shadow: none;
 		background: transparent;
-		color: #8c8c8c;
+		color: var(--text-dim);
 		font-size: var(--text-xs);
 		font-weight: 700;
 		letter-spacing: -0.01em;
@@ -102,19 +102,19 @@
 	}
 
 	.payday.current {
-		background: #1e1c18;
-		color: #e5c98b;
+		background: var(--surface-raised);
+		color: var(--accent);
 	}
 
 	@media (hover: hover) {
 		.payday:hover {
-			color: #fff;
-			background: rgb(255 255 255 / 0.06);
+			color: var(--text);
+			background: var(--tint-muted);
 		}
 
 		.payday.current:hover {
-			color: #e5c98b;
-			background: #1e1c18;
+			color: var(--accent);
+			background: var(--surface-raised);
 		}
 	}
 
@@ -134,20 +134,18 @@
 		overflow: hidden;
 		min-height: auto;
 		display: flex;
-		flex-direction: row;
-		flex-wrap: nowrap;
-		align-items: center;
-		justify-content: flex-start;
-		gap: 0.375rem;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 2px;
 		margin: 0;
 		padding: var(--space-2) var(--space-3);
 		border-radius: var(--radius-md);
 		border: 0;
 		background: transparent;
-		color: rgb(255 255 255 / 0.6);
+		color: var(--text-muted);
 		font-size: var(--text-xs);
 		text-align: left;
-		white-space: nowrap;
 	}
 
 	.nested .day {
@@ -156,65 +154,62 @@
 
 	.nested .payday-title,
 	.nested .status {
-		display: inline;
+		display: block;
+		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.nested .payday-title {
 		font-size: var(--text-xs);
 		font-weight: 700;
 		line-height: 1.3;
-		color: rgb(255 255 255 / 0.6);
-		flex: 0 1 auto;
-		min-width: 0;
+		color: var(--text-muted);
 	}
 
 	.nested .status {
-		/* #8c8c8c clears WCAG AA on #12110e; white/40 was 3.81:1 */
-		color: #8c8c8c;
-		font-size: var(--text-xs);
+		color: var(--text-dim);
+		font-size: 0.6875rem;
 		font-weight: 600;
-		line-height: 1.3;
-		flex: 1 1 auto;
-		min-width: 0;
+		line-height: 1.25;
 	}
 
 	.nested .dot {
-		margin: 0;
+		display: none;
 	}
 
 	.nested .payday.current {
-		background: #1c1c1c;
-		border: 1px solid rgb(255 255 255 / 0.12);
-		color: #e5c98b;
+		background: var(--surface-raised);
+		border: 1px solid var(--border-glass-strong);
+		color: var(--accent);
 	}
 
 	.nested .payday.current .payday-title {
-		color: #e5c98b;
+		color: var(--accent);
 	}
 
 	.nested .payday.current .status {
-		color: #8c8c8c;
+		color: var(--text-dim);
 	}
 
 	@media (hover: hover) {
 		.nested .payday:hover {
-			color: #fff;
-			background: rgb(255 255 255 / 0.05);
+			color: var(--text);
+			background: var(--tint-subtle);
 		}
 
 		.nested .payday:hover .payday-title {
-			color: #fff;
+			color: var(--text);
 		}
 
 		.nested .payday.current:hover {
-			background: #1c1c1c;
-			color: #e5c98b;
+			background: var(--surface-raised);
+			color: var(--accent);
 		}
 
 		.nested .payday.current:hover .payday-title {
-			color: #e5c98b;
+			color: var(--accent);
 		}
 	}
 </style>

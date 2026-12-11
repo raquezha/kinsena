@@ -79,7 +79,7 @@
 	/* Let the routing popover escape the rounded card while open. */
 	.swipe:has(:global(.more.open)) {
 		overflow: visible;
-		z-index: 25;
+		z-index: var(--z-fab);
 	}
 	.behind {
 		position: absolute;
@@ -101,17 +101,15 @@
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
-		min-height: 8.5rem;
-		padding: 1rem;
-		background: linear-gradient(145deg, rgb(32 30 26 / 0.85) 0%, rgb(22 21 18 / 0.95) 100%);
-		border: 1px solid rgb(255 255 255 / 0.08);
+		gap: var(--space-3);
+		padding: 0.875rem 1rem;
+		background: var(--surface);
+		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius-md);
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 		touch-action: pan-y;
 		overflow: hidden;
 		transition:
 			transform 160ms ease,
-			box-shadow 160ms ease,
 			border-color 160ms ease,
 			opacity 160ms ease;
 	}
@@ -125,7 +123,7 @@
 	}
 	@media (hover: hover) {
 		.card:hover {
-			border-color: rgb(255 255 255 / 0.14);
+			border-color: var(--border-glass-strong);
 		}
 	}
 </style>

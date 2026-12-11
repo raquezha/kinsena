@@ -33,11 +33,11 @@ async function assertMidDragHealthy(page: Page, pointer: Point): Promise<void> {
 	const ghost = page.locator('#dnd-action-dragged-el');
 	await expect(ghost).toBeVisible({ timeout: 5_000 });
 	await expect(ghost).toHaveClass(new RegExp(DRAG_GHOST_CLASS));
-	const ghostBox = await ghost.boundingBox();
-	expect(ghostBox).toBeTruthy();
-	const gx = (ghostBox?.x ?? 0) + (ghostBox?.width ?? 0) / 2;
-	const gy = (ghostBox?.y ?? 0) + (ghostBox?.height ?? 0) / 2;
-	// Butter-smooth: ghost stays glued to the pointer on both axes (no vertical lock).
+	const gripBox = await ghost.locator('.grip').boundingBox();
+	expect(gripBox).toBeTruthy();
+	const gx = (gripBox?.x ?? 0) + (gripBox?.width ?? 0) / 2;
+	const gy = (gripBox?.y ?? 0) + (gripBox?.height ?? 0) / 2;
+	// Butter-smooth: grabbed grip stays glued to the pointer on both axes (no snap to card center).
 	expect(Math.abs(gx - pointer.x)).toBeLessThanOrEqual(64);
 	expect(Math.abs(gy - pointer.y)).toBeLessThanOrEqual(64);
 	const heights = await ghost.evaluate((el) => {

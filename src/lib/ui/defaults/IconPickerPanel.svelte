@@ -193,8 +193,8 @@
 		cursor: pointer;
 	}
 	.auto.active {
-		border-color: rgb(229 201 139 / 0.45);
-		background: rgb(229 201 139 / 0.12);
+		border-color: var(--accent-border);
+		background: var(--accent-soft);
 		color: var(--accent);
 	}
 	.auto-glyph {
@@ -282,7 +282,7 @@
 	}
 	.tile.selected {
 		border-color: var(--accent);
-		background: rgb(229 201 139 / 0.16);
+		background: var(--accent-soft);
 		color: var(--accent);
 	}
 	.tile.brand {

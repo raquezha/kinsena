@@ -34,6 +34,19 @@ textarea.input {
 	resize: vertical;
 }
 
+select.input {
+	-webkit-appearance: none;
+	appearance: none;
+	height: var(--tap);
+	padding: 0 var(--space-10) 0 var(--space-4);
+	line-height: 1.2;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c9c2b4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right var(--space-4) center;
+	background-size: 16px 16px;
+	cursor: pointer;
+}
+
 .input:focus {
 	outline: none;
 	border-color: var(--accent);
@@ -73,12 +86,12 @@ textarea.input {
 	background: var(--accent);
 	border-color: transparent;
 	color: var(--accent-ink);
-	box-shadow: 0 6px 18px rgb(224 196 138 / 0.16);
+	box-shadow: 0 6px 18px var(--accent-glow);
 }
 
 .button.danger {
 	background: var(--danger-soft);
-	border-color: rgb(240 168 160 / 0.28);
+	border-color: var(--danger-border);
 	color: var(--danger);
 }
 
@@ -173,7 +186,7 @@ textarea.input {
 
 .segment.skip.active {
 	background: var(--danger-soft);
-	border-color: rgb(240 168 160 / 0.28);
+	border-color: var(--danger-border);
 	color: var(--danger);
 }
 

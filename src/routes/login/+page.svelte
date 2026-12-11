@@ -68,10 +68,10 @@
 
 	.glow {
 		position: absolute;
-		inset: -20% -40% auto;
-		height: 70%;
-		background: radial-gradient(circle at 50% 40%, rgb(224 196 138 / 0.14), transparent 60%);
+		inset: -15%;
+		background: radial-gradient(ellipse 70% 55% at 50% 35%, var(--accent-soft), transparent 70%);
 		animation: breathe 7s ease-in-out infinite alternate;
+		pointer-events: none;
 	}
 
 	.card {

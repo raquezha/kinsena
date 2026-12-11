@@ -5,7 +5,7 @@
  * Flip stays short: Planned is a 1/2/3-column grid, so siblings need a brief settle
  * without fighting the library’s own drop motion.
  */
-export const CHECKLIST_FLIP_MS = 160;
+export const CHECKLIST_FLIP_MS = 200;
 
 /** Classes applied to the floating drag ghost (also used in screenshot/e2e hooks). */
 export const DRAG_GHOST_CLASS = 'checklist-drag-ghost';
