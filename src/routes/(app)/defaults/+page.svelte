@@ -46,15 +46,17 @@
 
 <PageHeader title="Defaults" description="Starting templates for upcoming paydays.">
 	{#snippet actions()}
-		<SyncDefaults preview={data.sync} />
-		<a
-			class="button primary add-item"
-			href={sheetHref('new')}
-			data-sveltekit-noscroll
-			onclick={openNewItem}
-		>
-			<Icon name="plus" size={18} /> Add item
-		</a>
+		<div class="header-actions">
+			<SyncDefaults preview={data.sync} />
+			<a
+				class="button primary add-item"
+				href={sheetHref('new')}
+				data-sveltekit-noscroll
+				onclick={openNewItem}
+			>
+				<Icon name="plus" size={18} /> Add item
+			</a>
+		</div>
 	{/snippet}
 </PageHeader>
 
@@ -125,6 +127,26 @@
 		white-space: nowrap;
 	}
 
+	/* Two equal buttons that line up with the card edges below. */
+	.header-actions {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-2);
+		width: 100%;
+	}
+
+	.header-actions > :global(.button) {
+		width: 100%;
+		min-width: 0;
+	}
+
+	@media (min-width: 640px) {
+		.header-actions {
+			width: auto;
+			grid-template-columns: repeat(2, auto);
+		}
+	}
+
 	.block {
 		margin-bottom: var(--space-8);
 	}
@@ -144,7 +166,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 	}
 

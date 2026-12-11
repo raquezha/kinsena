@@ -10,7 +10,7 @@
 	height: auto !important;
 	min-height: 8.5rem;
 	max-height: 8.5rem;
-	border-radius: 0.875rem !important;
+	border-radius: var(--radius-md) !important;
 	border: 1.5px dashed rgb(229 201 139 / 0.35) !important;
 	background: rgb(229 201 139 / 0.025) !important;
 	box-shadow: none !important;
@@ -29,7 +29,7 @@
 	z-index: 40;
 	pointer-events: none;
 	opacity: 0.94;
-	border-radius: 0.875rem !important;
+	border-radius: var(--radius-md) !important;
 	background: transparent !important;
 	outline: none !important;
 	box-shadow: none !important;
@@ -44,7 +44,7 @@
 
 .checklist-drag-ghost .swipe,
 .checklist-drag-ghost .card {
-	border-radius: 0.875rem !important;
+	border-radius: var(--radius-md) !important;
 	transform: scale(1.02);
 	border: 1px solid rgb(229 201 139 / 0.55) !important;
 	background: linear-gradient(

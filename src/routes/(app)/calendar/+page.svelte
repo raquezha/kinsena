@@ -54,7 +54,7 @@
 	description="Full-year schedule from the pay rule. Received and finished paydays stay put."
 >
 	{#snippet actions()}
-		<a class="button" href="/settings">Pay rule</a>
+		<a class="button pay-rule" href="/settings">Pay rule</a>
 		<nav class="years" aria-label="Year">
 			<a class="button" href="/calendar?year={year - 1}" aria-label="Previous year, {year - 1}"
 				>{year - 1}</a
@@ -136,6 +136,10 @@
 </div>
 
 <style>
+	.pay-rule {
+		white-space: nowrap;
+	}
+
 	.years {
 		display: flex;
 		align-items: center;

@@ -72,7 +72,7 @@
 <style>
 	.swipe {
 		position: relative;
-		border-radius: 0.875rem;
+		border-radius: var(--radius-md);
 		overflow: hidden;
 		height: 100%;
 	}
@@ -105,7 +105,7 @@
 		padding: 1rem;
 		background: linear-gradient(145deg, rgb(32 30 26 / 0.85) 0%, rgb(22 21 18 / 0.95) 100%);
 		border: 1px solid rgb(255 255 255 / 0.08);
-		border-radius: 0.875rem;
+		border-radius: var(--radius-md);
 		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 		touch-action: pan-y;
 		overflow: hidden;

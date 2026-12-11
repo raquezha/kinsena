@@ -233,6 +233,7 @@
 
 	.bottom {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
@@ -242,7 +243,9 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		max-width: 65%;
+		/* Never squash below the destination name: wrap the amount to its own line instead. */
+		flex: 0 0 auto;
+		max-width: 100%;
 		min-width: 0;
 		padding: 4px 10px;
 		border-radius: 999px;
@@ -271,6 +274,8 @@
 
 	.amount {
 		flex-shrink: 0;
+		margin-left: auto;
+		white-space: nowrap;
 		font-size: 0.9375rem;
 		font-weight: 600;
 		color: var(--text);

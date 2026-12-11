@@ -45,7 +45,7 @@
 <PageHeader title="History" description="Completed payday cycles and disbursement summaries.">
 	{#snippet actions()}
 		<button
-			class="activity-btn"
+			class="button activity-btn"
 			type="button"
 			aria-label="Activity log"
 			onclick={() => (activityOpen = true)}
@@ -106,21 +106,9 @@
 />
 
 <style>
-	.activity-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.375rem 0.75rem;
-		border-radius: 0.5rem;
-		border: 1px solid rgb(255 255 255 / 0.1);
-		background: rgb(255 255 255 / 0.04);
-		color: rgb(255 255 255 / 0.8);
-		font-size: 0.75rem;
-		font-weight: 600;
-	}
-
-	.activity-btn:hover {
-		background: rgb(255 255 255 / 0.08);
+	.activity-btn :global(svg) {
+		width: 18px;
+		height: 18px;
 	}
 
 	.empty {

@@ -41,6 +41,8 @@
 		if (!dialog) return;
 		if (dialog.open) dialog.close(); // opened by the server without JS
 		dialog.showModal();
+		// Focus the panel, not the close button, so opening never paints a focus ring on ×.
+		panel?.focus({ preventScroll: true });
 		document.body.classList.add('scroll-locked');
 		await motion.enter();
 	}
@@ -95,7 +97,7 @@
 		<!-- Escape closes the sheet for keyboard users; this is the pointer equivalent. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="backdrop" onclick={onclose}></div>
-		<section bind:this={panel} class="panel" class:dragging={motion.dragging}>
+		<section bind:this={panel} class="panel" tabindex="-1" class:dragging={motion.dragging}>
 			<!-- Dragging is a pointer shortcut; the close button and Escape do the same. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<header
@@ -161,6 +163,7 @@
 
 	.panel {
 		position: relative;
+		outline: none;
 		width: 100%;
 		max-height: calc(100dvh - var(--safe-top) - 24px);
 		display: flex;

@@ -107,6 +107,17 @@
 		padding-inline: var(--space-4);
 	}
 
+	.update-button :global(svg) {
+		flex-shrink: 0;
+	}
+
+	/* Half-width header button on phones: drop the icon so the label is never squeezed. */
+	@media (max-width: 429.98px) {
+		.update-button :global(svg) {
+			display: none;
+		}
+	}
+
 	.sr-only {
 		position: absolute;
 		width: 1px;
