@@ -11,6 +11,7 @@ cd "$ROOT_DIR"
 ENV_FILE="$ROOT_DIR/.env.deploy"
 TARGET="all"
 BUMP="patch"
+ASSUME_YES=false
 DRY_RUN=false
 WAIT_TIMEOUT_SEC=600
 
@@ -28,12 +29,13 @@ usage() {
 Usage: deploy/deploy.sh [options]
 
 Secure release & deploy script for Kinsena.
-Requires an interactive terminal, a clean tracked working tree,
-at least one commit since the latest v* tag, and passing checks.
+Requires a clean tracked working tree on main, at least one commit
+since the latest v* tag, and passing checks.
 
 Options:
   --target <all|alwaysdata|linux>  Target to deploy (default: all)
   --bump <patch|minor|major>       Semver bump type (default: patch)
+  --yes                            Skip interactive confirmation prompt
   --dry-run                        Validate config, show changes, and print plan
   -h, --help                       Show this help
 EOF
@@ -48,6 +50,10 @@ while [[ $# -gt 0 ]]; do
 		--bump)
 			BUMP="${2:-}"
 			shift 2
+			;;
+		--yes)
+			ASSUME_YES=true
+			shift
 			;;
 		--dry-run)
 			DRY_RUN=true
@@ -81,9 +87,9 @@ case "$BUMP" in
 		;;
 esac
 
-if ! $DRY_RUN; then
-	if [[ ! -t 0 || ! -t 1 || -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
-		echo "Refusing non-interactive or CI deploy: run deploy/deploy.sh directly in a human terminal." >&2
+if ! $DRY_RUN && ! $ASSUME_YES; then
+	if [[ ! -t 0 || ! -t 1 ]]; then
+		echo "Non-interactive terminal: pass --yes to confirm release, or run in an interactive terminal." >&2
 		exit 1
 	fi
 fi
@@ -242,7 +248,7 @@ run_cmd npm run lint
 run_cmd npm run check
 run_cmd npm test
 
-if ! $DRY_RUN; then
+if ! $DRY_RUN && ! $ASSUME_YES; then
 	printf '\nType "%s" to bump, tag, push, and deploy: ' "$release_tag"
 	read -r confirmation
 	if [[ "$confirmation" != "$release_tag" ]]; then

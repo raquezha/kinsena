@@ -30,11 +30,14 @@ case "$cmd" in
 			exit 1
 		fi
 		cd "$HOME/kinsena"
+		git fetch -q --tags origin "$branch"
 		git pull --ff-only origin "$branch"
+		git describe --exact-match --tags --match 'v[0-9]*' HEAD >/dev/null
 		npm ci --omit=dev --no-audit --no-fund
 		;;
 	upload-build)
 		cd "$HOME/kinsena"
+		git describe --exact-match --tags --match 'v[0-9]*' HEAD >/dev/null
 		tmp="build.next.$$"
 		old="build.old.$$"
 		rm -rf "$tmp" "$old"

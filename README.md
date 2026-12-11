@@ -117,18 +117,13 @@ To roll back, change the Compose image to a previous `:sha-<commit>` tag and run
 
 ## Hardened CLI release and dual deploy
 
-`npm run deploy` runs `deploy/deploy.sh` from an interactive terminal to cut a release and update AlwaysData and a Linux Docker host without storing hostnames, Tailscale addresses, or SSH users in Git:
+`npm run deploy` runs `deploy/deploy.sh` to cut a release and update AlwaysData and a Linux Docker host without storing hostnames, Tailscale addresses, or SSH users in Git:
 
 1. Copy `.env.deploy.example` to `.env.deploy` (gitignored), fill in your targets, and lock permissions with `chmod 600 .env.deploy`.
-2. Create a dedicated passphrase-protected SSH deploy key, pin it for those hosts in `~/.ssh/config` with `IdentitiesOnly yes` and `ForwardAgent no`, and restrict that key in each server's `~/.ssh/authorized_keys` with `restrict,command="..."` pointing to `deploy/gate-alwaysdata.sh` or `deploy/gate-linux.sh`. That limits the deploy key to database backup, `git pull`, atomic `build/` upload, and `docker compose` updates (no interactive shell or secret access).
-3. Load the deploy key temporarily and run the release script:
+2. Protect your full-shell admin SSH keys with passphrases (`ssh-keygen -p`), create a separate dedicated deploy key (`~/.ssh/id_kinsena_deploy`), pin it for those hosts in `~/.ssh/config` with `IdentitiesOnly yes` and `ForwardAgent no`, and restrict that deploy key in each server's `~/.ssh/authorized_keys` with `restrict,command="..."` pointing to `deploy/gate-alwaysdata.sh` or `deploy/gate-linux.sh`. Because the server-side gate rejects shells, port forwarding, and arbitrary commands, the deploy key can only trigger SQLite backups, tagged `git pull`, atomic `build/` uploads, and `docker compose` updates.
+3. Run `npm run deploy` in your terminal (prompts for the new `vX.Y.Z` tag) or `npm run deploy -- --yes` for scripted/agent-assisted releases.
 
-```bash
-ssh-add -t 15m ~/.ssh/id_kinsena_deploy
-npm run deploy
-```
-
-The script requires a clean tracked tree on `main` with at least one commit since the last `v*` tag, runs `lint`, `check`, and `test`, asks you to type the new `vX.Y.Z` tag, pushes `main` and the tag atomically, backs up SQLite on both hosts before updating, and verifies `HTTP 200` on each target. Use `npm run deploy -- --dry-run` to preview without changing anything.
+The script requires a clean tracked tree on `main` with at least one commit since the last `v*` tag, runs `lint`, `check`, and `test`, pushes `main` and the tag atomically, backs up SQLite on both hosts before updating, and verifies `HTTP 200` on each target. Use `npm run deploy -- --dry-run` to preview without changing anything.
 
 ## Development
 
