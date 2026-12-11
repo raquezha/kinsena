@@ -130,7 +130,7 @@ load_env_file() {
 			exit 1
 		fi
 		case "$key" in
-			DEPLOY_BRANCH|ALWAYSDATA_SSH_HOST|ALWAYSDATA_APP_DIR|ALWAYSDATA_URL|LINUX_SSH_HOST|LINUX_DEPLOY_DIR|LINUX_CONTAINER_NAME|LINUX_IMAGE|LINUX_HEALTH_URL)
+			DEPLOY_BRANCH|ALWAYSDATA_SSH_HOST|ALWAYSDATA_APP_DIR|ALWAYSDATA_DATA_DIR|ALWAYSDATA_URL|LINUX_SSH_HOST|LINUX_DEPLOY_DIR|LINUX_CONTAINER_NAME|LINUX_IMAGE|LINUX_HEALTH_URL)
 				printf -v "$key" '%s' "$val"
 				;;
 			*)
@@ -158,6 +158,7 @@ validate_re() {
 validate_re "DEPLOY_BRANCH" "$DEPLOY_BRANCH" '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
 validate_re "ALWAYSDATA_SSH_HOST" "${ALWAYSDATA_SSH_HOST:-}" '^[A-Za-z0-9][A-Za-z0-9._@-]*$'
 validate_re "ALWAYSDATA_APP_DIR" "${ALWAYSDATA_APP_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
+validate_re "ALWAYSDATA_DATA_DIR" "${ALWAYSDATA_DATA_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
 validate_re "ALWAYSDATA_URL" "${ALWAYSDATA_URL:-}" '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
 validate_re "LINUX_SSH_HOST" "${LINUX_SSH_HOST:-}" '^[A-Za-z0-9][A-Za-z0-9._@-]*$'
 validate_re "LINUX_DEPLOY_DIR" "${LINUX_DEPLOY_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
@@ -165,7 +166,7 @@ validate_re "LINUX_CONTAINER_NAME" "${LINUX_CONTAINER_NAME:-}" '^[A-Za-z0-9][A-Z
 validate_re "LINUX_IMAGE" "${LINUX_IMAGE:-}" '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
 validate_re "LINUX_HEALTH_URL" "${LINUX_HEALTH_URL:-}" '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
 
-if [[ "${ALWAYSDATA_APP_DIR:-}" == *".."* || "${LINUX_DEPLOY_DIR:-}" == *".."* ]]; then
+if [[ "${ALWAYSDATA_APP_DIR:-}" == *".."* || "${ALWAYSDATA_DATA_DIR:-}" == *".."* || "${LINUX_DEPLOY_DIR:-}" == *".."* ]]; then
 	echo "Path traversal ('..') is not allowed in deploy directories." >&2
 	exit 1
 fi
@@ -261,7 +262,7 @@ fi
 run_cmd git tag -a "$release_tag" -m "Release $release_tag"
 run_cmd git push --atomic origin "$DEPLOY_BRANCH" "$release_tag"
 
-release_short_sha="$(git rev-parse --short HEAD)"
+release_short_sha="$(git rev-parse --short=7 HEAD)"
 
 deploy_alwaysdata() {
 	if [[ -z "${ALWAYSDATA_SSH_HOST:-}" ]]; then
@@ -270,12 +271,19 @@ deploy_alwaysdata() {
 	fi
 
 	local app_dir="${ALWAYSDATA_APP_DIR:-kinsena}"
-	local q_dir q_branch
+	local data_dir="${ALWAYSDATA_DATA_DIR:-data}"
+	local q_dir q_data_dir q_branch q_ver
 	printf -v q_dir '%q' "$app_dir"
+	printf -v q_data_dir '%q' "$data_dir"
 	printf -v q_branch '%q' "$DEPLOY_BRANCH"
+	printf -v q_ver '%q' "$release_tag"
 
 	echo "==> Building production bundle locally for AlwaysData"
 	run_cmd npm run build
+
+	echo "==> Backing up SQLite database on AlwaysData before update"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" \
+		"set -eu; umask 077; db=$q_data_dir/kinsena.db; if [ -f \"\$db\" ]; then mkdir -p backups; b=\"backups/kinsena-pre-${q_ver}-\$(date -u +%Y%m%dT%H%M%SZ).db\"; p=\"\$b.pending\"; sqlite3 -readonly \"\$db\" \".backup '\$p'\"; [ \"\$(sqlite3 \"\$p\" 'PRAGMA quick_check;')\" = ok ]; mv \"\$p\" \"\$b\"; ls -1t backups/kinsena-*.db 2>/dev/null | tail -n +15 | xargs -r rm -f; fi"
 
 	echo "==> Updating repo and production dependencies on AlwaysData"
 	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" \
@@ -284,9 +292,9 @@ deploy_alwaysdata() {
 	echo "==> Syncing build/ to AlwaysData"
 	run_cmd rsync -az --delete -e "ssh ${SSH_OPTS[*]}" -- "$ROOT_DIR/build/" "$ALWAYSDATA_SSH_HOST:$app_dir/build/"
 
-	echo "==> Restarting AlwaysData node process if currently warm"
+	echo "==> Restarting AlwaysData node process and waiting for old PID to exit"
 	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" \
-		"pkill -u \"\$(id -un)\" -TERM -f 'node server\.js' 2>/dev/null || true"
+		"u=\"\$(id -un)\"; if pgrep -u \"\$u\" -f 'node server\.js' >/dev/null 2>&1; then pkill -u \"\$u\" -TERM -f 'node server\.js' || true; for _ in \$(seq 1 30); do pgrep -u \"\$u\" -f 'node server\.js' >/dev/null 2>&1 || exit 0; sleep 0.5; done; echo 'Old node server.js did not exit within 15s' >&2; exit 1; fi"
 
 	if [[ -n "${ALWAYSDATA_URL:-}" ]]; then
 		echo "==> Verifying AlwaysData HTTP response"
@@ -315,10 +323,10 @@ deploy_linux() {
 	printf -v q_container '%q' "$container_name"
 
 	if [[ -n "$image_repo" ]]; then
-		local tag="${image_repo}:sha-${release_short_sha}"
+		local tag="${image_repo}:${next_version}"
 		local q_tag
 		printf -v q_tag '%q' "$tag"
-		echo "==> Waiting for $tag on GHCR (timeout ${WAIT_TIMEOUT_SEC}s)"
+		echo "==> Waiting for tagged release image $tag on GHCR (timeout ${WAIT_TIMEOUT_SEC}s)"
 		if ! $DRY_RUN; then
 			local deadline=$((SECONDS + WAIT_TIMEOUT_SEC))
 			while ! ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "docker pull -q $q_tag >/dev/null 2>&1"; do
@@ -331,9 +339,20 @@ deploy_linux() {
 		fi
 	fi
 
-	echo "==> Pulling and recreating container on Linux host"
+	echo "==> Backing up SQLite database on Linux host before update"
 	run_cmd ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" \
-		"cd $q_dir && docker compose pull && docker compose up -d --remove-orphans --wait --wait-timeout 120 && docker inspect $q_container --format '{{.Image}} {{.State.Health.Status}}'"
+		"cd $q_dir && if [ -f data/kinsena.db ] && [ -x ./backup.sh ]; then ./backup.sh; fi"
+
+	echo "==> Pulling :stable and recreating container on Linux host"
+	if $DRY_RUN; then
+		printf '[dry-run] ssh %s -- %s "cd %s && docker compose pull && docker compose up -d --remove-orphans --wait --wait-timeout 120 && test healthy"\n' "${SSH_OPTS[*]}" "$LINUX_SSH_HOST" "$q_dir"
+	else
+		local status_line
+		status_line="$(ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" \
+			"cd $q_dir && docker compose pull && docker compose up -d --remove-orphans --wait --wait-timeout 120 && docker inspect $q_container --format '{{.Image}} {{.State.Health.Status}}'")"
+		echo "$status_line"
+		[[ "$status_line" == *" healthy" ]] || { echo "Linux container is not healthy: $status_line" >&2; exit 1; }
+	fi
 
 	if [[ -n "${LINUX_HEALTH_URL:-}" ]]; then
 		echo "==> Verifying Linux HTTP response"
