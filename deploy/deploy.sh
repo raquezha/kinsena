@@ -16,6 +16,7 @@ WAIT_TIMEOUT_SEC=600
 
 SSH_OPTS=(
 	-o BatchMode=yes
+	-o StrictHostKeyChecking=yes
 	-o ForwardAgent=no
 	-o ForwardX11=no
 	-o ClearAllForwardings=yes
@@ -81,8 +82,8 @@ case "$BUMP" in
 esac
 
 if ! $DRY_RUN; then
-	if [[ ! -t 0 || ! -t 1 ]]; then
-		echo "Refusing non-interactive deploy: run deploy/deploy.sh directly in a human terminal." >&2
+	if [[ ! -t 0 || ! -t 1 || -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
+		echo "Refusing non-interactive or CI deploy: run deploy/deploy.sh directly in a human terminal." >&2
 		exit 1
 	fi
 fi
@@ -180,7 +181,7 @@ if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
 	exit 1
 fi
 
-git fetch -q origin "$DEPLOY_BRANCH"
+git fetch -q --tags origin "$DEPLOY_BRANCH"
 if ! git merge-base --is-ancestor "origin/$DEPLOY_BRANCH" HEAD; then
 	echo "Local HEAD is behind origin/$DEPLOY_BRANCH. Pull/rebase before deploying." >&2
 	exit 1
@@ -199,13 +200,18 @@ if ((commit_count == 0)); then
 fi
 
 current_version="$(node -p "require('./package.json').version")"
-next_version="$(node -e "
-const [maj, min, pat] = process.argv[1].split('.').map(Number);
-const bump = process.argv[2];
-if (bump === 'major') console.log(\`\${maj + 1}.0.0\`);
-else if (bump === 'minor') console.log(\`\${maj}.\${min + 1}.0\`);
-else console.log(\`\${maj}.\${min}.\${pat + 1}\`);
-" "$current_version" "$BUMP")"
+if [[ ! "$current_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+	echo "Unsupported package.json version '$current_version' (expected X.Y.Z)." >&2
+	exit 1
+fi
+maj="${BASH_REMATCH[1]}"
+min="${BASH_REMATCH[2]}"
+pat="${BASH_REMATCH[3]}"
+case "$BUMP" in
+	major) next_version="$((maj + 1)).0.0" ;;
+	minor) next_version="${maj}.$((min + 1)).0" ;;
+	patch) next_version="${maj}.${min}.$((pat + 1))" ;;
+esac
 release_tag="v${next_version}"
 
 if git rev-parse -q --verify "refs/tags/$release_tag" >/dev/null; then
@@ -253,8 +259,7 @@ else
 	git commit -m "Release $release_tag" -m "$changes"
 fi
 run_cmd git tag -a "$release_tag" -m "Release $release_tag"
-run_cmd git push origin "$DEPLOY_BRANCH"
-run_cmd git push origin "$release_tag"
+run_cmd git push --atomic origin "$DEPLOY_BRANCH" "$release_tag"
 
 release_short_sha="$(git rev-parse --short HEAD)"
 
@@ -289,7 +294,7 @@ deploy_alwaysdata() {
 			printf '[dry-run] curl -sS -L -o /dev/null %s\n' "$ALWAYSDATA_URL"
 		else
 			local code
-			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L -o /dev/null -w '%{http_code}' "$ALWAYSDATA_URL")"
+			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L --proto '=http,https' --proto-redir '=http,https' --max-redirs 5 --max-time 20 -o /dev/null -w '%{http_code}' "$ALWAYSDATA_URL")"
 			echo "AlwaysData responded with HTTP $code"
 			[[ "$code" == "200" ]] || { echo "AlwaysData health check failed ($code)" >&2; exit 1; }
 		fi
@@ -336,7 +341,7 @@ deploy_linux() {
 			printf '[dry-run] curl -sS -L -o /dev/null %s\n' "$LINUX_HEALTH_URL"
 		else
 			local code
-			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L -o /dev/null -w '%{http_code}' "$LINUX_HEALTH_URL")"
+			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L --proto '=http,https' --proto-redir '=http,https' --max-redirs 5 --max-time 20 -o /dev/null -w '%{http_code}' "$LINUX_HEALTH_URL")"
 			echo "Linux host responded with HTTP $code"
 			[[ "$code" == "200" ]] || { echo "Linux host health check failed ($code)" >&2; exit 1; }
 		fi
