@@ -10,7 +10,7 @@
 	import DestinationSheet from '#lib/ui/defaults/DestinationSheet.svelte';
 	import SyncDefaults from '#lib/ui/defaults/SyncDefaults.svelte';
 	import Icon from '#lib/ui/icons/Icon.svelte';
-	import RefreshButton from '#lib/ui/layout/RefreshButton.svelte';
+	import PageHeader from '#lib/ui/layout/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -44,9 +44,8 @@
 	<title>Kinsena · Defaults</title>
 </svelte:head>
 
-<header class="defaults-header">
-	<div class="actions">
-		<RefreshButton />
+<PageHeader title="Defaults" description="Starting templates for upcoming paydays.">
+	{#snippet actions()}
 		<SyncDefaults preview={data.sync} />
 		<a
 			class="button primary add-item"
@@ -54,18 +53,10 @@
 			data-sveltekit-noscroll
 			onclick={openNewItem}
 		>
-			<Icon name="plus" size={18} /> <span class="label">Add item</span>
+			<Icon name="plus" size={18} /> Add item
 		</a>
-	</div>
-	<div class="copy">
-		<h1>Defaults</h1>
-		<p class="desc long">
-			Starting templates for upcoming paydays — adjust amounts or schedules anytime inside each
-			cycle.
-		</p>
-		<p class="desc short">Starting templates for upcoming paydays.</p>
-	</div>
-</header>
+	{/snippet}
+</PageHeader>
 
 <section class="block">
 	<h2>Recurring items</h2>
@@ -130,43 +121,8 @@
 <DestinationSheet destination={editingDestination} />
 
 <style>
-	.defaults-header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-5);
-		margin-bottom: var(--space-8);
-	}
-
-	.actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--space-3);
-	}
-
-	.actions :global(.refresh) {
-		margin-right: auto;
-	}
-
-	.actions :global(.label),
 	.add-item {
 		white-space: nowrap;
-	}
-
-	.copy h1 {
-		font-size: 1.75rem;
-		font-weight: 800;
-		letter-spacing: -0.02em;
-	}
-
-	.desc {
-		margin-top: var(--space-1);
-		color: var(--text-muted);
-		max-width: 60ch;
-	}
-
-	.desc.long {
-		display: none;
 	}
 
 	.block {
@@ -239,35 +195,6 @@
 	}
 
 	@media (min-width: 640px) {
-		.defaults-header {
-			flex-direction: row;
-			align-items: flex-start;
-			justify-content: space-between;
-			gap: var(--space-4);
-		}
-
-		.actions {
-			order: 2;
-			flex: none;
-			flex-direction: row;
-			align-items: center;
-			justify-content: flex-end;
-			gap: var(--space-3);
-		}
-
-		.copy {
-			order: 1;
-			min-width: 0;
-		}
-
-		.desc.short {
-			display: none;
-		}
-
-		.desc.long {
-			display: block;
-		}
-
 		.saved {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0.875rem;
@@ -279,11 +206,6 @@
 	}
 
 	@media (min-width: 1024px) {
-		.actions {
-			flex-direction: row;
-			align-items: center;
-		}
-
 		.saved.templates {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 1rem;
