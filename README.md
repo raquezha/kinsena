@@ -109,11 +109,26 @@ systemctl --user start kinsena-update.service kinsena-backup.service
 systemctl --user status kinsena-update.service kinsena-backup.service
 ```
 
-The updater waits for the container health check and reports failure, but does not roll back on its own. The unit expects Docker at `/usr/bin/docker`. For checks after a reboot without logging in, enable lingering for that user (`loginctl enable-linger "$USER"`, which may need sudo). Compose publishes the container's port 8080 on **host 6123**, bound to loopback and to `HOST_BIND` (your Tailscale IPv4, `100.116.201.64` by default). That leaves a local dev server free on `:8080`. Set `HOST_BIND` in `~/kinsena-deploy/.env` if the Tailscale address changes. Do not set it to `0.0.0.0` on a shared LAN.
+The updater waits for the container health check and reports failure, but does not roll back on its own. The unit expects Docker at `/usr/bin/docker`. For checks after a reboot without logging in, enable lingering for that user (`loginctl enable-linger "$USER"`, which may need sudo). Compose publishes the container's port 8080 on **host 6123**, bound to loopback and to `HOST_BIND` (set `HOST_BIND=100.x.y.z` in `~/kinsena-deploy/.env` using your Tailscale IPv4). That leaves a local dev server free on `:8080`. Do not set `HOST_BIND` to `0.0.0.0` on a shared LAN.
 
 The daily backup uses SQLite's online backup and an integrity check, writing private timestamped files to `~/kinsena-deploy/backups/` and keeping the 14 most recent copies. **Those are on the same server and are not disaster recovery.** Copy them to another device and test restoring a copy. Run one manually with `sh ~/kinsena-deploy/backup.sh`.
 
 To roll back, change the Compose image to a previous `:sha-<commit>` tag and run `systemctl --user start kinsena-update.service`. Restore a backup if a release changed stored data.
+
+## Hardened CLI release and dual deploy
+
+`npm run deploy` runs `deploy/deploy.sh` from an interactive terminal to cut a release and update AlwaysData and a Linux Docker host without storing hostnames, Tailscale addresses, or SSH users in Git:
+
+1. Copy `.env.deploy.example` to `.env.deploy` (gitignored), fill in your targets, and lock permissions with `chmod 600 .env.deploy`.
+2. Create a dedicated passphrase-protected SSH deploy key, pin it for those hosts in `~/.ssh/config` with `IdentitiesOnly yes` and `ForwardAgent no`, and restrict that key in each server's `~/.ssh/authorized_keys` with `restrict,command="..."` pointing to `deploy/gate-alwaysdata.sh` or `deploy/gate-linux.sh`. That limits the deploy key to database backup, `git pull`, atomic `build/` upload, and `docker compose` updates (no interactive shell or secret access).
+3. Load the deploy key temporarily and run the release script:
+
+```bash
+ssh-add -t 15m ~/.ssh/id_kinsena_deploy
+npm run deploy
+```
+
+The script requires a clean tracked tree on `main` with at least one commit since the last `v*` tag, runs `lint`, `check`, and `test`, asks you to type the new `vX.Y.Z` tag, pushes `main` and the tag atomically, backs up SQLite on both hosts before updating, and verifies `HTTP 200` on each target. Use `npm run deploy -- --dry-run` to preview without changing anything.
 
 ## Development
 
@@ -127,6 +142,7 @@ npm run test:e2e      # build + Playwright in mobile, tablet and desktop viewpor
 npm run screenshots   # regenerate docs/screenshots with example data
 npm run icons         # re-render PNG/ICO icons from static/*.svg
 npm run db:generate   # create a Drizzle migration after editing the schema
+npm run deploy        # interactive semver release + hardened SSH deploy
 ```
 
 Built with Svelte 5 (runes), SvelteKit, TypeScript, Drizzle ORM on better-sqlite3, and Zod. There is no UI library or third-party CDN.
