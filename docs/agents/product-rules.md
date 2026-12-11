@@ -36,3 +36,4 @@ Condensed durable behavior. Prefer these over session notes.
 - Newest-first Activity section on `/history`.
 - Logged actions only: decide, skip, add item, remove item, finish, toggle done.
 - Quiet actions (receive, reorder, approve, restore/reopen, notes, template archive) emit nothing.
+- The header Refresh button appears only on the Active (home) screen; other pages rely on pull-to-refresh and navigation.

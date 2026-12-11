@@ -107,17 +107,6 @@
 		padding-inline: var(--space-4);
 	}
 
-	/* Keep Update payday, Add item and Refresh on one row down to 360px. */
-	@media (max-width: 389.98px) {
-		.update-button {
-			padding-inline: var(--space-3);
-		}
-
-		.update-button :global(svg) {
-			display: none;
-		}
-	}
-
 	.sr-only {
 		position: absolute;
 		width: 1px;

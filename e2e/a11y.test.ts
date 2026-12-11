@@ -24,6 +24,9 @@ test('login and signed-in pages meet axe serious contrast and a11y checks', asyn
 			await page.goto(path);
 			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 			await expectNoSeriousViolations(page, `${path} (${scheme})`);
+			// The Refresh button lives only on the Active (home) screen.
+			// Count DOM presence: the button is hidden by CSS from tablet width up.
+			await expect(page.locator('button[aria-label="Refresh"]')).toHaveCount(path === '/' ? 1 : 0);
 		}
 		await page.context().clearCookies();
 	}

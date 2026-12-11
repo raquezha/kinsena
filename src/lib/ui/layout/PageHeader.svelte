@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import RefreshButton from './RefreshButton.svelte';
 
 	let { title, description, actions }: { title: string; description?: string; actions?: Snippet } =
 		$props();
@@ -11,10 +10,11 @@
 		<h1>{title}</h1>
 		{#if description}<p>{description}</p>{/if}
 	</div>
-	<div class="actions">
-		{#if actions}{@render actions()}{/if}
-		<RefreshButton />
-	</div>
+	{#if actions}
+		<div class="actions">
+			{@render actions()}
+		</div>
+	{/if}
 </header>
 
 <style>
