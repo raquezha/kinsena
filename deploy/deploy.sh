@@ -270,31 +270,24 @@ deploy_alwaysdata() {
 		return 0
 	fi
 
-	local app_dir="${ALWAYSDATA_APP_DIR:-kinsena}"
-	local data_dir="${ALWAYSDATA_DATA_DIR:-data}"
-	local q_dir q_data_dir q_branch q_ver
-	printf -v q_dir '%q' "$app_dir"
-	printf -v q_data_dir '%q' "$data_dir"
-	printf -v q_branch '%q' "$DEPLOY_BRANCH"
-	printf -v q_ver '%q' "$release_tag"
-
 	echo "==> Building production bundle locally for AlwaysData"
 	run_cmd npm run build
 
 	echo "==> Backing up SQLite database on AlwaysData before update"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" \
-		"set -eu; umask 077; db=$q_data_dir/kinsena.db; if [ -f \"\$db\" ]; then mkdir -p backups; b=\"backups/kinsena-pre-${q_ver}-\$(date -u +%Y%m%dT%H%M%SZ).db\"; p=\"\$b.pending\"; sqlite3 -readonly \"\$db\" \".backup '\$p'\"; [ \"\$(sqlite3 \"\$p\" 'PRAGMA quick_check;')\" = ok ]; mv \"\$p\" \"\$b\"; ls -1t backups/kinsena-*.db 2>/dev/null | tail -n +15 | xargs -r rm -f; fi"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "backup $release_tag"
 
 	echo "==> Updating repo and production dependencies on AlwaysData"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" \
-		"cd $q_dir && git pull --ff-only origin $q_branch && npm ci --omit=dev --no-audit --no-fund"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "update $DEPLOY_BRANCH"
 
-	echo "==> Syncing build/ to AlwaysData"
-	run_cmd rsync -az --delete -e "ssh ${SSH_OPTS[*]}" -- "$ROOT_DIR/build/" "$ALWAYSDATA_SSH_HOST:$app_dir/build/"
+	echo "==> Uploading build/ archive atomically to AlwaysData"
+	if $DRY_RUN; then
+		printf '[dry-run] COPYFILE_DISABLE=1 tar -czf - -C %s/build . | ssh %s -- %s "upload-build"\n' "$ROOT_DIR" "${SSH_OPTS[*]}" "$ALWAYSDATA_SSH_HOST"
+	else
+		COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR/build" . | ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "upload-build"
+	fi
 
 	echo "==> Restarting AlwaysData node process and waiting for old PID to exit"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" \
-		"u=\"\$(id -un)\"; if pgrep -u \"\$u\" -f 'node server\.js' >/dev/null 2>&1; then pkill -u \"\$u\" -TERM -f 'node server\.js' || true; for _ in \$(seq 1 30); do pgrep -u \"\$u\" -f 'node server\.js' >/dev/null 2>&1 || exit 0; sleep 0.5; done; echo 'Old node server.js did not exit within 15s' >&2; exit 1; fi"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "restart"
 
 	if [[ -n "${ALWAYSDATA_URL:-}" ]]; then
 		echo "==> Verifying AlwaysData HTTP response"
@@ -315,21 +308,14 @@ deploy_linux() {
 		return 0
 	fi
 
-	local deploy_dir="${LINUX_DEPLOY_DIR:-kinsena-deploy}"
-	local container_name="${LINUX_CONTAINER_NAME:-kinsena}"
 	local image_repo="${LINUX_IMAGE:-}"
-	local q_dir q_container
-	printf -v q_dir '%q' "$deploy_dir"
-	printf -v q_container '%q' "$container_name"
 
 	if [[ -n "$image_repo" ]]; then
 		local tag="${image_repo}:${next_version}"
-		local q_tag
-		printf -v q_tag '%q' "$tag"
 		echo "==> Waiting for tagged release image $tag on GHCR (timeout ${WAIT_TIMEOUT_SEC}s)"
 		if ! $DRY_RUN; then
 			local deadline=$((SECONDS + WAIT_TIMEOUT_SEC))
-			while ! ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "docker pull -q $q_tag >/dev/null 2>&1"; do
+			while ! ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "pull-tag $next_version"; do
 				if ((SECONDS >= deadline)); then
 					echo "Timed out waiting for $tag" >&2
 					exit 1
@@ -340,16 +326,14 @@ deploy_linux() {
 	fi
 
 	echo "==> Backing up SQLite database on Linux host before update"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" \
-		"cd $q_dir && if [ -f data/kinsena.db ] && [ -x ./backup.sh ]; then ./backup.sh; fi"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "backup"
 
 	echo "==> Pulling :stable and recreating container on Linux host"
 	if $DRY_RUN; then
-		printf '[dry-run] ssh %s -- %s "cd %s && docker compose pull && docker compose up -d --remove-orphans --wait --wait-timeout 120 && test healthy"\n' "${SSH_OPTS[*]}" "$LINUX_SSH_HOST" "$q_dir"
+		printf '[dry-run] ssh %s -- %s "deploy"\n' "${SSH_OPTS[*]}" "$LINUX_SSH_HOST"
 	else
 		local status_line
-		status_line="$(ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" \
-			"cd $q_dir && docker compose pull && docker compose up -d --remove-orphans --wait --wait-timeout 120 && docker inspect $q_container --format '{{.Image}} {{.State.Health.Status}}'")"
+		status_line="$(ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "deploy")"
 		echo "$status_line"
 		[[ "$status_line" == *" healthy" ]] || { echo "Linux container is not healthy: $status_line" >&2; exit 1; }
 	fi
