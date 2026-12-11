@@ -54,7 +54,7 @@ function compact(items: RouteItem[], templates: TemplateItem[]) {
 
 describe('compactSync', () => {
 	it('titles the dialog with the payday', () => {
-		expect(compact([], []).title).toBe('Sync December 15 payday?');
+		expect(compact([], []).title).toBe('Update December 15 payday?');
 	});
 
 	it('builds one row per update, delete and add', () => {

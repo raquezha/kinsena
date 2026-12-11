@@ -52,7 +52,10 @@ export function applySync(
 	return repos.transaction(() => {
 		const payday = requireOpenPayday(repos.paydays, paydayId);
 		const plan = planFor(repos, payday);
-		ensure(syncSignature(plan) === signature, 'Defaults changed since the preview. Review again.');
+		ensure(
+			syncSignature(plan) === signature,
+			'Defaults changed since the preview. Close and review the update again.'
+		);
 		const currency = repos.settings.get().currency;
 		const log = (action: 'add' | 'update' | 'remove', entityId: number | null, summary: string) =>
 			repos.activity.add({

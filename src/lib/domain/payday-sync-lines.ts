@@ -82,6 +82,6 @@ export function compactSync(
 		...base,
 		rows,
 		keptLine: kept === 0 ? null : `${kept} routed item${kept === 1 ? '' : 's'} kept`,
-		title: `Sync ${base.paydayTitle} payday?`
+		title: `Update ${base.paydayTitle} payday?`
 	};
 }

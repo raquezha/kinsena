@@ -16,7 +16,7 @@
 	function begin() {
 		if (!preview) return;
 		if (preview.count === 0) {
-			toasts.show(`Already in sync with ${preview.paydayTitle}`);
+			toasts.show(`${preview.paydayTitle} already matches your Defaults`);
 			return;
 		}
 		error = null;
@@ -29,26 +29,27 @@
 			result.deleted ? `${result.deleted} deleted` : '',
 			result.added ? `${result.added} added` : ''
 		].filter(Boolean);
-		return `Synced ${preview?.paydayTitle ?? 'payday'}: ${parts.join(', ')}`;
+		return `Updated ${preview?.paydayTitle ?? 'payday'}: ${parts.join(', ')}`;
 	}
 </script>
 
 <button
 	type="button"
-	class="button"
+	class="button update-button"
 	disabled={!preview}
 	aria-describedby={preview ? undefined : 'sync-hint'}
 	onclick={begin}
 >
-	<Icon name="repeat" size={18} /> Sync
+	<Icon name="repeat" size={18} /> Update payday
 </button>
-{#if !preview}<span id="sync-hint" class="sr-only">No open payday to sync.</span>{/if}
+{#if !preview}<span id="sync-hint" class="sr-only">No open payday to update.</span>{/if}
 
 {#if preview}
 	<Sheet {open} title={preview.title} closeHref="/defaults" onclose={() => (open = false)}>
 		<form
 			method="POST"
 			action="?/sync"
+			id="payday-update-form"
 			class="stack"
 			use:enhance={() => {
 				busy = true;
@@ -80,24 +81,43 @@
 				{/each}
 			</ul>
 			{#if preview.keptLine}<p class="kept">{preview.keptLine}</p>{/if}
+		</form>
+		{#snippet footer()}
 			{#if error}<p class="form-error" role="alert">{error}</p>{/if}
 			<div class="buttons">
 				<button type="button" class="button ghost" onclick={() => (open = false)}>Cancel</button>
 				<button
 					type="submit"
+					form="payday-update-form"
 					class="button"
 					class:danger={hasDeletes}
 					class:primary={!hasDeletes}
 					disabled={busy}
 				>
-					Sync
+					Update
 				</button>
 			</div>
-		</form>
+		{/snippet}
 	</Sheet>
 {/if}
 
 <style>
+	.update-button {
+		white-space: nowrap;
+		padding-inline: var(--space-4);
+	}
+
+	/* Keep Update payday, Add item and Refresh on one row down to 360px. */
+	@media (max-width: 389.98px) {
+		.update-button {
+			padding-inline: var(--space-3);
+		}
+
+		.update-button :global(svg) {
+			display: none;
+		}
+	}
+
 	.sr-only {
 		position: absolute;
 		width: 1px;
@@ -162,6 +182,10 @@
 
 	.kept {
 		margin: 0;
+	}
+
+	.form-error {
+		margin: 0 0 var(--space-3);
 	}
 
 	.buttons {

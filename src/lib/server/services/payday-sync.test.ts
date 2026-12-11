@@ -85,7 +85,7 @@ describe('sync with defaults', () => {
 		const preview = services.paydays.syncPreview(mid.id);
 		edit(rent, { fundFrom: 'MID_MONTH' });
 		expect(() => services.paydays.syncWithDefaults(mid.id, preview.signature)).toThrow(
-			/Review again/
+			/review the update again/
 		);
 	});
 

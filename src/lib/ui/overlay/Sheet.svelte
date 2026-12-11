@@ -10,7 +10,8 @@
 		description,
 		closeHref,
 		onclose,
-		children
+		children,
+		footer
 	}: {
 		open: boolean;
 		title: string;
@@ -19,6 +20,8 @@
 		closeHref: string;
 		onclose: () => void;
 		children: Snippet;
+		/** Pinned below the scrolling body, e.g. action buttons. */
+		footer?: Snippet;
 	} = $props();
 
 	const uid = $props.id();
@@ -116,6 +119,11 @@
 			<div class="body">
 				{@render children()}
 			</div>
+			{#if footer}
+				<div class="footer">
+					{@render footer()}
+				</div>
+			{/if}
 		</section>
 	</dialog>
 {/if}
@@ -212,6 +220,17 @@
 		border-radius: 50%;
 		background: var(--surface-hover);
 		color: var(--text-muted);
+	}
+
+	.footer {
+		flex: none;
+		padding: var(--space-4) var(--space-8) calc(var(--space-5) + var(--safe-bottom));
+		border-top: 1px solid var(--border-subtle);
+		background: var(--surface-raised);
+	}
+
+	.panel:has(.footer) .body {
+		padding-bottom: var(--space-5);
 	}
 
 	.body {
