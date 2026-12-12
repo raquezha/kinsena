@@ -1,0 +1,128 @@
+pub mod api;
+pub mod auth;
+pub mod config;
+pub mod db;
+pub mod domain;
+pub mod error;
+pub mod icons;
+pub mod ports;
+pub mod services;
+pub mod state;
+
+use auth::AuthService;
+use axum::body::Body;
+use axum::http::header::{HOST, ORIGIN};
+use axum::http::{HeaderValue, Method, Request, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use axum::Router;
+use db::Db;
+use state::AppState;
+use tower_http::services::{ServeDir, ServeFile};
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_scalar::{Scalar, Servable};
+
+struct SecurityAddon;
+
+impl Modify for SecurityAddon {
+	fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+		if let Some(components) = openapi.components.as_mut() {
+			components.add_security_scheme(
+				"bearer_auth",
+				SecurityScheme::Http(
+					HttpBuilder::new()
+						.scheme(HttpAuthScheme::Bearer)
+						.bearer_format("token")
+						.build(),
+				),
+			);
+		}
+	}
+}
+
+#[derive(OpenApi)]
+#[openapi(
+	modifiers(&SecurityAddon),
+	info(
+		title = "Kinsena API",
+		version = env!("CARGO_PKG_VERSION"),
+		description = "Payday routing checklist API for bills, statements, transfers, and history."
+	),
+	tags(
+		(name = "system", description = "Service health and metadata"),
+		(name = "auth", description = "Passphrase authentication and sessions"),
+		(name = "paydays", description = "Payday cycles, money-in, and checklist sync"),
+		(name = "items", description = "Checklist item decisions and completion"),
+		(name = "defaults", description = "Recurring templates and destinations"),
+		(name = "settings", description = "Currency, pay rules, and holidays"),
+		(name = "history", description = "Activity feed")
+	)
+)]
+pub struct ApiDoc;
+
+async fn security_and_origin_guard(req: Request<Body>, next: Next) -> Response {
+	let method = req.method().clone();
+	let is_mutating = matches!(
+		method,
+		Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+	);
+	if is_mutating
+		&& let Some(origin) = req.headers().get(ORIGIN).and_then(|v| v.to_str().ok())
+	{
+		let host = req
+			.headers()
+			.get(HOST)
+			.and_then(|v| v.to_str().ok())
+			.unwrap_or("");
+		let origin_host = origin
+			.strip_prefix("https://")
+			.or_else(|| origin.strip_prefix("http://"))
+			.and_then(|rest| rest.split('/').next())
+			.unwrap_or("");
+		if !origin_host.eq_ignore_ascii_case(host) {
+			return Response::builder()
+				.status(StatusCode::FORBIDDEN)
+				.body(Body::from(r#"{"error":"Cross-site request blocked"}"#))
+				.unwrap();
+		}
+	}
+
+	let mut res = next.run(req).await;
+	let headers = res.headers_mut();
+	headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+	headers.insert(
+		"x-content-type-options",
+		HeaderValue::from_static("nosniff"),
+	);
+	headers.insert("referrer-policy", HeaderValue::from_static("same-origin"));
+	res
+}
+
+pub fn build_app(state: AppState, static_dir: Option<&str>) -> Router {
+	let (api_router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+		.nest("/api/v1", api::router())
+		.with_state(state)
+		.split_for_parts();
+
+	let mut app = api_router
+		.merge(Scalar::with_url("/docs", api.clone()))
+		.route(
+			"/openapi.json",
+			axum::routing::get(move || async move { axum::Json(api) }),
+		);
+
+	if let Some(dir) = static_dir {
+		let index = format!("{dir}/index.html");
+		app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+	}
+
+	app.layer(middleware::from_fn(security_and_origin_guard))
+}
+
+pub fn init_state(config: &config::Config) -> Result<AppState, String> {
+	let db = Db::open(&config.db_path)?;
+	let auth = AuthService::from_password_file(&config.password_file, db.clone())?;
+	Ok(AppState { db, auth })
+}

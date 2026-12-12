@@ -35,23 +35,24 @@ cp data/kinsena.db "data/kinsena-$(date +%Y%m%d).db.bak"
 
 ## Run locally
 
-Requires Node.js 22.17 or newer (see `.nvmrc`). Kinsena needs one passphrase of **at least 16 characters** in a private text file, outside this repository and outside synced notes. Create it with your password manager or a private editor, make it readable only by you, and never commit it. Kinsena refuses to start without it.
+Requires Rust (stable) and Node.js 22.17 or newer (see `.nvmrc`). Kinsena needs one passphrase of **at least 16 characters** in a private text file, outside this repository and outside synced notes. Create it with your password manager or a private editor, make it readable only by you, and never commit it. Kinsena refuses to start without it.
 
 ```bash
 npm ci
 npm run build
-KINSENA_PASSWORD_FILE="$HOME/kinsena-deploy/credentials/password" npm start
+cd backend
+KINSENA_PASSWORD_FILE="$HOME/kinsena-deploy/credentials/password" STATIC_DIR=../build cargo run --release
 ```
 
-Open http://127.0.0.1:8080. The server listens on loopback by default. Settings:
+Open http://127.0.0.1:8080 (API docs at `/docs`, OpenAPI 3.1 JSON at `/openapi.json`). The server listens on loopback by default. Settings:
 
-| Variable                | Default           | Purpose                                     |
-| ----------------------- | ----------------- | ------------------------------------------- |
-| `KINSENA_PASSWORD_FILE` | (required)        | Path to the passphrase file                 |
-| `DB_PATH`               | `data/kinsena.db` | SQLite database file (directory is created) |
-| `HOST`                  | `127.0.0.1`       | Address to listen on                        |
-| `PORT`                  | `8080`            | Port to listen on                           |
-| `MIGRATIONS_DIR`        | `drizzle`         | Database migrations shipped with the app    |
+| Variable                | Default           | Purpose                                          |
+| ----------------------- | ----------------- | ------------------------------------------------ |
+| `KINSENA_PASSWORD_FILE` | (required)        | Path to the passphrase file                      |
+| `DB_PATH`               | `data/kinsena.db` | SQLite database file (directory is created)      |
+| `HOST`                  | `127.0.0.1`       | Address to listen on                             |
+| `PORT`                  | `8080`            | Port to listen on                                |
+| `STATIC_DIR`            | `build`           | Directory containing the built static SPA bundle |
 
 Never set `HOST=0.0.0.0` on a machine reachable from a shared network. To reach Kinsena from your phone, bind to a private interface such as your Tailscale address, or put an authenticated HTTPS gateway (for example Tailscale Serve) in front of loopback.
 
@@ -70,7 +71,7 @@ The image runs as the unprivileged `node` user (UID 1000) and checks `/login` fo
 
 ## Use
 
-1. Add destinations (accounts and billers) and recurring items under **Defaults**. Leave the amount blank when it varies. Pick when each is funded: every payday, mid-month, month-end, or before the due date. Pause a recurring item so future paydays skip it. Optional fixed-N installment plans stop spawning after N completed payments. Icons can stay **Auto** (keyword/brand match from the name) or be overridden in the item sheet.
+1. Add destinations (accounts and billers) and recurring items under **Defaults**. Leave the amount blank when it varies. Pick when each is funded: **Split monthly** (every payday), mid-month, month-end, or **Before due date**. Pause a recurring item so future paydays skip it. Optional fixed-N installment plans stop spawning after N completed payments. Icons can stay **Auto** (keyword/brand match from the name) or be overridden in the item sheet.
 2. Kinsena creates the next 15th and month-end paydays automatically. In plan mode, add statements and bills to an upcoming payday, or **Add missing defaults** for templates that are not already on that payday. You can also add a payday on any other date.
 3. When any money arrives — salary, 13th month, gig or sales — record it with **Add money in**. Pick **Salary**, or **Other** and type what it was (for example 13th month). The first entry switches the payday to routing mode, even before salary arrives; the card then shows **Money in** by source and **Salary pending** with the expected salary. Remove entries one at a time in the same sheet; removing the last one puts the payday back to Upcoming. For each item choose Full, Min, Custom, or Skip (optionally move it to the next payday). Drag the grip on open rows to reorder priority. Tick a routed item to mark it done; an **Undo** toast appears. Tap the row to edit it. On a phone you can also swipe a row left to delete it, with undo. Sums like `10,538.91 + 3403` work.
 4. **Salary**, **Planned** (minimum through full), **Routed**, and **Left to route** skip blank amounts, and a warning counts them. An explicit `0` is different from blank.
@@ -128,36 +129,35 @@ The script requires a clean tracked tree on `main` with at least one commit sinc
 ## Development
 
 ```bash
-npm run dev           # Vite dev server on 127.0.0.1:5173 (needs KINSENA_PASSWORD_FILE)
+npm run dev           # Vite dev server on 127.0.0.1:5173 (proxies /api/v1, /docs, /openapi.json to :8080)
 npm run lint          # Prettier + ESLint
 npm run check         # svelte-check (TypeScript strict)
-npm test              # Vitest unit and integration tests
-npm run test:coverage # with v8 coverage thresholds
-npm run test:e2e      # build + Playwright in mobile, tablet and desktop viewports
+npm test              # Vitest domain unit tests
+npm run test:e2e      # build + Playwright against Rust kinsena-server in 3 viewports
 npm run screenshots   # regenerate docs/screenshots with example data
 npm run icons         # re-render PNG/ICO icons from static/*.svg
-npm run db:generate   # create a Drizzle migration after editing the schema
+cd backend && cargo test  # Rust unit, migration, API workflow, and lifecycle regression tests
 npm run deploy        # interactive semver release + hardened SSH deploy
 ```
 
-Built with Svelte 5 (runes), SvelteKit, TypeScript, Drizzle ORM on better-sqlite3, and Zod. There is no UI library or third-party CDN.
+Built with Rust (`axum`, `rusqlite`, `utoipa`, Scalar OpenAPI docs) on SQLite and a Svelte 5 (runes) + SvelteKit static SPA frontend. There is no UI library or third-party CDN.
 
 ```
+backend/
+  src/api/            REST v1 handlers + utoipa OpenAPI schemas & Scalar /docs
+  src/auth/           passphrase file, constant-time check, sessions, rate limit
+  src/db/             SQLite pool, idempotent migrations, legacy schema upgrades
+  src/domain/         money, split math, pay-date shifting, expression parser
+  src/icons/          server-side brand & category icon resolution
+  src/services/       payday, item, template, destination, settings, activity use cases
+  tests/              migration, OpenAPI/auth, workflow, and lifecycle regression tests
 src/
   lib/domain/         pure rules: calendar, money, decisions, destinations, activity, icons
-  lib/server/data/    Drizzle schema, migrations runner, legacy upgrade, repositories
-  lib/server/services payday, route, template, destination, settings, activity use cases
-  lib/server/brand-icon.ts  server-only brand resolve (simple-icons + PH roster)
-  lib/server/auth/    passphrase file, constant-time check, sessions, rate limit
-  lib/server/http/    origin checks, session cookie, form parsing
-  lib/server/testing/ in-memory repositories and clock for fast tests
-  lib/client/         optimistic checklist, sheets in the URL, toasts, shortcuts
+  lib/client/         /api/v1 client, form dispatchers, optimistic checklist, undo, shortcuts
   lib/ui/             tokens, layout, overlay sheet, checklist, brand, icons
-  routes/             SvelteKit pages and form actions
-drizzle/              SQL migrations
+  routes/             SvelteKit static SPA pages and client load modules
 e2e/                  Playwright tests and screenshot capture
 deploy/               Compose file, systemd units, backup script
-server.js             production entry (loopback by default)
 ```
 
 ## License

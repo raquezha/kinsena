@@ -13,7 +13,7 @@
 			return;
 		}
 		const handle = setTimeout(() => {
-			void fetch(`/api/brand-icon?name=${encodeURIComponent(q)}`)
+			void fetch(`/api/v1/icons/brand?name=${encodeURIComponent(q)}`)
 				.then((res) => res.json())
 				.then((data: { brandIcon?: ResolvedBrandIcon | null }) => {
 					brandIcon = data.brandIcon ?? null;

@@ -1,0 +1,247 @@
+use crate::auth::AuthSession;
+use crate::error::AppError;
+use crate::services;
+use crate::services::models::{
+	AddIncomeInput, CreatePaydayInput, CreateRouteItemInput, Payday, PaydayDetail,
+	ReorderItemsInput, RouteItem, UpdatePaydayInput,
+};
+use crate::state::AppState;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use serde::Deserialize;
+use utoipa::IntoParams;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+#[derive(Deserialize, IntoParams)]
+pub struct ListPaydaysQuery {
+	pub closed: Option<bool>,
+}
+
+#[utoipa::path(
+	get,
+	path = "/paydays",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(ListPaydaysQuery),
+	responses((status = 200, description = "List paydays", body = [Payday]))
+)]
+pub async fn list_paydays(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Query(query): Query<ListPaydaysQuery>,
+) -> Result<Json<Vec<Payday>>, AppError> {
+	Ok(Json(services::list_paydays(&state.db, query.closed)?))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	request_body = CreatePaydayInput,
+	responses((status = 201, description = "Created payday", body = Payday))
+)]
+pub async fn create_payday(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Json(input): Json<CreatePaydayInput>,
+) -> Result<(StatusCode, Json<Payday>), AppError> {
+	let created = services::create_payday(&state.db, input)?;
+	Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[utoipa::path(
+	get,
+	path = "/paydays/{id}",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	responses(
+		(status = 200, description = "Payday detail with incomes, items, and summary", body = PaydayDetail),
+		(status = 404, description = "Payday not found")
+	)
+)]
+pub async fn get_payday(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+) -> Result<Json<PaydayDetail>, AppError> {
+	Ok(Json(services::get_payday_detail(&state.db, id)?))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/incomes",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	request_body = AddIncomeInput,
+	responses((status = 201, description = "Recorded money in", body = PaydayDetail))
+)]
+pub async fn add_income(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+	Json(input): Json<AddIncomeInput>,
+) -> Result<(StatusCode, Json<PaydayDetail>), AppError> {
+	let detail = services::add_income(&state.db, id, input)?;
+	Ok((StatusCode::CREATED, Json(detail)))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/items",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	request_body = CreateRouteItemInput,
+	responses((status = 201, description = "Added checklist item", body = RouteItem))
+)]
+pub async fn add_item(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+	Json(input): Json<CreateRouteItemInput>,
+) -> Result<(StatusCode, Json<RouteItem>), AppError> {
+	let item = services::add_route_item(&state.db, id, input)?;
+	Ok((StatusCode::CREATED, Json(item)))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/reorder",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	request_body = ReorderItemsInput,
+	responses((status = 204, description = "Reordered open items"))
+)]
+pub async fn reorder_items(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+	Json(input): Json<ReorderItemsInput>,
+) -> Result<StatusCode, AppError> {
+	services::reorder_items(&state.db, id, &input.item_ids)?;
+	Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/sync-defaults",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	responses((status = 200, description = "Synced active defaults to payday", body = PaydayDetail))
+)]
+pub async fn sync_defaults(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+) -> Result<Json<PaydayDetail>, AppError> {
+	Ok(Json(services::sync_defaults_to_payday(&state.db, id)?))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/finish",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	responses((status = 200, description = "Finished payday", body = Payday))
+)]
+pub async fn finish_payday(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+) -> Result<Json<Payday>, AppError> {
+	Ok(Json(services::finish_payday(&state.db, id)?))
+}
+
+#[utoipa::path(
+	patch,
+	path = "/paydays/{id}",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	request_body = UpdatePaydayInput,
+	responses((status = 200, description = "Updated payday", body = Payday))
+)]
+pub async fn update_payday(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+	Json(input): Json<UpdatePaydayInput>,
+) -> Result<Json<Payday>, AppError> {
+	Ok(Json(services::update_payday(&state.db, id, input)?))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/ensure-upcoming",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	responses((status = 200, description = "Ensure next 2 scheduled paydays exist", body = [Payday]))
+)]
+pub async fn ensure_upcoming(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+) -> Result<Json<Vec<Payday>>, AppError> {
+	use crate::ports::{Clock, SystemClock};
+	let clock = SystemClock::from_env();
+	Ok(Json(services::ensure_upcoming_paydays(
+		&state.db,
+		&clock.today_iso(),
+	)?))
+}
+
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/reopen",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	responses((status = 200, description = "Reopened payday", body = Payday))
+)]
+pub async fn reopen_payday(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+) -> Result<Json<Payday>, AppError> {
+	Ok(Json(services::reopen_payday(&state.db, id)?))
+}
+
+#[utoipa::path(
+	delete,
+	path = "/paydays/{id}/incomes/{income_id}",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(
+		("id" = i64, Path, description = "Payday ID"),
+		("income_id" = i64, Path, description = "Income ID")
+	),
+	responses((status = 200, description = "Removed income entry", body = PaydayDetail))
+)]
+pub async fn remove_income(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path((id, income_id)): Path<(i64, i64)>,
+) -> Result<Json<PaydayDetail>, AppError> {
+	Ok(Json(services::remove_income(&state.db, id, income_id)?))
+}
+
+pub fn router() -> OpenApiRouter<AppState> {
+	OpenApiRouter::new()
+		.routes(routes!(list_paydays, create_payday))
+		.routes(routes!(ensure_upcoming))
+		.routes(routes!(get_payday, update_payday))
+		.routes(routes!(add_income))
+		.routes(routes!(remove_income))
+		.routes(routes!(add_item))
+		.routes(routes!(reorder_items))
+		.routes(routes!(sync_defaults))
+		.routes(routes!(finish_payday))
+		.routes(routes!(reopen_payday))
+}

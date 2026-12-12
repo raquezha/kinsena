@@ -1,0 +1,140 @@
+import type { ClientActionResult } from './actions.ts';
+import { api } from './api.ts';
+import { flag, num, optNum, optStr, str } from './form-fields.ts';
+
+type ActionHandler = (fd: FormData) => Promise<ClientActionResult>;
+
+const ok = (): ClientActionResult => ({ type: 'success', status: 200 });
+
+const syncDefaults: ActionHandler = async (fd) => {
+	await api.post(`/api/v1/paydays/${num(fd, 'paydayId')}/sync-defaults`);
+	return ok();
+};
+
+const updateTemplate: ActionHandler = async (fd) => {
+	await api.patch(`/api/v1/defaults/${num(fd, 'templateId')}`, {
+		name: optStr(fd, 'name'),
+		defaultAmount: str(fd, 'amount'),
+		minimumAmount: str(fd, 'minimum'),
+		dueDay: optNum(fd, 'dueDay'),
+		fundFrom: str(fd, 'fundFrom'),
+		destinationId: optNum(fd, 'destinationId'),
+		installmentCount: optNum(fd, 'installmentCount'),
+		icon: str(fd, 'icon')
+	});
+	return ok();
+};
+
+const archiveTemplate: ActionHandler = async (fd) => {
+	await api.del(`/api/v1/defaults/${num(fd, 'templateId')}`);
+	return ok();
+};
+
+const updateDestination: ActionHandler = async (fd) => {
+	await api.patch(`/api/v1/destinations/${num(fd, 'destinationId')}`, {
+		name: optStr(fd, 'name'),
+		kind: optStr(fd, 'kind')
+	});
+	return ok();
+};
+
+const splitInts = (raw: string): number[] =>
+	raw
+		.split(',')
+		.map((s) => Number(s.trim()))
+		.filter((n) => Number.isInteger(n));
+
+const updatePayRule: ActionHandler = async (fd) => {
+	const days = splitInts(str(fd, 'daysOfMonth'));
+	await api.patch('/api/v1/settings', {
+		payRule: {
+			daysOfMonth: days.length === 2 ? days : [15, 30],
+			shortMonthPolicy: 'LAST_DAY',
+			shiftOnNonWorking: flag(fd, 'shiftOnNonWorking'),
+			shift: str(fd, 'shift') === 'NEXT' ? 'NEXT' : 'PREVIOUS',
+			weekendDays: splitInts(str(fd, 'weekendDays')),
+			includeNationalHolidays: flag(fd, 'includeNationalHolidays'),
+			includeLocalHolidays: flag(fd, 'includeLocalHolidays')
+		}
+	});
+	return ok();
+};
+
+export const manageActions: Record<string, ActionHandler> = {
+	'/:sync': syncDefaults,
+	'/defaults:sync': syncDefaults,
+	'/defaults:add': async (fd) => {
+		await api.post('/api/v1/defaults', {
+			name: str(fd, 'name'),
+			defaultAmount: optStr(fd, 'amount'),
+			minimumAmount: optStr(fd, 'minimum'),
+			dueDay: optNum(fd, 'dueDay'),
+			fundFrom: str(fd, 'fundFrom') || 'BEFORE_DUE',
+			destinationId: optNum(fd, 'destinationId'),
+			installmentCount: optNum(fd, 'installmentCount'),
+			icon: optStr(fd, 'icon'),
+			applyToOpen: fd.has('applyToOpen') ? flag(fd, 'applyToOpen') : true
+		});
+		return ok();
+	},
+	'/defaults:update': updateTemplate,
+	'/defaults:edit': updateTemplate,
+	'/defaults:toggleActive': async (fd) => {
+		await api.post(`/api/v1/defaults/${num(fd, 'templateId')}/toggle-active`);
+		return ok();
+	},
+	'/defaults:archive': archiveTemplate,
+	'/defaults:remove': archiveTemplate,
+	'/defaults:addDestination': async (fd) => {
+		await api.post('/api/v1/destinations', {
+			name: str(fd, 'name'),
+			kind: str(fd, 'kind') || 'ACCOUNT'
+		});
+		return ok();
+	},
+	'/defaults:updateDestination': updateDestination,
+	'/defaults:editDestination': updateDestination,
+	'/defaults:archiveDestination': async (fd) => {
+		await api.del(`/api/v1/destinations/${num(fd, 'destinationId')}`);
+		return ok();
+	},
+	'/settings:currency': async (fd) => {
+		await api.patch('/api/v1/settings', { currency: str(fd, 'currency') });
+		return ok();
+	},
+	'/settings:salaries': async (fd) => {
+		await api.patch('/api/v1/settings', {
+			midMonthSalary: str(fd, 'midMonth'),
+			monthEndSalary: str(fd, 'monthEnd')
+		});
+		return ok();
+	},
+	'/settings:payRule': updatePayRule,
+	'/settings:addHoliday': async (fd) => {
+		await api.post('/api/v1/holidays', {
+			date: str(fd, 'date'),
+			name: str(fd, 'name'),
+			kind: str(fd, 'kind') || 'NATIONAL'
+		});
+		return ok();
+	},
+	'/settings:removeHoliday': async (fd) => {
+		await api.del(`/api/v1/holidays/${num(fd, 'id')}`);
+		return ok();
+	},
+	'/calendar:setOverride': async (fd) => {
+		await api.put('/api/v1/pay-overrides', {
+			scheduledDate: str(fd, 'scheduledDate'),
+			payDate: str(fd, 'payDate')
+		});
+		return ok();
+	},
+	'/calendar:resetOverride': async (fd) => {
+		await api.del(`/api/v1/pay-overrides/${encodeURIComponent(str(fd, 'scheduledDate'))}`);
+		return ok();
+	},
+	'/history:reopen': async (fd) => {
+		await api.post(`/api/v1/paydays/${num(fd, 'paydayId')}/reopen`);
+		return { type: 'redirect', status: 303, location: '/' };
+	}
+};

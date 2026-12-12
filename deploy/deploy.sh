@@ -243,10 +243,11 @@ run_cmd() {
 	fi
 }
 
-echo "==> Running local checks (lint, check, test)"
+echo "==> Running local checks (lint, check, test, cargo test)"
 run_cmd npm run lint
 run_cmd npm run check
 run_cmd npm test
+run_cmd cargo test --manifest-path backend/Cargo.toml
 
 if ! $DRY_RUN && ! $ASSUME_YES; then
 	printf '\nType "%s" to bump, tag, push, and deploy: ' "$release_tag"
@@ -259,7 +260,23 @@ fi
 
 echo "==> Bumping version to $next_version and creating release commit"
 run_cmd npm version "$next_version" --no-git-tag-version --ignore-scripts
-run_cmd git add package.json package-lock.json
+if $DRY_RUN; then
+	printf '[dry-run] bump backend/Cargo.toml version to %s\n' "$next_version"
+else
+	node -e '
+		const fs = require("node:fs");
+		const p = "backend/Cargo.toml";
+		const src = fs.readFileSync(p, "utf8");
+		const next = src.replace(/^version = "[^"]+"/m, `version = "${process.argv[1]}"`);
+		if (next === src) throw new Error("Could not update backend/Cargo.toml version");
+		fs.writeFileSync(p, next);
+	' "$next_version"
+	cargo check --manifest-path backend/Cargo.toml --quiet || true
+fi
+run_cmd git add package.json package-lock.json backend/Cargo.toml
+if [[ -f backend/Cargo.lock ]] && ! git check-ignore -q backend/Cargo.lock; then
+	run_cmd git add backend/Cargo.lock
+fi
 if $DRY_RUN; then
 	printf '[dry-run] git commit -m "Release %s"\n' "$release_tag"
 else
@@ -276,14 +293,30 @@ deploy_alwaysdata() {
 		return 0
 	fi
 
-	echo "==> Building production bundle locally for AlwaysData"
+	echo "==> Waiting for GitHub Release binary kinsena-server-linux-x86_64 ($release_tag)"
+	local bin_url="https://github.com/raquezha/kinsena/releases/download/${release_tag}/kinsena-server-linux-x86_64"
+	if ! $DRY_RUN; then
+		local deadline=$((SECONDS + WAIT_TIMEOUT_SEC))
+		while ! (unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -fsSIL --max-time 15 "$bin_url" >/dev/null 2>&1); do
+			if ((SECONDS >= deadline)); then
+				echo "Timed out waiting for $bin_url" >&2
+				exit 1
+			fi
+			sleep 20
+		done
+	fi
+
+	echo "==> Building static bundle locally for AlwaysData"
 	run_cmd npm run build
 
 	echo "==> Backing up SQLite database on AlwaysData before update"
 	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "backup $release_tag"
 
-	echo "==> Updating repo and production dependencies on AlwaysData"
+	echo "==> Updating repo on AlwaysData"
 	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "update $DEPLOY_BRANCH"
+
+	echo "==> Installing Rust server binary on AlwaysData"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "install-binary $release_tag"
 
 	echo "==> Uploading build/ archive atomically to AlwaysData"
 	if $DRY_RUN; then

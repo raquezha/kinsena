@@ -117,7 +117,7 @@ async function dragXyFramePass(page: Page, layout: string): Promise<void> {
 	const reorder = page.waitForResponse(
 		(response) =>
 			response.request().method() === 'POST' &&
-			response.url().includes('?/reorder') &&
+			response.url().includes('/reorder') &&
 			response.ok(),
 		{ timeout: 15_000 }
 	);

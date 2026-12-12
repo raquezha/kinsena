@@ -266,7 +266,7 @@ export async function dragOpenItem(
 		page.waitForResponse(
 			(response) =>
 				response.request().method() === 'POST' &&
-				response.url().includes('?/reorder') &&
+				response.url().includes('/reorder') &&
 				response.ok(),
 			{ timeout: 12_000 }
 		);
@@ -295,7 +295,7 @@ export async function cancelOpenDrag(page: Page, name: string): Promise<void> {
 	const y = box.y + box.height / 2;
 	const leaked = page
 		.waitForRequest(
-			(request) => request.method() === 'POST' && request.url().includes('?/reorder'),
+			(request) => request.method() === 'POST' && request.url().includes('/reorder'),
 			{ timeout: 800 }
 		)
 		.then(() => true)
@@ -374,7 +374,7 @@ export async function assertGridDragFollowsPointer(
 	const reorder = page.waitForResponse(
 		(response) =>
 			response.request().method() === 'POST' &&
-			response.url().includes('?/reorder') &&
+			response.url().includes('/reorder') &&
 			response.ok(),
 		{ timeout: 12_000 }
 	);
@@ -403,7 +403,7 @@ export async function dragOpenItemTouch(
 		page.waitForResponse(
 			(response) =>
 				response.request().method() === 'POST' &&
-				response.url().includes('?/reorder') &&
+				response.url().includes('/reorder') &&
 				response.ok(),
 			{ timeout: 12_000 }
 		);

@@ -39,7 +39,7 @@ test('captures Defaults already-paid and split contrast', async ({ page }) => {
 	await expect(addSheet.getByText('Already paid')).toBeVisible();
 	await expect(addSheet.getByText('Monthly amount', { exact: true })).toBeVisible();
 	await expect(
-		addSheet.getByText(/Installment \+ Every payday: the monthly amount is split/)
+		addSheet.getByText(/Installment \+ Split monthly: the monthly amount is split/)
 	).toBeVisible();
 	await addSheet.getByLabel('Already paid').scrollIntoViewIfNeeded();
 	await shot(page, '02-mobile-add-sheet-already-paid-empty');

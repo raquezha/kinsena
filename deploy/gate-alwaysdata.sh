@@ -33,7 +33,24 @@ case "$cmd" in
 		git fetch -q --tags origin "$branch"
 		git pull --ff-only origin "$branch"
 		git describe --exact-match --tags --match 'v[0-9]*' HEAD >/dev/null
-		npm ci --omit=dev --no-audit --no-fund
+		;;
+	install-binary\ v[0-9]*.[0-9]*.[0-9]*)
+		ver="${cmd#install-binary }"
+		if [[ ! "$ver" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+			echo "Invalid version tag" >&2
+			exit 1
+		fi
+		cd "$HOME/kinsena"
+		head_tag="$(git describe --exact-match --tags --match 'v[0-9]*' HEAD)"
+		if [[ "$head_tag" != "$ver" ]]; then
+			echo "HEAD tag ($head_tag) does not match $ver" >&2
+			exit 1
+		fi
+		mkdir -p bin
+		url="https://github.com/raquezha/kinsena/releases/download/${ver}/kinsena-server-linux-x86_64"
+		curl -fSL --proto '=https' --tlsv1.2 -o "bin/kinsena-server.next" "$url"
+		chmod 755 "bin/kinsena-server.next"
+		mv -f "bin/kinsena-server.next" "bin/kinsena-server"
 		;;
 	upload-build)
 		cd "$HOME/kinsena"
@@ -43,9 +60,9 @@ case "$cmd" in
 		rm -rf "$tmp" "$old"
 		mkdir -p "$tmp"
 		tar --warning=no-unknown-keyword -xzf - -C "$tmp"
-		if [[ ! -f "$tmp/index.js" ]]; then
+		if [[ ! -f "$tmp/index.html" ]]; then
 			rm -rf "$tmp"
-			echo "Refusing build archive missing index.js" >&2
+			echo "Refusing build archive missing index.html" >&2
 			exit 1
 		fi
 		if [[ -d build ]]; then
@@ -56,15 +73,19 @@ case "$cmd" in
 		;;
 	restart)
 		u="$(id -un)"
-		if pgrep -u "$u" -f 'node server\.js' >/dev/null 2>&1; then
-			pkill -u "$u" -TERM -f 'node server\.js' || true
-			for _ in $(seq 1 30); do
-				pgrep -u "$u" -f 'node server\.js' >/dev/null 2>&1 || exit 0
-				sleep 0.5
-			done
-			echo "Old node server.js did not exit within 15s" >&2
-			exit 1
-		fi
+		for pat in 'kinsena-server' 'node server\.js'; do
+			if pgrep -u "$u" -f "$pat" >/dev/null 2>&1; then
+				pkill -u "$u" -TERM -f "$pat" || true
+				for _ in $(seq 1 30); do
+					pgrep -u "$u" -f "$pat" >/dev/null 2>&1 || break
+					sleep 0.5
+				done
+				if pgrep -u "$u" -f "$pat" >/dev/null 2>&1; then
+					echo "Old process ($pat) did not exit within 15s" >&2
+					exit 1
+				fi
+			fi
+		done
 		;;
 	*)
 		echo "Disallowed deploy command" >&2

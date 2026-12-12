@@ -27,6 +27,9 @@ Thumbs.db
 vite.config.ts.timestamp-*
 .vite-*.pid
 
+# Rust backend build artifacts
+/backend/target/
+
 # Data and secrets: never commit records or the passphrase
 /data/
 /backups/

@@ -1,9 +1,10 @@
-import { refreshAll } from '$app/navigation';
+import { invalidateAll, refreshAll } from '$app/navigation';
 import type { SubmitFunction } from '$app/forms';
 import type { Payday, RouteItem } from '../domain/models.ts';
 import { isReceived } from '../domain/models.ts';
 import { summarize, type PaydaySummary } from '../domain/summary.ts';
 import { failureMessage, postAction } from './actions.ts';
+import { dispatchFormAction } from './dispatch-action.ts';
 import {
 	clearOrder,
 	hide,
@@ -54,19 +55,25 @@ export class Checklist {
 
 	/** use:enhance handler for a row's done checkbox form. */
 	toggle(item: RouteItem): SubmitFunction {
-		return () => {
+		return ({ action, formData, cancel }) => {
+			cancel();
 			const done = !item.isDone;
 			this.pending = setPaid(this.pending, item.id, done);
-			return async ({ result, update }) => {
-				const error = failureMessage(result);
-				if (!error) await update({ reset: false, navigate: false });
-				this.#settle(item.id);
-				if (error) toasts.error(error);
-				else {
-					const undo = result.type === 'success' ? result.data?.undo : undefined;
-					undoStack.push(undo, done ? `${item.name} routed` : `${item.name} unmarked`);
-				}
-			};
+			void undoStack.track(
+				(async () => {
+					const result = await dispatchFormAction(action.pathname, action.search, formData);
+					const error = failureMessage(result);
+					if (!error) await invalidateAll();
+					this.#settle(item.id);
+					if (error) toasts.error(error);
+					else {
+						const undo = result.type === 'success' ? result.data?.undo : undefined;
+						if (undo) undoStack.push(undo, done ? `${item.name} routed` : `${item.name} unmarked`);
+						else toasts.show(done ? `${item.name} routed` : `${item.name} unmarked`);
+					}
+				})()
+			);
+			return async () => {};
 		};
 	}
 

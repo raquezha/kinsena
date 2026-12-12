@@ -84,7 +84,7 @@ test('edge: failed reorder rolls UI back; touch drag works on touch projects', a
 
 	// Only abort reorder POSTs — do not blanket-intercept the page.
 	await page.route(
-		(url) => url.href.includes('?/reorder'),
+		(url) => url.href.includes('/reorder'),
 		async (route) => {
 			if (route.request().method() === 'POST') {
 				await route.abort('failed');
@@ -95,7 +95,7 @@ test('edge: failed reorder rolls UI back; touch drag works on touch projects', a
 	);
 
 	const aborted = page.waitForRequest(
-		(request) => request.method() === 'POST' && request.url().includes('?/reorder'),
+		(request) => request.method() === 'POST' && request.url().includes('/reorder'),
 		{ timeout: 15_000 }
 	);
 	await performGripDrag(page, 'Fail C', 'Fail A', 'before');

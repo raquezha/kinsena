@@ -1,12 +1,35 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { fly } from 'svelte/transition';
+	import { api, ApiError } from '#lib/client/api.ts';
 	import Logo from '#lib/ui/brand/Logo.svelte';
-	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let password = $state('');
+	let errorMsg: string | null = $state(null);
 	let submitting = $state(false);
 	let attempt = $state(0);
+
+	async function onSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		submitting = true;
+		errorMsg = null;
+		try {
+			await api.post('/api/v1/auth/login', { passphrase: password });
+			await goto('/', { invalidateAll: true });
+		} catch (err) {
+			if (err instanceof ApiError) {
+				errorMsg =
+					err.status === 429
+						? 'Too many attempts. Wait a minute, then try again.'
+						: 'That passphrase did not match.';
+			} else {
+				errorMsg = 'You seem to be offline.';
+			}
+			attempt += 1;
+		} finally {
+			submitting = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -19,32 +42,23 @@
 		<Logo size={72} animate />
 		<h1>Kinsena</h1>
 		<p class="tagline">Your payday routing checklist</p>
-		<form
-			method="POST"
-			use:enhance={() => {
-				submitting = true;
-				return async ({ update }) => {
-					await update();
-					submitting = false;
-					attempt += 1;
-				};
-			}}
-		>
+		<form onsubmit={onSubmit}>
 			<label class="field">
 				<span>Passphrase</span>
 				<input
 					class="input"
 					type="password"
 					name="password"
+					bind:value={password}
 					autocomplete="current-password"
 					required
-					aria-invalid={form?.error ? 'true' : undefined}
-					aria-describedby={form?.error ? 'login-error' : undefined}
+					aria-invalid={errorMsg ? 'true' : undefined}
+					aria-describedby={errorMsg ? 'login-error' : undefined}
 				/>
 			</label>
-			{#if form?.error}
+			{#if errorMsg}
 				{#key attempt}
-					<p id="login-error" class="form-error shake" role="alert">{form.error}</p>
+					<p id="login-error" class="form-error shake" role="alert">{errorMsg}</p>
 				{/key}
 			{/if}
 			<button class="button primary block" type="submit" disabled={submitting}>

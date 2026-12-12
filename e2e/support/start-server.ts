@@ -1,4 +1,4 @@
-// Starts the built app for one Playwright project with a throwaway database and passphrase.
+// Starts the Rust server + static SPA for one Playwright project with a throwaway DB.
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -13,16 +13,18 @@ mkdirSync(dir, { recursive: true });
 const passwordFile = join(dir, 'password');
 writeFileSync(passwordFile, E2E_PASSPHRASE, { mode: 0o600 });
 
-const child = spawn(process.execPath, ['server.js'], {
+const binary = resolve('backend/target/debug/kinsena-server');
+
+const child = spawn(binary, [], {
 	stdio: 'inherit',
 	env: {
 		...process.env,
-		// Production build + production cookie name (matches Docker / auth e2e).
-		NODE_ENV: 'production',
 		HOST: '127.0.0.1',
 		PORT: port,
+		STATIC_DIR: resolve('build'),
 		DB_PATH: join(dir, 'kinsena.db'),
 		KINSENA_PASSWORD_FILE: passwordFile,
+		KINSENA_SESSION_COOKIE: 'kinsena_session',
 		// Keep payday fixtures stable (tests assert November 15 as the active payday).
 		KINSENA_FAKE_NOW: '2026-11-10T09:00:00'
 	}

@@ -6,3 +6,5 @@ package-lock.json
 /docs/screenshots/
 /.svelte-kit/
 /.workflow/
+
+backend/

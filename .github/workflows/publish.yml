@@ -24,6 +24,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
       - name: Read and verify version
         id: version
         shell: bash
@@ -39,6 +43,7 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm run test:coverage
+      - run: cd backend && cargo test && cargo build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v6
@@ -95,12 +100,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Build static Linux x86_64 server binary (musl)
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+          cargo build --release --target x86_64-unknown-linux-musl --manifest-path backend/Cargo.toml
+          cp backend/target/x86_64-unknown-linux-musl/release/kinsena-server kinsena-server-linux-x86_64
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
+            kinsena-server-linux-x86_64 \
             --repo "$GITHUB_REPOSITORY" \
             --title "Kinsena ${VERSION}" \
             --generate-notes

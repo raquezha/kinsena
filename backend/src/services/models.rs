@@ -1,0 +1,268 @@
+use crate::domain::{Decision, DestinationKind, FundFrom, HolidayKind, IncomeSource, PayRule, PaydayCadence};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Destination {
+	pub id: i64,
+	pub name: String,
+	pub kind: DestinationKind,
+	pub is_archived: bool,
+	pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateItem {
+	pub id: i64,
+	pub name: String,
+	pub default_amount: Option<i64>,
+	pub minimum_amount: Option<i64>,
+	pub due_day: Option<i64>,
+	pub fund_from: FundFrom,
+	pub destination_id: Option<i64>,
+	pub installment_count: Option<i64>,
+	pub installments_completed: i64,
+	pub is_active: bool,
+	pub icon: Option<String>,
+	pub is_archived: bool,
+	pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Payday {
+	pub id: i64,
+	pub title: String,
+	pub cadence: PaydayCadence,
+	pub scheduled_date: String,
+	pub pay_date: String,
+	pub expected_amount: Option<i64>,
+	pub received_amount: Option<i64>,
+	pub received_at: Option<String>,
+	pub note: Option<String>,
+	pub is_closed: bool,
+	pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PaydayIncome {
+	pub id: i64,
+	pub payday_id: i64,
+	pub amount: i64,
+	pub source: IncomeSource,
+	pub note: Option<String>,
+	pub received_at: String,
+	pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteItem {
+	pub id: i64,
+	pub payday_id: Option<i64>,
+	pub destination_id: Option<i64>,
+	pub name: String,
+	pub full_amount: i64,
+	pub full_amount_expr: Option<String>,
+	pub minimum_amount: Option<i64>,
+	pub chosen_amount: i64,
+	pub decision: Decision,
+	pub decision_reason: Option<String>,
+	pub due_date: Option<String>,
+	pub is_done: bool,
+	pub sort_order: i64,
+	pub template_id: Option<i64>,
+	pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PaydaySummary {
+	pub money_in: i64,
+	pub planned: i64,
+	pub routed: i64,
+	pub left_to_route: i64,
+	pub done_count: usize,
+	pub open_count: usize,
+	pub blank_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PaydayDetail {
+	pub payday: Payday,
+	pub incomes: Vec<PaydayIncome>,
+	pub items: Vec<RouteItem>,
+	pub summary: PaydaySummary,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+	pub currency: String,
+	pub mid_month_salary: Option<i64>,
+	pub month_end_salary: Option<i64>,
+	pub pay_rule: PayRule,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Holiday {
+	pub id: i64,
+	pub date: String,
+	pub name: String,
+	pub kind: HolidayKind,
+	pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityEvent {
+	pub id: i64,
+	pub created_at: i64,
+	pub action: String,
+	pub payday_id: Option<i64>,
+	pub entity_type: String,
+	pub entity_id: Option<i64>,
+	pub summary: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePaydayInput {
+	pub title: String,
+	pub cadence: PaydayCadence,
+	pub scheduled_date: String,
+	pub pay_date: Option<String>,
+	pub expected_amount: Option<String>,
+	pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AddIncomeInput {
+	pub amount: String,
+	pub source: IncomeSource,
+	pub note: Option<String>,
+	pub received_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateRouteItemInput {
+	pub name: String,
+	pub full_amount: Option<String>,
+	pub minimum_amount: Option<String>,
+	pub destination_id: Option<i64>,
+	pub due_date: Option<String>,
+	pub icon: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DecideItemInput {
+	pub decision: Decision,
+	pub custom_amount: Option<String>,
+	pub reason: Option<String>,
+	pub move_to_next: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReorderItemsInput {
+	pub item_ids: Vec<i64>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateTemplateInput {
+	pub name: String,
+	pub default_amount: Option<String>,
+	pub minimum_amount: Option<String>,
+	pub due_day: Option<i64>,
+	pub fund_from: FundFrom,
+	pub destination_id: Option<i64>,
+	pub installment_count: Option<i64>,
+	pub icon: Option<String>,
+	pub apply_to_open: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateDestinationInput {
+	pub name: String,
+	pub kind: DestinationKind,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSettingsInput {
+	pub currency: Option<String>,
+	pub mid_month_salary: Option<String>,
+	pub month_end_salary: Option<String>,
+	pub pay_rule: Option<PayRule>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateHolidayInput {
+	pub date: String,
+	pub name: String,
+	pub kind: HolidayKind,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatePaydayInput {
+	pub expected_amount: Option<String>,
+	pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateRouteItemInput {
+	pub name: Option<String>,
+	pub full_amount: Option<String>,
+	pub minimum_amount: Option<String>,
+	pub destination_id: Option<i64>,
+	pub due_date: Option<String>,
+	pub icon: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateTemplateInput {
+	pub name: Option<String>,
+	pub default_amount: Option<String>,
+	pub minimum_amount: Option<String>,
+	pub due_day: Option<i64>,
+	pub fund_from: Option<FundFrom>,
+	pub destination_id: Option<i64>,
+	pub installment_count: Option<i64>,
+	pub icon: Option<String>,
+	pub apply_to_open: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDestinationInput {
+	pub name: Option<String>,
+	pub kind: Option<DestinationKind>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetPayOverrideInput {
+	pub scheduled_date: String,
+	pub pay_date: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PayDateOverride {
+	pub scheduled_date: String,
+	pub pay_date: String,
+}

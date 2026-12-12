@@ -4,21 +4,23 @@ Short durable rules for coding agents. Task progress stays in `.workflow/tasks/*
 
 ## Stack
 
-- Svelte 5 + SvelteKit + TypeScript + Drizzle/SQLite. Styling uses CSS tokens in `src/lib/ui`, not Tailwind.
+- Frontend: Svelte 5 + SvelteKit (`@sveltejs/adapter-static` SPA) + TypeScript. Styling uses CSS tokens in `src/lib/ui`, not Tailwind.
+- Backend: Rust (`axum` + `rusqlite` + `utoipa` OpenAPI 3.1 + Scalar UI at `/docs`) in `backend/`, serving `/api/v1/*` and the static `build/` bundle.
 - Icons use the existing `Icon` path catalog / Lucide-static names. Do not add `lucide-react` or React components.
-- `simple-icons` stays server-only (`src/lib/server/*`). Never import it from `.svelte` or client modules.
+- `simple-icons` is build-time only (`scripts/export-brand-icons.mjs` -> `backend/assets/brands.json`), resolved on the Rust server (`backend/src/icons/mod.rs`). Never import `simple-icons` from `.svelte` or client modules.
 
 ## Data & migrations
 
-- Prefer additive migrations. For new tables/indexes that may already exist after a partial apply, use `IF NOT EXISTS`.
-- Do not rewrite history of already-shipped SQL unless you also keep re-runs safe (`IF NOT EXISTS` / no-op alters).
+- SQLite migrations live in `backend/src/db/migrations.rs` and must remain additive and idempotent (`IF NOT EXISTS` / column-existence checks) for existing `kinsena.db` databases.
+- Do not rewrite history of already-shipped SQL unless re-runs stay safe.
 - Back up `data/kinsena.db` before major upgrades. Never delete `./data` to “fix” migrations.
 
 ## Product invariants
 
-- Open checklist order: skip → open before done → manual `sortOrder` → id. Due date does not order open items.
-- Activity feed emits only: decide, skip, add item, remove item, finish, toggle done — in the same SQLite transaction as the mutation.
+- Open checklist order: skip, then open before done, then manual `sortOrder`, then `id`. Due date does not order open items.
+- Activity feed emits only: decide, skip, add item, remove item, finish, toggle done, in the same SQLite transaction as the mutation.
 - Template/route `icon`: `null` = Auto; catalog key = category override; `brand:<key>` = brand override. Resolve brands on the server.
+- Funding labels: `EVERY` displays as `"Split monthly"` and `BEFORE_DUE` displays as `"Before due date"`.
 - Defaults and Active item sheets share the collapsible inline icon picker; keep Defaults page structure stable unless a task says otherwise.
 
 ## Docs

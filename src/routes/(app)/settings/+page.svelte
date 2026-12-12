@@ -3,6 +3,8 @@
 	import { FormState } from '#lib/client/form-state.svelte.ts';
 	import { SHEET_SHORTCUTS, TAB_SHORTCUTS } from '#lib/client/shortcuts.ts';
 	import { formatEdit } from '#lib/domain/money.ts';
+	import { goto } from '$app/navigation';
+	import { api } from '#lib/client/api.ts';
 	import Icon from '#lib/ui/icons/Icon.svelte';
 	import PageHeader from '#lib/ui/layout/PageHeader.svelte';
 	import CurrencyPicker from '#lib/ui/settings/CurrencyPicker.svelte';
@@ -96,9 +98,16 @@
 	<section class="card about">
 		<h2>Kinsena {data.version}</h2>
 		<p>One private login. Sessions last seven days until you log out.</p>
-		<form method="POST" action="/logout">
-			<button class="button block" type="submit"><Icon name="logout" size={18} /> Log out</button>
-		</form>
+		<button
+			class="button block"
+			type="button"
+			onclick={async () => {
+				await api.post('/api/v1/auth/logout');
+				await goto('/login', { invalidateAll: true });
+			}}
+		>
+			<Icon name="logout" size={18} /> Log out
+		</button>
 	</section>
 </div>
 

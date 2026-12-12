@@ -1,5 +1,7 @@
 import type { SubmitFunction } from '$app/forms';
+import { goto, invalidateAll } from '$app/navigation';
 import { failureMessage } from './actions.ts';
+import { dispatchFormAction } from './dispatch-action.ts';
 import { closeSheet } from './sheet-route.ts';
 import { toasts } from './toasts.svelte.ts';
 import { undoStack } from './undo.svelte.ts';
@@ -12,19 +14,26 @@ interface Options {
 	onsuccess?: () => void;
 }
 
-/** Busy and error state for one enhanced form, with save-close-toast on success. */
+/** Busy and error state for one enhanced form, routing submissions through /api/v1/*. */
 export class FormState {
 	busy = $state(false);
 	error: string | null = $state(null);
 
 	enhance(options: Options = {}): SubmitFunction {
-		return () => {
+		return ({ action, formData, formElement, cancel }) => {
+			cancel();
 			this.busy = true;
 			this.error = null;
-			return async ({ result, update }) => {
+			void (async () => {
+				const result = await dispatchFormAction(action.pathname, action.search, formData);
 				this.error = failureMessage(result);
 				if (!this.error) {
-					await update({ reset: true, navigate: false });
+					if (result.type === 'redirect') {
+						await goto(result.location, { invalidateAll: true });
+					} else {
+						formElement.reset();
+						await invalidateAll();
+					}
 					if (options.close !== false) closeSheet();
 					if (options.success) {
 						const undo = result.type === 'success' ? result.data?.undo : undefined;
@@ -34,7 +43,8 @@ export class FormState {
 					options.onsuccess?.();
 				}
 				this.busy = false;
-			};
+			})();
+			return async () => {};
 		};
 	}
 }

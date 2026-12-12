@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { dispatchFormAction } from '../../client/dispatch-action.ts';
 	import { openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
@@ -64,17 +66,18 @@
 			class="toggle-form"
 			method="POST"
 			action="?/toggleActive"
-			use:enhance={() => {
+			use:enhance={({ action, formData, cancel }) => {
+				cancel();
 				const next = !active;
 				pendingActive = next;
-				return async ({ result, update }) => {
+				void (async () => {
+					const result = await dispatchFormAction(action.pathname, action.search, formData);
 					if (result.type === 'success') {
-						await update({ reset: false, navigate: false });
-						pendingActive = null;
-						return;
+						await invalidateAll();
 					}
 					pendingActive = null;
-				};
+				})();
+				return async () => {};
 			}}
 		>
 			<input type="hidden" name="templateId" value={template.id} />
@@ -153,22 +156,20 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 	}
-	.identity {
+	.identity,
+	.body {
 		display: flex;
-		align-items: center;
-		gap: 10px;
 		min-width: 0;
 		color: inherit;
 		text-decoration: none;
 	}
-
+	.identity {
+		align-items: center;
+		gap: 10px;
+	}
 	.body {
-		display: flex;
 		flex-direction: column;
 		flex: 1;
-		min-width: 0;
-		color: inherit;
-		text-decoration: none;
 	}
 
 	.glyph.brand {
@@ -313,7 +314,6 @@
 			transform var(--duration-fast) var(--ease-out),
 			background-color var(--duration-fast) var(--ease-out);
 	}
-
 	.toggle.on .thumb {
 		background: var(--surface);
 		transform: translateX(1.15rem);

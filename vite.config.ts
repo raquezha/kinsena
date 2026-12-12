@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import adapter from '@sveltejs/adapter-node';
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
@@ -9,7 +9,7 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			compilerOptions: { runes: true },
-			adapter: adapter({ out: 'build' }),
+			adapter: adapter({ fallback: 'index.html' }),
 			// Same-origin checks run in hooks.server.ts and compare against the Host header,
 			// so they keep working behind an HTTPS gateway such as Tailscale Serve.
 			csrf: { trustedOrigins: ['*'] }
@@ -18,7 +18,14 @@ export default defineConfig({
 	define: {
 		__APP_VERSION__: JSON.stringify(version)
 	},
-	server: { host: '127.0.0.1' },
+	server: {
+		host: '127.0.0.1',
+		proxy: {
+			'/api/v1': process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
+			'/docs': process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
+			'/openapi.json': process.env.KINSENA_API_URL || 'http://127.0.0.1:8081'
+		}
+	},
 	test: {
 		environment: 'node',
 		include: ['src/**/*.test.ts'],
@@ -31,6 +38,10 @@ export default defineConfig({
 				'src/lib/server/testing/**',
 				'src/lib/server/data/fixtures/**',
 				'src/lib/client/actions.ts',
+				'src/lib/client/api.ts',
+				'src/lib/client/brands.ts',
+				'src/lib/client/dispatch-*.ts',
+				'src/lib/client/form-fields.ts',
 				'src/lib/client/sheet-route.ts',
 				'**/*.svelte.ts',
 				'**/*.test.ts',

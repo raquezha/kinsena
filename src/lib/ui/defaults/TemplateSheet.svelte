@@ -155,7 +155,7 @@
 					/>
 					<small>
 						{#if (fundFrom as FundFrom) === 'EVERY' && isInstallment}
-							Installment + Every payday: the monthly amount is split across mid-month and
+							Installment + Split monthly: the monthly amount is split across mid-month and
 							month-end. One payment counts per month.
 						{:else if isInstallment}
 							Fixed N payments of that amount.

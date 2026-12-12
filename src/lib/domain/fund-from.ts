@@ -11,10 +11,10 @@ export const FUND_FROMS = ['BEFORE_DUE', 'MID_MONTH', 'MONTH_END', 'EVERY'] as c
 export type FundFrom = (typeof FUND_FROMS)[number];
 
 export const FUND_FROM_LABELS: Record<FundFrom, string> = {
-	BEFORE_DUE: 'Payday before due date',
+	BEFORE_DUE: 'Before due date',
 	MID_MONTH: 'Mid-month',
 	MONTH_END: 'Month end',
-	EVERY: 'Every payday (split monthly)'
+	EVERY: 'Split monthly'
 };
 
 export function isFundFrom(value: string): value is FundFrom {

@@ -35,7 +35,7 @@ test('captures Defaults monthly-split list and sheets', async ({ page }) => {
 
 	await addSheet.getByLabel('Name').fill('Internet');
 	await addSheet.getByRole('textbox', { name: /^Monthly amount/ }).fill('2,000');
-	await addSheet.getByRole('radio', { name: 'Every payday (split monthly)' }).check();
+	await addSheet.getByRole('radio', { name: 'Split monthly' }).check();
 	await shot(page, '02-mobile-add-sheet-filled');
 
 	await addSheet.getByRole('button', { name: 'Save item' }).click();

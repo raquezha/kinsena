@@ -19,7 +19,7 @@ Condensed durable behavior. Prefer these over session notes.
 ## Defaults
 
 - Recurring templates can be paused (`isActive = false`); paused templates do not spawn into new paydays.
-- `EVERY`: `defaultAmount` / `minimumAmount` are monthly totals, split evenly onto mid-month and month-end (shares always sum to the monthly cents). Migration `0011_every_monthly_amounts` doubles older per-payday EVERY amounts once and reseeds open PENDING spawned rows.
+- `EVERY` (shown in UI as **Split monthly**; `BEFORE_DUE` is shown as **Before due date**): `defaultAmount` / `minimumAmount` are monthly totals, split evenly onto mid-month and month-end (shares always sum to the monthly cents). Migration `0011_every_monthly_amounts` doubles older per-payday EVERY amounts once and reseeds open PENDING spawned rows.
 - Fixed-N installments: X = default amount; stop when completed reaches N. `EVERY` installments split like any `EVERY` item (X is the monthly payment, half on mid-month and half on month-end, remainder cent to month-end) and one payment counts per month: routing the month-end half completes it (the mid-month half does not count).
 - Installment progress (total = X × N, paid, left, finish month) is computed, not stored; finish assumes one payment per month.
 - “Update payday” (Defaults) previews then applies add/update/delete of the current open payday’s default-linked items (never routed/done or hand-added items); it supersedes manual “Add missing defaults”.
@@ -29,7 +29,8 @@ Condensed durable behavior. Prefer these over session notes.
 
 - Auto mode resolves brand from the item/destination name on the server, then falls back to keyword category icons.
 - Destination cards show brand badges (SVG or monogram) plus live template usage counts (active and paused).
-- Client never bundles `simple-icons`; use `/api/brand-icon` and `/api/icon-search` when the UI needs live lookup.
+- Client never bundles `simple-icons`; use `/api/v1/icons/resolve` and `/api/v1/icons/search` (backed by `backend/assets/brands.json`) when the UI needs live lookup.
+- Interactive OpenAPI 3.1 docs are served at `/docs` (Scalar UI) and `/openapi.json`.
 
 ## History activity
 

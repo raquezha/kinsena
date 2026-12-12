@@ -74,7 +74,7 @@
 			return;
 		}
 		const handle = setTimeout(() => {
-			void fetch(`/api/icon-search?q=${encodeURIComponent(q)}&limit=24`)
+			void fetch(`/api/v1/icons/search?q=${encodeURIComponent(q)}&limit=24`)
 				.then((res) => res.json())
 				.then((data: { results?: BrandHit[] }) => {
 					brands = data.results ?? [];

@@ -1,0 +1,306 @@
+use rusqlite::{params, Connection};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+struct Migration {
+	id: i64,
+	name: &'static str,
+	run: fn(&Connection) -> Result<(), String>,
+}
+
+const MIGRATIONS: &[Migration] = &[
+	Migration {
+		id: 1,
+		name: "0001_baseline_schema",
+		run: migrate_0001_baseline,
+	},
+	Migration {
+		id: 2,
+		name: "0002_additive_columns_and_incomes_backfill",
+		run: migrate_0002_additive_columns,
+	},
+	Migration {
+		id: 3,
+		name: "0003_seed_official_holidays",
+		run: migrate_0003_seed_holidays,
+	},
+];
+
+pub fn run_all(conn: &Connection) -> Result<(), String> {
+	conn.execute_batch(
+		"
+		CREATE TABLE IF NOT EXISTS schema_migrations (
+			id INTEGER PRIMARY KEY NOT NULL,
+			name TEXT NOT NULL,
+			applied_at INTEGER NOT NULL
+		);
+		",
+	)
+	.map_err(|e| format!("Failed to create schema_migrations: {e}"))?;
+
+	let now = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.unwrap_or_default()
+		.as_millis() as i64;
+
+	for m in MIGRATIONS {
+		let applied: i64 = conn
+			.query_row(
+				"SELECT COUNT(*) FROM schema_migrations WHERE id = ?1",
+				[m.id],
+				|r| r.get(0),
+			)
+			.map_err(|e| format!("Failed checking migration {}: {e}", m.name))?;
+
+		if applied > 0 {
+			continue;
+		}
+
+		conn.execute_batch("BEGIN IMMEDIATE;")
+			.map_err(|e| format!("Failed starting tx for {}: {e}", m.name))?;
+
+		match (m.run)(conn).and_then(|()| {
+			conn.execute(
+				"INSERT INTO schema_migrations (id, name, applied_at) VALUES (?1, ?2, ?3)",
+				params![m.id, m.name, now],
+			)
+			.map(|_| ())
+			.map_err(|e| format!("Failed recording migration {}: {e}", m.name))
+		}) {
+			Ok(()) => conn
+				.execute_batch("COMMIT;")
+				.map_err(|e| format!("Failed committing {}: {e}", m.name))?,
+			Err(err) => {
+				let _ = conn.execute_batch("ROLLBACK;");
+				return Err(err);
+			}
+		}
+	}
+
+	Ok(())
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+	let sql = format!("PRAGMA table_info({table})");
+	let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+	let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+	while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+		let name: String = row.get(1).map_err(|e| e.to_string())?;
+		if name == column {
+			return Ok(true);
+		}
+	}
+	Ok(false)
+}
+
+fn ensure_column(conn: &Connection, table: &str, column: &str, col_def: &str) -> Result<(), String> {
+	if !has_column(conn, table, column)? {
+		let sql = format!("ALTER TABLE {table} ADD COLUMN {column} {col_def}");
+		conn.execute_batch(&sql)
+			.map_err(|e| format!("Failed adding {table}.{column}: {e}"))?;
+	}
+	Ok(())
+}
+
+fn migrate_0001_baseline(conn: &Connection) -> Result<(), String> {
+	conn.execute_batch(
+		"
+		CREATE TABLE IF NOT EXISTS destinations (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			name TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			is_archived INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS template_items (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			name TEXT NOT NULL,
+			default_amount INTEGER,
+			minimum_amount INTEGER,
+			due_day INTEGER,
+			fund_from TEXT NOT NULL DEFAULT 'BEFORE_DUE',
+			destination_id INTEGER REFERENCES destinations(id),
+			cadence TEXT NOT NULL DEFAULT 'ANY',
+			installment_count INTEGER,
+			installments_completed INTEGER NOT NULL DEFAULT 0,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			icon TEXT,
+			is_archived INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS paydays (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			title TEXT NOT NULL,
+			cadence TEXT NOT NULL,
+			scheduled_date TEXT NOT NULL,
+			pay_date TEXT NOT NULL,
+			expected_amount INTEGER,
+			received_amount INTEGER,
+			received_at TEXT,
+			note TEXT,
+			is_closed INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS payday_incomes (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			payday_id INTEGER NOT NULL REFERENCES paydays(id),
+			amount INTEGER NOT NULL,
+			source TEXT NOT NULL,
+			note TEXT,
+			received_at TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS payday_incomes_payday_id_idx ON payday_incomes(payday_id);
+
+		CREATE TABLE IF NOT EXISTS route_items (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			payday_id INTEGER REFERENCES paydays(id),
+			destination_id INTEGER REFERENCES destinations(id),
+			name TEXT NOT NULL,
+			full_amount INTEGER NOT NULL DEFAULT 0,
+			full_amount_expr TEXT,
+			minimum_amount INTEGER,
+			chosen_amount INTEGER NOT NULL DEFAULT 0,
+			decision TEXT NOT NULL DEFAULT 'PENDING',
+			decision_reason TEXT,
+			due_date TEXT,
+			is_done INTEGER NOT NULL DEFAULT 0,
+			sort_order INTEGER NOT NULL DEFAULT 0,
+			template_id INTEGER,
+			icon TEXT
+		);
+		CREATE INDEX IF NOT EXISTS route_items_payday_id_idx ON route_items(payday_id);
+
+		CREATE TABLE IF NOT EXISTS settings (
+			id INTEGER PRIMARY KEY NOT NULL,
+			currency TEXT NOT NULL DEFAULT 'PHP',
+			mid_month_salary INTEGER,
+			month_end_salary INTEGER,
+			pay_rule TEXT
+		);
+		INSERT OR IGNORE INTO settings (id, currency) VALUES (1, 'PHP');
+
+		CREATE TABLE IF NOT EXISTS holidays (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			date TEXT NOT NULL,
+			name TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS holidays_date_name_idx ON holidays(date, name);
+
+		CREATE TABLE IF NOT EXISTS pay_date_overrides (
+			scheduled_date TEXT PRIMARY KEY NOT NULL,
+			pay_date TEXT NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS sessions (
+			token TEXT PRIMARY KEY NOT NULL,
+			expires_at INTEGER NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS activity_events (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			created_at INTEGER NOT NULL,
+			action TEXT NOT NULL,
+			payday_id INTEGER,
+			entity_type TEXT NOT NULL,
+			entity_id INTEGER,
+			summary TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS activity_events_created_at_idx ON activity_events(created_at);
+		",
+	)
+	.map_err(|e| format!("Failed baseline migration: {e}"))
+}
+
+fn migrate_0002_additive_columns(conn: &Connection) -> Result<(), String> {
+	ensure_column(conn, "route_items", "decision_reason", "TEXT")?;
+	ensure_column(conn, "route_items", "icon", "TEXT")?;
+	ensure_column(conn, "settings", "pay_rule", "TEXT")?;
+	ensure_column(conn, "template_items", "installment_count", "INTEGER")?;
+	ensure_column(
+		conn,
+		"template_items",
+		"installments_completed",
+		"INTEGER NOT NULL DEFAULT 0",
+	)?;
+	ensure_column(
+		conn,
+		"template_items",
+		"is_active",
+		"INTEGER NOT NULL DEFAULT 1",
+	)?;
+	ensure_column(conn, "template_items", "icon", "TEXT")?;
+
+	conn.execute_batch(
+		"
+		INSERT INTO payday_incomes (payday_id, amount, source, received_at, created_at)
+		SELECT p.id, p.received_amount, 'SALARY', COALESCE(p.received_at, p.pay_date), p.created_at
+		FROM paydays p
+		WHERE p.received_amount IS NOT NULL
+			AND p.received_amount > 0
+			AND NOT EXISTS (
+				SELECT 1 FROM payday_incomes pi WHERE pi.payday_id = p.id
+			);
+		",
+	)
+	.map_err(|e| format!("Failed backfilling payday_incomes: {e}"))?;
+
+	Ok(())
+}
+
+fn migrate_0003_seed_holidays(conn: &Connection) -> Result<(), String> {
+	let now = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.unwrap_or_default()
+		.as_millis() as i64;
+	let holidays: &[(&str, &str)] = &[
+		("2026-01-01", "New Year's Day"),
+		("2026-02-17", "Chinese New Year"),
+		("2026-04-02", "Maundy Thursday"),
+		("2026-04-03", "Good Friday"),
+		("2026-04-04", "Black Saturday"),
+		("2026-04-09", "Araw ng Kagitingan"),
+		("2026-05-01", "Labor Day"),
+		("2026-06-12", "Independence Day"),
+		("2026-08-21", "Ninoy Aquino Day"),
+		("2026-08-31", "National Heroes Day"),
+		("2026-11-01", "All Saints' Day"),
+		("2026-11-02", "All Souls' Day"),
+		("2026-11-30", "Bonifacio Day"),
+		("2026-12-08", "Feast of the Immaculate Conception of Mary"),
+		("2026-12-24", "Christmas Eve"),
+		("2026-12-25", "Christmas Day"),
+		("2026-12-30", "Rizal Day"),
+		("2026-12-31", "Last Day of the Year"),
+		("2027-01-01", "New Year's Day"),
+		("2027-02-06", "Chinese New Year"),
+		("2027-03-25", "Maundy Thursday"),
+		("2027-03-26", "Good Friday"),
+		("2027-03-27", "Black Saturday"),
+		("2027-04-09", "Araw ng Kagitingan"),
+		("2027-05-01", "Labor Day"),
+		("2027-06-12", "Independence Day"),
+		("2027-08-21", "Ninoy Aquino Day"),
+		("2027-08-30", "National Heroes Day"),
+		("2027-11-01", "All Saints' Day"),
+		("2027-11-02", "All Souls' Day"),
+		("2027-11-30", "Bonifacio Day"),
+		("2027-12-08", "Feast of the Immaculate Conception of Mary"),
+		("2027-12-24", "Christmas Eve"),
+		("2027-12-25", "Christmas Day"),
+		("2027-12-30", "Rizal Day"),
+		("2027-12-31", "Last Day of the Year"),
+	];
+	for (date, name) in holidays {
+		conn.execute(
+			"INSERT OR IGNORE INTO holidays (date, name, kind, created_at) VALUES (?1, ?2, 'NATIONAL', ?3)",
+			params![date, name, now],
+		)
+		.map_err(|e| format!("Failed seeding holiday {name}: {e}"))?;
+	}
+	Ok(())
+}

@@ -55,25 +55,32 @@ test('icon picker matches Slice 4 scroll + grid at 390 / 768 / 1280', async ({ p
 		const wrap = page.locator('.grid-wrap').first();
 		await expect(wrap).toBeVisible();
 
-		const metrics = await wrap.evaluate((el) => {
-			const style = getComputedStyle(el);
-			const tile = Number.parseFloat(style.getPropertyValue('--tile-size'));
-			const cols = Number.parseInt(style.getPropertyValue('--cols'), 10);
-			const width = el.clientWidth;
-			const expectedCols = Math.max(5, Math.floor((width + 8) / (44 + 8)));
-			const expectedTile = (width - (expectedCols - 1) * 8) / expectedCols;
-			return {
-				overflowX: style.overflowX,
-				overflowY: style.overflowY,
-				cols,
-				tile,
-				expectedCols,
-				expectedTile,
-				mobile: el.classList.contains('mobile')
-			};
-		});
+		const readMetrics = () =>
+			wrap.evaluate((el) => {
+				const style = getComputedStyle(el);
+				const tile = Number.parseFloat(style.getPropertyValue('--tile-size'));
+				const cols = Number.parseInt(style.getPropertyValue('--cols'), 10);
+				const width = el.clientWidth;
+				const expectedCols = Math.max(5, Math.floor((width + 8) / (44 + 8)));
+				const expectedTile = (width - (expectedCols - 1) * 8) / expectedCols;
+				return {
+					overflowX: style.overflowX,
+					overflowY: style.overflowY,
+					cols,
+					tile,
+					expectedCols,
+					expectedTile,
+					mobile: el.classList.contains('mobile')
+				};
+			});
 
-		expect(metrics.cols).toBe(metrics.expectedCols);
+		await expect
+			.poll(async () => {
+				const m = await readMetrics();
+				return m.cols === m.expectedCols;
+			})
+			.toBe(true);
+		const metrics = await readMetrics();
 		expect(metrics.tile).toBeCloseTo(metrics.expectedTile, 1);
 
 		if (viewport.width <= 640) {

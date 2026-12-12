@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { failureMessage } from '../../client/actions.ts';
+	import { dispatchFormAction } from '../../client/dispatch-action.ts';
 	import { toasts } from '../../client/toasts.svelte.ts';
 	import type { SyncCompact } from '../../domain/payday-sync-lines.ts';
 	import Icon from '../icons/Icon.svelte';
@@ -22,15 +24,6 @@
 		error = null;
 		open = true;
 	}
-
-	function summary(result: { added: number; updated: number; deleted: number }): string {
-		const parts = [
-			result.updated ? `${result.updated} updated` : '',
-			result.deleted ? `${result.deleted} deleted` : '',
-			result.added ? `${result.added} added` : ''
-		].filter(Boolean);
-		return `Updated ${preview?.paydayTitle ?? 'payday'}: ${parts.join(', ')}`;
-	}
 </script>
 
 <button
@@ -51,20 +44,21 @@
 			action="?/sync"
 			id="payday-update-form"
 			class="stack"
-			use:enhance={() => {
+			use:enhance={({ action, formData, cancel }) => {
+				cancel();
 				busy = true;
 				error = null;
-				return async ({ result, update }) => {
+				void (async () => {
+					const result = await dispatchFormAction(action.pathname, action.search, formData);
 					error = failureMessage(result);
 					if (!error) {
-						await update({ reset: false, navigate: false });
+						await invalidateAll();
 						open = false;
-						if (result.type === 'success' && result.data) {
-							toasts.show(summary(result.data as never));
-						}
+						toasts.show('Updated payday from defaults');
 					}
 					busy = false;
-				};
+				})();
+				return async () => {};
 			}}
 		>
 			<input type="hidden" name="paydayId" value={preview.paydayId} />
