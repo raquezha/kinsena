@@ -91,5 +91,5 @@ test('changing pay rule dates reschedules open paydays and keeps exactly 2 activ
 	}
 	await page.getByRole('button', { name: 'Save pay rule' }).click();
 	await expect(page.getByText('Pay rule saved')).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Holidays' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Holidays' })).toBeVisible();
 });
