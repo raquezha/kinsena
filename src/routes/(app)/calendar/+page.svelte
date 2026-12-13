@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { FormState } from '#lib/client/form-state.svelte.ts';
 	import { formatPaydayTitle } from '#lib/domain/calendar.ts';
-	import type { CalendarRow } from '#lib/server/services/schedule-service.ts';
+	import type { CalendarRow } from '#lib/domain/payday-calendar.ts';
 	import PageHeader from '#lib/ui/layout/PageHeader.svelte';
 	import type { PageProps } from './$types';
 

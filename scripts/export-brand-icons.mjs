@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as simpleIcons from 'simple-icons';
-import { ALIASES, LOCAL_BRAND_REGISTRY, STOP_WORDS } from '../src/lib/server/brand-icon-roster.ts';
+import { ALIASES, LOCAL_BRAND_REGISTRY, STOP_WORDS } from './brand-icon-roster.ts';
 
 const SI_SEARCH_KEYS = [
 	'shopee',

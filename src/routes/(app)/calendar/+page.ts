@@ -1,7 +1,6 @@
 import { api } from '#lib/client/api.ts';
-import { yearSchedule } from '#lib/domain/payday-calendar.ts';
+import { yearSchedule, type CalendarRow } from '#lib/domain/payday-calendar.ts';
 import type { Holiday } from '#lib/domain/models.ts';
-import type { CalendarRow } from '#lib/server/services/schedule-service.ts';
 import type { ApiSettings } from '../+layout.ts';
 import type { PageLoad } from './$types';
 

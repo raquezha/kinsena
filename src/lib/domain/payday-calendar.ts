@@ -28,6 +28,10 @@ export interface ScheduleEntry {
 	locked: boolean;
 }
 
+export interface CalendarRow extends ScheduleEntry {
+	paydayId: number | null;
+}
+
 export interface YearScheduleInput {
 	year: number;
 	rule?: PayRule;

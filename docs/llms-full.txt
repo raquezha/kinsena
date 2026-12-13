@@ -1,0 +1,37 @@
+# Kinsena Documentation (Full Context)
+
+> Self-hosted payday routing checklist for bills, statements, and transfers. Single Rust binary (`axum`, `rusqlite`, `utoipa` OpenAPI 3.1, Scalar `/docs`) serving a Svelte 5 + SvelteKit static SPA (`@sveltejs/adapter-static`).
+
+## Quickstart (Docker)
+
+```bash
+docker run -d -p 127.0.0.1:8080:8080 \
+  -v "$(pwd)/data:/app/data" \
+  -v "$HOME/kinsena-deploy/credentials/password:/run/secrets/kinsena_password:ro" \
+  -e KINSENA_PASSWORD_FILE=/run/secrets/kinsena_password \
+  ghcr.io/raquezha/kinsena:stable
+```
+
+## Build from Source
+
+```bash
+npm ci && npm run build
+cd backend && KINSENA_PASSWORD_FILE=/path/to/passphrase STATIC_DIR=../build cargo run --release
+```
+
+## Environment Variables
+
+- `KINSENA_PASSWORD_FILE` (required): Path to passphrase file (minimum 16 characters).
+- `DB_PATH` (default `data/kinsena.db`): SQLite database path.
+- `HOST` (default `127.0.0.1`, falls back to `IP`): Bind IPv4 or IPv6 address.
+- `PORT` (default `8080`): Bind port.
+- `STATIC_DIR` (default `build`): Path to static SvelteKit SPA output.
+
+## Domain & Product Rules
+
+- Integer centavos only; math expressions (`10,538.91 + 3403`) round half-up.
+- Funding cadence: `EVERY` displays as **Split monthly** (monthly total split evenly across mid-month and month-end); `BEFORE_DUE` displays as **Before due date**.
+- Open checklist order: skip, then open before done, then manual `sortOrder`, then `id`.
+- Activity feed records only: decide, skip, add item, remove item, finish, toggle done.
+- Auth: constant-time passphrase check, HTTP-only SameSite Strict session cookie stored in SQLite, 7-day expiry, rate limit after 10 failures/min.
+- API docs: `/docs` (Scalar UI) and `/openapi.json` (OpenAPI 3.1 JSON).

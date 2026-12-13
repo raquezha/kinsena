@@ -32,22 +32,9 @@ export default defineConfig({
 		expect: { requireAssertions: true },
 		coverage: {
 			provider: 'v8',
-			include: ['src/lib/domain/**', 'src/lib/server/**', 'src/lib/client/**'],
+			include: ['src/lib/domain/**'],
 			// Browser-only glue (fetch, history, runes state) is covered by the Playwright suite.
-			exclude: [
-				'src/lib/server/testing/**',
-				'src/lib/server/data/fixtures/**',
-				'src/lib/client/actions.ts',
-				'src/lib/client/api.ts',
-				'src/lib/client/brands.ts',
-				'src/lib/client/dispatch-*.ts',
-				'src/lib/client/form-fields.ts',
-				'src/lib/client/sheet-route.ts',
-				'**/*.svelte.ts',
-				'**/*.test.ts',
-				'**/index.ts',
-				'src/lib/server/data/schema.ts'
-			],
+			exclude: ['**/*.test.ts', '**/index.ts'],
 			reporter: ['text', 'text-summary', 'html'],
 			thresholds: { lines: 97, functions: 97, statements: 97, branches: 97 }
 		}

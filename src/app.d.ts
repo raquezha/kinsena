@@ -1,5 +1,3 @@
-import type { Services } from '#lib/server/container.ts';
-
 declare global {
 	const __APP_VERSION__: string;
 
@@ -7,11 +5,6 @@ declare global {
 		interface Error {
 			status: number;
 			message: string;
-		}
-		interface Locals {
-			services: Services;
-			sessionToken: string | null;
-			authenticated: boolean;
 		}
 		interface PageState {
 			sheet?: string | null;

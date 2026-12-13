@@ -1,0 +1,34 @@
+[project]
+site_name = "Kinsena"
+site_description = "A self-hosted payday routing checklist for bills, statements, and transfers."
+site_url = "https://raquezha.github.io/kinsena/"
+repo_url = "https://github.com/raquezha/kinsena"
+repo_name = "raquezha/kinsena"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Overview" = "index.md" },
+  { "Getting Started" = "getting-started.md" },
+  { "User Guide" = "guide.md" },
+  { "Deployment" = "deployment.md" },
+  { "API & Architecture" = "api.md" },
+  { "AI Docs (llms.txt)" = "llms.txt" },
+]
+
+[project.theme]
+language = "en"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "amber"
+accent = "amber"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "amber"
+accent = "amber"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
