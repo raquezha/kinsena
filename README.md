@@ -29,6 +29,10 @@
 
 ---
 
+## Why this exists
+
+Full disclosure: this is a personal, AI-assisted project ("AI slop" that I actually use every payday). I'm an Android developer by day, so I built Kinsena as a real-world playground to try out Rust (`axum`, `rusqlite`, `utoipa`), Svelte 5, Vite, and self-hosted Linux/Docker deployments.
+
 ## Highlights
 
 - **Payday routing, not bank scraping:** Plan upcoming bills ahead of payday, record money in, and route each item as Full, Min, Custom, or Skip.
