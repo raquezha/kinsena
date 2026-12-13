@@ -1,20 +1,23 @@
 # Deployment
 
-## Back up before upgrading
+## Back up your database first
 
-Always back up `data/kinsena.db` before upgrading:
+Always copy `data/kinsena.db` before upgrading to a new major release:
 
 ```bash
 cp data/kinsena.db "data/kinsena-$(date +%Y%m%d).db.bak"
 ```
 
-Database migrations in `backend/src/db/migrations.rs` run automatically in place and are additive and idempotent. Never delete `./data` to troubleshoot migrations.
+!!! note "Automatic in-place migrations"
+`backend/src/db/migrations.rs` runs additive, idempotent SQLite migrations on startup. Never delete `./data` to fix migrations.
 
-## Docker Compose with automatic updates
+## Option A: Docker Compose + Auto-Updates
 
-1. Copy `deploy/compose.yaml` and `deploy/backup.sh` into `~/kinsena-deploy/`, and place your passphrase file at `~/kinsena-deploy/credentials/password`.
-2. Copy the four systemd user units (`deploy/kinsena-update.{service,timer}` and `deploy/kinsena-backup.{service,timer}`) to `~/.config/systemd/user/`.
-3. Set `HOST_BIND` in `~/kinsena-deploy/.env` to your private VPN or LAN IPv4 (avoid `0.0.0.0` on shared networks).
+Use this if you run Kinsena on a Linux server or home box with Docker and systemd:
+
+1. Copy `deploy/compose.yaml` and `deploy/backup.sh` into `~/kinsena-deploy/`, and put your passphrase at `~/kinsena-deploy/credentials/password`.
+2. Copy the four systemd user units (`deploy/kinsena-update.{service,timer}` and `deploy/kinsena-backup.{service,timer}`) into `~/.config/systemd/user/`.
+3. Set `HOST_BIND` in `~/kinsena-deploy/.env` to your private VPN or LAN IPv4 (container port `8080` maps to host port `6123`).
 4. Enable the timers:
 
 ```bash
@@ -23,17 +26,24 @@ systemctl --user enable --now kinsena-update.timer kinsena-backup.timer
 systemctl --user start kinsena-update.service kinsena-backup.service
 ```
 
-Compose maps container port `8080` to host port `6123`. Daily backups run SQLite's online `.backup` with `PRAGMA quick_check` and retain the 14 most recent copies.
+The backup script uses SQLite's online `.backup` plus `PRAGMA quick_check` and keeps the 14 most recent snapshots.
 
-## Hardened CLI and GitHub Actions SSH deploy
+## Option B: Standalone Binary + Static SPA over SSH
 
-`npm run deploy` runs `deploy/deploy.sh` to cut a semver tag, push `main` + the tag, wait for GitHub Actions release artifacts, and deploy to any configured SSH binary host (`--target ssh`) or Docker Compose host (`--target docker`):
+You can run the compiled `kinsena-server` binary directly on any Linux host without Docker:
 
-1. Copy `.env.deploy.example` to `.env.deploy` (`chmod 600 .env.deploy`) and fill in your targets.
-2. Create a dedicated deploy SSH key (`~/.ssh/id_kinsena_deploy`) and lock it in each server's `~/.ssh/authorized_keys` using `restrict,command="..."` pointing to `deploy/gate-ssh.sh` or `deploy/gate-docker.sh`.
-3. Run `npm run deploy` (or `npm run deploy -- --dry-run` to preview).
+1. Grab `kinsena-server-linux-x86_64` from GitHub Releases (statically linked with musl, so it runs on any Linux distro) and build `build/` with `npm run build`.
+2. Use `deploy/gate-ssh.sh` as a forced-command SSH gate in `~/.ssh/authorized_keys` (`restrict,command="$HOME/kinsena-deploy-gate.sh"`) for safe automated deploys.
 
-To trigger SSH binary + static bundle deploys directly from GitHub Actions on every `v*` tag push (`deploy-ssh` in `.github/workflows/publish.yml`), configure:
+## Automated Releases (`npm run deploy` & GitHub Actions)
 
-- Repository **Variables**: `DEPLOY_SSH_HOST`, `DEPLOY_HEALTH_URL`
-- Repository **Secrets**: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
+`npm run deploy` (`deploy/deploy.sh`) runs local checks, bumps the version in `package.json` and `backend/Cargo.toml`, tags `vX.Y.Z`, and pushes to GitHub.
+
+GitHub Actions ([`.github/workflows/publish.yml`](https://github.com/raquezha/kinsena/blob/main/.github/workflows/publish.yml)) then:
+
+1. Runs lint, `svelte-check`, Vitest coverage, `cargo test`, and Playwright E2E (`verify`).
+2. Publishes the Docker image to GHCR (`publish`).
+3. Builds `kinsena-server-linux-x86_64` and creates the GitHub Release (`release`).
+4. Optionally runs `deploy-ssh` if you configure these repository settings:
+   - **Variables:** `DEPLOY_SSH_HOST`, `DEPLOY_HEALTH_URL`
+   - **Secrets:** `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`

@@ -6,6 +6,7 @@ repo_url = "https://github.com/raquezha/kinsena"
 repo_name = "raquezha/kinsena"
 docs_dir = "docs"
 site_dir = "site"
+copyright = "MIT License"
 
 nav = [
   { "Overview" = "index.md" },
@@ -18,6 +19,18 @@ nav = [
 
 [project.theme]
 language = "en"
+features = [
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.tabs",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.footer",
+  "search.suggest",
+  "search.highlight",
+  "content.code.copy",
+  "content.tabs.link",
+]
 
 [[project.theme.palette]]
 scheme = "slate"
@@ -32,3 +45,7 @@ primary = "amber"
 accent = "amber"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to dark mode"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/raquezha/kinsena"

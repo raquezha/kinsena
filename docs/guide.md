@@ -1,31 +1,52 @@
 # User Guide
 
-## Workflow
+## 1. Set up your Defaults
 
-1. **Set up Defaults:** Add destinations (accounts and billers) and recurring items under **Defaults**. Leave the amount blank when it varies. Choose how each item is funded: **Split monthly** (`EVERY`, monthly total split evenly across mid-month and month-end), mid-month, month-end, or **Before due date** (`BEFORE_DUE`). Pause any recurring item to skip future paydays, or attach a fixed-N installment plan. Icons stay **Auto** (server-side brand/keyword matching) or can be overridden in the sheet.
-2. **Plan upcoming paydays:** Kinsena creates the next mid-month and month-end paydays automatically. Add one-off items, use **Update payday** on Defaults to sync template changes, or create a custom one-off payday date.
-3. **Record money in:** When salary, 13th month, or other income arrives, record it with **Add money in**. Any entry switches the payday to routing mode. Choose **Full**, **Min**, **Custom**, or **Skip** (optionally moving skipped items to the next payday). Drag the grip on open rows to reorder priority, tick items to mark them routed (with **Undo**), or swipe left on mobile to delete.
-4. **Totals and rounding:** Amounts are stored as integer centavos, and math expressions like `10,538.91 + 3403` round half-up. Blank amounts are skipped in totals and counted in a warning note.
-5. **History and Activity:** Finish a payday to archive it as a read-only record in **History**, alongside a newest-first **Activity** feed (decide, skip, add item, remove item, finish, toggle done). You can reopen the most recent finished payday if needed.
+Open **Defaults** to add your accounts/billers (**Destinations**) and recurring items:
+
+- **Variable bills:** Leave the amount blank if an electric or credit card bill changes each month.
+- **Funding timing:**
+  - **Split monthly** (`EVERY`): Enter the monthly total; Kinsena splits it evenly across mid-month and month-end.
+  - **Before due date** (`BEFORE_DUE`): Picks the payday right before the item's due day.
+  - **Mid-month** / **Month-end**: Always lands on that half of the month.
+- **Pause or installments:** Pause any template to skip upcoming paydays, or set a fixed number of installments so it stops automatically when finished.
+- **Auto icons:** Keep icons on **Auto** for automatic brand/category matching, or pick a custom icon in the sheet.
+
+## 2. Plan before payday
+
+Kinsena automatically prepares the next mid-month and month-end paydays. You can add one-off items, change expected salary, or click **Update payday** on Defaults to sync template edits into your open payday.
+
+## 3. Route when money arrives
+
+When salary, a bonus, or side income arrives, tap **Add money in**. Recording your first entry switches the payday into routing mode:
+
+- Pick **Full**, **Min**, **Custom**, or **Skip** (with an option to move skipped items to the next payday).
+- Drag the grip handle on open cards to set your priority order.
+- Check off routed items as you pay them (with an **Undo** toast and `Ctrl+Z` / `Cmd+Z`).
+- On mobile, swipe left on an item to delete it with undo.
+
+!!! tip "Built-in math"
+You can type quick sums like `10,538.91 + 3403` directly into amount fields. All money values are stored as exact integer centavos and rounded half-up.
+
+## 4. Finish into History
+
+Once you're done, finish the payday to archive a read-only snapshot in **History**. The **Activity** feed logs key actions (decide, skip, add, remove, finish, toggle done). Finished one too early? You can reopen the most recent finished payday.
 
 ## Keyboard Shortcuts
 
-Outside text fields:
+Works anywhere outside text fields:
 
-- `1` to `4`: switch main tabs
-- `n`: add an item
-- `i`: open **Add money in**
-- `c`: open salary, note, and finish sheet
-- `Esc`: close the active sheet
-- `Ctrl+Z` / `Cmd+Z`: undo the last undoable action
-- Inside an item sheet: `F` (Full), `M` (Min), `U` (Custom), `S` (Skip)
+| Key                | Action                                                 |
+| ------------------ | ------------------------------------------------------ |
+| `1` to `4`         | Switch main tabs (Active, History, Defaults, Settings) |
+| `n`                | Add a new item                                         |
+| `i`                | Open **Add money in**                                  |
+| `c`                | Open salary, note, and finish sheet                    |
+| `Esc`              | Close the open sheet                                   |
+| `Ctrl+Z` / `Cmd+Z` | Undo the last action                                   |
+| `F`, `M`, `U`, `S` | Inside an item sheet: Full, Min, Custom, Skip          |
 
-## Install on a Phone
+## Phone Install & Privacy
 
-Kinsena includes a web app manifest and app icons. Use **Add to Home Screen** in Safari or your browser's install menu (HTTPS required for remote hosts). There is no offline cache so payment state is never stale.
-
-## Private Access
-
-- Single built-in passphrase login compared in constant time (never stored in SQLite or Git).
-- HTTP-only, SameSite Strict session cookies (`Secure` on HTTPS; plain HTTP allowed on loopback and `100.64.0.0/10` CGNAT private VPN ranges).
-- Sessions persist for 7 days in SQLite; 10 failed sign-ins within a minute trigger a temporary rate limit.
+- **Installable PWA:** Use **Add to Home Screen** on iOS or Android (requires HTTPS for remote hosts). Kinsena never caches stale payment state offline.
+- **Single-user auth:** Passphrases are checked in constant time and never stored in SQLite or Git. Sessions last 7 days in SQLite using HTTP-only, SameSite Strict cookies, with automatic rate limiting after 10 failed attempts in a minute.
