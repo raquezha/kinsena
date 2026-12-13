@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Forced-command gate for AlwaysData (~/.ssh/authorized_keys: restrict,command="$HOME/kinsena-deploy-gate.sh")
+# Forced-command gate for standalone binary + static SPA SSH hosts (~/.ssh/authorized_keys: restrict,command="$HOME/kinsena-deploy-gate.sh")
 set -euo pipefail
 
 cmd="${SSH_ORIGINAL_COMMAND:-}"

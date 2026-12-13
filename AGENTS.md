@@ -2,6 +2,10 @@
 
 Short durable rules for coding agents. Task progress stays in `.workflow/tasks/*/WORK.md`.
 
+## Open-source neutrality (Hard Rule)
+
+- Never hardcode or mention personal hostnames, server providers, network tools, or private deployment topologies in tracked files, CI workflows, scripts, or docs. Keep deployment tooling and documentation generic so any open-source user can deploy anywhere.
+
 ## Stack
 
 - Frontend: Svelte 5 + SvelteKit (`@sveltejs/adapter-static` SPA) + TypeScript. Styling uses CSS tokens in `src/lib/ui`, not Tailwind.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Forced-command gate for Linux Docker host (~/.ssh/authorized_keys: restrict,command="$HOME/kinsena-deploy/deploy-gate.sh")
+# Forced-command gate for Docker Compose SSH hosts (~/.ssh/authorized_keys: restrict,command="$HOME/kinsena-deploy/deploy-gate.sh")
 set -euo pipefail
 
 IMAGE_REPO="${KINSENA_IMAGE_REPO:-ghcr.io/raquezha/kinsena}"

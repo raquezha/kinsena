@@ -11,7 +11,7 @@ services:
       - kinsena_password
     ports:
       # Host 6123 keeps the local dev server on :8080 free.
-      # Loopback plus HOST_BIND (set your Tailscale IPv4 in ~/kinsena-deploy/.env).
+      # Loopback plus HOST_BIND (set your private VPN or LAN IPv4 in ~/kinsena-deploy/.env).
       # Do not use 0.0.0.0 on a shared LAN.
       - '127.0.0.1:6123:8080'
       - '${HOST_BIND:?Set HOST_BIND in .env}:6123:8080'

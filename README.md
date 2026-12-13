@@ -54,7 +54,7 @@ Open http://127.0.0.1:8080 (API docs at `/docs`, OpenAPI 3.1 JSON at `/openapi.j
 | `PORT`                  | `8080`            | Port to listen on                                |
 | `STATIC_DIR`            | `build`           | Directory containing the built static SPA bundle |
 
-Never set `HOST=0.0.0.0` on a machine reachable from a shared network. To reach Kinsena from your phone, bind to a private interface such as your Tailscale address, or put an authenticated HTTPS gateway (for example Tailscale Serve) in front of loopback.
+Never set `HOST=0.0.0.0` on a machine reachable from a shared network. To reach Kinsena from your phone, bind to a private VPN/mesh interface, or put an authenticated HTTPS reverse proxy in front of loopback.
 
 For Docker:
 
@@ -87,7 +87,7 @@ Kinsena ships its four-block K icon, a maskable variant, Apple touch icon, and a
 
 ## Private access
 
-There is one built-in login, with no registration or extra accounts. The passphrase never goes in the database or Git and is compared in constant time. Session cookies hold random tokens and are HTTP-only, SameSite Strict, and Secure except on loopback and Tailscale (100.64.0.0/10) addresses. Sessions last seven days and are stored in SQLite so a restart keeps you signed in; logging out revokes the session. Changing the passphrase requires a restart. Ten failed sign-ins within a minute block further attempts until that minute passes. Cross-site form posts are rejected.
+There is one built-in login, with no registration or extra accounts. The passphrase never goes in the database or Git and is compared in constant time. Session cookies hold random tokens and are HTTP-only, SameSite Strict, and Secure except on loopback and CGNAT (`100.64.0.0/10`) private VPN addresses. Sessions last seven days and are stored in SQLite so a restart keeps you signed in; logging out revokes the session. Changing the passphrase requires a restart. Ten failed sign-ins within a minute block further attempts until that minute passes. Cross-site form posts are rejected.
 
 ## Automatic home-server updates (Linux + Docker Compose)
 
@@ -110,21 +110,26 @@ systemctl --user start kinsena-update.service kinsena-backup.service
 systemctl --user status kinsena-update.service kinsena-backup.service
 ```
 
-The updater waits for the container health check and reports failure, but does not roll back on its own. The unit expects Docker at `/usr/bin/docker`. For checks after a reboot without logging in, enable lingering for that user (`loginctl enable-linger "$USER"`, which may need sudo). Compose publishes the container's port 8080 on **host 6123**, bound to loopback and to `HOST_BIND` (set `HOST_BIND=100.x.y.z` in `~/kinsena-deploy/.env` using your Tailscale IPv4). That leaves a local dev server free on `:8080`. Do not set `HOST_BIND` to `0.0.0.0` on a shared LAN.
+The updater waits for the container health check and reports failure, but does not roll back on its own. The unit expects Docker at `/usr/bin/docker`. For checks after a reboot without logging in, enable lingering for that user (`loginctl enable-linger "$USER"`, which may need sudo). Compose publishes the container's port 8080 on **host 6123**, bound to loopback and to `HOST_BIND` (set `HOST_BIND` in `~/kinsena-deploy/.env` to your private VPN or LAN IPv4). That leaves a local dev server free on `:8080`. Do not set `HOST_BIND` to `0.0.0.0` on a shared LAN.
 
 The daily backup uses SQLite's online backup and an integrity check, writing private timestamped files to `~/kinsena-deploy/backups/` and keeping the 14 most recent copies. **Those are on the same server and are not disaster recovery.** Copy them to another device and test restoring a copy. Run one manually with `sh ~/kinsena-deploy/backup.sh`.
 
 To roll back, change the Compose image to a previous `:sha-<commit>` tag and run `systemctl --user start kinsena-update.service`. Restore a backup if a release changed stored data.
 
-## Hardened CLI release and dual deploy
+## Hardened CLI release and SSH deploy
 
-`npm run deploy` runs `deploy/deploy.sh` to cut a release and update AlwaysData and a Linux Docker host without storing hostnames, Tailscale addresses, or SSH users in Git:
+`npm run deploy` runs `deploy/deploy.sh` to cut a release and update any configured SSH binary host (`--target ssh`) or Docker Compose host (`--target docker`) without storing hostnames, IPs, or SSH users in Git:
 
 1. Copy `.env.deploy.example` to `.env.deploy` (gitignored), fill in your targets, and lock permissions with `chmod 600 .env.deploy`.
-2. Protect your full-shell admin SSH keys with passphrases (`ssh-keygen -p`), create a separate dedicated deploy key (`~/.ssh/id_kinsena_deploy`), pin it for those hosts in `~/.ssh/config` with `IdentitiesOnly yes` and `ForwardAgent no`, and restrict that deploy key in each server's `~/.ssh/authorized_keys` with `restrict,command="..."` pointing to `deploy/gate-alwaysdata.sh` or `deploy/gate-linux.sh`. Because the server-side gate rejects shells, port forwarding, and arbitrary commands, the deploy key can only trigger SQLite backups, tagged `git pull`, atomic `build/` uploads, and `docker compose` updates.
+2. Protect your full-shell admin SSH keys with passphrases (`ssh-keygen -p`), create a separate dedicated deploy key (`~/.ssh/id_kinsena_deploy`), pin it for those hosts in `~/.ssh/config` with `IdentitiesOnly yes` and `ForwardAgent no`, and restrict that deploy key in each server's `~/.ssh/authorized_keys` with `restrict,command="..."` pointing to `deploy/gate-ssh.sh` or `deploy/gate-docker.sh`. Because the server-side gate rejects shells, port forwarding, and arbitrary commands, the deploy key can only trigger SQLite backups, tagged `git pull`, atomic `build/` uploads, and container/service restarts.
 3. Run `npm run deploy` in your terminal (prompts for the new `vX.Y.Z` tag) or `npm run deploy -- --yes` for scripted/agent-assisted releases.
 
-The script requires a clean tracked tree on `main` with at least one commit since the last `v*` tag, runs `lint`, `check`, and `test`, pushes `main` and the tag atomically, backs up SQLite on both hosts before updating, and verifies `HTTP 200` on each target. Use `npm run deploy -- --dry-run` to preview without changing anything.
+The script requires a clean tracked tree on `main` with at least one commit since the last `v*` tag, runs `lint`, `check`, and `test`, pushes `main` and the tag atomically, backs up SQLite on each enabled target before updating, and verifies `HTTP 200` on each target. Use `npm run deploy -- --dry-run` to preview without changing anything.
+
+To let GitHub Actions deploy over SSH automatically on every `v*` tag push (`deploy-ssh` job in `.github/workflows/publish.yml`), add:
+
+- Repository **Variables**: `DEPLOY_SSH_HOST` and `DEPLOY_HEALTH_URL`
+- Repository **Secrets**: `DEPLOY_SSH_KEY` (the restricted `~/.ssh/id_kinsena_deploy` private key) and `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan` line for the target SSH host)
 
 ## Development
 

@@ -33,7 +33,7 @@ Requires a clean tracked working tree on main, at least one commit
 since the latest v* tag, and passing checks.
 
 Options:
-  --target <all|alwaysdata|linux>  Target to deploy (default: all)
+  --target <all|ssh|docker>        Target to deploy (default: all)
   --bump <patch|minor|major>       Semver bump type (default: patch)
   --yes                            Skip interactive confirmation prompt
   --dry-run                        Validate config, show changes, and print plan
@@ -72,9 +72,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TARGET" in
-	all|alwaysdata|linux) ;;
+	all|ssh|docker) ;;
 	*)
-		echo "Invalid --target '$TARGET'. Expected: all, alwaysdata, or linux." >&2
+		echo "Invalid --target '$TARGET'. Expected: all, ssh, or docker." >&2
 		exit 1
 		;;
 esac
@@ -136,7 +136,7 @@ load_env_file() {
 			exit 1
 		fi
 		case "$key" in
-			DEPLOY_BRANCH|ALWAYSDATA_SSH_HOST|ALWAYSDATA_APP_DIR|ALWAYSDATA_DATA_DIR|ALWAYSDATA_URL|LINUX_SSH_HOST|LINUX_DEPLOY_DIR|LINUX_CONTAINER_NAME|LINUX_IMAGE|LINUX_HEALTH_URL)
+			DEPLOY_BRANCH|SSH_HOST|SSH_APP_DIR|SSH_DATA_DIR|SSH_HEALTH_URL|DOCKER_SSH_HOST|DOCKER_DEPLOY_DIR|DOCKER_CONTAINER_NAME|DOCKER_IMAGE|DOCKER_HEALTH_URL)
 				printf -v "$key" '%s' "$val"
 				;;
 			*)
@@ -162,17 +162,17 @@ validate_re() {
 
 # Leading-char rules prevent option injection (e.g. -oProxyCommand=...)
 validate_re "DEPLOY_BRANCH" "$DEPLOY_BRANCH" '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
-validate_re "ALWAYSDATA_SSH_HOST" "${ALWAYSDATA_SSH_HOST:-}" '^[A-Za-z0-9][A-Za-z0-9._@-]*$'
-validate_re "ALWAYSDATA_APP_DIR" "${ALWAYSDATA_APP_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
-validate_re "ALWAYSDATA_DATA_DIR" "${ALWAYSDATA_DATA_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
-validate_re "ALWAYSDATA_URL" "${ALWAYSDATA_URL:-}" '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
-validate_re "LINUX_SSH_HOST" "${LINUX_SSH_HOST:-}" '^[A-Za-z0-9][A-Za-z0-9._@-]*$'
-validate_re "LINUX_DEPLOY_DIR" "${LINUX_DEPLOY_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
-validate_re "LINUX_CONTAINER_NAME" "${LINUX_CONTAINER_NAME:-}" '^[A-Za-z0-9][A-Za-z0-9._-]*$'
-validate_re "LINUX_IMAGE" "${LINUX_IMAGE:-}" '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
-validate_re "LINUX_HEALTH_URL" "${LINUX_HEALTH_URL:-}" '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
+validate_re "SSH_HOST" "${SSH_HOST:-}" '^[A-Za-z0-9][A-Za-z0-9._@-]*$'
+validate_re "SSH_APP_DIR" "${SSH_APP_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
+validate_re "SSH_DATA_DIR" "${SSH_DATA_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
+validate_re "SSH_HEALTH_URL" "${SSH_HEALTH_URL:-}" '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
+validate_re "DOCKER_SSH_HOST" "${DOCKER_SSH_HOST:-}" '^[A-Za-z0-9][A-Za-z0-9._@-]*$'
+validate_re "DOCKER_DEPLOY_DIR" "${DOCKER_DEPLOY_DIR:-}" '^[A-Za-z0-9_/][A-Za-z0-9._/-]*$'
+validate_re "DOCKER_CONTAINER_NAME" "${DOCKER_CONTAINER_NAME:-}" '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+validate_re "DOCKER_IMAGE" "${DOCKER_IMAGE:-}" '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
+validate_re "DOCKER_HEALTH_URL" "${DOCKER_HEALTH_URL:-}" '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
 
-if [[ "${ALWAYSDATA_APP_DIR:-}" == *".."* || "${ALWAYSDATA_DATA_DIR:-}" == *".."* || "${LINUX_DEPLOY_DIR:-}" == *".."* ]]; then
+if [[ "${SSH_APP_DIR:-}" == *".."* || "${SSH_DATA_DIR:-}" == *".."* || "${DOCKER_DEPLOY_DIR:-}" == *".."* ]]; then
 	echo "Path traversal ('..') is not allowed in deploy directories." >&2
 	exit 1
 fi
@@ -287,9 +287,9 @@ run_cmd git push --atomic origin "$DEPLOY_BRANCH" "$release_tag"
 
 release_short_sha="$(git rev-parse --short=7 HEAD)"
 
-deploy_alwaysdata() {
-	if [[ -z "${ALWAYSDATA_SSH_HOST:-}" ]]; then
-		echo "==> Skipping AlwaysData (ALWAYSDATA_SSH_HOST is empty)"
+deploy_ssh() {
+	if [[ -z "${SSH_HOST:-}" ]]; then
+		echo "==> Skipping SSH binary host (SSH_HOST is empty)"
 		return 0
 	fi
 
@@ -306,55 +306,55 @@ deploy_alwaysdata() {
 		done
 	fi
 
-	echo "==> Building static bundle locally for AlwaysData"
+	echo "==> Building static bundle locally for SSH host"
 	run_cmd npm run build
 
-	echo "==> Backing up SQLite database on AlwaysData before update"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "backup $release_tag"
+	echo "==> Backing up SQLite database on SSH host before update"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "backup $release_tag"
 
-	echo "==> Updating repo on AlwaysData"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "update $DEPLOY_BRANCH"
+	echo "==> Updating repo on SSH host"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "update $DEPLOY_BRANCH"
 
-	echo "==> Installing Rust server binary on AlwaysData"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "install-binary $release_tag"
+	echo "==> Installing Rust server binary on SSH host"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "install-binary $release_tag"
 
-	echo "==> Uploading build/ archive atomically to AlwaysData"
+	echo "==> Uploading build/ archive atomically to SSH host"
 	if $DRY_RUN; then
-		printf '[dry-run] COPYFILE_DISABLE=1 tar -czf - -C %s/build . | ssh %s -- %s "upload-build"\n' "$ROOT_DIR" "${SSH_OPTS[*]}" "$ALWAYSDATA_SSH_HOST"
+		printf '[dry-run] COPYFILE_DISABLE=1 tar -czf - -C %s/build . | ssh %s -- %s "upload-build"\n' "$ROOT_DIR" "${SSH_OPTS[*]}" "$SSH_HOST"
 	else
-		COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR/build" . | ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "upload-build"
+		COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR/build" . | ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "upload-build"
 	fi
 
-	echo "==> Restarting AlwaysData node process and waiting for old PID to exit"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$ALWAYSDATA_SSH_HOST" "restart"
+	echo "==> Restarting remote server process and waiting for old PID to exit"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "restart"
 
-	if [[ -n "${ALWAYSDATA_URL:-}" ]]; then
-		echo "==> Verifying AlwaysData HTTP response"
+	if [[ -n "${SSH_HEALTH_URL:-}" ]]; then
+		echo "==> Verifying SSH host HTTP response"
 		if $DRY_RUN; then
-			printf '[dry-run] curl -sS -L -o /dev/null %s\n' "$ALWAYSDATA_URL"
+			printf '[dry-run] curl -sS -L -o /dev/null %s\n' "$SSH_HEALTH_URL"
 		else
 			local code
-			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L --proto '=http,https' --proto-redir '=http,https' --max-redirs 5 --max-time 20 -o /dev/null -w '%{http_code}' "$ALWAYSDATA_URL")"
-			echo "AlwaysData responded with HTTP $code"
-			[[ "$code" == "200" ]] || { echo "AlwaysData health check failed ($code)" >&2; exit 1; }
+			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L --proto '=http,https' --proto-redir '=http,https' --max-redirs 5 --max-time 20 -o /dev/null -w '%{http_code}' "$SSH_HEALTH_URL")"
+			echo "SSH host responded with HTTP $code"
+			[[ "$code" == "200" ]] || { echo "SSH host health check failed ($code)" >&2; exit 1; }
 		fi
 	fi
 }
 
-deploy_linux() {
-	if [[ -z "${LINUX_SSH_HOST:-}" ]]; then
-		echo "==> Skipping Linux host (LINUX_SSH_HOST is empty)"
+deploy_docker() {
+	if [[ -z "${DOCKER_SSH_HOST:-}" ]]; then
+		echo "==> Skipping Docker host (DOCKER_SSH_HOST is empty)"
 		return 0
 	fi
 
-	local image_repo="${LINUX_IMAGE:-}"
+	local image_repo="${DOCKER_IMAGE:-}"
 
 	if [[ -n "$image_repo" ]]; then
 		local tag="${image_repo}:${next_version}"
 		echo "==> Waiting for tagged release image $tag on GHCR (timeout ${WAIT_TIMEOUT_SEC}s)"
 		if ! $DRY_RUN; then
 			local deadline=$((SECONDS + WAIT_TIMEOUT_SEC))
-			while ! ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "pull-tag $next_version"; do
+			while ! ssh "${SSH_OPTS[@]}" -- "$DOCKER_SSH_HOST" "pull-tag $next_version"; do
 				if ((SECONDS >= deadline)); then
 					echo "Timed out waiting for $tag" >&2
 					exit 1
@@ -364,38 +364,38 @@ deploy_linux() {
 		fi
 	fi
 
-	echo "==> Backing up SQLite database on Linux host before update"
-	run_cmd ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "backup"
+	echo "==> Backing up SQLite database on Docker host before update"
+	run_cmd ssh "${SSH_OPTS[@]}" -- "$DOCKER_SSH_HOST" "backup"
 
-	echo "==> Pulling :stable and recreating container on Linux host"
+	echo "==> Pulling :stable and recreating container on Docker host"
 	if $DRY_RUN; then
-		printf '[dry-run] ssh %s -- %s "deploy"\n' "${SSH_OPTS[*]}" "$LINUX_SSH_HOST"
+		printf '[dry-run] ssh %s -- %s "deploy"\n' "${SSH_OPTS[*]}" "$DOCKER_SSH_HOST"
 	else
 		local status_line
-		status_line="$(ssh "${SSH_OPTS[@]}" -- "$LINUX_SSH_HOST" "deploy")"
+		status_line="$(ssh "${SSH_OPTS[@]}" -- "$DOCKER_SSH_HOST" "deploy")"
 		echo "$status_line"
-		[[ "$status_line" == *" healthy" ]] || { echo "Linux container is not healthy: $status_line" >&2; exit 1; }
+		[[ "$status_line" == *" healthy" ]] || { echo "Docker container is not healthy: $status_line" >&2; exit 1; }
 	fi
 
-	if [[ -n "${LINUX_HEALTH_URL:-}" ]]; then
-		echo "==> Verifying Linux HTTP response"
+	if [[ -n "${DOCKER_HEALTH_URL:-}" ]]; then
+		echo "==> Verifying Docker host HTTP response"
 		if $DRY_RUN; then
-			printf '[dry-run] curl -sS -L -o /dev/null %s\n' "$LINUX_HEALTH_URL"
+			printf '[dry-run] curl -sS -L -o /dev/null %s\n' "$DOCKER_HEALTH_URL"
 		else
 			local code
-			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L --proto '=http,https' --proto-redir '=http,https' --max-redirs 5 --max-time 20 -o /dev/null -w '%{http_code}' "$LINUX_HEALTH_URL")"
-			echo "Linux host responded with HTTP $code"
-			[[ "$code" == "200" ]] || { echo "Linux host health check failed ($code)" >&2; exit 1; }
+			code="$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && curl -sS -L --proto '=http,https' --proto-redir '=http,https' --max-redirs 5 --max-time 20 -o /dev/null -w '%{http_code}' "$DOCKER_HEALTH_URL")"
+			echo "Docker host responded with HTTP $code"
+			[[ "$code" == "200" ]] || { echo "Docker host health check failed ($code)" >&2; exit 1; }
 		fi
 	fi
 }
 
-if [[ "$TARGET" == "all" || "$TARGET" == "alwaysdata" ]]; then
-	deploy_alwaysdata
+if [[ "$TARGET" == "all" || "$TARGET" == "ssh" ]]; then
+	deploy_ssh
 fi
 
-if [[ "$TARGET" == "all" || "$TARGET" == "linux" ]]; then
-	deploy_linux
+if [[ "$TARGET" == "all" || "$TARGET" == "docker" ]]; then
+	deploy_docker
 fi
 
 echo "Released and deployed $release_tag ($release_short_sha)."
