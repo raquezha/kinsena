@@ -126,17 +126,17 @@ impl BrandCatalog {
 			if hits.len() >= limit {
 				break;
 			}
-			if key.contains(&q) || brand.label.to_lowercase().contains(&q) {
-				if seen.insert(key.clone()) {
-					hits.push(BrandSearchHit {
-						key: key.clone(),
-						name: brand.label.clone(),
-						brand_icon: ResolvedBrandIcon::Monogram {
-							label: brand.label.clone(),
-							color: format!("#{}", brand.hex.trim_start_matches('#')),
-						},
-					});
-				}
+			if (key.contains(&q) || brand.label.to_lowercase().contains(&q))
+				&& seen.insert(key.clone())
+			{
+				hits.push(BrandSearchHit {
+					key: key.clone(),
+					name: brand.label.clone(),
+					brand_icon: ResolvedBrandIcon::Monogram {
+						label: brand.label.clone(),
+						color: format!("#{}", brand.hex.trim_start_matches('#')),
+					},
+				});
 			}
 		}
 

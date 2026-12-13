@@ -43,7 +43,7 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm run test:coverage
-      - run: cd backend && cargo test && cargo build
+      - run: cd backend && cargo clippy --all-targets -- -D warnings && cargo test && cargo build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v6

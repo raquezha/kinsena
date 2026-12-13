@@ -6,20 +6,8 @@ const layouts = [
 	{ name: 'desktop', port: 4303, viewport: { width: 1440, height: 900 }, touch: false }
 ] as const;
 
-/** One DB/port per shot file so seeds and salary-in do not leak across suites. */
-const shotSuites = [
-	{ name: 'polish-shots', file: 'polish-shots.test.ts', port: 4305 },
-	{ name: 'reorder-shots', file: 'reorder-shots.test.ts', port: 4306 },
-	{ name: 'step1-shots', file: 'step1-shots.test.ts', port: 4307 },
-	{ name: 'step2-shots', file: 'step2-shots.test.ts', port: 4308 },
-	{ name: 'step3-shots', file: 'step3-shots.test.ts', port: 4309 },
-	/** Isolated DB so finishing a payday cannot pollute checklist serial suites. */
-	{ name: 'activity-e2e', file: 'activity.test.ts', port: 4310 },
-	{ name: 'money-in-shots', file: 'money-in-shots.test.ts', port: 4311 },
-	{ name: 'defaults-split-shots', file: 'defaults-split-shots.test.ts', port: 4312 },
-	{ name: 'defaults-already-paid-shots', file: 'defaults-already-paid-shots.test.ts', port: 4313 },
-	{ name: 'defaults-sync-shots', file: 'defaults-sync-shots.test.ts', port: 4314 }
-] as const;
+/** Isolated DB so finishing a payday cannot pollute checklist serial suites. */
+const shotSuites = [{ name: 'activity-e2e', file: 'activity.test.ts', port: 4310 }] as const;
 
 const shotFiles = shotSuites.map(({ file }) => `**/${file}`);
 
