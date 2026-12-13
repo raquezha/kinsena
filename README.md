@@ -37,11 +37,11 @@
 - **Exact money math:** Stores integer centavos, parses inline sums like `10,538.91 + 3403`, and logs key routing events into History.
 - **Self-hosted & private:** Single passphrase auth, constant-time verification, SQLite-backed HTTP-only sessions, and automated backups.
 
-## Screenshots
+## Preview
 
-| Mobile                                                  | Tablet                                                  | Desktop                                                   |
-| ------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------- |
-| ![Mobile Active](docs/screenshots/mobile-checklist.png) | ![Tablet Active](docs/screenshots/tablet-checklist.png) | ![Desktop Active](docs/screenshots/desktop-checklist.png) |
+<div align="center">
+  <img src="docs/screenshots/showcase.gif" alt="Kinsena across Desktop, Tablet, and Mobile" width="100%" />
+</div>
 
 ## Quickstart (Docker)
 

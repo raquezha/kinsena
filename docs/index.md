@@ -15,11 +15,7 @@ One design system adapts across phone, tablet, and desktop with zero third-party
 - **Tablet (640 px to 1100 px):** Compact side rail, wider cards, and centered dialogs.
 - **Desktop (1100 px and wider):** Full sidebar, keyboard shortcuts, and a multi-column checklist grid.
 
-| Mobile                                              | Tablet                                              | Desktop                                               |
-| --------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------- |
-| ![Mobile Active](screenshots/mobile-checklist.png)  | ![Tablet Active](screenshots/tablet-checklist.png)  | ![Desktop Active](screenshots/desktop-checklist.png)  |
-| ![Mobile Defaults](screenshots/mobile-defaults.png) | ![Tablet Defaults](screenshots/tablet-defaults.png) | ![Desktop Defaults](screenshots/desktop-defaults.png) |
-| ![Mobile History](screenshots/mobile-history.png)   | ![Tablet History](screenshots/tablet-history.png)   | ![Desktop History](screenshots/desktop-history.png)   |
+![Kinsena across Desktop, Tablet, and Mobile](screenshots/showcase.gif)
 
 ## Where to go next
 

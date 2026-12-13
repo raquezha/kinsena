@@ -8,7 +8,6 @@ const layouts = [
 
 /** One DB/port per shot file so seeds and salary-in do not leak across suites. */
 const shotSuites = [
-	{ name: 'screenshots', file: 'screenshots.test.ts', port: 4304 },
 	{ name: 'polish-shots', file: 'polish-shots.test.ts', port: 4305 },
 	{ name: 'reorder-shots', file: 'reorder-shots.test.ts', port: 4306 },
 	{ name: 'step1-shots', file: 'step1-shots.test.ts', port: 4307 },
