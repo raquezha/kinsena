@@ -110,7 +110,7 @@ test('enters routing mode, decides amounts, and marks items routed with undo', a
 
 	const resetSheet = await openItem(page, 'Electricity');
 	await resetSheet.getByRole('button', { name: 'Pay full' }).click();
-	await resetSheet.getByRole('link', { name: 'Close' }).click();
+	await expect(resetSheet).toBeHidden();
 	await expect(row(page, 'Electricity')).toContainText('₱2,450.50');
 	await expect(row(page, 'Electricity')).not.toContainText(/under full|over full/);
 });
@@ -181,6 +181,7 @@ test('finishes a payday into read-only history and reopens it', async ({ page })
 
 test('changes the currency symbol', async ({ page }) => {
 	await nav(page, 'Settings').click();
+	await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 	await page.getByRole('radio', { name: /\$ USD/ }).check();
 	await expect(page.getByRole('status')).toContainText('Currency updated');
 	await nav(page, 'Active').click();
