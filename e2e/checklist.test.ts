@@ -97,6 +97,22 @@ test('enters routing mode, decides amounts, and marks items routed with undo', a
 
 	await page.reload();
 	await expect(row(page, 'Electricity')).toContainText('₱2,450.50');
+
+	const varianceSheet = await openItem(page, 'Electricity');
+	await varianceSheet.getByRole('button', { name: 'Custom' }).click();
+	const customDialog = sheet(page, 'Custom amount');
+	await expect(customDialog).toBeVisible();
+	await customDialog.getByLabel('Amount').fill('2,000');
+	await customDialog.getByRole('button', { name: 'Save' }).click();
+	await expect(customDialog).toBeHidden();
+	await expect(row(page, 'Electricity')).toContainText('₱450.50 under full');
+	await expect(row(page, 'Rent')).not.toContainText(/under full|over full/);
+
+	const resetSheet = await openItem(page, 'Electricity');
+	await resetSheet.getByRole('button', { name: 'Pay full' }).click();
+	await resetSheet.getByRole('link', { name: 'Close' }).click();
+	await expect(row(page, 'Electricity')).toContainText('₱2,450.50');
+	await expect(row(page, 'Electricity')).not.toContainText(/under full|over full/);
 });
 
 test('rejects an invalid amount without closing the editor', async ({ page }) => {
@@ -145,6 +161,7 @@ test('finishes a payday into read-only history and reopens it', async ({ page })
 	await review.getByRole('button', { name: 'Yes, finish anyway' }).click();
 	await expect(review).toBeHidden();
 	await nav(page, 'History').click();
+	await expect(page.getByRole('button', { name: /Copy .* summary/ })).toBeVisible();
 	await page.getByRole('button', { name: 'Activity log' }).click();
 	const activity = page.getByRole('dialog', { name: 'Activity log' });
 	await expect(activity.getByText(/^Finished /).first()).toBeVisible();

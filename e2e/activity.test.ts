@@ -77,6 +77,27 @@ test('History Activity feed lists key actions only and stays screenshot-stable',
 		name: /Open statement for (November 15|October 15)/
 	});
 	await expect(openStatement).toBeVisible();
+	await page.evaluate(() => {
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: {
+				writeText: async (text: string) => {
+					(window as unknown as { __copiedReport?: string }).__copiedReport = text;
+				}
+			}
+		});
+	});
+	const copyBtn = page.getByRole('button', { name: /Copy .* summary/ }).first();
+	await expect(copyBtn).toBeVisible();
+	await copyBtn.click();
+	await expect(page.getByRole('status')).toContainText('Copied monthly summary');
+	const copied = await page.evaluate(
+		() => (window as unknown as { __copiedReport?: string }).__copiedReport ?? ''
+	);
+	expect(copied).toContain('In: ₱50,000.00');
+	expect(copied).toContain('Routed: ₱12,000.00');
+	expect(copied).toContain('Kept: ₱38,000.00');
+	expect(copied).not.toContain('NaN');
 	await expect(openStatement.getByText(/Transferred/)).toBeVisible();
 	await expect(openStatement.getByText(/Salary/)).toBeVisible();
 	await openStatement.click();

@@ -28,16 +28,11 @@
 	const kept = $derived(
 		received && summary.itemCount - summary.skippedCount === 0 && summary.salary !== null
 	);
-	function plannedRange(): string {
-		if (summary.plannedMin === summary.plannedFull) {
-			return formatMoney(summary.plannedFull, currency);
-		}
-		const min = formatMoney(summary.plannedMin, currency);
-		const full = formatMoney(summary.plannedFull, currency);
-		return `${min} – ${full}`;
-	}
-
-	const range = $derived(plannedRange());
+	const minMoney = $derived(formatMoney(summary.plannedMin, currency));
+	const fullMoney = $derived(formatMoney(summary.plannedFull, currency));
+	const range = $derived(
+		summary.plannedMin === summary.plannedFull ? fullMoney : `${minMoney} – ${fullMoney}`
+	);
 </script>
 
 <section class="wallet" aria-label="Payday summary">
@@ -66,23 +61,69 @@
 		</button>
 	</header>
 
-	<div class="hero" class:negative={(summary.leftToRoute ?? 0) < 0}>
-		{#if hidden}
-			<span class="masked" aria-label="Amount hidden">••••••</span>
-		{:else if !received && summary.salary === null}
-			<span class="not-set">Not set</span>
-		{:else}
-			<Amount
-				cents={received ? (summary.leftToRoute ?? summary.salary ?? 0) : (summary.salary ?? 0)}
-				{currency}
-				size="hero"
-			/>
-		{/if}
-	</div>
+	<div class="summary-body">
+		<div class="primary">
+			<div class="hero" class:negative={(summary.leftToRoute ?? 0) < 0}>
+				{#if hidden}
+					<span class="masked" aria-label="Amount hidden">••••••</span>
+				{:else if !received && summary.salary === null}
+					<span class="not-set">Not set</span>
+				{:else}
+					<Amount
+						cents={received ? (summary.leftToRoute ?? summary.salary ?? 0) : (summary.salary ?? 0)}
+						{currency}
+						size="hero"
+					/>
+				{/if}
+			</div>
 
-	{#if received}
-		<MoneyInBreakdown {payday} {incomes} {currency} {hidden} />
-	{/if}
+			{#if received}
+				<MoneyInBreakdown {payday} {incomes} {currency} {hidden} />
+			{/if}
+		</div>
+
+		<dl class="stats">
+			<div>
+				<dt>{received ? 'Money in' : 'Salary'}</dt>
+				<dd>
+					{#if hidden}
+						<span class="masked-stat">••••••</span>
+					{:else if summary.salary !== null}
+						<Amount cents={summary.salary} {currency} />
+					{:else}
+						<span class="muted">Not set</span>
+					{/if}
+				</dd>
+			</div>
+			<div class="stat-planned">
+				<dt>Planned</dt>
+				<dd class="tabular">
+					{#if hidden}
+						<span class="masked-stat">••••••</span>
+					{:else}
+						{range}
+					{/if}
+				</dd>
+			</div>
+			<div>
+				<dt>Routed</dt>
+				<dd>
+					{#if hidden}
+						<span class="masked-stat">••••••</span>
+					{:else}
+						<Amount cents={summary.routed} {currency} />
+					{/if}
+				</dd>
+			</div>
+			<div>
+				<dt>Progress</dt>
+				<dd class="tabular">
+					{summary.doneCount} of {summary.itemCount}
+					<span class="sub-stat">{remaining} remaining</span>
+				</dd>
+			</div>
+		</dl>
+	</div>
 
 	<div
 		class="progress"
@@ -94,49 +135,6 @@
 	>
 		<span style:transform="scaleX({Math.min(progress, 1)})"></span>
 	</div>
-
-	<dl class="stats">
-		<div>
-			<dt>{received ? 'Money in' : 'Salary'}</dt>
-			<dd>
-				{#if hidden}
-					<span class="masked-stat">••••••</span>
-				{:else if summary.salary !== null}
-					<Amount cents={summary.salary} {currency} />
-				{:else}
-					<span class="muted">Not set</span>
-				{/if}
-			</dd>
-		</div>
-		<div class="stat-planned">
-			<dt>Planned</dt>
-			<dd class="tabular">
-				{#if hidden}
-					<span class="masked-stat">••••••</span>
-				{:else}
-					{range}
-				{/if}
-			</dd>
-		</div>
-		<div>
-			<dt>Routed</dt>
-			<dd>
-				{#if hidden}
-					<span class="masked-stat">••••••</span>
-				{:else}
-					<Amount cents={summary.routed} {currency} />
-				{/if}
-			</dd>
-		</div>
-		<div>
-			<dt>Done</dt>
-			<dd class="tabular">{summary.doneCount} of {summary.itemCount}</dd>
-		</div>
-		<div>
-			<dt>Remaining</dt>
-			<dd class="tabular">{remaining} {remaining === 1 ? 'item' : 'items'}</dd>
-		</div>
-	</dl>
 
 	{#if summary.missingCount > 0}
 		<p class="warning" role="note">
@@ -227,6 +225,17 @@
 		text-transform: uppercase;
 	}
 
+	.summary-body {
+		display: grid;
+		gap: var(--space-4);
+	}
+
+	.primary {
+		display: grid;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+
 	.hero {
 		font-size: clamp(2rem, 6vw, 2.75rem);
 		line-height: 1.05;
@@ -259,15 +268,16 @@
 
 	.stats {
 		display: grid;
-		grid-template-columns: repeat(2, 1fr);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-3) var(--space-4);
 		margin: 0;
 	}
 
-	@media (max-width: 639.98px) {
-		.stat-planned {
-			grid-column: span 2;
-		}
+	.sub-stat {
+		display: block;
+		color: var(--text-dim);
+		font-size: var(--text-xs);
+		font-weight: 500;
 	}
 
 	dt {
@@ -299,10 +309,21 @@
 
 	@media (min-width: 640px) {
 		.stats {
-			display: flex;
-			flex-wrap: wrap;
-			justify-content: space-between;
-			gap: var(--space-4) var(--space-6);
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: var(--space-4) var(--space-5);
+		}
+	}
+
+	@media (min-width: 900px) {
+		.summary-body {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			gap: var(--space-6);
+		}
+
+		.stats {
+			padding-left: var(--space-6);
+			border-left: 1px solid var(--border-subtle);
 		}
 	}
 </style>

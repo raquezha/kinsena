@@ -5,9 +5,10 @@
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
 	import { isRoutedDecision } from '../../domain/decision.ts';
-	import { hasKnownAmount, type Destination, type RouteItem } from '../../domain/models.ts';
+	import type { Destination, RouteItem } from '../../domain/models.ts';
 	import { formatMoney } from '../../domain/money.ts';
 	import { getRecurringIcon } from '../../domain/recurring-icon.ts';
+	import { formatRouteVariance, resolveCardAmount } from '../../domain/variance.ts';
 	import type { IconName } from '../icons/paths.ts';
 	import Icon from '../icons/Icon.svelte';
 	import BrandMark from '../defaults/BrandMark.svelte';
@@ -38,13 +39,7 @@
 
 	const brandIcon = $derived(item.resolvedBrandIcon ?? null);
 	const categoryIcon = $derived(getRecurringIcon(item.name, destination?.kind, item.icon));
-	const amount = $derived(
-		item.decision === 'PENDING' || item.decision === 'SKIPPED'
-			? hasKnownAmount(item)
-				? item.fullAmount
-				: null
-			: item.chosenAmount
-	);
+	const amount = $derived(resolveCardAmount(item));
 	const metaLabel = $derived.by(() => {
 		const parts: string[] = [];
 		if (item.dueDate) parts.push(`Due ${formatShortDate(item.dueDate)}`);
@@ -54,6 +49,7 @@
 	});
 	const pillColor = $derived(destination?.brandIcon?.color ?? null);
 	const showMore = $derived(routing && !item.isDone);
+	const variance = $derived(formatRouteVariance(item, currency));
 </script>
 
 <div class="top">
@@ -130,7 +126,10 @@
 			<span class="dest-empty">Unassigned</span>
 		{/if}
 		{#if amount !== null}
-			<span class="amount tabular">{formatMoney(amount, currency)}</span>
+			<span class="amount-stack">
+				<span class="amount tabular">{formatMoney(amount, currency)}</span>
+				{#if variance}<span class="variance tabular">{variance}</span>{/if}
+			</span>
 		{:else}
 			<span class="amount missing">Set amount</span>
 		{/if}
@@ -165,14 +164,17 @@
 		color: var(--accent);
 		transform: scale(0.88);
 	}
+	.identity,
+	.body {
+		color: inherit;
+		text-decoration: none;
+	}
 	.identity {
 		display: flex;
 		align-items: flex-start;
 		gap: 0.625rem;
 		min-width: 0;
 		flex: 1;
-		color: inherit;
-		text-decoration: none;
 	}
 	.glyph {
 		display: inline-flex;
@@ -195,20 +197,21 @@
 		display: grid;
 		gap: 0.125rem;
 	}
-	.name {
-		font-size: 0.9375rem;
-		font-weight: 650;
-		color: var(--text);
+	.name,
+	.meta,
+	.dest {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	.name {
+		font-size: 0.9375rem;
+		font-weight: 650;
+		color: var(--text);
+	}
 	.meta {
 		color: var(--text-muted);
 		font-size: 0.75rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.actions {
 		display: flex;
@@ -250,8 +253,6 @@
 	.body {
 		display: flex;
 		flex-direction: column;
-		color: inherit;
-		text-decoration: none;
 		margin-top: auto;
 	}
 	.bottom {
@@ -281,16 +282,20 @@
 	.arrow {
 		flex-shrink: 0;
 	}
-	.dest {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.amount {
+	.amount-stack {
+		display: grid;
+		justify-items: end;
 		flex-shrink: 0;
 		margin-left: auto;
+	}
+	.amount {
 		font-size: 0.9375rem;
 		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.variance {
+		font-size: 0.6875rem;
+		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 	}
 	.amount.missing {

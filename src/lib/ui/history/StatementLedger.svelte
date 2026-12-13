@@ -3,9 +3,11 @@
 	import { FormState } from '../../client/form-state.svelte.ts';
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
+	import { isRoutedDecision } from '../../domain/decision.ts';
 	import { hasKnownAmount, type Destination } from '../../domain/models.ts';
 	import { formatMoney } from '../../domain/money.ts';
 	import type { PaydayView } from '../../domain/summary.ts';
+	import { formatRouteVariance } from '../../domain/variance.ts';
 	import { formatCycleDate } from '../checklist/dates.ts';
 	import BrandMark from '../defaults/BrandMark.svelte';
 	import Icon from '../icons/Icon.svelte';
@@ -80,10 +82,18 @@
 						<span class="dest muted">→ No destination</span>
 					{/if}
 				</span>
-				<span class="amt tabular">
-					{hasKnownAmount(item)
-						? formatMoney(item.chosenAmount || item.fullAmount, currency)
-						: 'No amount'}
+				<span class="amt-stack">
+					<span class="amt tabular">
+						{hasKnownAmount(item)
+							? formatMoney(
+									isRoutedDecision(item.decision) ? item.chosenAmount : item.fullAmount,
+									currency
+								)
+							: 'No amount'}
+					</span>
+					{#if formatRouteVariance(item, currency)}
+						<span class="variance tabular">{formatRouteVariance(item, currency)}</span>
+					{/if}
 				</span>
 			</li>
 		{/each}
@@ -262,9 +272,21 @@
 		flex-shrink: 0;
 	}
 
+	.amt-stack {
+		display: grid;
+		justify-items: end;
+		flex-shrink: 0;
+	}
+
 	.amt {
 		flex-shrink: 0;
 		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.variance {
+		font-size: 0.6875rem;
+		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 	}
 </style>
