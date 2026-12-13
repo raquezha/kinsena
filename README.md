@@ -31,7 +31,7 @@
 
 ## Why this exists
 
-Full disclosure: this is a personal, AI-assisted project ("AI slop" that I actually use every payday). I'm an Android developer by day, so I built Kinsena as a real-world playground to try out Rust (`axum`, `rusqlite`, `utoipa`), Svelte 5, Vite, and self-hosted Linux/Docker deployments.
+Full disclosure: this is a personal, AI-assisted project ("AI slop" that I actually use every payday). I'm an Android developer by day, so I use Kinsena as a sandbox to wreak a little havoc, let the AI do its thing, read what it writes, and learn new tech along the way (Rust, `axum`, `rusqlite`, `utoipa`, Svelte 5, Vite, and self-hosted Linux/Docker). It's not every day you can turn a random idea into a real app you rely on twice a month.
 
 ## Highlights
 
