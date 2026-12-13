@@ -1,9 +1,4 @@
 <div align="center">
-  <img src="static/icon.svg" width="84" height="84" alt="Kinsena logo" />
-  <h1>Kinsena</h1>
-  <p><strong>Kinsenas na. Sahod na. Saan mapupunta ang pera?</strong></p>
-  <p>A self-hosted payday routing checklist for bills, statements, and transfers.<br />Single Rust binary (<code>axum</code> + <code>rusqlite</code> + Scalar OpenAPI) serving a Svelte 5 static SPA.</p>
-
   <p>
     <a href="https://github.com/raquezha/kinsena/actions/workflows/publish.yml"><img src="https://github.com/raquezha/kinsena/actions/workflows/publish.yml/badge.svg" alt="Publish image CI" /></a>
     <a href="https://github.com/raquezha/kinsena/actions/workflows/docs.yml"><img src="https://github.com/raquezha/kinsena/actions/workflows/docs.yml/badge.svg" alt="Deploy Docs" /></a>
@@ -13,6 +8,11 @@
     <img src="https://img.shields.io/badge/svelte-5-ff3e00?logo=svelte&logoColor=white" alt="Svelte 5" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" /></a>
   </p>
+
+  <img src="static/icon.svg" width="84" height="84" alt="Kinsena logo" />
+  <h1>Kinsena</h1>
+  <p><strong>Kinsenas na. Sahod na. Saan mapupunta ang pera?</strong></p>
+  <p>A self-hosted payday routing checklist for bills, statements, and transfers.<br />Single Rust binary (<code>axum</code> + <code>rusqlite</code> + Scalar OpenAPI) serving a Svelte 5 static SPA.</p>
 
   <p>
     <a href="https://raquezha.github.io/kinsena/">Documentation</a>
