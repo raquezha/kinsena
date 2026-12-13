@@ -13,12 +13,34 @@
 		currency: CurrencyCode;
 	} = $props();
 
+	function fallbackCopy(text: string): boolean {
+		const area = document.createElement('textarea');
+		area.value = text;
+		area.setAttribute('readonly', '');
+		area.style.position = 'fixed';
+		area.style.opacity = '0';
+		document.body.appendChild(area);
+		area.select();
+		area.setSelectionRange(0, area.value.length);
+		const copied = document.execCommand('copy');
+		document.body.removeChild(area);
+		return copied;
+	}
+
 	async function copySummary() {
+		const text = formatMonthlyReportText(rollup, currency);
 		try {
-			const text = formatMonthlyReportText(rollup, currency);
-			await navigator.clipboard.writeText(text);
-			toasts.show('Copied monthly summary');
+			if (navigator.clipboard?.writeText) {
+				await navigator.clipboard.writeText(text);
+				toasts.show('Copied monthly summary');
+				return;
+			}
 		} catch {
+			// Fall through to execCommand copy for non-HTTPS origins.
+		}
+		if (fallbackCopy(text)) {
+			toasts.show('Copied monthly summary');
+		} else {
 			toasts.error('Could not copy monthly summary');
 		}
 	}

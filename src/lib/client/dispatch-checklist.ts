@@ -209,6 +209,10 @@ export const checklistActions: Record<string, ActionHandler> = {
 		await api.post(`/api/v1/paydays/${num(fd, 'paydayId')}/finish`);
 		return ok();
 	},
+	'/:deletePayday': async (fd) => {
+		await api.del(`/api/v1/paydays/${num(fd, 'paydayId')}`);
+		return ok();
+	},
 	'/:other': addPayday,
 	'/:addPayday': addPayday
 };

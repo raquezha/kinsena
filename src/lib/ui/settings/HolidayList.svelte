@@ -3,19 +3,33 @@
 	import { FormState } from '../../client/form-state.svelte.ts';
 	import { formatPaydayTitle } from '../../domain/calendar.ts';
 	import type { Holiday } from '../../domain/models.ts';
-	import { HOLIDAY_KINDS } from '../../domain/pay-rule.ts';
+	import { DEFAULT_PAY_RULE, HOLIDAY_KINDS, type PayRule } from '../../domain/pay-rule.ts';
 	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
 
-	let { holidays }: { holidays: Holiday[] } = $props();
+	let {
+		holidays,
+		payRule = DEFAULT_PAY_RULE
+	}: {
+		holidays: Holiday[];
+		payRule?: PayRule;
+	} = $props();
 
 	const add = new FormState();
+	const enabledKinds = $derived(
+		HOLIDAY_KINDS.filter((kind) =>
+			kind === 'NATIONAL' ? payRule.includeNationalHolidays : payRule.includeLocalHolidays
+		)
+	);
+	const visibleHolidays = $derived(
+		holidays.filter((holiday) => enabledKinds.includes(holiday.kind))
+	);
 	const grouped = $derived.by(() => {
-		const years = [...new Set(holidays.map((holiday) => Number(holiday.date.slice(0, 4))))].sort(
-			(left, right) => left - right
-		);
+		const years = [
+			...new Set(visibleHolidays.map((holiday) => Number(holiday.date.slice(0, 4))))
+		].sort((left, right) => left - right);
 		return years.map((year) => ({
 			year,
-			rows: holidays.filter((holiday) => Number(holiday.date.slice(0, 4)) === year)
+			rows: visibleHolidays.filter((holiday) => Number(holiday.date.slice(0, 4)) === year)
 		}));
 	});
 </script>
@@ -42,21 +56,25 @@
 			<span>Name</span>
 			<input class="input" name="name" maxlength="128" required />
 		</label>
-		<ChoiceGroup
-			name="kind"
-			legend="Kind"
-			value="LOCAL"
-			options={HOLIDAY_KINDS.map((kind) => ({
-				value: kind,
-				label: kind === 'LOCAL' ? 'Local' : 'National'
-			}))}
-		/>
+		{#if enabledKinds.length > 1}
+			<ChoiceGroup
+				name="kind"
+				legend="Kind"
+				value={enabledKinds.includes('LOCAL') ? 'LOCAL' : (enabledKinds[0] ?? 'LOCAL')}
+				options={enabledKinds.map((kind) => ({
+					value: kind,
+					label: kind === 'LOCAL' ? 'Local' : 'National'
+				}))}
+			/>
+		{:else if enabledKinds[0]}
+			<input type="hidden" name="kind" value={enabledKinds[0]} />
+		{/if}
 		<button class="button primary" type="submit" disabled={add.busy}>Add holiday</button>
 		{#if add.error}<p class="form-error" role="alert">{add.error}</p>{/if}
 	</form>
 
-	{#each grouped as group, index (group.year)}
-		<details class="year-group" open={index === 0}>
+	{#each grouped as group (group.year)}
+		<details class="year-group">
 			<summary class="year-summary">
 				<span>{group.year}</span>
 				<span class="year-count">{group.rows.length} holidays</span>

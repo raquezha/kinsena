@@ -3,106 +3,106 @@ pub mod models;
 use crate::auth::now_ms;
 use crate::db::Db;
 use crate::domain::{
-	parse_amount, parse_iso_date, parse_optional_amount, shift_pay_date, split_every_amount,
-	Decision, DestinationKind, FundFrom, HolidayKind, IncomeSource, PayRule, PaydayCadence,
+    Decision, DestinationKind, FundFrom, HolidayKind, IncomeSource, PayRule, PaydayCadence,
+    parse_amount, parse_iso_date, parse_optional_amount, shift_pay_date, split_every_amount,
 };
 use crate::error::AppError;
 use chrono::{Datelike, NaiveDate};
 use models::*;
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
 
 fn map_err(e: impl std::fmt::Display) -> AppError {
-	AppError::internal(e.to_string())
+    AppError::internal(e.to_string())
 }
 
 fn record_activity(
-	conn: &Connection,
-	action: &str,
-	payday_id: Option<i64>,
-	entity_type: &str,
-	entity_id: Option<i64>,
-	summary: &str,
+    conn: &Connection,
+    action: &str,
+    payday_id: Option<i64>,
+    entity_type: &str,
+    entity_id: Option<i64>,
+    summary: &str,
 ) -> Result<(), rusqlite::Error> {
-	conn.execute(
+    conn.execute(
 		"INSERT INTO activity_events (created_at, action, payday_id, entity_type, entity_id, summary) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
 		params![now_ms(), action, payday_id, entity_type, entity_id, summary],
 	)?;
-	Ok(())
+    Ok(())
 }
 
 fn row_to_payday(row: &Row<'_>) -> Result<Payday, rusqlite::Error> {
-	Ok(Payday {
-		id: row.get(0)?,
-		title: row.get(1)?,
-		cadence: PaydayCadence::from_db(&row.get::<_, String>(2)?),
-		scheduled_date: row.get(3)?,
-		pay_date: row.get(4)?,
-		expected_amount: row.get(5)?,
-		received_amount: row.get(6)?,
-		received_at: row.get(7)?,
-		note: row.get(8)?,
-		is_closed: row.get::<_, i64>(9)? != 0,
-		created_at: row.get(10)?,
-	})
+    Ok(Payday {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        cadence: PaydayCadence::from_db(&row.get::<_, String>(2)?),
+        scheduled_date: row.get(3)?,
+        pay_date: row.get(4)?,
+        expected_amount: row.get(5)?,
+        received_amount: row.get(6)?,
+        received_at: row.get(7)?,
+        note: row.get(8)?,
+        is_closed: row.get::<_, i64>(9)? != 0,
+        created_at: row.get(10)?,
+    })
 }
 
 fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
-	Ok(RouteItem {
-		id: row.get(0)?,
-		payday_id: row.get(1)?,
-		destination_id: row.get(2)?,
-		name: row.get(3)?,
-		full_amount: row.get(4)?,
-		full_amount_expr: row.get(5)?,
-		minimum_amount: row.get(6)?,
-		chosen_amount: row.get(7)?,
-		decision: Decision::from_db(&row.get::<_, String>(8)?),
-		decision_reason: row.get(9)?,
-		due_date: row.get(10)?,
-		is_done: row.get::<_, i64>(11)? != 0,
-		sort_order: row.get(12)?,
-		template_id: row.get(13)?,
-		icon: row.get(14)?,
-	})
+    Ok(RouteItem {
+        id: row.get(0)?,
+        payday_id: row.get(1)?,
+        destination_id: row.get(2)?,
+        name: row.get(3)?,
+        full_amount: row.get(4)?,
+        full_amount_expr: row.get(5)?,
+        minimum_amount: row.get(6)?,
+        chosen_amount: row.get(7)?,
+        decision: Decision::from_db(&row.get::<_, String>(8)?),
+        decision_reason: row.get(9)?,
+        due_date: row.get(10)?,
+        is_done: row.get::<_, i64>(11)? != 0,
+        sort_order: row.get(12)?,
+        template_id: row.get(13)?,
+        icon: row.get(14)?,
+    })
 }
 
 fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySummary {
-	let money_in: i64 = incomes.iter().map(|i| i.amount).sum();
-	let mut planned: i64 = 0;
-	let mut routed: i64 = 0;
-	let mut done_count = 0usize;
-	let mut open_count = 0usize;
-	let mut blank_count = 0usize;
+    let money_in: i64 = incomes.iter().map(|i| i.amount).sum();
+    let mut planned: i64 = 0;
+    let mut routed: i64 = 0;
+    let mut done_count = 0usize;
+    let mut open_count = 0usize;
+    let mut blank_count = 0usize;
 
-	for item in items {
-		if item.decision != Decision::Skipped {
-			if item.full_amount == 0 && item.full_amount_expr.as_deref().unwrap_or("").is_empty() {
-				blank_count += 1;
-			}
-			planned += item.full_amount;
-			routed += item.chosen_amount;
-			if item.is_done {
-				done_count += 1;
-			} else {
-				open_count += 1;
-			}
-		}
-	}
+    for item in items {
+        if item.decision != Decision::Skipped {
+            if item.full_amount == 0 && item.full_amount_expr.as_deref().unwrap_or("").is_empty() {
+                blank_count += 1;
+            }
+            planned += item.full_amount;
+            routed += item.chosen_amount;
+            if item.is_done {
+                done_count += 1;
+            } else {
+                open_count += 1;
+            }
+        }
+    }
 
-	PaydaySummary {
-		money_in,
-		planned,
-		routed,
-		left_to_route: money_in - routed,
-		done_count,
-		open_count,
-		blank_count,
-	}
+    PaydaySummary {
+        money_in,
+        planned,
+        routed,
+        left_to_route: money_in - routed,
+        done_count,
+        open_count,
+        blank_count,
+    }
 }
 
 pub fn list_paydays(db: &Db, closed: Option<bool>) -> Result<Vec<Payday>, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let sql = match closed {
 			Some(true) => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE is_closed = 1 ORDER BY pay_date DESC, id DESC",
 			Some(false) => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE is_closed = 0 ORDER BY pay_date ASC, id ASC",
@@ -120,7 +120,7 @@ pub fn list_paydays(db: &Db, closed: Option<bool>) -> Result<Vec<Payday>, AppErr
 }
 
 pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let payday = conn
 			.query_row(
 				"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE id = ?1",
@@ -182,25 +182,29 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 }
 
 pub fn create_payday(db: &Db, input: CreatePaydayInput) -> Result<Payday, AppError> {
-	let title = input.title.trim().to_string();
-	if title.is_empty() {
-		return Err(AppError::bad_request("Title is required"));
-	}
-	let scheduled = parse_iso_date(&input.scheduled_date).map_err(AppError::bad_request)?;
-	let pay_date = match input.pay_date.as_deref() {
-		Some(d) if !d.trim().is_empty() => parse_iso_date(d).map_err(AppError::bad_request)?,
-		_ => {
-			let settings = get_settings(db)?;
-			let holidays_map = load_holiday_map(db)?;
-			let overrides_map = load_override_map(db)?;
-			shift_pay_date(scheduled, &settings.pay_rule, &holidays_map, &overrides_map)
-		}
-	};
-	let expected = parse_optional_amount(input.expected_amount.as_deref()).map_err(AppError::bad_request)?;
-	let note = input.note.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-	let now = now_ms();
+    let title = input.title.trim().to_string();
+    if title.is_empty() {
+        return Err(AppError::bad_request("Title is required"));
+    }
+    let scheduled = parse_iso_date(&input.scheduled_date).map_err(AppError::bad_request)?;
+    let pay_date = match input.pay_date.as_deref() {
+        Some(d) if !d.trim().is_empty() => parse_iso_date(d).map_err(AppError::bad_request)?,
+        _ => {
+            let settings = get_settings(db)?;
+            let holidays_map = load_holiday_map(db)?;
+            let overrides_map = load_override_map(db)?;
+            shift_pay_date(scheduled, &settings.pay_rule, &holidays_map, &overrides_map)
+        }
+    };
+    let expected =
+        parse_optional_amount(input.expected_amount.as_deref()).map_err(AppError::bad_request)?;
+    let note = input
+        .note
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let now = now_ms();
 
-	let id = db
+    let id = db
 		.with_conn(|conn| {
 			conn.execute(
 				"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, note, is_closed, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
@@ -227,25 +231,100 @@ pub fn create_payday(db: &Db, input: CreatePaydayInput) -> Result<Payday, AppErr
 			}
 		})?;
 
-	Ok(get_payday_detail(db, id)?.payday)
+    Ok(get_payday_detail(db, id)?.payday)
 }
 
-pub fn add_income(db: &Db, payday_id: i64, input: AddIncomeInput) -> Result<PaydayDetail, AppError> {
-	let parsed = parse_amount(Some(&input.amount)).map_err(AppError::bad_request)?;
-	if parsed.cents <= 0 {
-		return Err(AppError::bad_request("Enter an amount greater than zero"));
-	}
-	let received_at = match input.received_at.as_deref() {
-		Some(d) if !d.trim().is_empty() => {
-			parse_iso_date(d).map_err(AppError::bad_request)?;
-			d.trim().to_string()
-		}
-		_ => chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string(),
-	};
-	let note = input.note.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-	let now = now_ms();
-
+pub fn delete_payday(db: &Db, id: i64) -> Result<(), AppError> {
 	db.with_conn(|conn| {
+		let tx = conn.transaction().map_err(|e| e.to_string())?;
+		let meta: Option<(String, i64)> = tx
+			.query_row("SELECT cadence, is_closed FROM paydays WHERE id = ?1", [id], |r| {
+				Ok((r.get(0)?, r.get(1)?))
+			})
+			.optional()
+			.map_err(|e| e.to_string())?;
+		let (cadence, is_closed) = match meta {
+			None => return Err("NOT_FOUND".to_string()),
+			Some(row) => row,
+		};
+		if is_closed != 0 {
+			return Err("CLOSED".to_string());
+		}
+		if cadence != "OTHER" {
+			return Err("NOT_CUSTOM".to_string());
+		}
+
+		let template_ids: Vec<i64> = {
+			let mut stmt = tx
+				.prepare("SELECT template_id FROM route_items WHERE payday_id = ?1 AND is_done = 1 AND template_id IS NOT NULL")
+				.map_err(|e| e.to_string())?;
+			let rows = stmt
+				.query_map([id], |r| r.get(0))
+				.map_err(|e| e.to_string())?;
+			let mut ids = Vec::new();
+			for row in rows {
+				ids.push(row.map_err(|e| e.to_string())?);
+			}
+			ids
+		};
+		for tid in template_ids {
+			tx.execute(
+				"UPDATE template_items SET installments_completed = MAX(0, installments_completed - 1) WHERE id = ?1",
+				[tid],
+			)
+			.map_err(|e| e.to_string())?;
+		}
+
+		tx.execute("DELETE FROM activity_events WHERE payday_id = ?1", [id])
+			.map_err(|e| e.to_string())?;
+		tx.execute("DELETE FROM payday_incomes WHERE payday_id = ?1", [id])
+			.map_err(|e| e.to_string())?;
+		tx.execute("DELETE FROM route_items WHERE payday_id = ?1", [id])
+			.map_err(|e| e.to_string())?;
+		tx.execute("DELETE FROM paydays WHERE id = ?1", [id])
+			.map_err(|e| e.to_string())?;
+		tx.commit().map_err(|e| e.to_string())?;
+		Ok(())
+	})
+	.map_err(|e| {
+		if e == "NOT_FOUND" {
+			AppError::not_found("Payday not found")
+		} else if e == "CLOSED" {
+			AppError::bad_request("Reopen this payday before deleting it")
+		} else if e == "NOT_CUSTOM" {
+			AppError::bad_request("Only one-off custom paydays can be deleted")
+		} else {
+			AppError::internal(e)
+		}
+	})
+}
+
+pub fn add_income(
+    db: &Db,
+    payday_id: i64,
+    input: AddIncomeInput,
+) -> Result<PaydayDetail, AppError> {
+    let parsed = parse_amount(Some(&input.amount)).map_err(AppError::bad_request)?;
+    if parsed.cents <= 0 {
+        return Err(AppError::bad_request("Enter an amount greater than zero"));
+    }
+    let received_at = match input.received_at.as_deref() {
+        Some(d) if !d.trim().is_empty() => {
+            parse_iso_date(d).map_err(AppError::bad_request)?;
+            d.trim().to_string()
+        }
+        _ => chrono::Utc::now()
+            .date_naive()
+            .format("%Y-%m-%d")
+            .to_string(),
+    };
+    let note = input
+        .note
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let now = now_ms();
+
+    db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let is_closed: Option<i64> = tx
 			.query_row("SELECT is_closed FROM paydays WHERE id = ?1", [payday_id], |r| r.get(0))
@@ -282,30 +361,35 @@ pub fn add_income(db: &Db, payday_id: i64, input: AddIncomeInput) -> Result<Payd
 		}
 	})?;
 
-	get_payday_detail(db, payday_id)
+    get_payday_detail(db, payday_id)
 }
 
-pub fn add_route_item(db: &Db, payday_id: i64, input: CreateRouteItemInput) -> Result<RouteItem, AppError> {
-	let name = input.name.trim().to_string();
-	if name.is_empty() {
-		return Err(AppError::bad_request("Item name is required"));
-	}
-	let parsed_full = parse_amount(input.full_amount.as_deref()).map_err(AppError::bad_request)?;
-	let min_amount = parse_optional_amount(input.minimum_amount.as_deref()).map_err(AppError::bad_request)?;
-	let due_date = match input.due_date.as_deref() {
-		Some(d) if !d.trim().is_empty() => {
-			parse_iso_date(d).map_err(AppError::bad_request)?;
-			Some(d.trim().to_string())
-		}
-		_ => None,
-	};
-	let expr = if parsed_full.expression.is_empty() {
-		None
-	} else {
-		Some(parsed_full.expression)
-	};
+pub fn add_route_item(
+    db: &Db,
+    payday_id: i64,
+    input: CreateRouteItemInput,
+) -> Result<RouteItem, AppError> {
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::bad_request("Item name is required"));
+    }
+    let parsed_full = parse_amount(input.full_amount.as_deref()).map_err(AppError::bad_request)?;
+    let min_amount =
+        parse_optional_amount(input.minimum_amount.as_deref()).map_err(AppError::bad_request)?;
+    let due_date = match input.due_date.as_deref() {
+        Some(d) if !d.trim().is_empty() => {
+            parse_iso_date(d).map_err(AppError::bad_request)?;
+            Some(d.trim().to_string())
+        }
+        _ => None,
+    };
+    let expr = if parsed_full.expression.is_empty() {
+        None
+    } else {
+        Some(parsed_full.expression)
+    };
 
-	let id = db
+    let id = db
 		.with_conn(|conn| {
 			let tx = conn.transaction().map_err(|e| e.to_string())?;
 			let is_closed: Option<i64> = tx
@@ -363,7 +447,7 @@ pub fn add_route_item(db: &Db, payday_id: i64, input: CreateRouteItemInput) -> R
 			}
 		})?;
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		conn.query_row(
 			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
 			[id],
@@ -374,26 +458,31 @@ pub fn add_route_item(db: &Db, payday_id: i64, input: CreateRouteItemInput) -> R
 	.map_err(map_err)
 }
 
-pub fn decide_route_item(db: &Db, item_id: i64, input: DecideItemInput) -> Result<RouteItem, AppError> {
-	let custom = parse_optional_amount(input.custom_amount.as_deref()).map_err(AppError::bad_request)?;
-	let move_to_next = input.move_to_next.unwrap_or(false) && input.decision == Decision::Skipped;
-	let settings = if move_to_next {
-		Some(get_settings(db)?)
-	} else {
-		None
-	};
-	let holidays_map = if move_to_next {
-		load_holiday_map(db)?
-	} else {
-		HashMap::new()
-	};
-	let overrides_map = if move_to_next {
-		load_override_map(db)?
-	} else {
-		HashMap::new()
-	};
+pub fn decide_route_item(
+    db: &Db,
+    item_id: i64,
+    input: DecideItemInput,
+) -> Result<RouteItem, AppError> {
+    let custom =
+        parse_optional_amount(input.custom_amount.as_deref()).map_err(AppError::bad_request)?;
+    let move_to_next = input.move_to_next.unwrap_or(false) && input.decision == Decision::Skipped;
+    let settings = if move_to_next {
+        Some(get_settings(db)?)
+    } else {
+        None
+    };
+    let holidays_map = if move_to_next {
+        load_holiday_map(db)?
+    } else {
+        HashMap::new()
+    };
+    let overrides_map = if move_to_next {
+        load_override_map(db)?
+    } else {
+        HashMap::new()
+    };
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let item = tx
 			.query_row(
@@ -524,7 +613,7 @@ pub fn decide_route_item(db: &Db, item_id: i64, input: DecideItemInput) -> Resul
 		}
 	})?;
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		conn.query_row(
 			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
 			[item_id],
@@ -536,7 +625,7 @@ pub fn decide_route_item(db: &Db, item_id: i64, input: DecideItemInput) -> Resul
 }
 
 pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let item = tx
 			.query_row(
@@ -548,14 +637,19 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 			.map_err(|e| e.to_string())?
 			.ok_or_else(|| "NOT_FOUND".to_string())?;
 
-		if let Some(pid) = item.payday_id {
-			let is_closed: i64 = tx
-				.query_row("SELECT is_closed FROM paydays WHERE id = ?1", [pid], |r| r.get(0))
+		let payday_cadence: Option<String> = if let Some(pid) = item.payday_id {
+			let (is_closed, cadence): (i64, String) = tx
+				.query_row("SELECT is_closed, cadence FROM paydays WHERE id = ?1", [pid], |r| {
+					Ok((r.get(0)?, r.get(1)?))
+				})
 				.map_err(|e| e.to_string())?;
 			if is_closed != 0 {
 				return Err("CLOSED".to_string());
 			}
-		}
+			Some(cadence)
+		} else {
+			None
+		};
 
 		let next_done = !item.is_done;
 		if next_done && item.decision == Decision::Pending {
@@ -582,12 +676,22 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 		}
 
 		if let Some(tid) = item.template_id {
-			let delta: i64 = if next_done { 1 } else { -1 };
-			tx.execute(
-				"UPDATE template_items SET installments_completed = MAX(0, installments_completed + ?1) WHERE id = ?2",
-				params![delta, tid],
-			)
-			.map_err(|e| e.to_string())?;
+			let fund_from: Option<String> = tx
+				.query_row("SELECT fund_from FROM template_items WHERE id = ?1", [tid], |r| r.get(0))
+				.optional()
+				.map_err(|e| e.to_string())?;
+			let should_step = !matches!(
+				(fund_from.as_deref(), payday_cadence.as_deref()),
+				(Some("EVERY"), Some("MID_MONTH"))
+			);
+			if should_step {
+				let delta: i64 = if next_done { 1 } else { -1 };
+				tx.execute(
+					"UPDATE template_items SET installments_completed = MAX(0, installments_completed + ?1) WHERE id = ?2",
+					params![delta, tid],
+				)
+				.map_err(|e| e.to_string())?;
+			}
 		}
 
 		record_activity(
@@ -616,7 +720,7 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 		}
 	})?;
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		conn.query_row(
 			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
 			[item_id],
@@ -628,98 +732,101 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 }
 
 pub fn reorder_items(db: &Db, payday_id: i64, item_ids: &[i64]) -> Result<(), AppError> {
-	db.with_conn(|conn| {
-		let tx = conn.transaction().map_err(|e| e.to_string())?;
-		for (idx, id) in item_ids.iter().enumerate() {
-			tx.execute(
-				"UPDATE route_items SET sort_order = ?1 WHERE id = ?2 AND payday_id = ?3",
-				params![(idx + 1) as i64, id, payday_id],
-			)
-			.map_err(|e| e.to_string())?;
-		}
-		tx.commit().map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(map_err)
+    db.with_conn(|conn| {
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for (idx, id) in item_ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE route_items SET sort_order = ?1 WHERE id = ?2 AND payday_id = ?3",
+                params![(idx + 1) as i64, id, payday_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(map_err)
 }
 
 pub fn remove_route_item(db: &Db, item_id: i64) -> Result<(), AppError> {
-	db.with_conn(|conn| {
-		let tx = conn.transaction().map_err(|e| e.to_string())?;
-		let item = tx
-			.query_row(
-				"SELECT payday_id, name FROM route_items WHERE id = ?1",
-				[item_id],
-				|r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, String>(1)?)),
-			)
-			.optional()
-			.map_err(|e| e.to_string())?
-			.ok_or_else(|| "NOT_FOUND".to_string())?;
+    db.with_conn(|conn| {
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let item = tx
+            .query_row(
+                "SELECT payday_id, name FROM route_items WHERE id = ?1",
+                [item_id],
+                |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "NOT_FOUND".to_string())?;
 
-		tx.execute("DELETE FROM route_items WHERE id = ?1", [item_id])
-			.map_err(|e| e.to_string())?;
-		record_activity(
-			&tx,
-			"remove item",
-			item.0,
-			"route_item",
-			Some(item_id),
-			&format!("Removed {}", item.1),
-		)
-		.map_err(|e| e.to_string())?;
-		tx.commit().map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(|e| {
-		if e == "NOT_FOUND" {
-			AppError::not_found("Route item not found")
-		} else {
-			AppError::internal(e)
-		}
-	})
+        tx.execute("DELETE FROM route_items WHERE id = ?1", [item_id])
+            .map_err(|e| e.to_string())?;
+        record_activity(
+            &tx,
+            "remove item",
+            item.0,
+            "route_item",
+            Some(item_id),
+            &format!("Removed {}", item.1),
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(|e| {
+        if e == "NOT_FOUND" {
+            AppError::not_found("Route item not found")
+        } else {
+            AppError::internal(e)
+        }
+    })
 }
 
 pub fn finish_payday(db: &Db, payday_id: i64) -> Result<Payday, AppError> {
-	db.with_conn(|conn| {
-		let tx = conn.transaction().map_err(|e| e.to_string())?;
-		let title: Option<String> = tx
-			.query_row(
-				"SELECT title FROM paydays WHERE id = ?1",
-				[payday_id],
-				|r| r.get(0),
-			)
-			.optional()
-			.map_err(|e| e.to_string())?;
-		let Some(title) = title else {
-			return Err("NOT_FOUND".to_string());
-		};
-		tx.execute("UPDATE paydays SET is_closed = 1 WHERE id = ?1", [payday_id])
-			.map_err(|e| e.to_string())?;
-		record_activity(
-			&tx,
-			"finish",
-			Some(payday_id),
-			"payday",
-			Some(payday_id),
-			&format!("Finished {title}"),
-		)
-		.map_err(|e| e.to_string())?;
-		tx.commit().map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(|e| {
-		if e == "NOT_FOUND" {
-			AppError::not_found("Payday not found")
-		} else {
-			AppError::internal(e)
-		}
-	})?;
+    db.with_conn(|conn| {
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let title: Option<String> = tx
+            .query_row(
+                "SELECT title FROM paydays WHERE id = ?1",
+                [payday_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some(title) = title else {
+            return Err("NOT_FOUND".to_string());
+        };
+        tx.execute(
+            "UPDATE paydays SET is_closed = 1 WHERE id = ?1",
+            [payday_id],
+        )
+        .map_err(|e| e.to_string())?;
+        record_activity(
+            &tx,
+            "finish",
+            Some(payday_id),
+            "payday",
+            Some(payday_id),
+            &format!("Finished {title}"),
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(|e| {
+        if e == "NOT_FOUND" {
+            AppError::not_found("Payday not found")
+        } else {
+            AppError::internal(e)
+        }
+    })?;
 
-	Ok(get_payday_detail(db, payday_id)?.payday)
+    Ok(get_payday_detail(db, payday_id)?.payday)
 }
 
 pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let payday = tx
 			.query_row(
@@ -822,11 +929,11 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 		}
 	})?;
 
-	get_payday_detail(db, payday_id)
+    get_payday_detail(db, payday_id)
 }
 
 pub fn list_templates(db: &Db) -> Result<Vec<TemplateItem>, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let mut stmt = conn
 			.prepare("SELECT id, name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, is_active, icon, is_archived, created_at FROM template_items WHERE is_archived = 0 ORDER BY id ASC")
 			.map_err(|e| e.to_string())?;
@@ -857,15 +964,17 @@ pub fn list_templates(db: &Db) -> Result<Vec<TemplateItem>, AppError> {
 }
 
 pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateItem, AppError> {
-	let name = input.name.trim().to_string();
-	if name.is_empty() {
-		return Err(AppError::bad_request("Template name is required"));
-	}
-	let default_amount = parse_optional_amount(input.default_amount.as_deref()).map_err(AppError::bad_request)?;
-	let minimum_amount = parse_optional_amount(input.minimum_amount.as_deref()).map_err(AppError::bad_request)?;
-	let now = now_ms();
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::bad_request("Template name is required"));
+    }
+    let default_amount =
+        parse_optional_amount(input.default_amount.as_deref()).map_err(AppError::bad_request)?;
+    let minimum_amount =
+        parse_optional_amount(input.minimum_amount.as_deref()).map_err(AppError::bad_request)?;
+    let now = now_ms();
 
-	let id = db
+    let id = db
 		.with_conn(|conn| {
 			conn.execute(
 				"INSERT INTO template_items (name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, is_active, icon, is_archived, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, 1, ?8, 0, ?9)",
@@ -894,20 +1003,20 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
 			}
 		})?;
 
-	if input.apply_to_open.unwrap_or(true) {
-		for p in list_paydays(db, Some(false))? {
-			let _ = sync_defaults_to_payday(db, p.id);
-		}
-	}
+    if input.apply_to_open.unwrap_or(true) {
+        for p in list_paydays(db, Some(false))? {
+            let _ = sync_defaults_to_payday(db, p.id);
+        }
+    }
 
-	list_templates(db)?
-		.into_iter()
-		.find(|t| t.id == id)
-		.ok_or_else(|| AppError::internal("Created template missing"))
+    list_templates(db)?
+        .into_iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| AppError::internal("Created template missing"))
 }
 
 pub fn list_destinations(db: &Db) -> Result<Vec<Destination>, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let mut stmt = conn
 			.prepare("SELECT id, name, kind, is_archived, created_at FROM destinations WHERE is_archived = 0 ORDER BY id ASC")
 			.map_err(|e| e.to_string())?;
@@ -930,39 +1039,39 @@ pub fn list_destinations(db: &Db) -> Result<Vec<Destination>, AppError> {
 }
 
 pub fn create_destination(db: &Db, input: CreateDestinationInput) -> Result<Destination, AppError> {
-	let name = input.name.trim().to_string();
-	if name.is_empty() {
-		return Err(AppError::bad_request("Destination name is required"));
-	}
-	let now = now_ms();
-	let id = db
-		.with_conn(|conn| {
-			conn.execute(
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::bad_request("Destination name is required"));
+    }
+    let now = now_ms();
+    let id = db
+        .with_conn(|conn| {
+            conn.execute(
 				"INSERT INTO destinations (name, kind, is_archived, created_at) VALUES (?1, ?2, 0, ?3)",
 				params![name, input.kind.as_str(), now],
 			)
 			.map_err(|e| e.to_string())?;
-			Ok(conn.last_insert_rowid())
-		})
-		.map_err(|e| {
-			if e == "NOT_FOUND" {
-				AppError::not_found("Payday not found")
-			} else if e == "CLOSED" {
-				AppError::bad_request("This payday is finished")
-			} else {
-				AppError::internal(e)
-			}
-		})?;
+            Ok(conn.last_insert_rowid())
+        })
+        .map_err(|e| {
+            if e == "NOT_FOUND" {
+                AppError::not_found("Payday not found")
+            } else if e == "CLOSED" {
+                AppError::bad_request("This payday is finished")
+            } else {
+                AppError::internal(e)
+            }
+        })?;
 
-	list_destinations(db)?
-		.into_iter()
-		.find(|d| d.id == id)
-		.ok_or_else(|| AppError::internal("Created destination missing"))
+    list_destinations(db)?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or_else(|| AppError::internal("Created destination missing"))
 }
 
 pub fn get_settings(db: &Db) -> Result<Settings, AppError> {
-	db.with_conn(|conn| {
-		conn.query_row(
+    db.with_conn(|conn| {
+        conn.query_row(
 			"SELECT currency, mid_month_salary, month_end_salary, pay_rule FROM settings WHERE id = 1",
 			[],
 			|r| {
@@ -984,32 +1093,32 @@ pub fn get_settings(db: &Db) -> Result<Settings, AppError> {
 			},
 		)
 		.map_err(|e| e.to_string())
-	})
-	.map_err(map_err)
+    })
+    .map_err(map_err)
 }
 
 pub fn update_settings(db: &Db, input: UpdateSettingsInput) -> Result<Settings, AppError> {
-	let cur = get_settings(db)?;
-	let currency = input
-		.currency
-		.map(|s| s.trim().to_uppercase())
-		.filter(|s| s.len() == 3)
-		.unwrap_or(cur.currency);
-	let mid = match input.mid_month_salary {
-		Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
-		None => cur.mid_month_salary,
-	};
-	let end = match input.month_end_salary {
-		Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
-		None => cur.month_end_salary,
-	};
-	let pay_rule_changed = input.pay_rule.is_some();
-	let rule = input
-		.pay_rule
-		.map(|r| r.normalized())
-		.unwrap_or(cur.pay_rule);
-	let rule_json = serde_json::to_string(&rule).map_err(map_err)?;
-	db.with_conn(|conn| {
+    let cur = get_settings(db)?;
+    let currency = input
+        .currency
+        .map(|s| s.trim().to_uppercase())
+        .filter(|s| s.len() == 3)
+        .unwrap_or(cur.currency);
+    let mid = match input.mid_month_salary {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.mid_month_salary,
+    };
+    let end = match input.month_end_salary {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.month_end_salary,
+    };
+    let pay_rule_changed = input.pay_rule.is_some();
+    let rule = input
+        .pay_rule
+        .map(|r| r.normalized())
+        .unwrap_or(cur.pay_rule);
+    let rule_json = serde_json::to_string(&rule).map_err(map_err)?;
+    db.with_conn(|conn| {
 		conn.execute(
 			"UPDATE settings SET currency = ?1, mid_month_salary = ?2, month_end_salary = ?3, pay_rule = ?4 WHERE id = 1",
 			params![currency, mid, end, rule_json],
@@ -1027,67 +1136,67 @@ pub fn update_settings(db: &Db, input: UpdateSettingsInput) -> Result<Settings, 
 	})
 	.map_err(map_err)?;
 
-	get_settings(db)
+    get_settings(db)
 }
 
 pub fn list_holidays(db: &Db) -> Result<Vec<Holiday>, AppError> {
-	db.with_conn(|conn| {
-		let mut stmt = conn
-			.prepare("SELECT id, date, name, kind, created_at FROM holidays ORDER BY date ASC")
-			.map_err(|e| e.to_string())?;
-		let rows = stmt
-			.query_map([], |r| {
-				Ok(Holiday {
-					id: r.get(0)?,
-					date: r.get(1)?,
-					name: r.get(2)?,
-					kind: HolidayKind::from_db(&r.get::<_, String>(3)?),
-					created_at: r.get(4)?,
-				})
-			})
-			.map_err(|e| e.to_string())?
-			.collect::<Result<Vec<_>, _>>()
-			.map_err(|e| e.to_string())?;
-		Ok(rows)
-	})
-	.map_err(map_err)
+    db.with_conn(|conn| {
+        let mut stmt = conn
+            .prepare("SELECT id, date, name, kind, created_at FROM holidays ORDER BY date ASC")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(Holiday {
+                    id: r.get(0)?,
+                    date: r.get(1)?,
+                    name: r.get(2)?,
+                    kind: HolidayKind::from_db(&r.get::<_, String>(3)?),
+                    created_at: r.get(4)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    })
+    .map_err(map_err)
 }
 
 pub fn add_holiday(db: &Db, input: CreateHolidayInput) -> Result<Holiday, AppError> {
-	parse_iso_date(&input.date).map_err(AppError::bad_request)?;
-	let name = input.name.trim().to_string();
-	if name.is_empty() {
-		return Err(AppError::bad_request("Holiday name is required"));
-	}
-	let now = now_ms();
-	let id = db
-		.with_conn(|conn| {
-			conn.execute(
-				"INSERT INTO holidays (date, name, kind, created_at) VALUES (?1, ?2, ?3, ?4)",
-				params![input.date.trim(), name, input.kind.as_str(), now],
-			)
-			.map_err(|e| e.to_string())?;
-			Ok(conn.last_insert_rowid())
-		})
-		.map_err(|e| {
-			if e == "NOT_FOUND" {
-				AppError::not_found("Payday not found")
-			} else if e == "CLOSED" {
-				AppError::bad_request("This payday is finished")
-			} else {
-				AppError::internal(e)
-			}
-		})?;
+    parse_iso_date(&input.date).map_err(AppError::bad_request)?;
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::bad_request("Holiday name is required"));
+    }
+    let now = now_ms();
+    let id = db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO holidays (date, name, kind, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![input.date.trim(), name, input.kind.as_str(), now],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(conn.last_insert_rowid())
+        })
+        .map_err(|e| {
+            if e == "NOT_FOUND" {
+                AppError::not_found("Payday not found")
+            } else if e == "CLOSED" {
+                AppError::bad_request("This payday is finished")
+            } else {
+                AppError::internal(e)
+            }
+        })?;
 
-	list_holidays(db)?
-		.into_iter()
-		.find(|h| h.id == id)
-		.ok_or_else(|| AppError::internal("Created holiday missing"))
+    list_holidays(db)?
+        .into_iter()
+        .find(|h| h.id == id)
+        .ok_or_else(|| AppError::internal("Created holiday missing"))
 }
 
 pub fn list_activity(db: &Db, limit: i64) -> Result<Vec<ActivityEvent>, AppError> {
-	let clamped = limit.clamp(1, 500);
-	db.with_conn(|conn| {
+    let clamped = limit.clamp(1, 500);
+    db.with_conn(|conn| {
 		let mut stmt = conn
 			.prepare("SELECT id, created_at, action, payday_id, entity_type, entity_id, summary FROM activity_events ORDER BY created_at DESC, id DESC LIMIT ?1")
 			.map_err(|e| e.to_string())?;
@@ -1112,48 +1221,52 @@ pub fn list_activity(db: &Db, limit: i64) -> Result<Vec<ActivityEvent>, AppError
 }
 
 fn load_holiday_map(db: &Db) -> Result<HashMap<NaiveDate, HolidayKind>, AppError> {
-	let list = list_holidays(db)?;
-	let mut map = HashMap::new();
-	for h in list {
-		if let Ok(d) = parse_iso_date(&h.date) {
-			map.insert(d, h.kind);
-		}
-	}
-	Ok(map)
+    let list = list_holidays(db)?;
+    let mut map = HashMap::new();
+    for h in list {
+        if let Ok(d) = parse_iso_date(&h.date) {
+            map.insert(d, h.kind);
+        }
+    }
+    Ok(map)
 }
 
-pub fn update_payday(db: &Db, payday_id: i64, input: UpdatePaydayInput) -> Result<Payday, AppError> {
-	let cur = get_payday_detail(db, payday_id)?.payday;
-	let expected = match input.expected_amount {
-		Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
-		None => cur.expected_amount,
-	};
-	let note = match input.note {
-		Some(n) => {
-			let trimmed = n.trim().to_string();
-			if trimmed.is_empty() {
-				None
-			} else {
-				Some(trimmed)
-			}
-		}
-		None => cur.note,
-	};
-	db.with_conn(|conn| {
-		conn.execute(
-			"UPDATE paydays SET expected_amount = ?1, note = ?2 WHERE id = ?3",
-			params![expected, note, payday_id],
-		)
-		.map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(map_err)?;
-	Ok(get_payday_detail(db, payday_id)?.payday)
+pub fn update_payday(
+    db: &Db,
+    payday_id: i64,
+    input: UpdatePaydayInput,
+) -> Result<Payday, AppError> {
+    let cur = get_payday_detail(db, payday_id)?.payday;
+    let expected = match input.expected_amount {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.expected_amount,
+    };
+    let note = match input.note {
+        Some(n) => {
+            let trimmed = n.trim().to_string();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            }
+        }
+        None => cur.note,
+    };
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE paydays SET expected_amount = ?1, note = ?2 WHERE id = ?3",
+            params![expected, note, payday_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(map_err)?;
+    Ok(get_payday_detail(db, payday_id)?.payday)
 }
 
 pub fn reopen_payday(db: &Db, payday_id: i64) -> Result<Payday, AppError> {
-	db.with_conn(|conn| {
-		let latest_closed_id: Option<i64> = conn
+    db.with_conn(|conn| {
+        let latest_closed_id: Option<i64> = conn
 			.query_row(
 				"SELECT id FROM paydays WHERE is_closed = 1 ORDER BY pay_date DESC, id DESC LIMIT 1",
 				[],
@@ -1161,88 +1274,100 @@ pub fn reopen_payday(db: &Db, payday_id: i64) -> Result<Payday, AppError> {
 			)
 			.optional()
 			.map_err(|e| e.to_string())?;
-		if latest_closed_id != Some(payday_id) {
-			return Err("NOT_LATEST_CLOSED".to_string());
-		}
-		conn.execute("UPDATE paydays SET is_closed = 0 WHERE id = ?1", [payday_id])
-			.map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(|e| {
-		if e == "NOT_LATEST_CLOSED" {
-			AppError::bad_request("Only the most recent finished payday can be reopened")
-		} else {
-			AppError::internal(e)
-		}
-	})?;
-	Ok(get_payday_detail(db, payday_id)?.payday)
+        if latest_closed_id != Some(payday_id) {
+            return Err("NOT_LATEST_CLOSED".to_string());
+        }
+        conn.execute(
+            "UPDATE paydays SET is_closed = 0 WHERE id = ?1",
+            [payday_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(|e| {
+        if e == "NOT_LATEST_CLOSED" {
+            AppError::bad_request("Only the most recent finished payday can be reopened")
+        } else {
+            AppError::internal(e)
+        }
+    })?;
+    Ok(get_payday_detail(db, payday_id)?.payday)
 }
 
 fn clamp_day(year: i32, month: u32, day: u8) -> NaiveDate {
-	let mut d = day as u32;
-	loop {
-		if let Some(date) = NaiveDate::from_ymd_opt(year, month, d) {
-			return date;
-		}
-		d -= 1;
-	}
+    let mut d = day as u32;
+    loop {
+        if let Some(date) = NaiveDate::from_ymd_opt(year, month, d) {
+            return date;
+        }
+        d -= 1;
+    }
 }
 
 fn next_scheduled_slot(after: NaiveDate, rule: &PayRule) -> (NaiveDate, PaydayCadence, String) {
-	let [d1, d2] = rule.days_of_month;
-	let first_this = clamp_day(after.year(), after.month(), d1);
-	if first_this > after {
-		return (
-			first_this,
-			PaydayCadence::MidMonth,
-			format!("{} Payday", first_this.format("%B %e").to_string().replace("  ", " ")),
-		);
-	}
-	let second_this = clamp_day(after.year(), after.month(), d2);
-	if second_this > after {
-		return (
-			second_this,
-			PaydayCadence::MonthEnd,
-			format!("{} Payday", second_this.format("%B %e").to_string().replace("  ", " ")),
-		);
-	}
-	let (ny, nm) = if after.month() == 12 {
-		(after.year() + 1, 1)
-	} else {
-		(after.year(), after.month() + 1)
-	};
-	let first_next = clamp_day(ny, nm, d1);
-	(
-		first_next,
-		PaydayCadence::MidMonth,
-		format!("{} Payday", first_next.format("%B %e").to_string().replace("  ", " ")),
-	)
+    let [d1, d2] = rule.days_of_month;
+    let first_this = clamp_day(after.year(), after.month(), d1);
+    if first_this > after {
+        return (
+            first_this,
+            PaydayCadence::MidMonth,
+            format!(
+                "{} Payday",
+                first_this.format("%B %e").to_string().replace("  ", " ")
+            ),
+        );
+    }
+    let second_this = clamp_day(after.year(), after.month(), d2);
+    if second_this > after {
+        return (
+            second_this,
+            PaydayCadence::MonthEnd,
+            format!(
+                "{} Payday",
+                second_this.format("%B %e").to_string().replace("  ", " ")
+            ),
+        );
+    }
+    let (ny, nm) = if after.month() == 12 {
+        (after.year() + 1, 1)
+    } else {
+        (after.year(), after.month() + 1)
+    };
+    let first_next = clamp_day(ny, nm, d1);
+    (
+        first_next,
+        PaydayCadence::MidMonth,
+        format!(
+            "{} Payday",
+            first_next.format("%B %e").to_string().replace("  ", " ")
+        ),
+    )
 }
 
 pub fn ensure_upcoming_paydays(db: &Db, today_iso: &str) -> Result<Vec<Payday>, AppError> {
-	let today = parse_iso_date(today_iso).map_err(AppError::bad_request)?;
-	let settings = get_settings(db)?;
-	let holidays_map = load_holiday_map(db)?;
-	let overrides_map = load_override_map(db)?;
-	let [d1, d2] = settings.pay_rule.days_of_month;
+    let today = parse_iso_date(today_iso).map_err(AppError::bad_request)?;
+    let settings = get_settings(db)?;
+    let holidays_map = load_holiday_map(db)?;
+    let overrides_map = load_override_map(db)?;
+    let [d1, d2] = settings.pay_rule.days_of_month;
 
-	let mut slots = Vec::with_capacity(2);
-	for (day, cadence) in [(d1, PaydayCadence::MidMonth), (d2, PaydayCadence::MonthEnd)] {
-		let mut offset = 0_i32;
-		loop {
-			let total_m = (today.year() * 12 + today.month() as i32 - 1) + offset;
-			let y = total_m / 12;
-			let m = (total_m % 12 + 1) as u32;
-			let sched = clamp_day(y, m, day);
-			if sched >= today {
-				slots.push((offset, day, cadence));
-				break;
-			}
-			offset += 1;
-		}
-	}
+    let mut slots = Vec::with_capacity(2);
+    for (day, cadence) in [(d1, PaydayCadence::MidMonth), (d2, PaydayCadence::MonthEnd)] {
+        let mut offset = 0_i32;
+        loop {
+            let total_m = (today.year() * 12 + today.month() as i32 - 1) + offset;
+            let y = total_m / 12;
+            let m = (total_m % 12 + 1) as u32;
+            let sched = clamp_day(y, m, day);
+            if sched >= today {
+                slots.push((offset, day, cadence));
+                break;
+            }
+            offset += 1;
+        }
+    }
 
-	let newly_created_ids = db
+    let newly_created_ids = db
 		.with_conn(|conn| {
 			let tx = conn.transaction().map_err(|e| e.to_string())?;
 			let mut created = Vec::new();
@@ -1297,15 +1422,15 @@ pub fn ensure_upcoming_paydays(db: &Db, today_iso: &str) -> Result<Vec<Payday>, 
 		})
 		.map_err(map_err)?;
 
-	for pid in newly_created_ids {
-		let _ = sync_defaults_to_payday(db, pid);
-	}
+    for pid in newly_created_ids {
+        let _ = sync_defaults_to_payday(db, pid);
+    }
 
-	list_paydays(db, Some(false))
+    list_paydays(db, Some(false))
 }
 
 pub fn remove_income(db: &Db, payday_id: i64, income_id: i64) -> Result<PaydayDetail, AppError> {
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let changed = tx
 			.execute(
@@ -1331,15 +1456,15 @@ pub fn remove_income(db: &Db, payday_id: i64, income_id: i64) -> Result<PaydayDe
 			AppError::internal(e)
 		}
 	})?;
-	get_payday_detail(db, payday_id)
+    get_payday_detail(db, payday_id)
 }
 
 pub fn update_route_item(
-	db: &Db,
-	item_id: i64,
-	input: UpdateRouteItemInput,
+    db: &Db,
+    item_id: i64,
+    input: UpdateRouteItemInput,
 ) -> Result<RouteItem, AppError> {
-	let cur = db
+    let cur = db
 		.with_conn(|conn| {
 			conn.query_row(
 				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
@@ -1352,41 +1477,41 @@ pub fn update_route_item(
 		.map_err(map_err)?
 		.ok_or_else(|| AppError::not_found("Route item not found"))?;
 
-	let name = input
-		.name
-		.map(|s| s.trim().to_string())
-		.filter(|s| !s.is_empty())
-		.unwrap_or(cur.name);
+    let name = input
+        .name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(cur.name);
 
-	let (full_amount, full_expr) = match input.full_amount {
-		Some(v) => {
-			let parsed = parse_amount(Some(&v)).map_err(AppError::bad_request)?;
-			let expr = if parsed.expression.is_empty() {
-				None
-			} else {
-				Some(parsed.expression)
-			};
-			(parsed.cents, expr)
-		}
-		None => (cur.full_amount, cur.full_amount_expr),
-	};
+    let (full_amount, full_expr) = match input.full_amount {
+        Some(v) => {
+            let parsed = parse_amount(Some(&v)).map_err(AppError::bad_request)?;
+            let expr = if parsed.expression.is_empty() {
+                None
+            } else {
+                Some(parsed.expression)
+            };
+            (parsed.cents, expr)
+        }
+        None => (cur.full_amount, cur.full_amount_expr),
+    };
 
-	let minimum_amount = match input.minimum_amount {
-		Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
-		None => cur.minimum_amount,
-	};
-	let destination_id = input.destination_id.or(cur.destination_id);
-	let due_date = match input.due_date {
-		Some(d) if d.trim().is_empty() => None,
-		Some(d) => {
-			parse_iso_date(&d).map_err(AppError::bad_request)?;
-			Some(d.trim().to_string())
-		}
-		None => cur.due_date,
-	};
-	let icon = input.icon.or(cur.icon);
+    let minimum_amount = match input.minimum_amount {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.minimum_amount,
+    };
+    let destination_id = input.destination_id.or(cur.destination_id);
+    let due_date = match input.due_date {
+        Some(d) if d.trim().is_empty() => None,
+        Some(d) => {
+            parse_iso_date(&d).map_err(AppError::bad_request)?;
+            Some(d.trim().to_string())
+        }
+        None => cur.due_date,
+    };
+    let icon = input.icon.or(cur.icon);
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		conn.execute(
 			"UPDATE route_items SET name = ?1, full_amount = ?2, full_amount_expr = ?3, minimum_amount = ?4, destination_id = ?5, due_date = ?6, icon = ?7 WHERE id = ?8",
 			params![name, full_amount, full_expr, minimum_amount, destination_id, due_date, icon, item_id],
@@ -1396,7 +1521,7 @@ pub fn update_route_item(
 	})
 	.map_err(map_err)?;
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		conn.query_row(
 			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
 			[item_id],
@@ -1408,34 +1533,34 @@ pub fn update_route_item(
 }
 
 pub fn update_template(
-	db: &Db,
-	template_id: i64,
-	input: UpdateTemplateInput,
+    db: &Db,
+    template_id: i64,
+    input: UpdateTemplateInput,
 ) -> Result<TemplateItem, AppError> {
-	let cur = list_templates(db)?
-		.into_iter()
-		.find(|t| t.id == template_id)
-		.ok_or_else(|| AppError::not_found("Template not found"))?;
-	let name = input
-		.name
-		.map(|s| s.trim().to_string())
-		.filter(|s| !s.is_empty())
-		.unwrap_or(cur.name);
-	let default_amount = match input.default_amount {
-		Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
-		None => cur.default_amount,
-	};
-	let minimum_amount = match input.minimum_amount {
-		Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
-		None => cur.minimum_amount,
-	};
-	let due_day = input.due_day.or(cur.due_day);
-	let fund_from = input.fund_from.unwrap_or(cur.fund_from);
-	let destination_id = input.destination_id.or(cur.destination_id);
-	let installment_count = input.installment_count.or(cur.installment_count);
-	let icon = input.icon.or(cur.icon);
+    let cur = list_templates(db)?
+        .into_iter()
+        .find(|t| t.id == template_id)
+        .ok_or_else(|| AppError::not_found("Template not found"))?;
+    let name = input
+        .name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(cur.name);
+    let default_amount = match input.default_amount {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.default_amount,
+    };
+    let minimum_amount = match input.minimum_amount {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.minimum_amount,
+    };
+    let due_day = input.due_day.or(cur.due_day);
+    let fund_from = input.fund_from.unwrap_or(cur.fund_from);
+    let destination_id = input.destination_id.or(cur.destination_id);
+    let installment_count = input.installment_count.or(cur.installment_count);
+    let icon = input.icon.or(cur.icon);
 
-	db.with_conn(|conn| {
+    db.with_conn(|conn| {
 		conn.execute(
 			"UPDATE template_items SET name = ?1, default_amount = ?2, minimum_amount = ?3, due_day = ?4, fund_from = ?5, destination_id = ?6, installment_count = ?7, icon = ?8 WHERE id = ?9",
 			params![name, default_amount, minimum_amount, due_day, fund_from.as_str(), destination_id, installment_count, icon, template_id],
@@ -1445,150 +1570,153 @@ pub fn update_template(
 	})
 	.map_err(map_err)?;
 
-	list_templates(db)?
-		.into_iter()
-		.find(|t| t.id == template_id)
-		.ok_or_else(|| AppError::not_found("Template not found"))
+    list_templates(db)?
+        .into_iter()
+        .find(|t| t.id == template_id)
+        .ok_or_else(|| AppError::not_found("Template not found"))
 }
 
 pub fn toggle_template_active(db: &Db, template_id: i64) -> Result<TemplateItem, AppError> {
-	let cur = list_templates(db)?
-		.into_iter()
-		.find(|t| t.id == template_id)
-		.ok_or_else(|| AppError::not_found("Template not found"))?;
-	let next = if cur.is_active { 0 } else { 1 };
-	db.with_conn(|conn| {
-		conn.execute(
-			"UPDATE template_items SET is_active = ?1 WHERE id = ?2",
-			params![next, template_id],
-		)
-		.map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(map_err)?;
+    let cur = list_templates(db)?
+        .into_iter()
+        .find(|t| t.id == template_id)
+        .ok_or_else(|| AppError::not_found("Template not found"))?;
+    let next = if cur.is_active { 0 } else { 1 };
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE template_items SET is_active = ?1 WHERE id = ?2",
+            params![next, template_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(map_err)?;
 
-	list_templates(db)?
-		.into_iter()
-		.find(|t| t.id == template_id)
-		.ok_or_else(|| AppError::not_found("Template not found"))
+    list_templates(db)?
+        .into_iter()
+        .find(|t| t.id == template_id)
+        .ok_or_else(|| AppError::not_found("Template not found"))
 }
 
 pub fn archive_template(db: &Db, template_id: i64) -> Result<(), AppError> {
-	db.with_conn(|conn| {
-		let changed = conn
-			.execute(
-				"UPDATE template_items SET is_archived = 1 WHERE id = ?1",
-				[template_id],
-			)
-			.map_err(|e| e.to_string())?;
-		if changed == 0 {
-			return Err("NOT_FOUND".to_string());
-		}
-		Ok(())
-	})
-	.map_err(|e| {
-		if e == "NOT_FOUND" {
-			AppError::not_found("Template not found")
-		} else {
-			AppError::internal(e)
-		}
-	})
+    db.with_conn(|conn| {
+        let changed = conn
+            .execute(
+                "UPDATE template_items SET is_archived = 1 WHERE id = ?1",
+                [template_id],
+            )
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Err("NOT_FOUND".to_string());
+        }
+        Ok(())
+    })
+    .map_err(|e| {
+        if e == "NOT_FOUND" {
+            AppError::not_found("Template not found")
+        } else {
+            AppError::internal(e)
+        }
+    })
 }
 
 pub fn update_destination(
-	db: &Db,
-	dest_id: i64,
-	input: UpdateDestinationInput,
+    db: &Db,
+    dest_id: i64,
+    input: UpdateDestinationInput,
 ) -> Result<Destination, AppError> {
-	let cur = list_destinations(db)?
-		.into_iter()
-		.find(|d| d.id == dest_id)
-		.ok_or_else(|| AppError::not_found("Destination not found"))?;
-	let name = input
-		.name
-		.map(|s| s.trim().to_string())
-		.filter(|s| !s.is_empty())
-		.unwrap_or(cur.name);
-	let kind = input.kind.unwrap_or(cur.kind);
-	db.with_conn(|conn| {
-		conn.execute(
-			"UPDATE destinations SET name = ?1, kind = ?2 WHERE id = ?3",
-			params![name, kind.as_str(), dest_id],
-		)
-		.map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(map_err)?;
-	list_destinations(db)?
-		.into_iter()
-		.find(|d| d.id == dest_id)
-		.ok_or_else(|| AppError::not_found("Destination not found"))
+    let cur = list_destinations(db)?
+        .into_iter()
+        .find(|d| d.id == dest_id)
+        .ok_or_else(|| AppError::not_found("Destination not found"))?;
+    let name = input
+        .name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(cur.name);
+    let kind = input.kind.unwrap_or(cur.kind);
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE destinations SET name = ?1, kind = ?2 WHERE id = ?3",
+            params![name, kind.as_str(), dest_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(map_err)?;
+    list_destinations(db)?
+        .into_iter()
+        .find(|d| d.id == dest_id)
+        .ok_or_else(|| AppError::not_found("Destination not found"))
 }
 
 pub fn archive_destination(db: &Db, dest_id: i64) -> Result<(), AppError> {
-	db.with_conn(|conn| {
-		let changed = conn
-			.execute("UPDATE destinations SET is_archived = 1 WHERE id = ?1", [dest_id])
-			.map_err(|e| e.to_string())?;
-		if changed == 0 {
-			return Err("NOT_FOUND".to_string());
-		}
-		Ok(())
-	})
-	.map_err(|e| {
-		if e == "NOT_FOUND" {
-			AppError::not_found("Destination not found")
-		} else {
-			AppError::internal(e)
-		}
-	})
+    db.with_conn(|conn| {
+        let changed = conn
+            .execute(
+                "UPDATE destinations SET is_archived = 1 WHERE id = ?1",
+                [dest_id],
+            )
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Err("NOT_FOUND".to_string());
+        }
+        Ok(())
+    })
+    .map_err(|e| {
+        if e == "NOT_FOUND" {
+            AppError::not_found("Destination not found")
+        } else {
+            AppError::internal(e)
+        }
+    })
 }
 
 pub fn remove_holiday(db: &Db, holiday_id: i64) -> Result<(), AppError> {
-	db.with_conn(|conn| {
-		let changed = conn
-			.execute("DELETE FROM holidays WHERE id = ?1", [holiday_id])
-			.map_err(|e| e.to_string())?;
-		if changed == 0 {
-			return Err("NOT_FOUND".to_string());
-		}
-		Ok(())
-	})
-	.map_err(|e| {
-		if e == "NOT_FOUND" {
-			AppError::not_found("Holiday not found")
-		} else {
-			AppError::internal(e)
-		}
-	})
+    db.with_conn(|conn| {
+        let changed = conn
+            .execute("DELETE FROM holidays WHERE id = ?1", [holiday_id])
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Err("NOT_FOUND".to_string());
+        }
+        Ok(())
+    })
+    .map_err(|e| {
+        if e == "NOT_FOUND" {
+            AppError::not_found("Holiday not found")
+        } else {
+            AppError::internal(e)
+        }
+    })
 }
 
 pub fn list_pay_overrides(db: &Db) -> Result<Vec<PayDateOverride>, AppError> {
-	db.with_conn(|conn| {
-		let mut stmt = conn
+    db.with_conn(|conn| {
+        let mut stmt = conn
 			.prepare("SELECT scheduled_date, pay_date FROM pay_date_overrides ORDER BY scheduled_date ASC")
 			.map_err(|e| e.to_string())?;
-		let rows = stmt
-			.query_map([], |r| {
-				Ok(PayDateOverride {
-					scheduled_date: r.get(0)?,
-					pay_date: r.get(1)?,
-				})
-			})
-			.map_err(|e| e.to_string())?
-			.collect::<Result<Vec<_>, _>>()
-			.map_err(|e| e.to_string())?;
-		Ok(rows)
-	})
-	.map_err(map_err)
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(PayDateOverride {
+                    scheduled_date: r.get(0)?,
+                    pay_date: r.get(1)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    })
+    .map_err(map_err)
 }
 
 pub fn set_pay_override(db: &Db, input: SetPayOverrideInput) -> Result<PayDateOverride, AppError> {
-	parse_iso_date(&input.scheduled_date).map_err(AppError::bad_request)?;
-	parse_iso_date(&input.pay_date).map_err(AppError::bad_request)?;
-	let sd = input.scheduled_date.trim().to_string();
-	let pd = input.pay_date.trim().to_string();
-	db.with_conn(|conn| {
+    parse_iso_date(&input.scheduled_date).map_err(AppError::bad_request)?;
+    parse_iso_date(&input.pay_date).map_err(AppError::bad_request)?;
+    let sd = input.scheduled_date.trim().to_string();
+    let pd = input.pay_date.trim().to_string();
+    db.with_conn(|conn| {
 		conn.execute(
 			"INSERT INTO pay_date_overrides (scheduled_date, pay_date) VALUES (?1, ?2) ON CONFLICT(scheduled_date) DO UPDATE SET pay_date = excluded.pay_date",
 			params![sd, pd],
@@ -1602,54 +1730,54 @@ pub fn set_pay_override(db: &Db, input: SetPayOverrideInput) -> Result<PayDateOv
 		Ok(())
 	})
 	.map_err(map_err)?;
-	Ok(PayDateOverride {
-		scheduled_date: sd,
-		pay_date: pd,
-	})
+    Ok(PayDateOverride {
+        scheduled_date: sd,
+        pay_date: pd,
+    })
 }
 
 pub fn clear_pay_override(db: &Db, scheduled_date: &str) -> Result<(), AppError> {
-	let sched = parse_iso_date(scheduled_date).map_err(AppError::bad_request)?;
-	let settings = get_settings(db)?;
-	let holidays_map = load_holiday_map(db)?;
-	let mut overrides_map = load_override_map(db)?;
-	overrides_map.remove(&sched);
-	let recomputed = shift_pay_date(sched, &settings.pay_rule, &holidays_map, &overrides_map)
-		.format("%Y-%m-%d")
-		.to_string();
+    let sched = parse_iso_date(scheduled_date).map_err(AppError::bad_request)?;
+    let settings = get_settings(db)?;
+    let holidays_map = load_holiday_map(db)?;
+    let mut overrides_map = load_override_map(db)?;
+    overrides_map.remove(&sched);
+    let recomputed = shift_pay_date(sched, &settings.pay_rule, &holidays_map, &overrides_map)
+        .format("%Y-%m-%d")
+        .to_string();
 
-	db.with_conn(|conn| {
-		conn.execute(
-			"DELETE FROM pay_date_overrides WHERE scheduled_date = ?1",
-			[scheduled_date.trim()],
-		)
-		.map_err(|e| e.to_string())?;
-		conn.execute(
-			"UPDATE paydays SET pay_date = ?1 WHERE scheduled_date = ?2 AND is_closed = 0",
-			params![recomputed, scheduled_date.trim()],
-		)
-		.map_err(|e| e.to_string())?;
-		Ok(())
-	})
-	.map_err(map_err)
+    db.with_conn(|conn| {
+        conn.execute(
+            "DELETE FROM pay_date_overrides WHERE scheduled_date = ?1",
+            [scheduled_date.trim()],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE paydays SET pay_date = ?1 WHERE scheduled_date = ?2 AND is_closed = 0",
+            params![recomputed, scheduled_date.trim()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(map_err)
 }
 
 fn load_override_map(db: &Db) -> Result<HashMap<NaiveDate, NaiveDate>, AppError> {
-	db.with_conn(|conn| {
-		let mut stmt = conn
-			.prepare("SELECT scheduled_date, pay_date FROM pay_date_overrides")
-			.map_err(|e| e.to_string())?;
-		let mut map = HashMap::new();
-		let rows = stmt
-			.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-			.map_err(|e| e.to_string())?;
-		for row in rows {
-			let (s, p) = row.map_err(|e| e.to_string())?;
-			if let (Ok(sd), Ok(pd)) = (parse_iso_date(&s), parse_iso_date(&p)) {
-				map.insert(sd, pd);
-			}
-		}
-		Ok(map)
-	})
-	.map_err(map_err)
+    db.with_conn(|conn| {
+        let mut stmt = conn
+            .prepare("SELECT scheduled_date, pay_date FROM pay_date_overrides")
+            .map_err(|e| e.to_string())?;
+        let mut map = HashMap::new();
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (s, p) = row.map_err(|e| e.to_string())?;
+            if let (Ok(sd), Ok(pd)) = (parse_iso_date(&s), parse_iso_date(&p)) {
+                map.insert(sd, pd);
+            }
+        }
+        Ok(map)
+    })
+    .map_err(map_err)
 }

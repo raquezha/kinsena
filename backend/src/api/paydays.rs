@@ -215,6 +215,23 @@ pub async fn reopen_payday(
 
 #[utoipa::path(
 	delete,
+	path = "/paydays/{id}",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	responses((status = 204, description = "Deleted custom payday"))
+)]
+pub async fn delete_payday(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path(id): Path<i64>,
+) -> Result<StatusCode, AppError> {
+	services::delete_payday(&state.db, id)?;
+	Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+	delete,
 	path = "/paydays/{id}/incomes/{income_id}",
 	tag = "paydays",
 	security(("bearer_auth" = [])),
@@ -236,7 +253,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(list_paydays, create_payday))
 		.routes(routes!(ensure_upcoming))
-		.routes(routes!(get_payday, update_payday))
+		.routes(routes!(get_payday, update_payday, delete_payday))
 		.routes(routes!(add_income))
 		.routes(routes!(remove_income))
 		.routes(routes!(add_item))

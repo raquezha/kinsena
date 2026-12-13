@@ -9,7 +9,9 @@
 	import { CHECKLIST_FLIP_MS, styleChecklistDragGhost } from '../../client/checklist-dnd.ts';
 	import { toasts } from '../../client/toasts.svelte.ts';
 	import type { ResolvedBrandIcon } from '../../domain/brand-icon.ts';
+	import type { PaydayCadence } from '../../domain/cadence.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
+	import { formatPaydayInstallment } from '../../domain/installment-progress.ts';
 	import type { Destination, RouteItem, TemplateItem } from '../../domain/models.ts';
 	import ChecklistRow from './ChecklistRow.svelte';
 	import Icon from '../icons/Icon.svelte';
@@ -18,12 +20,14 @@
 	let {
 		checklist,
 		paydayId,
+		paydayCadence,
 		currency,
 		destinations,
 		templates
 	}: {
 		checklist: Checklist;
 		paydayId: number;
+		paydayCadence?: PaydayCadence;
 		currency: CurrencyCode;
 		destinations: (Destination & { brandIcon?: ResolvedBrandIcon | null })[];
 		templates: TemplateItem[];
@@ -68,11 +72,10 @@
 		return destinations.find((entry) => entry.id === id) ?? null;
 	}
 
-	function installmentLabel(templateId: number | null): string | null {
-		if (templateId === null) return null;
-		const template = templates.find((entry) => entry.id === templateId);
-		if (!template || template.installmentCount === null) return null;
-		return `${template.installmentsCompleted} of ${template.installmentCount}`;
+	function installmentLabel(item: RouteItem): string | null {
+		if (item.templateId === null) return null;
+		const template = templates.find((entry) => entry.id === item.templateId);
+		return formatPaydayInstallment(template, item, paydayCadence);
 	}
 
 	function onConsider(event: CustomEvent<DndEvent<RouteItem>>) {
@@ -146,7 +149,7 @@
 						{item}
 						{currency}
 						destination={destinationFor(item.destinationId)}
-						installment={installmentLabel(item.templateId)}
+						installment={installmentLabel(item)}
 						routing={checklist.routing}
 						ontoggle={checklist.toggle(item)}
 						ondelete={() => checklist.remove(item)}
@@ -216,7 +219,7 @@
 							{item}
 							{currency}
 							destination={destinationFor(item.destinationId)}
-							installment={installmentLabel(item.templateId)}
+							installment={installmentLabel(item)}
 							routing={checklist.routing}
 							showHandle={showHandles}
 							ontoggle={checklist.toggle(item)}
@@ -310,14 +313,14 @@
 	@media (min-width: 640px) {
 		.rows:not(.list) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 0.875rem;
+			gap: 1rem;
 		}
 	}
 
 	@media (min-width: 1024px) {
 		.rows:not(.list) {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 0.875rem;
+			gap: 1rem;
 		}
 	}
 

@@ -93,6 +93,41 @@ export function installmentProgress(input: InstallmentInput, today: string): Ins
 	};
 }
 
+/**
+ * Formats `"N of Total"` (or `"N of Total (1/2)"` / `"(2/2)"` for Split monthly `EVERY`)
+ * for an active payday checklist item.
+ *
+ * One installment = one monthly billing cycle. For `EVERY`, the `MID_MONTH` half is
+ * part `1/2` (does not increment `installmentsCompleted` yet) and `MONTH_END` is
+ * part `2/2` (completes the installment on the backend).
+ */
+export function formatPaydayInstallment(
+	template:
+		Pick<TemplateItem, 'installmentCount' | 'installmentsCompleted' | 'fundFrom'> | undefined,
+	item: { isDone: boolean; decision: string },
+	paydayCadence?: import('./cadence.ts').PaydayCadence
+): string | null {
+	if (!template || template.installmentCount === null) return null;
+	const count = Math.max(1, template.installmentCount);
+	const completed = Math.max(0, template.installmentsCompleted);
+	const isEvery = template.fundFrom === 'EVERY';
+
+	if (item.decision === 'SKIPPED' && !item.isDone) {
+		return `${Math.min(completed, count)} of ${count}`;
+	}
+
+	const serverAlreadyStepped = item.isDone && !(isEvery && paydayCadence === 'MID_MONTH');
+	const current = serverAlreadyStepped
+		? Math.min(Math.max(completed, 1), count)
+		: Math.min(completed + 1, count);
+
+	if (isEvery && paydayCadence) {
+		const part = paydayCadence === 'MID_MONTH' ? '1/2' : '2/2';
+		return `${current} of ${count} (${part})`;
+	}
+	return `${current} of ${count}`;
+}
+
 /** "Done by Jun 2027", or "Fully paid" when nothing is left. */
 export function finishLabel(progress: InstallmentProgress): string {
 	return progress.finishDate === null

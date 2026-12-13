@@ -21,13 +21,18 @@ const SI_SEARCH_KEYS = [
 	'steam'
 ];
 
+/** @type {Record<string, string>} */
+const HEX_OVERRIDES = {
+	steam: '66c0f4'
+};
+
 /** @type {Record<string, { path: string; hex: string; title: string }>} */
 const svgs = {};
 for (const value of Object.values(simpleIcons)) {
 	if (!value || typeof value !== 'object' || !('slug' in value) || !('path' in value)) continue;
 	const slug = value.slug.toLowerCase();
 	if (SI_SEARCH_KEYS.includes(slug)) {
-		svgs[slug] = { path: value.path, hex: value.hex, title: value.title };
+		svgs[slug] = { path: value.path, hex: HEX_OVERRIDES[slug] ?? value.hex, title: value.title };
 	}
 }
 

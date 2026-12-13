@@ -15,6 +15,10 @@
 	let { data }: PageProps = $props();
 
 	const salaries = new FormState();
+	const showHolidays = $derived(
+		data.settings.payRule.shiftOnNonWorking &&
+			(data.settings.payRule.includeNationalHolidays || data.settings.payRule.includeLocalHolidays)
+	);
 	const SHORTCUT_LABELS: Record<string, string> = {
 		'/': 'Active',
 		'/history': 'History',
@@ -42,7 +46,9 @@
 
 	<PayRuleForm rule={data.settings.payRule} />
 
-	<HolidayList holidays={data.holidays} />
+	{#if showHolidays}
+		<HolidayList holidays={data.holidays} payRule={data.settings.payRule} />
+	{/if}
 
 	<section class="card">
 		<h2>Default salaries</h2>

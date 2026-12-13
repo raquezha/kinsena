@@ -79,7 +79,14 @@
 		{#if checklist.routing}
 			<ProgressBar summary={checklist.summary} {currency} />
 		{/if}
-		<Checklist {checklist} paydayId={view.payday.id} {currency} {destinations} {templates} />
+		<Checklist
+			{checklist}
+			paydayId={view.payday.id}
+			paydayCadence={view.payday.cadence}
+			{currency}
+			{destinations}
+			{templates}
+		/>
 	</div>
 </div>
 

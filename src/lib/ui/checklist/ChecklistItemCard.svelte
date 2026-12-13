@@ -257,7 +257,7 @@
 	}
 	.bottom {
 		display: flex;
-		align-items: center;
+		align-items: flex-end;
 		justify-content: space-between;
 		gap: 0.5rem;
 	}

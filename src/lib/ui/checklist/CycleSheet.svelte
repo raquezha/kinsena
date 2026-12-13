@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { FormState } from '../../client/form-state.svelte.ts';
 	import { closeSheet, openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import { summarizeIncomes, type PaydayIncome } from '../../domain/income.ts';
@@ -30,6 +31,7 @@
 	const title = new FormState();
 	const note = new FormState();
 	const finish = new FormState();
+	const delPayday = new FormState();
 	const hasSalary = $derived(summarizeIncomes(incomes).hasSalary);
 	const finishHint = $derived.by(() => {
 		const parts: string[] = [];
@@ -157,6 +159,23 @@
 			{/if}
 			{#if finish.error}
 				<p class="form-error" role="alert">{finish.error}</p>
+			{/if}
+			{#if payday.cadence === 'OTHER'}
+				<ConfirmButton
+					action="?/deletePayday"
+					fields={{ paydayId: payday.id }}
+					confirm="Yes, delete payday"
+					onsubmit={delPayday.enhance({
+						close: false,
+						success: 'Custom payday deleted',
+						onsuccess: () => void goto('/', { replaceState: true })
+					})}
+				>
+					Delete payday
+				</ConfirmButton>
+				{#if delPayday.error}
+					<p class="form-error" role="alert">{delPayday.error}</p>
+				{/if}
 			{/if}
 		</div>
 	</div>

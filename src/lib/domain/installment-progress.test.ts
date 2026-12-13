@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatMonthYear } from './calendar.ts';
 import {
 	finishLabel,
+	formatPaydayInstallment,
 	installmentProgress,
 	installmentProgressFromText,
 	templateInstallmentProgress
@@ -163,5 +164,53 @@ describe('templateInstallmentProgress', () => {
 			'2026-12-10'
 		);
 		expect(p.finishDate).toBe('2027-03-30');
+	});
+});
+
+describe('formatPaydayInstallment', () => {
+	it('shows completed + 1 for open items and keeps the same number once routed', () => {
+		const tpl = { installmentCount: 21, installmentsCompleted: 15, fundFrom: 'MID_MONTH' as const };
+		expect(formatPaydayInstallment(tpl, { isDone: false, decision: 'PENDING' }, 'MID_MONTH')).toBe(
+			'16 of 21'
+		);
+		expect(
+			formatPaydayInstallment(
+				{ ...tpl, installmentsCompleted: 16 },
+				{ isDone: true, decision: 'FULL' },
+				'MID_MONTH'
+			)
+		).toBe('16 of 21');
+		expect(formatPaydayInstallment(tpl, { isDone: false, decision: 'SKIPPED' }, 'MID_MONTH')).toBe(
+			'15 of 21'
+		);
+		expect(
+			formatPaydayInstallment(
+				{ installmentCount: null, installmentsCompleted: 0, fundFrom: 'MID_MONTH' },
+				{ isDone: false, decision: 'PENDING' },
+				'MID_MONTH'
+			)
+		).toBeNull();
+	});
+
+	it('treats Split monthly (EVERY) as 16 (1/2) on mid-month and 16 (2/2) on month-end', () => {
+		const every = { installmentCount: 21, installmentsCompleted: 15, fundFrom: 'EVERY' as const };
+		expect(
+			formatPaydayInstallment(every, { isDone: false, decision: 'PENDING' }, 'MID_MONTH')
+		).toBe('16 of 21 (1/2)');
+		// Mid-month routed does not increment installmentsCompleted yet, so it stays 16 of 21 (1/2).
+		expect(formatPaydayInstallment(every, { isDone: true, decision: 'FULL' }, 'MID_MONTH')).toBe(
+			'16 of 21 (1/2)'
+		);
+		// Month-end open is 16 of 21 (2/2), and once routed (completed=16) stays 16 of 21 (2/2).
+		expect(
+			formatPaydayInstallment(every, { isDone: false, decision: 'PENDING' }, 'MONTH_END')
+		).toBe('16 of 21 (2/2)');
+		expect(
+			formatPaydayInstallment(
+				{ ...every, installmentsCompleted: 16 },
+				{ isDone: true, decision: 'FULL' },
+				'MONTH_END'
+			)
+		).toBe('16 of 21 (2/2)');
 	});
 });

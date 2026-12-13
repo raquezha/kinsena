@@ -11,6 +11,7 @@ test('shows the pay rule, holidays, and a full-year calendar', async ({ page }) 
 	await expect(page.getByRole('heading', { name: 'Pay rule' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'View the full-year pay calendar' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Holidays' })).toBeVisible();
+	await page.locator('summary.year-summary', { hasText: '2026' }).click();
 	await expect(page.getByText('Bonifacio Day').first()).toBeVisible();
 
 	await page.getByRole('link', { name: 'View the full-year pay calendar' }).click();
@@ -37,6 +38,7 @@ test('disabling when the day is non-working keeps paydays on scheduled dates', a
 
 	await page.getByRole('button', { name: 'Save pay rule' }).click();
 	await expect(page.getByText('Pay rule saved')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Holidays' })).toHaveCount(0);
 
 	await page.getByRole('link', { name: 'View the full-year pay calendar' }).click();
 	await expect(page.getByRole('heading', { name: 'Pay calendar' })).toBeVisible();
@@ -66,6 +68,7 @@ test('changing pay rule dates reschedules open paydays and keeps exactly 2 activ
 	// Save
 	await page.getByRole('button', { name: 'Save pay rule' }).click();
 	await expect(page.getByText('Pay rule saved')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Holidays' })).toHaveCount(0);
 
 	// Navigate to Active page
 	await nav(page, 'Active').click();
@@ -88,4 +91,5 @@ test('changing pay rule dates reschedules open paydays and keeps exactly 2 activ
 	}
 	await page.getByRole('button', { name: 'Save pay rule' }).click();
 	await expect(page.getByText('Pay rule saved')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Holidays' })).toHaveCount(0);
 });

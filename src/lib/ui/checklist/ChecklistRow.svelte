@@ -101,8 +101,9 @@
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
-		gap: var(--space-3);
-		padding: 0.875rem 1rem;
+		gap: var(--space-4);
+		height: 100%;
+		padding: 1rem 1.125rem;
 		background: var(--surface);
 		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius-md);
