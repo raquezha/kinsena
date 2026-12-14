@@ -13,7 +13,7 @@ TARGET="all"
 BUMP="patch"
 ASSUME_YES=false
 DRY_RUN=false
-WAIT_TIMEOUT_SEC=600
+WAIT_TIMEOUT_SEC=1200
 
 SSH_OPTS=(
 	-o BatchMode=yes
