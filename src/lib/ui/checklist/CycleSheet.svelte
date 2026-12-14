@@ -37,7 +37,9 @@
 		const parts: string[] = [];
 		if (unpaidCount > 0) parts.push(`${unpaidCount} not routed yet`);
 		if (missingCount > 0) parts.push(`${missingCount} missing amounts`);
-		return parts.length ? parts.join(', ') + '. Leftover will be kept.' : 'Leftover will be kept.';
+		return parts.length
+			? parts.join(', ') + '. Unrouted money stays kept.'
+			: 'Unrouted money stays kept.';
 	});
 </script>
 
@@ -48,7 +50,11 @@
 				method="POST"
 				action="?/expected"
 				class="stack"
-				use:enhance={expected.enhance({ success: 'Expected salary saved' })}
+				use:enhance={expected.enhance({
+					close: false,
+					reset: false,
+					success: 'Expected salary saved'
+				})}
 			>
 				<input type="hidden" name="paydayId" value={payday.id} />
 				<label class="field">
@@ -70,15 +76,14 @@
 
 		{#if hasSalary}
 			<p class="hint">
-				Salary is in, so the pay date is fixed. Remove the salary entry under Add money in to move
-				it.
+				Salary is in, so the pay date is locked. Remove it in Add money in to change the date.
 			</p>
 		{:else}
 			<form
 				method="POST"
 				action="?/payDate"
 				class="stack"
-				use:enhance={payDate.enhance({ success: 'Pay date saved' })}
+				use:enhance={payDate.enhance({ close: false, reset: false, success: 'Pay date saved' })}
 			>
 				<input type="hidden" name="paydayId" value={payday.id} />
 				<label class="field">
@@ -91,12 +96,16 @@
 			<form
 				method="POST"
 				action="?/resetPayDate"
-				use:enhance={resetPay.enhance({ success: 'Pay date reset to the computed day' })}
+				use:enhance={resetPay.enhance({
+					close: false,
+					reset: false,
+					success: 'Pay date reset to scheduled date'
+				})}
 			>
 				<input type="hidden" name="paydayId" value={payday.id} />
 				{#if resetPay.error}<p class="form-error" role="alert">{resetPay.error}</p>{/if}
 				<button class="button block" type="submit" disabled={resetPay.busy}>
-					Reset to computed date
+					Reset to scheduled date
 				</button>
 			</form>
 		{/if}
@@ -105,7 +114,7 @@
 			method="POST"
 			action="?/title"
 			class="stack"
-			use:enhance={title.enhance({ success: 'Title saved' })}
+			use:enhance={title.enhance({ close: false, reset: false, success: 'Title saved' })}
 		>
 			<input type="hidden" name="paydayId" value={payday.id} />
 			<label class="field">
@@ -121,7 +130,7 @@
 			method="POST"
 			action="?/note"
 			class="stack"
-			use:enhance={note.enhance({ success: 'Note saved' })}
+			use:enhance={note.enhance({ close: false, reset: false, success: 'Note saved' })}
 		>
 			<input type="hidden" name="paydayId" value={payday.id} />
 			<label class="field">

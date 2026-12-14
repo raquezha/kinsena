@@ -34,7 +34,7 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 	await addItem(page, 'Reorder Beta', '200');
 	await addItem(page, 'Reorder Gamma', '300');
 
-	await expect(page.getByText('Drag the handle to reorder across the grid.')).toBeVisible();
+	await expect(page.getByText('Drag handles to reorder.')).toBeVisible();
 	await expect
 		.poll(async () => openRowNames(page))
 		.toEqual(['Reorder Alpha', 'Reorder Beta', 'Reorder Gamma']);
@@ -93,7 +93,7 @@ test('skipped items leave the open list; single open row has no grip', async ({ 
 
 	await expect.poll(async () => openRowNames(page)).toEqual(['Reorder Alpha']);
 	await expect(row(page, 'Reorder Alpha').locator('.grip')).toHaveCount(0);
-	await expect(page.getByText('Drag the handle to reorder across the grid.')).toHaveCount(0);
+	await expect(page.getByText('Drag handles to reorder.')).toHaveCount(0);
 	await expect(page.getByRole('region', { name: /^Skipped/ })).toContainText('Reorder Beta');
 	await expect(page.getByRole('region', { name: /^Skipped/ })).toContainText('Reorder Gamma');
 

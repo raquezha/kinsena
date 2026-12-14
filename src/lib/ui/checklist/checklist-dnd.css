@@ -64,3 +64,27 @@
 	z-index: var(--z-fab);
 	position: relative;
 }
+
+.rows.saving {
+	pointer-events: none;
+	opacity: 0.78;
+	transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.card .identity::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+
+.card .grip,
+.card .actions {
+	position: relative;
+	z-index: 1;
+}
+
+.card .check::after {
+	content: '';
+	position: absolute;
+	inset: -0.5rem;
+}

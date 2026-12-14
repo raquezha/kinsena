@@ -104,20 +104,17 @@
 	.archive-card {
 		position: relative;
 		min-height: 11rem;
-		border-radius: 0.875rem;
-		background: linear-gradient(145deg, rgb(32 30 26 / 0.85) 0%, rgb(22 21 18 / 0.95) 100%);
-		border: 1px solid rgb(255 255 255 / 0.08);
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+		border-radius: var(--radius-md);
+		background: var(--surface);
+		border: 1px solid var(--border-subtle);
 		transition:
-			border-color 160ms ease,
-			box-shadow 160ms ease;
+			border-color var(--duration-fast) var(--ease-out),
+			background-color var(--duration-fast) var(--ease-out);
 	}
 
 	.archive-card.selected {
 		border-color: var(--accent-border);
-		box-shadow:
-			0 12px 28px rgb(0 0 0 / 0.5),
-			0 0 0 1px var(--accent-soft);
+		background: var(--surface-raised);
 	}
 
 	.hit {
@@ -152,10 +149,11 @@
 		font-size: 1.05rem;
 		font-weight: 700;
 		color: var(--text);
+		overflow-wrap: anywhere;
 	}
 
 	.date {
-		color: rgb(255 255 255 / 0.5);
+		color: var(--text-dim);
 		font-size: 0.75rem;
 	}
 
@@ -178,7 +176,7 @@
 	}
 
 	.kept-label {
-		color: rgb(255 255 255 / 0.45);
+		color: var(--text-dim);
 		font-size: 0.75rem;
 		font-weight: 600;
 	}
@@ -194,7 +192,7 @@
 	.track {
 		height: 0.375rem;
 		border-radius: 9999px;
-		background: rgb(255 255 255 / 0.06);
+		background: var(--tint-muted);
 		overflow: hidden;
 	}
 
@@ -243,7 +241,7 @@
 	}
 
 	.more {
-		color: rgb(255 255 255 / 0.45);
+		color: var(--text-dim);
 		font-size: 0.75rem;
 		font-weight: 600;
 	}
@@ -254,7 +252,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.4rem 0.875rem;
-		color: rgb(255 255 255 / 0.5);
+		color: var(--text-dim);
 		font-size: 0.75rem;
 	}
 
@@ -278,11 +276,11 @@
 	}
 
 	.stat-label {
-		color: rgb(255 255 255 / 0.5);
+		color: var(--text-dim);
 	}
 
 	.stat-amt {
-		color: rgb(255 255 255 / 0.75);
+		color: var(--text-muted);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}

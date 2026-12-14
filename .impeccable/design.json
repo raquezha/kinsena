@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T10:16:00+08:00",
+  "title": "Design System: Kinsena",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Brass Gold",
+        "canonical": "#e0c48a",
+        "tonalRamp": ["#241f14", "#3b321f", "#57492d", "#78643d", "#9d8350", "#c3a46a", "#e0c48a", "#f5e7c9"]
+      },
+      "primary-strong": {
+        "role": "primary",
+        "displayName": "Sunlit Brass",
+        "canonical": "#f0d9a8",
+        "tonalRamp": ["#292317", "#423823", "#605133", "#826e45", "#a78f5c", "#ccb17b", "#f0d9a8", "#faf0d9"]
+      },
+      "primary-ink": {
+        "role": "primary",
+        "displayName": "Espresso Ink",
+        "canonical": "#1a160e",
+        "tonalRamp": ["#120f0a", "#1a160e", "#2b2519", "#423927", "#5e5139", "#837253", "#afa083", "#dfd6c4"]
+      },
+      "neutral-canvas": {
+        "role": "neutral",
+        "displayName": "Warm Charcoal",
+        "canonical": "#12110e",
+        "tonalRamp": ["#0c0b09", "#12110e", "#1f1d18", "#302d26", "#474339", "#696457", "#999385", "#dcd8ce"]
+      },
+      "neutral-surface": {
+        "role": "neutral",
+        "displayName": "Charcoal Paper",
+        "canonical": "#1b1a16",
+        "tonalRamp": ["#11100e", "#1b1a16", "#272520", "#38352e", "#504c43", "#736e62", "#a29d90", "#e2dfd7"]
+      },
+      "neutral-surface-raised": {
+        "role": "neutral",
+        "displayName": "Raised Charcoal",
+        "canonical": "#23221c",
+        "tonalRamp": ["#151410", "#23221c", "#312f27", "#444137", "#5d594c", "#7f7a6a", "#ada898", "#e7e4dc"]
+      },
+      "neutral-surface-sunken": {
+        "role": "neutral",
+        "displayName": "Sunken Charcoal",
+        "canonical": "#141310",
+        "tonalRamp": ["#0d0c0a", "#141310", "#211f1a", "#322f28", "#48443b", "#6b6659", "#9a9486", "#dedad0"]
+      },
+      "neutral-surface-hover": {
+        "role": "neutral",
+        "displayName": "Hover Charcoal",
+        "canonical": "#2a2822",
+        "tonalRamp": ["#181713", "#2a2822", "#39362e", "#4d493f", "#666154", "#888272", "#b5af9f", "#eae7df"]
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Parchment Ink",
+        "canonical": "#f4f1ea",
+        "tonalRamp": ["#22211d", "#393731", "#56534b", "#787469", "#9d988b", "#c5c0b4", "#e3dfd5", "#f4f1ea"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Warm Stone",
+        "canonical": "#c9c2b4",
+        "tonalRamp": ["#22201c", "#38352f", "#545047", "#746f63", "#979182", "#b8b1a2", "#c9c2b4", "#ebe7de"]
+      },
+      "text-dim": {
+        "role": "neutral",
+        "displayName": "Muted Pebble",
+        "canonical": "#b4ad9f",
+        "tonalRamp": ["#201e1a", "#35322b", "#4f4b41", "#6d675b", "#8d8678", "#a8a193", "#b4ad9f", "#e6e2d9"]
+      },
+      "border-subtle": {
+        "role": "neutral",
+        "displayName": "Hairline Umber",
+        "canonical": "#2a2924",
+        "tonalRamp": ["#171613", "#2a2924", "#3a3831", "#4f4c43", "#696559", "#8c8779", "#b8b3a6", "#eae7df"]
+      },
+      "border-default": {
+        "role": "neutral",
+        "displayName": "Warm Umber",
+        "canonical": "#3a3831",
+        "tonalRamp": ["#1d1c18", "#3a3831", "#4d4a41", "#646054", "#817c6e", "#a49f90", "#cbc6b9", "#efece5"]
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "Strong Umber",
+        "canonical": "#524e44",
+        "tonalRamp": ["#24221d", "#3c3931", "#524e44", "#6c675a", "#8a8475", "#ada798", "#d1ccc0", "#f1eee8"]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Muted Coral",
+        "canonical": "#f0a8a0",
+        "tonalRamp": ["#2c1816", "#482623", "#6a3733", "#904d47", "#b86860", "#d88a82", "#f0a8a0", "#fbe3e0"]
+      },
+      "danger-solid": {
+        "role": "status",
+        "displayName": "Deep Terracotta",
+        "canonical": "#5c2a26",
+        "tonalRamp": ["#221110", "#3a1b19", "#5c2a26", "#7a3b36", "#9d514b", "#c0736d", "#dd9d98", "#f7dcd9"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Kept-amount hero total in the cycle summary card." },
+      "headline": { "displayName": "Headline", "purpose": "Page titles and primary sheet headers." },
+      "title": { "displayName": "Title", "purpose": "Section headers and history card cycle titles." },
+      "body": { "displayName": "Body", "purpose": "General prose, descriptions, and form input values." },
+      "label": { "displayName": "Label", "purpose": "Metadata, pill labels, installment counters, and uppercase eyebrows." },
+      "mono": { "displayName": "Monospace", "purpose": "Technical identifiers and raw code snippets." }
+    },
+    "shadows": [
+      { "name": "floating-fab", "value": "0 10px 28px rgb(224 196 138 / 0.22), 0 4px 12px rgb(0 0 0 / 0.5)", "purpose": "Lifts the floating action button off scrollable checklist grids." },
+      { "name": "sheet-panel", "value": "0 -16px 48px rgb(0 0 0 / 0.55)", "purpose": "Grounds bottom sheets and centered modal dialogs above the scrim." },
+      { "name": "toast-float", "value": "0 12px 32px rgb(0 0 0 / 0.55)", "purpose": "Separates transient status notifications at the top of the viewport." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Standard decelerating curve for interactive transitions." },
+      { "name": "ease-collapse", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Smooth accordion and panel collapse easing." },
+      { "name": "duration-fast", "value": "140ms", "purpose": "Button presses, border shifts, and hover state changes." },
+      { "name": "duration-base", "value": "220ms", "purpose": "View transitions and standard UI state changes." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "900px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1100px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary Brass Gold action button used for Save, Sign in, and Finish Payday.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Save pay rule</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--accent, #e0c48a); color: var(--accent-ink, #1a160e); font-weight: 650; cursor: pointer; transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { filter: brightness(1.05); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #e0c48a); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral Raised Charcoal action button for secondary sheet and header actions.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Activity log</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 20px; border: 1px solid var(--border, #3a3831); border-radius: 16px; background: var(--surface-raised, #23221c); color: var(--text, #f4f1ea); font-weight: 650; cursor: pointer; transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms; } .ds-btn-secondary:hover { border-color: var(--border-strong, #524e44); } .ds-btn-secondary:active { transform: scale(0.97); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent, #e0c48a); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive confirmation button with Deep Terracotta fill and Muted Coral label.",
+      "html": "<button class=\"ds-btn-danger\" type=\"button\">Delete item</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 20px; border: 1px solid rgb(240 168 160 / 0.28); border-radius: 16px; background: var(--danger-solid, #5c2a26); color: var(--danger, #f0a8a0); font-weight: 650; cursor: pointer; transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-danger:active { transform: scale(0.97); } .ds-btn-danger:focus-visible { outline: 2px solid var(--accent, #e0c48a); outline-offset: 2px; }"
+    },
+    {
+      "name": "Currency Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Tabular currency field on a Sunken Charcoal well with Brass Gold focus glow.",
+      "html": "<input class=\"ds-input\" type=\"text\" value=\"1,000.00\" aria-label=\"Amount\" />",
+      "css": ".ds-input { width: 100%; min-height: 52px; padding: 12px 16px; border: 1px solid var(--border, #3a3831); border-radius: 16px; background: var(--surface-sunken, #141310); color: var(--text, #f4f1ea); font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; } .ds-input:focus { outline: none; border-color: var(--accent, #e0c48a); box-shadow: 0 0 0 3px rgb(224 196 138 / 0.14); }"
+    },
+    {
+      "name": "Checklist Item Card",
+      "kind": "card",
+      "refersTo": "checklist-card",
+      "description": "Flat Charcoal Paper checklist card with hairline border, destination pill, and tabular amount.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-head\"><span>Steam Deck</span><span class=\"ds-amt\">P1,000.00</span></div><span class=\"ds-chip\">Kyle</span></div>",
+      "css": ".ds-card { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--border-subtle, #2a2924); border-radius: 16px; background: var(--surface, #1b1a16); color: var(--text, #f4f1ea); } .ds-card-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 650; } .ds-amt { font-variant-numeric: tabular-nums lining-nums; } .ds-chip { display: inline-flex; width: fit-content; padding: 4px 10px; border-radius: 10px; background: rgb(224 196 138 / 0.14); color: var(--accent, #e0c48a); font-size: 0.75rem; font-weight: 600; }"
+    },
+    {
+      "name": "Destination Chip",
+      "kind": "chip",
+      "refersTo": "destination-chip",
+      "description": "Compact pill showing the routed account or recipient inside checklist and history cards.",
+      "html": "<span class=\"ds-dest-chip\">Hello Pag-IBIG</span>",
+      "css": ".ds-dest-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: var(--surface-raised, #23221c); border: 1px solid var(--border-subtle, #2a2924); color: var(--accent, #e0c48a); font-size: 0.75rem; font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Ledger",
+    "overview": "Kinsena is built like a calm dark-paper notebook for twice-a-month paycheck routing. Every screen prioritizes scannable currency totals, low-glare reading comfort, and unambiguous action controls over decorative chrome.\n\nWe avoid bright neon finance palettes, multi-hue rainbow category badges, stacked card drop shadows, and dense spreadsheet tables. Negative space, hairline borders, and warm brass highlights carry all visual separation.",
+    "keyCharacteristics": [
+      "Warm dark charcoal surfaces with parchment ink for comfortable evening and mobile reading",
+      "Single brass-gold accent reserved for primary actions, remaining totals, and active navigation states",
+      "Tabular lining numerals across every currency figure so columns align vertically at a glance",
+      "Generous 52px minimum tap height on primary form controls and action buttons"
+    ],
+    "rules": [
+      {
+        "name": "The One Brass Voice Rule",
+        "body": "Reserve Brass Gold (`#e0c48a`) for primary actions, focus outlines, and money kept; never dilute it across decorative illustrations or passive labels.",
+        "section": "colors"
+      },
+      {
+        "name": "The Token Contrast Rule",
+        "body": "Never drop secondary text below Muted Pebble (`#b4ad9f`) on Charcoal Paper (`#1b1a16`) so all labels stay above WCAG AA 4.5:1 contrast.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Currency Rule",
+        "body": "Apply `tabular-nums` and `lining-nums` (`'tnum' 1, 'lnum' 1`) on every `.money`, `.tabular`, and currency input so digits never jitter during live edits or scroll alignment.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Card Rule",
+        "body": "Keep resting cards (checklist items, summary cards, statement ledgers, template rows) free of drop shadows; reserve shadows strictly for floating sheets, toasts, and the Add button.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use CSS tokens from `src/lib/ui/styles/tokens.css` for every color, radius, spacing step, and easing curve.",
+      "Do enforce `tabular-nums` and `lining-nums` on every monetary figure and balance input.",
+      "Do preserve `2px solid var(--accent)` `:focus-visible` outlines on interactive controls across keyboard navigation.",
+      "Do guard flex/grid text containers with `min-width: 0` and ellipsis truncation or `overflow-wrap: anywhere` for long custom names."
+    ],
+    "donts": [
+      "Don't add box shadows to resting checklist cards, summary cards, or ledger panels.",
+      "Don't hard-code low-opacity white text (`rgb(255 255 255 / 0.4)`) in component CSS; use `var(--text-dim)` or `var(--text-muted)`.",
+      "Don't strip `outline: none` on buttons or links without supplying a visible keyboard focus indicator.",
+      "Don't disable all transitions via `0.01ms` hacks under `prefers-reduced-motion`; rely on the tokenized `0ms` duration overrides and view-transition disabling in `tokens.css` and `base.css`."
+    ]
+  }
+}

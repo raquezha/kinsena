@@ -35,8 +35,6 @@ test('disabling when the day is non-working keeps paydays on scheduled dates', a
 	await toggle.click();
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	await expect(page.getByText(/Non-working day shifting is disabled/)).toBeVisible();
-
-	await page.getByRole('button', { name: 'Save pay rule' }).click();
 	await expect(page.getByText('Pay rule saved')).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Holidays' })).toHaveCount(0);
 
@@ -55,18 +53,15 @@ test('changing pay rule dates reschedules open paydays and keeps exactly 2 activ
 	await expect(page.getByRole('heading', { name: 'Pay rule' })).toBeVisible();
 
 	// Set pay days of the month to 2, 17
-	const input = page.locator('input[name="daysOfMonth"]');
-	await input.fill('2, 17');
+	await page.locator('input[name="payday1"]').fill('2');
+	await page.locator('input[name="payday2"]').fill('17');
 
-	// Ensure "When the day is non-working" is unchecked
+	// Ensure "When the day is non-working" is unchecked (auto-saves on toggle)
 	const toggle = page.getByRole('switch', { name: 'When the day is non-working' });
 	if ((await toggle.getAttribute('aria-checked')) === 'true') {
 		await toggle.click();
 	}
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
-
-	// Save
-	await page.getByRole('button', { name: 'Save pay rule' }).click();
 	await expect(page.getByText('Pay rule saved')).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Holidays' })).toHaveCount(0);
 
@@ -83,13 +78,13 @@ test('changing pay rule dates reschedules open paydays and keeps exactly 2 activ
 
 	// Restore default pay rule so subsequent tests in the suite have clean 15, 30 state
 	await nav(page, 'Settings').click();
-	const restoreInput = page.locator('input[name="daysOfMonth"]');
-	await restoreInput.fill('15, 30');
+	await page.locator('input[name="payday1"]').fill('15');
+	await page.locator('input[name="payday2"]').fill('30');
+	await page.locator('input[name="payday2"]').blur();
 	const restoreToggle = page.getByRole('switch', { name: 'When the day is non-working' });
 	if ((await restoreToggle.getAttribute('aria-checked')) === 'false') {
 		await restoreToggle.click();
 	}
-	await page.getByRole('button', { name: 'Save pay rule' }).click();
-	await expect(page.getByText('Pay rule saved')).toBeVisible();
+	await expect(page.getByText('Pay rule saved').last()).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Holidays' })).toBeVisible();
 });

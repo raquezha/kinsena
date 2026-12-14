@@ -4,8 +4,9 @@ import { springTo } from '../motion.ts';
 const AXIS_LOCK_DISTANCE = 8;
 const DELETE_DISTANCE = 96;
 const DELETE_VELOCITY = -0.7; // px per ms, leftward
+const REVEAL_OFFSET = -116;
 
-/** Horizontal swipe-left-to-delete with a spring snap-back. Vertical drags scroll. */
+/** Horizontal swipe-left-to-reveal-delete with a spring snap-back. Vertical drags scroll. */
 export class SwipeToDelete {
 	readonly offset = new Spring(0, { stiffness: 0.22, damping: 0.6, precision: 0.4 });
 	#axis: 'idle' | 'pending' | 'x' | 'y' = 'idle';
@@ -16,6 +17,7 @@ export class SwipeToDelete {
 	#velocity = 0;
 	/** True right after a swipe, so the click that follows is ignored. */
 	swiped = false;
+	revealed = $state(false);
 
 	get progress(): number {
 		return Math.min(1, -this.offset.current / DELETE_DISTANCE);
@@ -24,7 +26,7 @@ export class SwipeToDelete {
 	start(event: PointerEvent): void {
 		if (event.button !== 0 || event.pointerType === 'mouse') return;
 		this.#axis = 'pending';
-		this.#startX = this.#lastX = event.clientX;
+		this.#startX = (this.#lastX = event.clientX) - (this.revealed ? REVEAL_OFFSET : 0);
 		this.#startY = event.clientY;
 		this.#lastTime = performance.now();
 		this.swiped = false;
@@ -51,20 +53,25 @@ export class SwipeToDelete {
 		}
 	}
 
-	/** Ends the gesture. Resolves true when the row should be deleted. */
+	close(): void {
+		this.revealed = false;
+		void springTo(this.offset, 0, { instant: prefersReducedMotion.current });
+	}
+
+	/** Ends the gesture. Reveals the confirm delete button when past threshold. */
 	async end(): Promise<boolean> {
 		const wasSwiping = this.#axis === 'x';
 		this.#axis = 'idle';
 		if (!wasSwiping) return false;
 		this.swiped = true;
-		const remove = this.offset.current < -DELETE_DISTANCE || this.#velocity < DELETE_VELOCITY;
-		if (!remove) {
-			void springTo(this.offset, 0);
+		const shouldReveal = this.offset.current < -DELETE_DISTANCE || this.#velocity < DELETE_VELOCITY;
+		if (!shouldReveal) {
+			this.revealed = false;
+			void springTo(this.offset, 0, { instant: prefersReducedMotion.current });
 			return false;
 		}
-		return springTo(this.offset, -480, {
-			instant: prefersReducedMotion.current,
-			preserveMomentum: 120
-		});
+		this.revealed = true;
+		await springTo(this.offset, REVEAL_OFFSET, { instant: prefersReducedMotion.current });
+		return true;
 	}
 }

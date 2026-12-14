@@ -117,7 +117,7 @@ export async function markSalaryIn(
 }
 
 export async function finishPayday(page: Page): Promise<void> {
-	await page.getByRole('link', { name: 'Salary, note and finish' }).click();
+	await page.getByRole('link', { name: /Salary, note and finish/i }).click();
 	const dialog = sheet(page, 'This payday');
 	await dialog.getByRole('button', { name: 'Finish payday' }).click();
 	const review = sheet(page, 'Before you finish');
@@ -182,6 +182,7 @@ export async function ensureEmptyOpenList(page: Page): Promise<void> {
 		const beforeCount = names.filter((entry) => entry === name).length;
 		const dialog = await openItem(page, name);
 		await dialog.getByRole('button', { name: 'Delete' }).click();
+		await dialog.getByRole('button', { name: 'Yes, delete item' }).click();
 		await expect(dialog).toBeHidden();
 		await expect
 			.poll(async () => (await openRowNames(page)).filter((entry) => entry === name).length, {

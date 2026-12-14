@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { FormState } from '../../client/form-state.svelte.ts';
-	import { formatPaydayTitle } from '../../domain/calendar.ts';
+	import { formatShortDate } from '../checklist/dates.ts';
+	import Icon from '../icons/Icon.svelte';
 	import type { Holiday } from '../../domain/models.ts';
 	import { DEFAULT_PAY_RULE, HOLIDAY_KINDS, type PayRule } from '../../domain/pay-rule.ts';
-	import ChoiceGroup from '../forms/ChoiceGroup.svelte';
 
 	let {
 		holidays,
@@ -15,6 +15,8 @@
 	} = $props();
 
 	const add = new FormState();
+	const removeForm = new FormState();
+	let confirmingId = $state<number | null>(null);
 	const enabledKinds = $derived(
 		HOLIDAY_KINDS.filter((kind) =>
 			kind === 'NATIONAL' ? payRule.includeNationalHolidays : payRule.includeLocalHolidays
@@ -37,73 +39,93 @@
 <section class="card">
 	<h2>Holidays</h2>
 	<p class="hint">
-		National holidays for 2026 and 2027 are from official proclamations. Add local holidays, or
-		Eid'l Fitr and Eid'l Adha once they are declared. Special working days such as EDSA are not
-		listed — salary can still arrive then.
+		Official Philippine national holidays are included automatically.{payRule.includeLocalHolidays
+			? ' Add local holidays below.'
+			: ''}
 	</p>
 
-	<form
-		method="POST"
-		action="?/addHoliday"
-		class="add"
-		use:enhance={add.enhance({ close: false, success: 'Holiday added' })}
-	>
-		<label class="field">
-			<span>Date</span>
-			<input class="input" type="date" name="date" required />
-		</label>
-		<label class="field">
-			<span>Name</span>
-			<input class="input" name="name" maxlength="128" required />
-		</label>
-		{#if enabledKinds.length > 1}
-			<ChoiceGroup
-				name="kind"
-				legend="Kind"
-				value={enabledKinds.includes('LOCAL') ? 'LOCAL' : (enabledKinds[0] ?? 'LOCAL')}
-				options={enabledKinds.map((kind) => ({
-					value: kind,
-					label: kind === 'LOCAL' ? 'Local' : 'National'
-				}))}
-			/>
-		{:else if enabledKinds[0]}
-			<input type="hidden" name="kind" value={enabledKinds[0]} />
-		{/if}
-		<button class="button primary" type="submit" disabled={add.busy}>Add holiday</button>
-		{#if add.error}<p class="form-error" role="alert">{add.error}</p>{/if}
-	</form>
+	{#if payRule.includeLocalHolidays}
+		<form
+			method="POST"
+			action="?/addHoliday"
+			class="add"
+			use:enhance={add.enhance({ close: false, success: 'Holiday added' })}
+		>
+			<input type="hidden" name="kind" value="LOCAL" />
+			<label class="field">
+				<span>Date</span>
+				<input class="input" type="date" name="date" required />
+			</label>
+			<label class="field">
+				<span>Name</span>
+				<input
+					class="input"
+					name="name"
+					maxlength="128"
+					placeholder="e.g. Quezon City Day"
+					required
+				/>
+			</label>
+			<button class="button" type="submit" disabled={add.busy}>Add local holiday</button>
+			{#if add.error}<p class="form-error" role="alert">{add.error}</p>{/if}
+		</form>
+	{/if}
 
 	{#each grouped as group (group.year)}
 		<details class="year-group">
 			<summary class="year-summary">
-				<span>{group.year}</span>
+				<span class="year-title">
+					<span class="year-chev" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+					<span>{group.year}</span>
+				</span>
 				<span class="year-count">{group.rows.length} holidays</span>
 			</summary>
 			<ul>
 				{#each group.rows as holiday (holiday.id)}
-					<li>
-						<div>
-							<p class="date">{formatPaydayTitle(holiday.date)}</p>
-							<p class="name">
-								{holiday.name}
-								<span class="kind">{holiday.kind === 'LOCAL' ? 'Local' : 'National'}</span>
-							</p>
-						</div>
-						<form
-							method="POST"
-							action="?/removeHoliday"
-							use:enhance={add.enhance({ close: false, success: 'Holiday removed' })}
-						>
-							<input type="hidden" name="id" value={holiday.id} />
-							<button class="button" type="submit">Remove</button>
-						</form>
+					<li class:local={holiday.kind === 'LOCAL'}>
+						<span class="date tabular">{formatShortDate(holiday.date)}</span>
+						<span class="name" title={holiday.name}>
+							{holiday.name}
+							{#if holiday.kind === 'LOCAL'}<span class="kind">Local</span>{/if}
+						</span>
+						{#if holiday.kind === 'LOCAL'}
+							{#if confirmingId === holiday.id}
+								<form
+									method="POST"
+									action="?/removeHoliday"
+									class="confirm-row"
+									use:enhance={removeForm.enhance({
+										close: false,
+										success: 'Holiday removed',
+										onsuccess: () => (confirmingId = null)
+									})}
+								>
+									<input type="hidden" name="id" value={holiday.id} />
+									<button class="button danger" type="submit" disabled={removeForm.busy}>
+										Confirm
+									</button>
+									<button class="button ghost" type="button" onclick={() => (confirmingId = null)}>
+										Cancel
+									</button>
+								</form>
+							{:else}
+								<button
+									class="button remove-btn"
+									type="button"
+									onclick={() => (confirmingId = holiday.id)}
+								>
+									Remove
+								</button>
+							{/if}
+						{/if}
 					</li>
 				{/each}
 			</ul>
 		</details>
 	{:else}
-		<p class="hint">No holidays yet.</p>
+		<p class="empty">No holidays yet.</p>
 	{/each}
+	{#if removeForm.error}<p class="form-error" role="alert">{removeForm.error}</p>{/if}
 </section>
 
 <style>
@@ -134,6 +156,22 @@
 		display: none;
 	}
 
+	.year-title {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.year-chev {
+		display: inline-flex;
+		color: var(--text-dim);
+		transition: transform var(--duration-fast) var(--ease-out);
+	}
+
+	.year-group[open] .year-chev {
+		transform: rotate(90deg);
+	}
+
 	.year-count {
 		color: var(--text-dim);
 		font-size: var(--text-xs);
@@ -151,9 +189,23 @@
 		line-height: var(--line);
 	}
 
+	.empty {
+		margin-top: var(--space-5);
+		padding-top: var(--space-4);
+		border-top: 1px solid var(--border-subtle);
+		color: var(--text-dim);
+		font-size: var(--text-sm);
+	}
+
 	.add {
 		display: grid;
 		gap: var(--space-4);
+	}
+
+	.confirm-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 	}
 
 	ul {
@@ -161,48 +213,70 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: var(--space-2);
+		gap: 0 var(--space-5);
 	}
 
 	li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		display: grid;
+		grid-template-columns: 4rem minmax(0, 1fr) auto;
+		align-items: baseline;
 		gap: var(--space-3);
-		padding: var(--space-3) 0;
+		padding: 0.45rem 0;
 		border-top: 1px solid var(--border-subtle);
 	}
 
 	.date {
-		font-weight: 700;
+		font-weight: 650;
+		font-size: var(--text-sm);
+		color: var(--text);
+		white-space: nowrap;
 	}
 
 	.name {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.kind {
-		margin-left: var(--space-1);
+		margin-left: var(--space-2);
+		padding: 0.1rem 0.4rem;
+		border-radius: 9999px;
+		background: var(--accent-soft);
 		font-size: var(--text-xs);
 		font-weight: 600;
-		color: var(--text-dim);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		color: var(--accent);
+	}
+
+	.remove-btn {
+		min-height: 2rem;
+		padding: 0 var(--space-3);
+		font-size: var(--text-xs);
 	}
 
 	@media (min-width: 640px) {
 		.add {
-			grid-template-columns: 10rem 1fr auto;
+			grid-template-columns: 11.5rem minmax(0, 22rem) auto;
+			justify-content: start;
 			align-items: end;
-		}
-
-		.add :global(.choice-group) {
-			grid-column: 1 / -1;
 		}
 
 		.add .form-error {
 			grid-column: 1 / -1;
+		}
+
+		ul {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (min-width: 1024px) {
+		ul {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			column-gap: var(--space-6);
 		}
 	}
 </style>

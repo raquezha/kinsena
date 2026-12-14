@@ -96,9 +96,9 @@
 		width: 2.375rem;
 		height: 2.375rem;
 		flex-shrink: 0;
-		border-radius: 0.625rem;
-		background: rgb(255 255 255 / 0.055);
-		border: 1px solid rgb(255 255 255 / 0.08);
+		border-radius: var(--radius-sm);
+		background: var(--tint-muted);
+		border: 1px solid var(--border-glass);
 		overflow: hidden;
 	}
 

@@ -77,7 +77,7 @@
 				{/if}
 			</div>
 
-			{#if received}
+			{#if received && incomes.length > 1}
 				<MoneyInBreakdown {payday} {incomes} {currency} {hidden} />
 			{/if}
 		</div>
@@ -156,7 +156,6 @@
 		border: 1px solid var(--border-subtle);
 		background:
 			radial-gradient(circle at 100% 0%, var(--accent-soft), transparent 55%), var(--surface);
-		box-shadow: var(--shadow-card);
 	}
 
 	@media (min-width: 640px) {

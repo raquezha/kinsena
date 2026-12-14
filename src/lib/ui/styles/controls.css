@@ -212,3 +212,39 @@ select.input {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
+
+.toggle[role='switch'] {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+	width: 2.25rem;
+	height: 1.25rem;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--tint-strong);
+	cursor: pointer;
+	transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.toggle[role='switch'].on {
+	background: var(--accent);
+}
+
+.toggle[role='switch'] .thumb {
+	display: block;
+	width: 0.875rem;
+	height: 0.875rem;
+	border-radius: 999px;
+	background: var(--text-dim);
+	transform: translateX(0.2rem);
+	transition:
+		transform var(--duration-fast) var(--ease-out),
+		background-color var(--duration-fast) var(--ease-out);
+}
+
+.toggle[role='switch'].on .thumb {
+	background: var(--surface);
+	transform: translateX(1.15rem);
+}

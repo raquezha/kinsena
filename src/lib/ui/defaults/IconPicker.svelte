@@ -168,8 +168,8 @@
 		height: 2.75rem;
 		flex-shrink: 0;
 		border-radius: 0.75rem;
-		border: 1px solid rgb(255 255 255 / 0.08);
-		background: rgb(255 255 255 / 0.055);
+		border: 1px solid var(--border-glass);
+		background: var(--tint-muted);
 		color: var(--accent);
 		cursor: pointer;
 		padding: 0;

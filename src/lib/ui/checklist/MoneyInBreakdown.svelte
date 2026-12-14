@@ -55,7 +55,7 @@
 		padding: 4px var(--space-3);
 		border-radius: 999px;
 		border: 1px solid var(--border-subtle);
-		background: rgb(255 255 255 / 0.04);
+		background: var(--tint-subtle);
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		font-weight: 600;

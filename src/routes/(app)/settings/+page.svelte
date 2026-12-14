@@ -57,7 +57,11 @@
 			method="POST"
 			action="?/salaries"
 			class="stack"
-			use:enhance={salaries.enhance({ close: false, success: 'Default salaries saved' })}
+			use:enhance={salaries.enhance({
+				close: false,
+				reset: false,
+				success: 'Default salaries saved'
+			})}
 		>
 			<label class="field">
 				<span>Mid-month</span>
@@ -158,6 +162,12 @@
 
 	.shortcuts {
 		display: none;
+	}
+
+	@media (min-width: 640px) {
+		.shortcuts {
+			display: flex;
+		}
 	}
 
 	.settings > :global(.card) {

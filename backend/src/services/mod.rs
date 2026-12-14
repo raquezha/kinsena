@@ -4,7 +4,8 @@ use crate::auth::now_ms;
 use crate::db::Db;
 use crate::domain::{
     Decision, DestinationKind, FundFrom, HolidayKind, IncomeSource, PayRule, PaydayCadence,
-    parse_amount, parse_iso_date, parse_optional_amount, shift_pay_date, split_every_amount,
+    parse_amount, parse_iso_date, parse_optional_amount, ph_national_holidays, shift_pay_date,
+    split_every_amount,
 };
 use crate::error::AppError;
 use chrono::{Datelike, NaiveDate};
@@ -1140,26 +1141,63 @@ pub fn update_settings(db: &Db, input: UpdateSettingsInput) -> Result<Settings, 
 }
 
 pub fn list_holidays(db: &Db) -> Result<Vec<Holiday>, AppError> {
-    db.with_conn(|conn| {
-        let mut stmt = conn
-            .prepare("SELECT id, date, name, kind, created_at FROM holidays ORDER BY date ASC")
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok(Holiday {
-                    id: r.get(0)?,
-                    date: r.get(1)?,
-                    name: r.get(2)?,
-                    kind: HolidayKind::from_db(&r.get::<_, String>(3)?),
-                    created_at: r.get(4)?,
+    list_holidays_for_year(db, None)
+}
+
+pub fn list_holidays_for_year(db: &Db, year: Option<i32>) -> Result<Vec<Holiday>, AppError> {
+    let mut rows = db
+        .with_conn(|conn| {
+            let mut stmt = conn
+                .prepare("SELECT id, date, name, kind, created_at FROM holidays ORDER BY date ASC")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(Holiday {
+                        id: r.get(0)?,
+                        date: r.get(1)?,
+                        name: r.get(2)?,
+                        kind: HolidayKind::from_db(&r.get::<_, String>(3)?),
+                        created_at: r.get(4)?,
+                    })
                 })
-            })
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        Ok(rows)
-    })
-    .map_err(map_err)
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            Ok(rows)
+        })
+        .map_err(map_err)?;
+
+    let mut seen: std::collections::HashSet<(String, String)> = rows
+        .iter()
+        .map(|h| (h.date.clone(), h.name.clone()))
+        .collect();
+    let cur_year = chrono::Local::now().year();
+    let (start_year, end_year) = match year {
+        Some(y) => {
+            let clamped = y.clamp(2000, 2100);
+            (clamped - 1, clamped + 1)
+        }
+        None => (cur_year, cur_year + 1),
+    };
+    for y in start_year..=end_year {
+        for (date, name) in ph_national_holidays(y) {
+            let iso = date.format("%Y-%m-%d").to_string();
+            if seen.insert((iso.clone(), name.to_string())) {
+                let synthetic_id = -((y as i64) * 10_000
+                    + (date.month() as i64) * 100
+                    + (date.day() as i64));
+                rows.push(Holiday {
+                    id: synthetic_id,
+                    date: iso,
+                    name: name.to_string(),
+                    kind: HolidayKind::National,
+                    created_at: 0,
+                });
+            }
+        }
+    }
+    rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
+    Ok(rows)
 }
 
 pub fn add_holiday(db: &Db, input: CreateHolidayInput) -> Result<Holiday, AppError> {
@@ -1221,11 +1259,16 @@ pub fn list_activity(db: &Db, limit: i64) -> Result<Vec<ActivityEvent>, AppError
 }
 
 fn load_holiday_map(db: &Db) -> Result<HashMap<NaiveDate, HolidayKind>, AppError> {
-    let list = list_holidays(db)?;
     let mut map = HashMap::new();
-    for h in list {
+    let cur_year = chrono::Local::now().year();
+    for year in (cur_year - 1)..=(cur_year + 5) {
+        for (date, _) in ph_national_holidays(year) {
+            map.insert(date, HolidayKind::National);
+        }
+    }
+    for h in list_holidays(db)? {
         if let Ok(d) = parse_iso_date(&h.date) {
-            map.insert(d, h.kind);
+            map.entry(d).or_insert(h.kind);
         }
     }
     Ok(map)

@@ -85,10 +85,10 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		flex-wrap: wrap;
-		padding: 0.625rem 0.875rem;
+		padding: 0.75rem 1rem;
 		border-radius: var(--radius-md);
-		background: rgb(255 255 255 / 0.03);
-		border: 1px solid rgb(255 255 255 / 0.06);
+		background: var(--surface);
+		border: 1px solid var(--border-subtle);
 	}
 
 	.month-info {

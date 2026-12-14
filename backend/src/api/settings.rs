@@ -19,6 +19,11 @@ pub struct ActivityQuery {
 	pub limit: Option<i64>,
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct HolidayQuery {
+	pub year: Option<i32>,
+}
+
 #[utoipa::path(
 	get,
 	path = "/settings",
@@ -54,13 +59,15 @@ pub async fn update_settings(
 	path = "/holidays",
 	tag = "settings",
 	security(("bearer_auth" = [])),
+	params(HolidayQuery),
 	responses((status = 200, description = "List holidays", body = [Holiday]))
 )]
 pub async fn list_holidays(
 	_auth: AuthSession,
 	State(state): State<AppState>,
+	Query(query): Query<HolidayQuery>,
 ) -> Result<Json<Vec<Holiday>>, AppError> {
-	Ok(Json(services::list_holidays(&state.db)?))
+	Ok(Json(services::list_holidays_for_year(&state.db, query.year)?))
 }
 
 #[utoipa::path(

@@ -45,14 +45,15 @@
 		</a>
 		<RefreshButton />
 		<a
-			class="button icon-only"
+			class="button manage"
 			href={sheetHref('cycle')}
 			onclick={open('cycle')}
-			aria-label="Salary, note and finish"
-			title="Salary, note and finish (c)"
+			aria-label="Manage salary, note and finish"
+			title="Manage salary, note and finish (c)"
 			data-sveltekit-noscroll
 		>
-			<Icon name="salary" size={20} />
+			<Icon name="settings" size={18} />
+			<span class="manage-label">Manage</span>
 		</a>
 	</div>
 </header>
@@ -64,6 +65,18 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-3) var(--space-4);
+	}
+	.manage {
+		min-width: var(--tap);
+		padding: 0 var(--space-3);
+	}
+	.manage-label {
+		display: none;
+	}
+	@media (min-width: 640px) {
+		.manage-label {
+			display: inline;
+		}
 	}
 
 	.titles {
@@ -116,11 +129,6 @@
 	.receive.primary .kbd {
 		color: var(--accent-ink);
 		border-color: rgb(26 22 14 / 0.35);
-	}
-
-	.icon-only {
-		width: var(--tap);
-		padding: 0;
 	}
 
 	.add {

@@ -33,13 +33,7 @@
 </script>
 
 <section class="ledger" aria-label={`Statement for ${payday.title}`}>
-	<header class="head">
-		<div>
-			<p class="eyebrow">Statement</p>
-			<h2>{payday.title}</h2>
-			<p class="meta">{formatCycleDate(payday.scheduledDate)}</p>
-		</div>
-	</header>
+	<p class="meta">{formatCycleDate(payday.scheduledDate)}</p>
 
 	<dl class="figures">
 		<div class="figure">
@@ -111,42 +105,13 @@
 <style>
 	.ledger {
 		display: grid;
-		gap: 1rem;
-		padding: 1.25rem;
-		border-radius: 0.875rem;
-		background: linear-gradient(145deg, rgb(32 30 26 / 0.85) 0%, rgb(22 21 18 / 0.95) 100%);
-		border: 1px solid rgb(255 255 255 / 0.08);
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-		min-height: 100%;
-	}
-
-	.head {
-		display: flex;
-		justify-content: space-between;
-		gap: 1rem;
-		align-items: flex-start;
-	}
-
-	.eyebrow {
-		margin: 0 0 0.25rem;
-		color: rgb(255 255 255 / 0.45);
-		font-size: 0.7rem;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-	}
-
-	h2 {
-		margin: 0;
-		font-size: 1.35rem;
-		font-weight: 800;
-		color: var(--text);
+		gap: 1.125rem;
 	}
 
 	.meta {
-		margin: 0.2rem 0 0;
-		color: rgb(255 255 255 / 0.5);
-		font-size: 0.75rem;
+		margin: 0;
+		color: var(--text-dim);
+		font-size: var(--text-xs);
 	}
 
 	.figures {
@@ -154,10 +119,9 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 0.5rem 0.75rem;
 		margin: 0;
-		padding: 0.75rem 0.875rem;
-		border-radius: 0.625rem;
-		background: rgb(255 255 255 / 0.03);
-		border: 1px solid rgb(255 255 255 / 0.06);
+		padding: 0.75rem 0;
+		border-top: 1px solid var(--border-subtle);
+		border-bottom: 1px solid var(--border-subtle);
 	}
 
 	.figure {
@@ -171,7 +135,7 @@
 	}
 
 	.label {
-		color: rgb(255 255 255 / 0.45);
+		color: var(--text-dim);
 		font-size: 0.6875rem;
 		font-weight: 700;
 		letter-spacing: 0.05em;
@@ -208,7 +172,6 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 0.4rem;
 	}
 
 	li {
@@ -216,10 +179,12 @@
 		align-items: center;
 		gap: 0.75rem;
 		min-height: 2.75rem;
-		padding: 0.55rem 0.65rem;
-		border-radius: 0.625rem;
-		background: rgb(255 255 255 / 0.03);
-		border: 1px solid rgb(255 255 255 / 0.05);
+		padding: 0.625rem 0;
+		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	li:last-child {
+		border-bottom: 0;
 	}
 
 	.mark {

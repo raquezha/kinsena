@@ -108,6 +108,7 @@
 	}
 
 	.trigger {
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 1.5rem;
@@ -117,6 +118,11 @@
 		border: 1px solid var(--border-glass);
 		background: var(--tint-subtle);
 		color: var(--text-muted);
+	}
+	.trigger::after {
+		content: '';
+		position: absolute;
+		inset: -0.625rem;
 	}
 
 	.more.open .trigger,

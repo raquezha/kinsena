@@ -33,17 +33,34 @@
 
 	function onOpen(event: MouseEvent) {
 		event.preventDefault();
-		if (swipe.swiped) return;
+		if (swipe.swiped || swipe.revealed) {
+			swipe.close();
+			return;
+		}
 		void openSheet(sheet);
 	}
 
-	async function onPointerUp() {
-		if (await swipe.end()) ondelete();
+	function onPointerUp() {
+		void swipe.end();
+	}
+
+	function confirmDelete() {
+		swipe.close();
+		ondelete();
 	}
 </script>
 
 <div class="swipe" style:--swipe={swipe.progress}>
-	<div class="behind" aria-hidden="true"><Icon name="trash" size={20} /> Delete</div>
+	<button
+		type="button"
+		class="behind"
+		class:revealed={swipe.revealed}
+		aria-hidden={!swipe.revealed}
+		tabindex={swipe.revealed ? 0 : -1}
+		onclick={confirmDelete}
+	>
+		<Icon name="trash" size={20} /> Delete
+	</button>
 	<div
 		class="card"
 		class:paid={item.isDone}
@@ -89,12 +106,17 @@
 		justify-content: flex-end;
 		gap: var(--space-2);
 		padding-right: var(--space-5);
+		border: 0;
 		background: var(--danger-solid);
 		color: var(--danger);
 		font-weight: 700;
 		/* Resting opacity must be 0 — paid/skipped cards used to show Delete through translucency. */
 		opacity: var(--swipe);
 		pointer-events: none;
+	}
+	.behind.revealed {
+		pointer-events: auto;
+		cursor: pointer;
 	}
 	.card {
 		position: relative;

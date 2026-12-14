@@ -88,7 +88,6 @@
 		padding: var(--space-1) var(--space-2);
 		border-radius: 999px;
 		border: 0;
-		outline: 0;
 		box-shadow: none;
 		background: transparent;
 		color: var(--text-dim);

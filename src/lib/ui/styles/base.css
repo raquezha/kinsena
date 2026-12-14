@@ -19,6 +19,7 @@ body {
 	min-height: 100dvh;
 	line-height: var(--line);
 	font-size: var(--text-md);
+	letter-spacing: 0.005em;
 	overscroll-behavior-y: none;
 }
 
@@ -26,11 +27,27 @@ body.scroll-locked {
 	overflow: hidden;
 }
 
+::selection {
+	background: var(--accent-soft);
+	color: var(--accent-strong);
+}
+
 h1,
 h2,
-h3,
+h3 {
+	margin: 0;
+	line-height: 1.25;
+	text-wrap: balance;
+}
+
+h1,
+h2 {
+	letter-spacing: -0.02em;
+}
+
 p {
 	margin: 0;
+	text-wrap: pretty;
 }
 
 a {

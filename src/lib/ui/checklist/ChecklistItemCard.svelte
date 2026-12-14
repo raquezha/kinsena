@@ -54,7 +54,7 @@
 
 <div class="top">
 	{#if showHandle}
-		<div class="grip" use:dragHandle aria-hidden="true" tabindex="-1">
+		<div class="grip" use:dragHandle aria-label={`Reorder ${item.name}`}>
 			<Icon name="grip" size={16} />
 		</div>
 	{/if}
@@ -103,13 +103,7 @@
 	{/if}
 </div>
 
-<a
-	class="body"
-	href={sheetHref(sheet)}
-	onclick={onOpen}
-	data-sveltekit-noscroll
-	aria-label={`Open ${item.name}`}
->
+<div class="body">
 	<div class="bottom">
 		{#if destination}
 			<span
@@ -134,7 +128,7 @@
 			<span class="amount missing">Set amount</span>
 		{/if}
 	</div>
-</a>
+</div>
 
 <style>
 	.top {
@@ -214,10 +208,12 @@
 		font-size: 0.75rem;
 	}
 	.actions {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		align-self: flex-start;
-		gap: 0.375rem;
+		gap: 0.5rem;
 		flex-shrink: 0;
 		height: 1.75rem;
 	}
@@ -228,8 +224,8 @@
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 1.5rem;
-		height: 1.5rem;
+		width: 1.75rem;
+		height: 1.75rem;
 		padding: 0;
 		border: 0;
 		background: transparent;

@@ -11,6 +11,8 @@ interface Options {
 	success?: string;
 	/** Close the open sheet after success (default true). */
 	close?: boolean;
+	/** Reset the form DOM after success (default true). Set false for edit-in-place forms. */
+	reset?: boolean;
 	onsuccess?: () => void;
 }
 
@@ -31,7 +33,7 @@ export class FormState {
 					if (result.type === 'redirect') {
 						await goto(result.location, { invalidateAll: true });
 					} else {
-						formElement.reset();
+						if (options.reset !== false) formElement.reset();
 						await invalidateAll();
 					}
 					if (options.close !== false) closeSheet();

@@ -135,7 +135,9 @@ test('skips an item and offers to move it to the next payday', async ({ page }) 
 });
 
 test('deletes an item and restores it with undo', async ({ page }) => {
-	await (await openItem(page, 'Electricity')).getByRole('button', { name: 'Delete' }).click();
+	const dialog = await openItem(page, 'Electricity');
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await dialog.getByRole('button', { name: 'Yes, delete item' }).click();
 	await expect(row(page, 'Electricity')).toHaveCount(0);
 	await page.getByRole('status').getByRole('button', { name: 'Undo' }).last().click();
 	await expect(row(page, 'Electricity')).toContainText('₱2,450.50');
@@ -145,7 +147,7 @@ test('deletes an item and restores it with undo', async ({ page }) => {
 
 test('finishes a payday into read-only history and reopens it', async ({ page }) => {
 	test.setTimeout(60_000);
-	await page.getByRole('link', { name: 'Salary, note and finish' }).click();
+	await page.getByRole('link', { name: /Salary, note and finish/i }).click();
 	const cycle = sheet(page, 'This payday');
 	await cycle.getByRole('button', { name: 'Finish payday' }).click();
 	const review = sheet(page, 'Before you finish');

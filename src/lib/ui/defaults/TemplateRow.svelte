@@ -96,13 +96,7 @@
 		</form>
 	</div>
 
-	<a
-		class="body"
-		href={sheetHref(sheet)}
-		data-sveltekit-noscroll
-		onclick={openEditor}
-		aria-label={`Edit ${template.name} details`}
-	>
+	<div class="body">
 		<p class="schedule">{scheduleLabel}</p>
 		{#if progress}
 			<InstallmentProgress {progress} {currency} label={template.name} compact />
@@ -124,7 +118,7 @@
 				{/if}
 			</span>
 		</div>
-	</a>
+	</div>
 </div>
 
 <style>
@@ -167,6 +161,11 @@
 		align-items: center;
 		gap: 10px;
 	}
+	.identity::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
 	.body {
 		flex-direction: column;
 		flex: 1;
@@ -191,7 +190,7 @@
 	}
 
 	.card.paused .glyph {
-		color: rgb(255 255 255 / 0.4);
+		color: var(--text-dim);
 	}
 
 	.name {
@@ -210,7 +209,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-size: var(--text-xs);
-		color: rgb(255 255 255 / 0.5);
+		color: var(--text-dim);
 	}
 
 	.divider {
@@ -286,6 +285,7 @@
 
 	.toggle {
 		position: relative;
+		z-index: 1;
 		display: inline-flex;
 		align-items: center;
 		flex-shrink: 0;
@@ -308,7 +308,7 @@
 		width: 0.875rem;
 		height: 0.875rem;
 		border-radius: 999px;
-		background: rgb(255 255 255 / 0.5);
+		background: var(--text-dim);
 		transform: translateX(0.2rem);
 		transition:
 			transform var(--duration-fast) var(--ease-out),

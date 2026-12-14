@@ -11,7 +11,7 @@ export const load: PageLoad = async ({ url, fetch }) => {
 
 	const [settings, holidays, overridesList] = await Promise.all([
 		api.get<ApiSettings>('/api/v1/settings', fetch),
-		api.get<Holiday[]>('/api/v1/holidays', fetch),
+		api.get<Holiday[]>(`/api/v1/holidays?year=${year}`, fetch),
 		api.get<{ scheduledDate: string; payDate: string }[]>('/api/v1/pay-overrides', fetch)
 	]);
 

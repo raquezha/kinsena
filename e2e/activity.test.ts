@@ -52,7 +52,9 @@ test('History Activity feed lists key actions only and stays screenshot-stable',
 	await markRouted(page, 'Activity Rent');
 	await expect(page.getByRole('region', { name: /^Routed/ })).toContainText('Activity Rent');
 
-	await (await openItem(page, 'Activity Water')).getByRole('button', { name: 'Delete' }).click();
+	const waterDialog = await openItem(page, 'Activity Water');
+	await waterDialog.getByRole('button', { name: 'Delete' }).click();
+	await waterDialog.getByRole('button', { name: 'Yes, delete item' }).click();
 	await expect(row(page, 'Activity Water')).toHaveCount(0);
 
 	await nav(page, 'History').click();

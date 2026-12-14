@@ -12,7 +12,7 @@
 	bind:this={formElement}
 	method="POST"
 	action="?/currency"
-	use:enhance={form.enhance({ close: false, success: 'Currency updated' })}
+	use:enhance={form.enhance({ close: false, reset: false, success: 'Currency updated' })}
 >
 	<fieldset>
 		<legend>Currency</legend>

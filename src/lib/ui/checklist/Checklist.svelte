@@ -164,9 +164,9 @@
 	{#if checklist.items.length === 0}
 		<p class="empty" in:fade>
 			{#if checklist.routing}
-				No bills on this payday. Money in stays unrouted — or add a transfer to an account.
+				No bills yet. Unrouted money stays kept, or add a transfer.
 			{:else}
-				Add statements and bills you will pay from this payday.
+				Add bills or transfers for this payday.
 			{/if}
 		</p>
 	{/if}
@@ -176,6 +176,7 @@
 				<h2 id="open-heading">
 					{checklist.routing ? 'To route' : 'Planned'}
 					<span class="count">{openItems.length}</span>
+					{#if saving}<span class="count" role="status">Saving order...</span>{/if}
 				</h2>
 				<button
 					type="button"
@@ -229,7 +230,7 @@
 				{/each}
 			</ul>
 			{#if showHandles}
-				<p class="hint">Drag the handle to reorder across the grid.</p>
+				<p class="hint">Drag handles to reorder.</p>
 			{/if}
 		</section>
 	{/if}
@@ -304,10 +305,6 @@
 		min-width: 0;
 		min-height: 0;
 		height: 100%;
-	}
-
-	.rows.saving {
-		pointer-events: none;
 	}
 
 	@media (min-width: 640px) {

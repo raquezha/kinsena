@@ -24,11 +24,13 @@
 	let shown: RouteItem | undefined = $state();
 	let title = $state('');
 	let icon = $state<string | null>(null);
+	let askingDelete = $state(false);
 	$effect(() => {
 		if (item) {
 			shown = item;
 			title = item.name;
 			icon = item.icon;
+			askingDelete = false;
 		}
 	});
 
@@ -112,14 +114,34 @@
 				{#if form.error}<p class="form-error" role="alert">{form.error}</p>{/if}
 				<button class="button primary block" type="submit" disabled={form.busy}>Save</button>
 			</form>
-			<button class="button danger block delete-action" type="button" onclick={remove}>
-				<Icon name="trash" size={18} /> Delete
-			</button>
+			{#if askingDelete}
+				<div class="confirm-delete">
+					<button class="button danger block" type="button" onclick={remove}>
+						Yes, delete item
+					</button>
+					<button class="button ghost block" type="button" onclick={() => (askingDelete = false)}>
+						Cancel
+					</button>
+				</div>
+			{:else}
+				<button
+					class="button danger block delete-action"
+					type="button"
+					onclick={() => (askingDelete = true)}
+				>
+					<Icon name="trash" size={18} /> Delete
+				</button>
+			{/if}
 		</div>
 	{/if}
 </Sheet>
 
 <style>
+	.confirm-delete {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: var(--space-2);
+	}
 	.decisions {
 		margin: 0 0 var(--space-4);
 		padding: 0 0 var(--space-4);

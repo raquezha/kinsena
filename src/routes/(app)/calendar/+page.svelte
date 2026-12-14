@@ -24,6 +24,7 @@
 	];
 
 	const overrideForm = new FormState();
+	let editingDate = $state<string | null>(null);
 
 	const months = $derived.by(() => {
 		const groups: { month: number; label: string; entries: CalendarRow[] }[] = [];
@@ -101,31 +102,55 @@
 							{/if}
 						</div>
 						{#if !entry.locked}
-							<form
-								method="POST"
-								action="?/setOverride"
-								class="adjust"
-								use:enhance={overrideForm.enhance({ close: false, success: 'Pay date saved' })}
-							>
-								<input type="hidden" name="scheduledDate" value={entry.scheduledDate} />
-								<label class="field">
-									<span class="visually-hidden">Actual pay date for {entry.scheduledDate}</span>
-									<input class="input" type="date" name="payDate" value={entry.payDate} />
-								</label>
-								<button class="button" type="submit" disabled={overrideForm.busy}>Save</button>
-							</form>
-							{#if entry.overridden}
+							{#if editingDate === entry.scheduledDate}
 								<form
 									method="POST"
-									action="?/resetOverride"
+									action="?/setOverride"
+									class="adjust"
 									use:enhance={overrideForm.enhance({
 										close: false,
-										success: 'Pay date reset to the computed day'
+										reset: false,
+										success: 'Pay date saved',
+										onsuccess: () => (editingDate = null)
 									})}
 								>
 									<input type="hidden" name="scheduledDate" value={entry.scheduledDate} />
-									<button class="button" type="submit" disabled={overrideForm.busy}>Reset</button>
+									<label class="field">
+										<span class="visually-hidden">Actual pay date for {entry.scheduledDate}</span>
+										<input class="input" type="date" name="payDate" value={entry.payDate} />
+									</label>
+									<button class="button primary" type="submit" disabled={overrideForm.busy}>
+										Save
+									</button>
+									<button class="button ghost" type="button" onclick={() => (editingDate = null)}>
+										Cancel
+									</button>
 								</form>
+							{:else}
+								<div class="row-actions">
+									<button
+										class="button"
+										type="button"
+										onclick={() => (editingDate = entry.scheduledDate)}
+									>
+										Adjust
+									</button>
+									{#if entry.overridden}
+										<form
+											method="POST"
+											action="?/resetOverride"
+											use:enhance={overrideForm.enhance({
+												close: false,
+												success: 'Pay date reset to scheduled date'
+											})}
+										>
+											<input type="hidden" name="scheduledDate" value={entry.scheduledDate} />
+											<button class="button ghost" type="submit" disabled={overrideForm.busy}>
+												Reset
+											</button>
+										</form>
+									{/if}
+								</div>
 							{/if}
 						{/if}
 					</li>
@@ -231,7 +256,8 @@
 		color: var(--accent);
 	}
 
-	.adjust {
+	.adjust,
+	.row-actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);

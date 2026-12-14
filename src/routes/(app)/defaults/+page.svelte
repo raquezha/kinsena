@@ -220,7 +220,7 @@
 		height: 100%;
 		min-height: 3.25rem;
 		padding: 0.875rem 1rem;
-		border: 1px dashed rgb(255 255 255 / 0.12);
+		border: 1px dashed var(--border-glass-strong);
 		border-radius: var(--radius-md);
 		background: transparent;
 		color: var(--text-muted);
@@ -234,10 +234,9 @@
 
 	.add-slot:hover,
 	.add-slot:focus-visible {
-		border-color: rgb(255 255 255 / 0.24);
-		background: rgb(255 255 255 / 0.01);
+		border-color: var(--accent-border);
+		background: var(--tint-subtle);
 		color: var(--text);
-		outline: none;
 	}
 
 	@media (min-width: 640px) {

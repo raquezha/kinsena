@@ -83,7 +83,7 @@
 		max-width: var(--content-max);
 		margin: 0 auto;
 		padding: calc(var(--safe-top) + var(--space-8)) var(--space-6)
-			calc(var(--nav-height) + var(--safe-bottom) + var(--space-16));
+			calc(var(--nav-height) + var(--safe-bottom) + 6rem);
 	}
 
 	@media (min-width: 640px) {

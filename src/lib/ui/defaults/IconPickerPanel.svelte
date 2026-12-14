@@ -268,9 +268,9 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		border-radius: 0.625rem;
-		border: 1px solid rgb(255 255 255 / 0.06);
-		background: rgb(255 255 255 / 0.04);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-glass);
+		background: var(--tint-subtle);
 		color: var(--text);
 		cursor: pointer;
 		padding: 0;

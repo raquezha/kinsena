@@ -358,6 +358,82 @@ pub fn parse_iso_date(s: &str) -> Result<NaiveDate, String> {
 		.map_err(|_| "Enter a valid YYYY-MM-DD date".to_string())
 }
 
+fn gregorian_easter(year: i32) -> Option<NaiveDate> {
+	let a = year.rem_euclid(19);
+	let b = year / 100;
+	let c = year.rem_euclid(100);
+	let d = b / 4;
+	let e = b.rem_euclid(4);
+	let f = (b + 8) / 25;
+	let g = (b - f + 1) / 3;
+	let h = (19 * a + b - d - g + 15).rem_euclid(30);
+	let i = c / 4;
+	let k = c.rem_euclid(4);
+	let l = (32 + 2 * e + 2 * i - h - k).rem_euclid(7);
+	let m = (a + 11 * h + 22 * l) / 451;
+	let month = ((h + l - 7 * m + 114) / 31) as u32;
+	let day = (((h + l - 7 * m + 114).rem_euclid(31)) + 1) as u32;
+	NaiveDate::from_ymd_opt(year, month, day)
+}
+
+fn chinese_new_year(year: i32) -> Option<NaiveDate> {
+	let (m, d) = match year {
+		2026 => (2, 17),
+		2027 => (2, 6),
+		2028 => (1, 26),
+		2029 => (2, 13),
+		2030 => (2, 3),
+		2031 => (1, 23),
+		2032 => (2, 11),
+		2033 => (1, 31),
+		2034 => (2, 19),
+		2035 => (2, 8),
+		_ => return None,
+	};
+	NaiveDate::from_ymd_opt(year, m, d)
+}
+
+/// Official Philippine national holidays for any calendar year.
+pub fn ph_national_holidays(year: i32) -> Vec<(NaiveDate, &'static str)> {
+	let mut out = Vec::new();
+	let fixed = [
+		(1, 1, "New Year's Day"),
+		(4, 9, "Araw ng Kagitingan"),
+		(5, 1, "Labor Day"),
+		(6, 12, "Independence Day"),
+		(8, 21, "Ninoy Aquino Day"),
+		(11, 1, "All Saints' Day"),
+		(11, 2, "All Souls' Day"),
+		(11, 30, "Bonifacio Day"),
+		(12, 8, "Feast of the Immaculate Conception of Mary"),
+		(12, 24, "Christmas Eve"),
+		(12, 25, "Christmas Day"),
+		(12, 30, "Rizal Day"),
+		(12, 31, "Last Day of the Year"),
+	];
+	for (m, d, name) in fixed {
+		if let Some(date) = NaiveDate::from_ymd_opt(year, m, d) {
+			out.push((date, name));
+		}
+	}
+	if let Some(cny) = chinese_new_year(year) {
+		out.push((cny, "Chinese New Year"));
+	}
+	if let Some(easter) = gregorian_easter(year) {
+		out.push((easter - Duration::days(3), "Maundy Thursday"));
+		out.push((easter - Duration::days(2), "Good Friday"));
+		out.push((easter - Duration::days(1), "Black Saturday"));
+	}
+	if let Some(mut aug_end) = NaiveDate::from_ymd_opt(year, 8, 31) {
+		while aug_end.weekday() != Weekday::Mon {
+			aug_end -= Duration::days(1);
+		}
+		out.push((aug_end, "National Heroes Day"));
+	}
+	out.sort_by_key(|(d, _)| *d);
+	out
+}
+
 pub fn shift_pay_date(
 	scheduled: NaiveDate,
 	rule: &PayRule,
