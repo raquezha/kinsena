@@ -111,7 +111,7 @@
 						</div>
 						<ConfirmButton
 							action="?/removeIncome"
-							fields={{ incomeId: entry.id }}
+							fields={{ paydayId: payday.id, incomeId: entry.id }}
 							confirm="Yes, remove"
 							tone="danger"
 							onsubmit={remove.enhance({
@@ -224,16 +224,18 @@
 	}
 
 	li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(96px, auto);
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
 	}
 
 	.entry {
 		display: grid;
 		gap: 2px;
 		min-width: 0;
+		flex: 1 1 10rem;
 	}
 
 	.label {
