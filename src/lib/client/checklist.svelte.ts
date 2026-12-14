@@ -1,5 +1,6 @@
 import { invalidateAll, refreshAll } from '$app/navigation';
 import type { SubmitFunction } from '$app/forms';
+import type { PaydayIncome } from '../domain/income.ts';
 import type { Payday, RouteItem } from '../domain/models.ts';
 import { isReceived } from '../domain/models.ts';
 import { summarize, type PaydaySummary } from '../domain/summary.ts';
@@ -21,6 +22,7 @@ import { undoStack } from './undo.svelte.ts';
 interface Source {
 	items: () => RouteItem[];
 	payday: () => Payday;
+	incomes: () => PaydayIncome[];
 }
 
 /**
@@ -40,13 +42,13 @@ export class Checklist {
 	constructor(source: Source) {
 		this.#source = source;
 		this.items = $derived(withPending(this.#source.items(), this.pending));
-		this.summary = $derived(summarize(this.#source.payday(), this.items));
+		this.summary = $derived(summarize(this.#source.payday(), this.items, this.#source.incomes()));
 		this.unpaid = $derived(
 			this.items.filter((item) => !item.isDone && item.decision !== 'SKIPPED')
 		);
 		this.paid = $derived(this.items.filter((item) => item.isDone && item.decision !== 'SKIPPED'));
 		this.skipped = $derived(this.items.filter((item) => item.decision === 'SKIPPED'));
-		this.routing = $derived(isReceived(this.#source.payday()));
+		this.routing = $derived(this.#source.incomes().length > 0 || isReceived(this.#source.payday()));
 	}
 
 	#settle(id: number) {

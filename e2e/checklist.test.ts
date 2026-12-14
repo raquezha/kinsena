@@ -1,15 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import {
-	addDefault,
-	addItem,
-	markSalaryIn,
-	nav,
-	openItem,
-	row,
-	sheet,
-	signIn
-} from './support/app.ts';
+import { addDefault, addItem, nav, openItem, row, sheet, signIn } from './support/app.ts';
 
 async function expectNoSeriousViolations(page: Page, where: string): Promise<void> {
 	const results = await new AxeBuilder({ page }).analyze();
@@ -42,7 +33,16 @@ test('copies defaults into the upcoming payday and tracks planned amounts', asyn
 
 test('enters routing mode, decides amounts, and marks items routed with undo', async ({ page }) => {
 	test.setTimeout(60_000);
-	const plan = await markSalaryIn(page, '30,000', { reviewPlan: true });
+	await page.getByRole('link', { name: 'Add money in' }).first().click();
+	const dialog = sheet(page, 'Add money in');
+	await dialog.getByRole('radio', { name: 'Other' }).check();
+	await dialog.getByLabel('Amount').fill('30,000');
+	await dialog.getByLabel('What was it?').fill('13th month pay');
+	await dialog.getByRole('button', { name: 'Add money in' }).click();
+	const plan = sheet(page, 'Proposed split');
+	await expect(plan).toBeVisible();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('region', { name: 'Payday summary' })).toContainText('Money in');
 	await expect(plan.getByText(/Full:|Minimum:|Skip:/).first()).toBeVisible();
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });

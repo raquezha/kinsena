@@ -48,6 +48,18 @@ fn row_to_payday(row: &Row<'_>) -> Result<Payday, rusqlite::Error> {
     })
 }
 
+fn ensure_payday_is_open(conn: &Connection, payday_id: i64) -> Result<(), String> {
+	let is_closed: Option<i64> = conn
+		.query_row("SELECT is_closed FROM paydays WHERE id = ?1", [payday_id], |r| r.get(0))
+		.optional()
+		.map_err(|e| e.to_string())?;
+	match is_closed {
+		None => Err("NOT_FOUND".to_string()),
+		Some(1) => Err("CLOSED".to_string()),
+		_ => Ok(())
+	}
+}
+
 fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
     Ok(RouteItem {
         id: row.get(0)?,
@@ -323,6 +335,9 @@ pub fn add_income(
         .note
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    if input.source == IncomeSource::Other && note.is_none() {
+        return Err(AppError::bad_request("Describe other income"));
+    }
     let now = now_ms();
 
     db.with_conn(|conn| {
@@ -735,6 +750,7 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 pub fn reorder_items(db: &Db, payday_id: i64, item_ids: &[i64]) -> Result<(), AppError> {
     db.with_conn(|conn| {
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        ensure_payday_is_open(&tx, payday_id)?;
         for (idx, id) in item_ids.iter().enumerate() {
             tx.execute(
                 "UPDATE route_items SET sort_order = ?1 WHERE id = ?2 AND payday_id = ?3",
@@ -745,7 +761,15 @@ pub fn reorder_items(db: &Db, payday_id: i64, item_ids: &[i64]) -> Result<(), Ap
         tx.commit().map_err(|e| e.to_string())?;
         Ok(())
     })
-    .map_err(map_err)
+    .map_err(|e| {
+        if e == "NOT_FOUND" {
+            AppError::not_found("Payday not found")
+        } else if e == "CLOSED" {
+            AppError::bad_request("This payday is finished")
+        } else {
+            AppError::internal(e)
+        }
+    })
 }
 
 pub fn remove_route_item(db: &Db, item_id: i64) -> Result<(), AppError> {
@@ -760,6 +784,9 @@ pub fn remove_route_item(db: &Db, item_id: i64) -> Result<(), AppError> {
             .optional()
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "NOT_FOUND".to_string())?;
+        if let Some(payday_id) = item.0 {
+            ensure_payday_is_open(&tx, payday_id)?;
+        }
 
         tx.execute("DELETE FROM route_items WHERE id = ?1", [item_id])
             .map_err(|e| e.to_string())?;
@@ -778,6 +805,8 @@ pub fn remove_route_item(db: &Db, item_id: i64) -> Result<(), AppError> {
     .map_err(|e| {
         if e == "NOT_FOUND" {
             AppError::not_found("Route item not found")
+        } else if e == "CLOSED" {
+            AppError::bad_request("This payday is finished")
         } else {
             AppError::internal(e)
         }
@@ -798,6 +827,7 @@ pub fn finish_payday(db: &Db, payday_id: i64) -> Result<Payday, AppError> {
         let Some(title) = title else {
             return Err("NOT_FOUND".to_string());
         };
+        ensure_payday_is_open(&tx, payday_id)?;
         tx.execute(
             "UPDATE paydays SET is_closed = 1 WHERE id = ?1",
             [payday_id],
@@ -818,6 +848,8 @@ pub fn finish_payday(db: &Db, payday_id: i64) -> Result<Payday, AppError> {
     .map_err(|e| {
         if e == "NOT_FOUND" {
             AppError::not_found("Payday not found")
+        } else if e == "CLOSED" {
+            AppError::bad_request("This payday is finished")
         } else {
             AppError::internal(e)
         }
@@ -838,6 +870,9 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 			.optional()
 			.map_err(|e| e.to_string())?
 			.ok_or_else(|| "NOT_FOUND".to_string())?;
+		if payday.is_closed {
+			return Err("CLOSED".to_string());
+		}
 
 		let scheduled = parse_iso_date(&payday.scheduled_date)?;
 		let is_first_half = scheduled.day() <= 15;
@@ -925,6 +960,8 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 	.map_err(|e| {
 		if e == "NOT_FOUND" {
 			AppError::not_found("Payday not found")
+		} else if e == "CLOSED" {
+			AppError::bad_request("This payday is finished")
 		} else {
 			AppError::internal(e)
 		}
@@ -1284,6 +1321,9 @@ pub fn update_payday(
         Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
         None => cur.expected_amount,
     };
+    if cur.is_closed {
+        return Err(AppError::bad_request("This payday is finished"));
+    }
     let note = match input.note {
         Some(n) => {
             let trimmed = n.trim().to_string();
@@ -1475,6 +1515,7 @@ pub fn ensure_upcoming_paydays(db: &Db, today_iso: &str) -> Result<Vec<Payday>, 
 pub fn remove_income(db: &Db, payday_id: i64, income_id: i64) -> Result<PaydayDetail, AppError> {
     db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
+		ensure_payday_is_open(&tx, payday_id)?;
 		let changed = tx
 			.execute(
 				"DELETE FROM payday_incomes WHERE id = ?1 AND payday_id = ?2",
@@ -1495,6 +1536,8 @@ pub fn remove_income(db: &Db, payday_id: i64, income_id: i64) -> Result<PaydayDe
 	.map_err(|e| {
 		if e == "NOT_FOUND" {
 			AppError::not_found("Income entry not found")
+		} else if e == "CLOSED" {
+			AppError::bad_request("This payday is finished")
 		} else {
 			AppError::internal(e)
 		}
@@ -1519,6 +1562,14 @@ pub fn update_route_item(
 		})
 		.map_err(map_err)?
 		.ok_or_else(|| AppError::not_found("Route item not found"))?;
+    if let Some(payday_id) = cur.payday_id {
+        db.with_conn(|conn| ensure_payday_is_open(conn, payday_id))
+            .map_err(|e| match e.as_str() {
+                "NOT_FOUND" => AppError::not_found("Payday not found"),
+                "CLOSED" => AppError::bad_request("This payday is finished"),
+                _ => AppError::internal(e),
+            })?;
+    }
 
     let name = input
         .name
@@ -1553,11 +1604,16 @@ pub fn update_route_item(
         None => cur.due_date,
     };
     let icon = input.icon.or(cur.icon);
+    let chosen_amount = match cur.decision {
+        Decision::Full => full_amount,
+        Decision::Minimum => minimum_amount.unwrap_or(0),
+        _ => cur.chosen_amount,
+    };
 
     db.with_conn(|conn| {
 		conn.execute(
-			"UPDATE route_items SET name = ?1, full_amount = ?2, full_amount_expr = ?3, minimum_amount = ?4, destination_id = ?5, due_date = ?6, icon = ?7 WHERE id = ?8",
-			params![name, full_amount, full_expr, minimum_amount, destination_id, due_date, icon, item_id],
+			"UPDATE route_items SET name = ?1, full_amount = ?2, full_amount_expr = ?3, minimum_amount = ?4, chosen_amount = ?5, destination_id = ?6, due_date = ?7, icon = ?8 WHERE id = ?9",
+			params![name, full_amount, full_expr, minimum_amount, chosen_amount, destination_id, due_date, icon, item_id],
 		)
 		.map_err(|e| e.to_string())?;
 		Ok(())

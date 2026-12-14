@@ -42,7 +42,8 @@
 
 	const checklist = new ChecklistState({
 		items: () => view.items,
-		payday: () => view.payday
+		payday: () => view.payday,
+		incomes: () => view.incomes
 	});
 
 	const sheet = $derived(currentSheet());

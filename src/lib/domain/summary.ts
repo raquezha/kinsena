@@ -1,5 +1,6 @@
 import { formatPaydayTitle } from './calendar.ts';
 import { isSkipped } from './decision.ts';
+import type { PaydayIncome } from './income.ts';
 import { hasKnownAmount, isReceived, type Cents, type Payday, type RouteItem } from './models.ts';
 
 export interface PaydaySummary {
@@ -26,9 +27,17 @@ function plannedMinOf(item: RouteItem): Cents {
 
 export function summarize(
 	payday: Pick<Payday, 'expectedAmount' | 'receivedAmount' | 'receivedAt'>,
-	items: RouteItem[]
+	items: RouteItem[],
+	incomes: readonly Pick<PaydayIncome, 'amount'>[] = []
 ): PaydaySummary {
-	const salary = isReceived(payday) ? payday.receivedAmount : payday.expectedAmount;
+	// Income entries are the source of truth once money has arrived, including Other income.
+	const moneyIn = incomes.reduce((total, income) => total + income.amount, 0);
+	const salary =
+		incomes.length > 0
+			? moneyIn
+			: isReceived(payday)
+				? payday.receivedAmount
+				: payday.expectedAmount;
 	const known = items.filter(hasKnownAmount);
 	const counted = known.filter((item) => !isSkipped(item.decision));
 	const plannedMin = counted.reduce((sum, item) => sum + plannedMinOf(item), 0);

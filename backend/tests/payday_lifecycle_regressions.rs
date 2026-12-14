@@ -163,6 +163,40 @@ async fn closed_payday_blocks_mutations_and_only_latest_closed_reopens() {
         StatusCode::BAD_REQUEST
     );
 
+    // Every remaining mutation endpoint also preserves the finished statement.
+    for (method, uri, body) in [
+        (
+            "PATCH",
+            format!("/api/v1/paydays/{p1_id}"),
+            Some(r#"{"expectedAmount":"999"}"#),
+        ),
+        (
+            "PATCH",
+            format!("/api/v1/items/{item_id}"),
+            Some(r#"{"fullAmount":"999"}"#),
+        ),
+        (
+            "DELETE",
+            format!("/api/v1/items/{item_id}"),
+            None,
+        ),
+        (
+            "POST",
+            format!("/api/v1/paydays/{p1_id}/reorder"),
+            Some(r#"{"itemIds":[]}"#),
+        ),
+        (
+            "POST",
+            format!("/api/v1/paydays/{p1_id}/sync-defaults"),
+            None,
+        ),
+    ] {
+        assert_eq!(
+            json_req(&app, method, &uri, Some(&token), body).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
     // Cannot reopen older p1 while p2 is the latest closed
     assert_eq!(
         json_req(

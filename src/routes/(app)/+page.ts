@@ -55,10 +55,11 @@ export const load: PageLoad = async ({ parent, url, fetch }) => {
 	].filter(Boolean);
 	const icons = await resolveBrandsBatch(namesToResolve);
 
+	const moneyIn = detail?.incomes.reduce((total, income) => total + income.amount, 0) ?? 0;
 	const plan =
-		detail && isReceived(detail.payday)
+		detail && (detail.incomes.length > 0 || isReceived(detail.payday))
 			? proposePlan({
-					salary: detail.payday.receivedAmount ?? null,
+					salary: detail.incomes.length > 0 ? moneyIn : (detail.payday.receivedAmount ?? null),
 					items: detail.items.map((item) => {
 						const dest = destinations.find((d) => d.id === item.destinationId);
 						return {

@@ -19,13 +19,11 @@ export const load: PageLoad = async ({ parent, fetch }) => {
 	);
 
 	return {
-		paydays: details.map((d) => {
-			const summary = summarize(d.payday, d.items);
-			if (d.incomes.length > 0) {
-				summary.salary = d.incomes.reduce((sum, entry) => sum + entry.amount, 0);
-			}
-			return { ...d, summary, arrivalNote: d.arrivalNote ?? null };
-		}),
+		paydays: details.map((d) => ({
+			...d,
+			summary: summarize(d.payday, d.items, d.incomes),
+			arrivalNote: d.arrivalNote ?? null
+		})),
 		reopenableId: closed[0]?.id ?? null,
 		activity,
 		destinations: withDestinationBrands(destinations, icons)

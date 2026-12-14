@@ -68,10 +68,15 @@ describe('summarize', () => {
 		expect(summary.itemCount).toBe(4);
 	});
 
-	it('switches to the received amount once salary is in', () => {
+	it('uses all received income, including other income before salary', () => {
+		const otherIncome = summarize(payday, items, [{ amount: 2_000_000 }]);
+		expect(otherIncome.salary).toBe(2_000_000);
+		expect(otherIncome.leftToRoute).toBe(1_000_000);
+
 		const received = summarize(
 			{ expectedAmount: 7_500_000, receivedAmount: 8_000_000, receivedAt: '2026-11-15' },
-			items
+			items,
+			[{ amount: 8_000_000 }]
 		);
 		expect(received.salary).toBe(8_000_000);
 		expect(received.leftToRoute).toBe(7_000_000);
