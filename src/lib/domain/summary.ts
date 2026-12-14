@@ -42,7 +42,6 @@ export function summarize(
 	const counted = known.filter((item) => !isSkipped(item.decision));
 	const plannedMin = counted.reduce((sum, item) => sum + plannedMinOf(item), 0);
 	const plannedFull = counted.reduce((sum, item) => sum + item.fullAmount, 0);
-	const chosen = counted.reduce((sum, item) => sum + item.chosenAmount, 0);
 	const routed = items
 		.filter((item) => item.isDone && !isSkipped(item.decision))
 		.reduce((sum, item) => sum + item.chosenAmount, 0);
@@ -53,7 +52,7 @@ export function summarize(
 		plannedMin,
 		plannedFull,
 		routed,
-		leftToRoute: salary === null ? null : salary - chosen,
+		leftToRoute: salary === null ? null : salary - routed,
 		missingCount: items.filter((item) => !isSkipped(item.decision) && !hasKnownAmount(item)).length,
 		doneCount,
 		pendingCount: items.length - doneCount - skippedCount,

@@ -85,6 +85,16 @@ describe('summarize', () => {
 		).toBeNull();
 	});
 
+	it('does not subtract a selected item until it is routed', () => {
+		const selected = item({
+			fullAmount: 500_000,
+			fullAmountExpr: '5000',
+			chosenAmount: 500_000,
+			decision: 'FULL'
+		});
+		expect(summarize(payday, [selected]).leftToRoute).toBe(7_500_000);
+	});
+
 	it('treats an explicit zero as a known amount', () => {
 		const summary = summarize(payday, [item({ id: 5, fullAmountExpr: '0', fullAmount: 0 })]);
 		expect(summary.missingCount).toBe(0);
