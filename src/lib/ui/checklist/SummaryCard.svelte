@@ -22,7 +22,7 @@
 
 	let hidden = $state(false);
 
-	const received = $derived(isReceived(payday));
+	const received = $derived(isReceived(payday) || incomes.length > 0);
 	const remaining = $derived(summary.itemCount - summary.doneCount - summary.skippedCount);
 	const progress = $derived(summary.plannedFull === 0 ? 0 : summary.routed / summary.plannedFull);
 	const kept = $derived(
