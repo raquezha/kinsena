@@ -15,6 +15,7 @@ use axum::http::header::{HOST, ORIGIN};
 use axum::http::{HeaderValue, Method, Request, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::Response;
+use axum::extract::State;
 use axum::Router;
 use db::Db;
 use state::AppState;
@@ -62,6 +63,18 @@ impl Modify for SecurityAddon {
 )]
 pub struct ApiDoc;
 
+async fn sync_notifier(State(state): State<AppState>, req: Request<Body>, next: Next) -> Response {
+	let should_notify = req.uri().path().starts_with("/api/v1/")
+		&& matches!(req.method(), &Method::POST | &Method::PUT | &Method::PATCH | &Method::DELETE)
+		&& !req.uri().path().starts_with("/api/v1/auth/")
+		&& req.uri().path() != "/api/v1/paydays/ensure-upcoming";
+	let response = next.run(req).await;
+	if should_notify && response.status().is_success() {
+		let _ = state.sync_events.send(());
+	}
+	response
+}
+
 async fn security_and_origin_guard(req: Request<Body>, next: Next) -> Response {
 	let method = req.method().clone();
 	let is_mutating = matches!(
@@ -103,7 +116,7 @@ async fn security_and_origin_guard(req: Request<Body>, next: Next) -> Response {
 pub fn build_app(state: AppState, static_dir: Option<&str>) -> Router {
 	let (api_router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
 		.nest("/api/v1", api::router())
-		.with_state(state)
+		.with_state(state.clone())
 		.split_for_parts();
 
 	let mut app = api_router
@@ -119,10 +132,12 @@ pub fn build_app(state: AppState, static_dir: Option<&str>) -> Router {
 	}
 
 	app.layer(middleware::from_fn(security_and_origin_guard))
+		.layer(middleware::from_fn_with_state(state, sync_notifier))
 }
 
 pub fn init_state(config: &config::Config) -> Result<AppState, String> {
 	let db = Db::open(&config.db_path)?;
 	let auth = AuthService::from_password_file(&config.password_file, db.clone())?;
-	Ok(AppState { db, auth })
+	let (sync_events, _) = tokio::sync::broadcast::channel(32);
+	Ok(AppState { db, auth, sync_events })
 }

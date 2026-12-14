@@ -4,6 +4,7 @@ pub mod icons;
 pub mod items;
 pub mod paydays;
 pub mod settings;
+pub mod sync;
 
 use crate::state::AppState;
 use axum::Json;
@@ -42,4 +43,5 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.merge(defaults::router())
 		.merge(icons::router())
 		.merge(settings::router())
+		.merge(sync::router())
 }

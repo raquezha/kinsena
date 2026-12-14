@@ -1,8 +1,10 @@
 use crate::auth::AuthService;
 use crate::db::Db;
+use tokio::sync::broadcast;
 
 #[derive(Clone)]
 pub struct AppState {
 	pub db: Db,
 	pub auth: AuthService,
+	pub sync_events: broadcast::Sender<()>,
 }

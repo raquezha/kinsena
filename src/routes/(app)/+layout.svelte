@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { openSheet } from '#lib/client/sheet-route.ts';
 	import { sidebarCollapsedCookie } from '#lib/client/sidebar.ts';
 	import { shortcutFor } from '#lib/client/shortcuts.ts';
@@ -16,6 +16,19 @@
 
 	$effect(() => {
 		document.cookie = sidebarCollapsedCookie(sidebarCollapsed);
+	});
+
+	$effect(() => {
+		const events = new EventSource('/api/v1/sync/events');
+		let refresh: ReturnType<typeof setTimeout> | undefined;
+		events.addEventListener('changed', () => {
+			clearTimeout(refresh);
+			refresh = setTimeout(() => void invalidateAll(), 100);
+		});
+		return () => {
+			clearTimeout(refresh);
+			events.close();
+		};
 	});
 
 	function toggleSidebar() {
