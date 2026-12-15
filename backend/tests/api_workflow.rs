@@ -137,6 +137,15 @@ async fn end_to_end_payday_routing_workflow() {
 	.await;
 	assert_eq!(s, StatusCode::OK);
 	assert_eq!(item["chosenAmount"], 75_000);
+	let (_, before_route) = json_req(
+		&app,
+		"GET",
+		&format!("/api/v1/paydays/{payday_id}"),
+		Some(&token),
+		None,
+	)
+	.await;
+	assert_eq!(before_route["summary"]["routed"], 0);
 
 	let (s, item) = json_req(
 		&app,

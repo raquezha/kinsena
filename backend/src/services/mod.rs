@@ -94,8 +94,8 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
                 blank_count += 1;
             }
             planned += item.full_amount;
-            routed += item.chosen_amount;
             if item.is_done {
+                routed += item.chosen_amount;
                 done_count += 1;
             } else {
                 open_count += 1;
