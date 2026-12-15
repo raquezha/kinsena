@@ -23,6 +23,9 @@ test('routing on one device updates another without reloading', async ({
 	try {
 		const other = await otherContext.newPage();
 		await signIn(other);
+		await expect(other.getByRole('status').filter({ hasText: 'Live sync connected' })).toBeVisible({
+			timeout: 20_000
+		});
 		await expect(row(other, 'Sync test item')).toBeVisible();
 		await page.waitForTimeout(1000);
 		await markRouted(page, 'Sync test item');
@@ -37,6 +40,16 @@ test('routing on one device updates another without reloading', async ({
 		await editor.getByRole('link', { name: 'Close' }).click();
 		await expect(other.getByRole('list', { name: 'To route' })).toContainText('Sync test item', {
 			timeout: 10_000
+		});
+		await otherContext.setOffline(true);
+		await expect(
+			other.getByRole('status').filter({ hasText: 'Live sync disconnected' })
+		).toBeVisible({
+			timeout: 20_000
+		});
+		await otherContext.setOffline(false);
+		await expect(other.getByRole('status').filter({ hasText: 'Live sync connected' })).toBeVisible({
+			timeout: 20_000
 		});
 	} finally {
 		await otherContext.close();

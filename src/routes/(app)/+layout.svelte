@@ -14,6 +14,7 @@
 	// Seed from SSR cookie so first paint matches (cookie updates keep later loads aligned).
 	// svelte-ignore state_referenced_locally
 	let sidebarCollapsed = $state(data.sidebarCollapsed);
+	let syncStatus = $state<'connecting' | 'connected' | 'disconnected'>('connecting');
 
 	$effect(() => {
 		document.cookie = sidebarCollapsedCookie(sidebarCollapsed);
@@ -33,9 +34,14 @@
 			}, 500);
 		};
 		const connect = () => {
-			if (document.hidden || events) return;
+			if (document.hidden || !navigator.onLine || events) return;
+			syncStatus = 'connecting';
 			events = new EventSource(`/api/v1/sync/events?client=${encodeURIComponent(syncClientId())}`);
-			events.addEventListener('open', scheduleRefresh);
+			events.addEventListener('open', () => {
+				syncStatus = 'connected';
+				scheduleRefresh();
+			});
+			events.addEventListener('error', () => (syncStatus = 'disconnected'));
 			events.addEventListener('changed', scheduleRefresh);
 		};
 		const disconnect = () => {
@@ -49,7 +55,18 @@
 				scheduleRefresh();
 			}
 		};
-		connect();
+		const onOffline = () => {
+			disconnect();
+			syncStatus = 'disconnected';
+		};
+		const onOnline = () => {
+			connect();
+			scheduleRefresh();
+		};
+		if (navigator.onLine) connect();
+		else syncStatus = 'disconnected';
+		window.addEventListener('offline', onOffline);
+		window.addEventListener('online', onOnline);
 		document.addEventListener('visibilitychange', onVisibilityChange);
 		const pendingCheck = setInterval(() => {
 			if (pending && !document.hidden && currentSheet() === null) scheduleRefresh();
@@ -61,6 +78,8 @@
 			clearTimeout(refresh);
 			clearInterval(pendingCheck);
 			clearInterval(fallback);
+			window.removeEventListener('offline', onOffline);
+			window.removeEventListener('online', onOnline);
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			disconnect();
 		};
@@ -113,6 +132,13 @@
 <div class="shell" class:sidebar-collapsed={sidebarCollapsed}>
 	<AppNav version={data.version} paydays={data.openPaydays} bind:collapsed={sidebarCollapsed} />
 	<main class="content">
+		<p class="sync-status" role="status" aria-live="polite">
+			{syncStatus === 'connected'
+				? 'Live sync connected'
+				: syncStatus === 'connecting'
+					? 'Connecting live sync...'
+					: 'Live sync disconnected; updates may be delayed'}
+		</p>
 		<PullToRefresh>
 			{@render children()}
 		</PullToRefresh>
@@ -123,6 +149,12 @@
 <style>
 	.shell {
 		min-height: 100dvh;
+	}
+
+	.sync-status {
+		margin-bottom: var(--space-3);
+		color: var(--text-dim);
+		font-size: var(--text-xs);
 	}
 
 	.content {

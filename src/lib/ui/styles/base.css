@@ -15,12 +15,34 @@ html {
 }
 
 body {
+	isolation: isolate;
 	margin: 0;
 	min-height: 100dvh;
 	line-height: var(--line);
 	font-size: var(--text-md);
 	letter-spacing: 0.005em;
 	overscroll-behavior-y: none;
+}
+
+body::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background-image: radial-gradient(
+		circle,
+		color-mix(in srgb, var(--accent) 5%, transparent) 1px,
+		transparent 1.5px
+	);
+	background-size: 24px 24px;
+	animation: background-drift 40s linear infinite;
+}
+
+@keyframes background-drift {
+	to {
+		background-position: 24px 24px;
+	}
 }
 
 body.scroll-locked {
@@ -136,6 +158,10 @@ input.money {
 }
 
 @media (prefers-reduced-motion: reduce) {
+	body::before {
+		animation: none;
+	}
+
 	::view-transition-group(*),
 	::view-transition-old(*),
 	::view-transition-new(*) {

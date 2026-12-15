@@ -10,6 +10,23 @@ async function expectNoSeriousViolations(page: Page, where: string): Promise<voi
 	expect(serious, where).toEqual([]);
 }
 
+test('background dots respect reduced motion and do not block controls', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/login');
+	const dots = await page.evaluate(() => {
+		const style = getComputedStyle(document.body, '::before');
+		return {
+			animation: style.animationName,
+			pointerEvents: style.pointerEvents,
+			background: style.backgroundImage
+		};
+	});
+	expect(dots.animation).toBe('none');
+	expect(dots.pointerEvents).toBe('none');
+	expect(dots.background).toContain('radial-gradient');
+	await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+});
+
 test('login and signed-in pages meet axe serious contrast and a11y checks', async ({ page }) => {
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
