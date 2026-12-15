@@ -420,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "kinsena-server"
-version = "0.8.10"
+version = "0.8.11"
 dependencies = [
  "axum",
  "chrono",
