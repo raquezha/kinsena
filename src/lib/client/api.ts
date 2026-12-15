@@ -10,12 +10,16 @@ let lastMutationAt = 0;
 
 export function syncClientId(): string {
 	const key = 'kinsena:sync-client';
-	let id = sessionStorage.getItem(key);
-	if (!id) {
-		id = crypto.randomUUID();
-		sessionStorage.setItem(key, id);
+	try {
+		let id = sessionStorage.getItem(key);
+		if (!id) {
+			id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+			sessionStorage.setItem(key, id);
+		}
+		return id;
+	} catch {
+		return `${Date.now()}-${Math.random()}`;
 	}
-	return id;
 }
 
 export function hasRecentMutation(): boolean {
@@ -23,9 +27,12 @@ export function hasRecentMutation(): boolean {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-	if (init.method && init.method !== 'GET') lastMutationAt = Date.now();
+	const isMutation = init.method !== undefined && init.method !== 'GET';
+	if (isMutation) lastMutationAt = Date.now();
 	const headers = new Headers(init.headers);
-	if (init.method && init.method !== 'GET') headers.set('x-kinsena-client', syncClientId());
+	if (isMutation && path !== '/api/v1/auth/login') {
+		headers.set('x-kinsena-client', syncClientId());
+	}
 	if (init.body !== undefined && !headers.has('content-type')) {
 		headers.set('content-type', 'application/json');
 	}
