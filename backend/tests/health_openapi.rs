@@ -24,6 +24,60 @@ fn test_app() -> (TempDir, axum::Router) {
 }
 
 #[tokio::test]
+async fn sync_requires_auth_and_notifies_clients_without_ids() {
+	let (_dir, app) = test_app();
+	let request = || Request::builder().uri("/api/v1/sync/events").body(Body::empty()).unwrap();
+	assert_eq!(app.clone().oneshot(request()).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+
+	let login = app.clone().oneshot(
+		Request::builder().method("POST").uri("/api/v1/auth/login")
+			.header("content-type", "application/json")
+			.body(Body::from(r#"{"passphrase":"correct-horse-battery-staple"}"#)).unwrap()
+	).await.unwrap();
+	let body = login.into_body().collect().await.unwrap().to_bytes();
+	let login: serde_json::Value = serde_json::from_slice(&body).unwrap();
+	let auth = format!("Bearer {}", login["token"].as_str().unwrap());
+	let response = app.clone().oneshot(
+		Request::builder().uri("/api/v1/sync/events").header(AUTHORIZATION, &auth)
+			.body(Body::empty()).unwrap()
+	).await.unwrap();
+	assert_eq!(response.status(), StatusCode::OK);
+	let mut stream = response.into_body();
+
+	let mutation = app.clone().oneshot(
+		Request::builder().method("POST").uri("/api/v1/paydays")
+			.header(AUTHORIZATION, &auth).header("content-type", "application/json")
+			.body(Body::from(r#"{"title":"Sync","cadence":"OTHER","scheduledDate":"2026-12-15"}"#)).unwrap()
+	).await.unwrap();
+	assert_eq!(mutation.status(), StatusCode::CREATED);
+	let frame = tokio::time::timeout(std::time::Duration::from_secs(2), stream.frame())
+		.await.unwrap().unwrap().unwrap().into_data().unwrap();
+	assert!(std::str::from_utf8(&frame).unwrap().contains("event: changed"));
+
+	let logout = app.clone().oneshot(
+		Request::builder().method("POST").uri("/api/v1/auth/logout")
+			.header(AUTHORIZATION, &auth).body(Body::empty()).unwrap()
+	).await.unwrap();
+	assert_eq!(logout.status(), StatusCode::NO_CONTENT);
+	let login = app.clone().oneshot(
+		Request::builder().method("POST").uri("/api/v1/auth/login")
+			.header("content-type", "application/json")
+			.body(Body::from(r#"{"passphrase":"correct-horse-battery-staple"}"#)).unwrap()
+	).await.unwrap();
+	let body = login.into_body().collect().await.unwrap().to_bytes();
+	let login: serde_json::Value = serde_json::from_slice(&body).unwrap();
+	let new_auth = format!("Bearer {}", login["token"].as_str().unwrap());
+	let mutation = app.oneshot(
+		Request::builder().method("POST").uri("/api/v1/paydays")
+			.header(AUTHORIZATION, new_auth).header("content-type", "application/json")
+			.body(Body::from(r#"{"title":"Another","cadence":"OTHER","scheduledDate":"2026-12-16"}"#)).unwrap()
+	).await.unwrap();
+	assert_eq!(mutation.status(), StatusCode::CREATED);
+	assert!(tokio::time::timeout(std::time::Duration::from_secs(2), stream.frame())
+		.await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn health_and_openapi_docs_are_served() {
 	let (_dir, app) = test_app();
 

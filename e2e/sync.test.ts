@@ -4,6 +4,7 @@ import {
 	ensureEmptyOpenList,
 	markRouted,
 	markSalaryIn,
+	openItem,
 	row,
 	signIn
 } from './support/app.ts';
@@ -26,6 +27,15 @@ test('routing on one device updates another without reloading', async ({
 		await page.waitForTimeout(1000);
 		await markRouted(page, 'Sync test item');
 		await expect(other.getByRole('region', { name: /^Routed/ })).toContainText('Sync test item', {
+			timeout: 10_000
+		});
+
+		const editor = await openItem(other, 'Sync test item');
+		await editor.getByLabel('Full amount').fill('123');
+		await page.getByRole('button', { name: 'Mark Sync test item not routed' }).click();
+		await expect(editor.getByLabel('Full amount')).toHaveValue('123');
+		await editor.getByRole('link', { name: 'Close' }).click();
+		await expect(other.getByRole('list', { name: 'To route' })).toContainText('Sync test item', {
 			timeout: 10_000
 		});
 	} finally {
