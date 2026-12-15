@@ -243,10 +243,11 @@ run_cmd() {
 	fi
 }
 
-echo "==> Running local checks (lint, check, test, e2e, cargo test)"
+echo "==> Running local checks (lint, check, test, cargo build, e2e, cargo test)"
 run_cmd npm run lint
 run_cmd npm run check
 run_cmd npm test
+run_cmd cargo build --manifest-path backend/Cargo.toml
 run_cmd npm run test:e2e
 run_cmd cargo test --manifest-path backend/Cargo.toml
 

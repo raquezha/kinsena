@@ -6,8 +6,26 @@ export class ApiError extends Error {
 	}
 }
 
+let lastMutationAt = 0;
+
+export function syncClientId(): string {
+	const key = 'kinsena:sync-client';
+	let id = sessionStorage.getItem(key);
+	if (!id) {
+		id = crypto.randomUUID();
+		sessionStorage.setItem(key, id);
+	}
+	return id;
+}
+
+export function hasRecentMutation(): boolean {
+	return Date.now() - lastMutationAt < 5_000;
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+	if (init.method && init.method !== 'GET') lastMutationAt = Date.now();
 	const headers = new Headers(init.headers);
+	if (init.method && init.method !== 'GET') headers.set('x-kinsena-client', syncClientId());
 	if (init.body !== undefined && !headers.has('content-type')) {
 		headers.set('content-type', 'application/json');
 	}

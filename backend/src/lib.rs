@@ -68,9 +68,15 @@ async fn sync_notifier(State(state): State<AppState>, req: Request<Body>, next: 
 		&& matches!(req.method(), &Method::POST | &Method::PUT | &Method::PATCH | &Method::DELETE)
 		&& !req.uri().path().starts_with("/api/v1/auth/")
 		&& req.uri().path() != "/api/v1/paydays/ensure-upcoming";
+	let client = req
+		.headers()
+		.get("x-kinsena-client")
+		.and_then(|value| value.to_str().ok())
+		.unwrap_or("")
+		.to_string();
 	let response = next.run(req).await;
 	if should_notify && response.status().is_success() {
-		let _ = state.sync_events.send(());
+		let _ = state.sync_events.send(client);
 	}
 	response
 }

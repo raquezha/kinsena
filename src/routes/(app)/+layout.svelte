@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
-	import { openSheet } from '#lib/client/sheet-route.ts';
+	import { hasRecentMutation, syncClientId } from '#lib/client/api.ts';
+	import { currentSheet, openSheet } from '#lib/client/sheet-route.ts';
 	import { sidebarCollapsedCookie } from '#lib/client/sidebar.ts';
 	import { shortcutFor } from '#lib/client/shortcuts.ts';
 	import { undoStack } from '#lib/client/undo.svelte.ts';
@@ -22,12 +23,18 @@
 		let events: EventSource | undefined;
 		let refresh: ReturnType<typeof setTimeout> | undefined;
 		const scheduleRefresh = () => {
+			// The mutation that originated here already invalidates data. Do not remount its sheet.
+			if (hasRecentMutation()) return;
 			clearTimeout(refresh);
-			refresh = setTimeout(() => void invalidateAll(), 100);
+			refresh = setTimeout(() => {
+				// Route changes can replace one sheet with another. Recheck after that transition settles.
+				if (currentSheet() !== null) return;
+				void invalidateAll();
+			}, 500);
 		};
 		const connect = () => {
 			if (document.hidden || events) return;
-			events = new EventSource('/api/v1/sync/events');
+			events = new EventSource(`/api/v1/sync/events?client=${encodeURIComponent(syncClientId())}`);
 			events.addEventListener('changed', scheduleRefresh);
 		};
 		const disconnect = () => {
@@ -44,7 +51,9 @@
 		connect();
 		document.addEventListener('visibilitychange', onVisibilityChange);
 		const fallback = setInterval(() => {
-			if (!document.hidden) void invalidateAll();
+			if (!document.hidden && currentSheet() === null) {
+				void invalidateAll();
+			}
 		}, 60_000);
 		return () => {
 			clearTimeout(refresh);

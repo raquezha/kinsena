@@ -6,5 +6,5 @@ use tokio::sync::broadcast;
 pub struct AppState {
 	pub db: Db,
 	pub auth: AuthService,
-	pub sync_events: broadcast::Sender<()>,
+	pub sync_events: broadcast::Sender<String>,
 }
