@@ -27,6 +27,14 @@ test('signs in with a strict, HTTP-only session cookie and logs out', async ({ p
 	await expect(page).toHaveURL(/\/login$/);
 });
 
+test('signs in when randomUUID is unavailable on HTTP', async ({ page }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+	});
+	await signIn(page);
+	await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+});
+
 test('blocks cross-site form posts and unauthenticated actions', async ({ page, request }) => {
 	const anonymous = await request.post('/api/v1/paydays', {
 		data: { title: 'x', cadence: 'OTHER', scheduledDate: '2026-11-20' }

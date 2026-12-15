@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
-	import { hasRecentMutation, syncClientId } from '#lib/client/api.ts';
+	import { syncClientId } from '#lib/client/api.ts';
 	import { currentSheet, openSheet } from '#lib/client/sheet-route.ts';
 	import { sidebarCollapsedCookie } from '#lib/client/sidebar.ts';
 	import { shortcutFor } from '#lib/client/shortcuts.ts';
@@ -22,19 +22,20 @@
 	$effect(() => {
 		let events: EventSource | undefined;
 		let refresh: ReturnType<typeof setTimeout> | undefined;
+		let pending = false;
 		const scheduleRefresh = () => {
-			// The mutation that originated here already invalidates data. Do not remount its sheet.
-			if (hasRecentMutation()) return;
+			pending = true;
 			clearTimeout(refresh);
 			refresh = setTimeout(() => {
-				// Route changes can replace one sheet with another. Recheck after that transition settles.
-				if (currentSheet() !== null) return;
+				if (document.hidden || currentSheet() !== null) return;
+				pending = false;
 				void invalidateAll();
 			}, 500);
 		};
 		const connect = () => {
 			if (document.hidden || events) return;
 			events = new EventSource(`/api/v1/sync/events?client=${encodeURIComponent(syncClientId())}`);
+			events.addEventListener('open', scheduleRefresh);
 			events.addEventListener('changed', scheduleRefresh);
 		};
 		const disconnect = () => {
@@ -45,18 +46,20 @@
 			if (document.hidden) disconnect();
 			else {
 				connect();
-				void invalidateAll();
+				scheduleRefresh();
 			}
 		};
 		connect();
 		document.addEventListener('visibilitychange', onVisibilityChange);
+		const pendingCheck = setInterval(() => {
+			if (pending && !document.hidden && currentSheet() === null) scheduleRefresh();
+		}, 1_000);
 		const fallback = setInterval(() => {
-			if (!document.hidden && currentSheet() === null) {
-				void invalidateAll();
-			}
+			if (!document.hidden) scheduleRefresh();
 		}, 60_000);
 		return () => {
 			clearTimeout(refresh);
+			clearInterval(pendingCheck);
 			clearInterval(fallback);
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			disconnect();

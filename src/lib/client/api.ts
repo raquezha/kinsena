@@ -6,29 +6,15 @@ export class ApiError extends Error {
 	}
 }
 
-let lastMutationAt = 0;
+let clientId: string | undefined;
 
 export function syncClientId(): string {
-	const key = 'kinsena:sync-client';
-	try {
-		let id = sessionStorage.getItem(key);
-		if (!id) {
-			id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-			sessionStorage.setItem(key, id);
-		}
-		return id;
-	} catch {
-		return `${Date.now()}-${Math.random()}`;
-	}
-}
-
-export function hasRecentMutation(): boolean {
-	return Date.now() - lastMutationAt < 5_000;
+	clientId ??= globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+	return clientId;
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const isMutation = init.method !== undefined && init.method !== 'GET';
-	if (isMutation) lastMutationAt = Date.now();
 	const headers = new Headers(init.headers);
 	if (isMutation && path !== '/api/v1/auth/login') {
 		headers.set('x-kinsena-client', syncClientId());
