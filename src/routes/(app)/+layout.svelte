@@ -132,7 +132,7 @@
 <div class="shell" class:sidebar-collapsed={sidebarCollapsed}>
 	<AppNav version={data.version} paydays={data.openPaydays} bind:collapsed={sidebarCollapsed} />
 	<main class="content">
-		<p class="sync-status" role="status" aria-live="polite">
+		<p class="sync-status" aria-live="polite">
 			{syncStatus === 'connected'
 				? 'Live sync connected'
 				: syncStatus === 'connecting'
