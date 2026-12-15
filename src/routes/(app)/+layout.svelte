@@ -19,15 +19,38 @@
 	});
 
 	$effect(() => {
-		const events = new EventSource('/api/v1/sync/events');
+		let events: EventSource | undefined;
 		let refresh: ReturnType<typeof setTimeout> | undefined;
-		events.addEventListener('changed', () => {
+		const scheduleRefresh = () => {
 			clearTimeout(refresh);
 			refresh = setTimeout(() => void invalidateAll(), 100);
-		});
+		};
+		const connect = () => {
+			if (document.hidden || events) return;
+			events = new EventSource('/api/v1/sync/events');
+			events.addEventListener('changed', scheduleRefresh);
+		};
+		const disconnect = () => {
+			events?.close();
+			events = undefined;
+		};
+		const onVisibilityChange = () => {
+			if (document.hidden) disconnect();
+			else {
+				connect();
+				void invalidateAll();
+			}
+		};
+		connect();
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		const fallback = setInterval(() => {
+			if (!document.hidden) void invalidateAll();
+		}, 60_000);
 		return () => {
 			clearTimeout(refresh);
-			events.close();
+			clearInterval(fallback);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			disconnect();
 		};
 	});
 
