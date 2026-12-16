@@ -15,8 +15,10 @@
 </script>
 
 <div class="move-actions" role="group" aria-label="Reorder {name}">
-	<button type="button" disabled={saving || index === 0} onclick={() => onmove(-1)}>Move up</button>
-	<button type="button" disabled={saving || index === count - 1} onclick={() => onmove(1)}
+	<button type="button" aria-disabled={saving || index === 0} onclick={() => onmove(-1)}
+		>Move up</button
+	>
+	<button type="button" aria-disabled={saving || index === count - 1} onclick={() => onmove(1)}
 		>Move down</button
 	>
 </div>
@@ -34,7 +36,7 @@
 		color: var(--text-muted);
 		font-size: var(--text-xs);
 	}
-	button:disabled {
+	button[aria-disabled='true'] {
 		opacity: 0.45;
 	}
 </style>
