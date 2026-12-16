@@ -74,7 +74,11 @@ test('enters routing mode, decides amounts, and marks items routed with undo', a
 
 	await page.getByRole('button', { name: /^(Pay full and )?Mark Rent routed$/i }).click();
 	await expect(page.getByRole('region', { name: /^Routed/ })).toContainText('Rent');
-	await page.getByRole('status').getByRole('button', { name: 'Undo' }).last().click();
+	const undo = page.getByRole('status').getByRole('button', { name: 'Undo' }).last();
+	await undo.focus();
+	await page.waitForTimeout(16_000);
+	await expect(undo).toBeVisible();
+	await undo.click();
 	await expect(
 		page.getByRole('button', { name: /^(Pay full and )?Mark Rent routed$/i })
 	).toBeVisible();

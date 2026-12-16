@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
 	import { currentSheet, openSheet, sheetHref } from '#lib/client/sheet-route.ts';
 	import AddTemplateSheet from '#lib/ui/defaults/AddTemplateSheet.svelte';
@@ -63,13 +64,16 @@
 <section class="block">
 	<h2>Recurring items</h2>
 	{#if data.templates.length === 0}
-		<p class="empty" in:fade>
+		<p class="empty" in:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
 			Nothing saved yet. Add rent, a card statement, or a savings transfer.
 		</p>
 	{/if}
 	<ul class="saved templates">
 		{#each data.templates as template (template.id)}
-			<li animate:flip={{ duration: 260 }} out:fade={{ duration: 160 }}>
+			<li
+				animate:flip={{ duration: prefersReducedMotion.current ? 0 : 260 }}
+				out:fade={{ duration: prefersReducedMotion.current ? 0 : 160 }}
+			>
 				<TemplateRow {template} currency={data.currency} destinations={data.destinations} />
 			</li>
 		{/each}

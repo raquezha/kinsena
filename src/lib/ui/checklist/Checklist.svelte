@@ -14,6 +14,7 @@
 	import { formatPaydayInstallment } from '../../domain/installment-progress.ts';
 	import type { Destination, RouteItem, TemplateItem } from '../../domain/models.ts';
 	import ChecklistRow from './ChecklistRow.svelte';
+	import MoveActions from './MoveActions.svelte';
 	import Icon from '../icons/Icon.svelte';
 	import './checklist-dnd.css';
 
@@ -33,7 +34,6 @@
 		templates: TemplateItem[];
 	} = $props();
 
-	const flipDurationMs = CHECKLIST_FLIP_MS;
 	const duration = () => (prefersReducedMotion.current ? 0 : 340);
 	const [send, receive] = crossfade({
 		duration,
@@ -60,7 +60,6 @@
 	}
 
 	const openItems = $derived(draftOpen ?? checklist.unpaid);
-	/** Grip column stays visible whenever there are 2+ opens — never toggled by saving. */
 	const showHandles = $derived(openItems.length > 1);
 	/**
 	 * dragDisabled must not flip on save (library reconfigures and grips flicker).
@@ -99,9 +98,22 @@
 		return () => observer.disconnect();
 	});
 
-	async function onFinalize(event: CustomEvent<DndEvent<RouteItem>>) {
+	function onFinalize(event: CustomEvent<DndEvent<RouteItem>>) {
 		clearZoneMinSize();
-		const next = event.detail.items;
+		void saveOrder(event.detail.items);
+	}
+
+	function moveItem(index: number, direction: number) {
+		const next = [...openItems];
+		const target = index + direction;
+		const current = next[index];
+		const other = next[target];
+		if (!current || !other || saving) return;
+		[next[index], next[target]] = [other, current];
+		void saveOrder(next);
+	}
+
+	async function saveOrder(next: RouteItem[]) {
 		const orderedIds = next.map((item) => item.id);
 		const unchanged = orderedIds.join(',') === checklist.unpaid.map((item) => item.id).join(',');
 		// In-flight save: keep posted draft — never clear it from a stale "unchanged" finalize.
@@ -162,7 +174,7 @@
 
 <div class="checklist">
 	{#if checklist.items.length === 0}
-		<p class="empty" in:fade>
+		<p class="empty" in:fade={{ duration: duration() }}>
 			{#if checklist.routing}
 				No bills yet. Unrouted money stays kept, or add a transfer.
 			{:else}
@@ -197,7 +209,7 @@
 				aria-busy={saving}
 				use:dragHandleZone={{
 					items: openItems,
-					flipDurationMs,
+					flipDurationMs: CHECKLIST_FLIP_MS,
 					type: 'checklist-open',
 					dragDisabled: !canDrag,
 					dropFromOthersDisabled: true,
@@ -214,8 +226,8 @@
 				onconsider={onConsider}
 				onfinalize={onFinalize}
 			>
-				{#each openItems as item (item.id)}
-					<li class="row-wrap" aria-label={item.name}>
+				{#each openItems as item, index (item.id)}
+					<li class="row-wrap" class:movable={showHandles} aria-label={item.name}>
 						<ChecklistRow
 							{item}
 							{currency}
@@ -226,6 +238,15 @@
 							ontoggle={checklist.toggle(item)}
 							ondelete={() => checklist.remove(item)}
 						/>
+						{#if showHandles}
+							<MoveActions
+								name={item.name}
+								{index}
+								count={openItems.length}
+								{saving}
+								onmove={(direction) => moveItem(index, direction)}
+							/>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -258,24 +279,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
-	}
-
-	.layout-toggle {
-		background: transparent;
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		color: var(--text-muted);
-		width: 32px;
-		height: 32px;
-		display: grid;
-		place-items: center;
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.layout-toggle:hover {
-		color: var(--text);
-		border-color: var(--border-strong);
 	}
 
 	h2 {

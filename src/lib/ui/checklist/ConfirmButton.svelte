@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import type { Snippet } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 
 	let {
@@ -28,7 +29,7 @@
 		<input type="hidden" {name} {value} />
 	{/each}
 	{#if asking}
-		<div class="confirm" transition:slide={{ duration: 200 }}>
+		<div class="confirm" transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
 			<button
 				class="button block"
 				class:danger={tone === 'danger'}

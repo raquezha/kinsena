@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
 	import { openSheet, sheetHref } from '../../client/sheet-route.ts';
 	import Icon from '../icons/Icon.svelte';
@@ -9,7 +10,7 @@
 	href={sheetHref('add')}
 	aria-label="Add an item"
 	data-sveltekit-noscroll
-	in:scale={{ start: 0.6, duration: 320 }}
+	in:scale={{ start: 0.85, duration: prefersReducedMotion.current ? 0 : 240 }}
 	onclick={(event) => {
 		event.preventDefault();
 		void openSheet('add');

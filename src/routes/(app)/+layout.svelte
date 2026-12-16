@@ -23,6 +23,7 @@
 	$effect(() => {
 		let events: EventSource | undefined;
 		let refresh: ReturnType<typeof setTimeout> | undefined;
+		let disconnectNotice: ReturnType<typeof setTimeout> | undefined;
 		let pending = false;
 		const scheduleRefresh = () => {
 			pending = true;
@@ -38,13 +39,22 @@
 			syncStatus = 'connecting';
 			events = new EventSource(`/api/v1/sync/events?client=${encodeURIComponent(syncClientId())}`);
 			events.addEventListener('open', () => {
+				clearTimeout(disconnectNotice);
+				disconnectNotice = undefined;
 				syncStatus = 'connected';
 				scheduleRefresh();
 			});
-			events.addEventListener('error', () => (syncStatus = 'disconnected'));
+			events.addEventListener('error', () => {
+				disconnectNotice ??= setTimeout(() => {
+					disconnectNotice = undefined;
+					syncStatus = 'disconnected';
+				}, 1_500);
+			});
 			events.addEventListener('changed', scheduleRefresh);
 		};
 		const disconnect = () => {
+			clearTimeout(disconnectNotice);
+			disconnectNotice = undefined;
 			events?.close();
 			events = undefined;
 		};

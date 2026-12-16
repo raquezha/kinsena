@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { toasts } from '../../client/toasts.svelte.ts';
 	import Icon from '../icons/Icon.svelte';
@@ -14,10 +15,23 @@
 	{#each toasts.items as toast (toast.id)}
 		<div
 			class="toast"
+			role="group"
 			class:error={toast.tone === 'error'}
-			animate:flip={{ duration: 220 }}
-			in:fly={{ y: 24, duration: 260 }}
-			out:fly={{ y: 12, duration: 180 }}
+			animate:flip={{ duration: prefersReducedMotion.current ? 0 : 220 }}
+			in:fly={{ y: 12, duration: prefersReducedMotion.current ? 0 : 220 }}
+			out:fly={{ y: 8, duration: prefersReducedMotion.current ? 0 : 180 }}
+			onpointerenter={() => toasts.pause(toast.id)}
+			onpointerleave={(event) => {
+				if (!event.currentTarget.contains(document.activeElement)) toasts.resume(toast.id);
+			}}
+			onfocusin={() => toasts.pause(toast.id)}
+			onfocusout={(event) => {
+				if (
+					!event.currentTarget.contains(event.relatedTarget as Node | null) &&
+					!event.currentTarget.matches(':hover')
+				)
+					toasts.resume(toast.id);
+			}}
 		>
 			<span class="message">{toast.message}</span>
 			{#if toast.action}

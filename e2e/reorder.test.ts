@@ -35,6 +35,9 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 	await addItem(page, 'Reorder Gamma', '300');
 
 	await expect(page.getByText('Drag handles to reorder.')).toBeVisible();
+	const grip = await row(page, 'Reorder Alpha').locator('.grip').boundingBox();
+	expect(grip?.width).toBeGreaterThanOrEqual(24);
+	expect(grip?.height).toBeGreaterThanOrEqual(24);
 	await expect
 		.poll(async () => openRowNames(page))
 		.toEqual(['Reorder Alpha', 'Reorder Beta', 'Reorder Gamma']);
@@ -66,7 +69,17 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 		)
 		.toBe(true);
 
+	await row(page, 'Reorder Alpha').getByRole('button', { name: 'Move up' }).focus();
+	await page.keyboard.press('Enter');
+	await expect
+		.poll(async () => openRowNames(page))
+		.toEqual(['Reorder Beta', 'Reorder Alpha', 'Reorder Gamma']);
+	await expect(row(page, 'Reorder Alpha').getByRole('button', { name: 'Move up' })).toBeFocused();
 	await page.reload();
+	await expect
+		.poll(async () => openRowNames(page))
+		.toEqual(['Reorder Beta', 'Reorder Alpha', 'Reorder Gamma']);
+	await row(page, 'Reorder Alpha').getByRole('button', { name: 'Move down' }).click();
 	await expect
 		.poll(async () => openRowNames(page))
 		.toEqual(['Reorder Beta', 'Reorder Gamma', 'Reorder Alpha']);
@@ -83,6 +96,16 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 test('skipped items leave the open list; single open row has no grip', async ({ page }) => {
 	test.setTimeout(90_000);
 	await markSalaryIn(page, '50,000');
+	const checkbox = await row(page, 'Reorder Beta')
+		.getByRole('button', { name: /Mark Reorder Beta routed/i })
+		.boundingBox();
+	const more = await row(page, 'Reorder Beta')
+		.getByRole('button', { name: 'More routing actions for Reorder Beta' })
+		.boundingBox();
+	expect(checkbox?.width).toBeGreaterThanOrEqual(24);
+	expect(checkbox?.height).toBeGreaterThanOrEqual(24);
+	expect(more?.width).toBeGreaterThanOrEqual(24);
+	expect(more?.height).toBeGreaterThanOrEqual(24);
 
 	await skipViaMoreMenu(page, 'Reorder Beta');
 	await expect(page.getByRole('region', { name: /^Skipped/ })).toContainText('Reorder Beta');

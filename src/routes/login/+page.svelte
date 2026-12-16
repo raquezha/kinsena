@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { api, ApiError } from '#lib/client/api.ts';
 	import Logo from '#lib/ui/brand/Logo.svelte';
@@ -38,7 +39,7 @@
 
 <main class="login">
 	<div class="glow" aria-hidden="true"></div>
-	<section class="card" in:fly={{ y: 16, duration: 420 }}>
+	<section class="card" in:fly={{ y: 12, duration: prefersReducedMotion.current ? 0 : 320 }}>
 		<Logo size={72} animate />
 		<h1>Kinsena</h1>
 		<p class="tagline">Your payday routing checklist</p>

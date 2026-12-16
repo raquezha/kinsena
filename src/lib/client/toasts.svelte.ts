@@ -21,11 +21,23 @@ class Toasts {
 		const toast: Toast = { id: this.#nextId++, message, tone: options.tone ?? 'info', ...options };
 		const kept = options.action ? this.items.filter((item) => !item.action) : this.items;
 		this.items = [...kept.slice(-2), toast];
-		this.#timers.set(
-			toast.id,
-			setTimeout(() => this.dismiss(toast.id), DISMISS_AFTER_MS)
-		);
+		this.resume(toast.id);
 		return toast.id;
+	}
+
+	pause(id: number) {
+		clearTimeout(this.#timers.get(id));
+		this.#timers.delete(id);
+	}
+
+	resume(id: number) {
+		this.pause(id);
+		const toast = this.items.find((item) => item.id === id);
+		if (toast)
+			this.#timers.set(
+				id,
+				setTimeout(() => this.dismiss(id), toast.action ? 15_000 : DISMISS_AFTER_MS)
+			);
 	}
 
 	error(message: string) {

@@ -94,6 +94,11 @@ test('edge: failed reorder rolls UI back; touch drag works on touch projects', a
 		}
 	);
 
+	await row(page, 'Fail C').getByRole('button', { name: 'Move up' }).click();
+	await expect(page.locator('.toast.error')).toBeVisible();
+	await expect.poll(async () => openRowNames(page)).toEqual(before);
+	await clearToasts(page);
+
 	const aborted = page.waitForRequest(
 		(request) => request.method() === 'POST' && request.url().includes('/reorder'),
 		{ timeout: 15_000 }

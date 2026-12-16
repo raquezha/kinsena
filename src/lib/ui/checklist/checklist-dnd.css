@@ -65,6 +65,34 @@
 	position: relative;
 }
 
+.checklist .row-wrap.movable {
+	display: flex;
+	flex-direction: column;
+}
+
+.checklist .row-wrap.movable .swipe {
+	height: auto;
+	flex: 1;
+}
+
+.checklist .layout-toggle {
+	background: transparent;
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-sm);
+	color: var(--text-muted);
+	width: 32px;
+	height: 32px;
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	padding: 0;
+}
+
+.checklist .layout-toggle:hover {
+	color: var(--text);
+	border-color: var(--border-strong);
+}
+
 .rows.saving {
 	pointer-events: none;
 	opacity: 0.78;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { DESTINATION_KIND_LABELS } from '../../domain/destination.ts';
 	import type { Destination } from '../../domain/models.ts';
@@ -72,7 +73,7 @@
 				class="menu"
 				role="listbox"
 				aria-labelledby={labelId}
-				transition:fly={{ y: -4, duration: 140 }}
+				transition:fly={{ y: -4, duration: prefersReducedMotion.current ? 0 : 140 }}
 			>
 				<li role="option" aria-selected={selected === null}>
 					<button

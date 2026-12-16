@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { nav, signIn } from './support/app.ts';
+import { E2E_PASSPHRASE } from './support/constants.ts';
 
 test('redirects signed-out visitors to the login page', async ({ page }) => {
 	await page.goto('/history');
@@ -33,6 +34,19 @@ test('signs in when randomUUID is unavailable on HTTP', async ({ page }) => {
 	});
 	await signIn(page);
 	await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+});
+
+test('accepts a pasted passphrase for password-manager users', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('/login');
+	const password = page.getByLabel('Passphrase');
+	await expect(password).toHaveAttribute('autocomplete', 'current-password');
+	await page.evaluate((value) => navigator.clipboard.writeText(value), E2E_PASSPHRASE);
+	await password.focus();
+	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V');
+	await expect(password).toHaveValue(E2E_PASSPHRASE);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(/\/$/);
 });
 
 test('blocks cross-site form posts and unauthenticated actions', async ({ page, request }) => {
