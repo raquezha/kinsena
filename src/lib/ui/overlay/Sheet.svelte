@@ -37,6 +37,13 @@
 	/** Ignore the dialog `close` we trigger ourselves when `open` becomes false. */
 	let closingFromProp = false;
 	let showToken = 0;
+	/** Skip re-entrant show() while already open (MediaQuery / ready flips). */
+	let opened = false;
+	/**
+	 * pure-web-bottom-sheet can emit a collapsed snap while settling the initial
+	 * snap point, which auto-closes the dialog. Ignore dismiss until settled.
+	 */
+	let dismissible = false;
 
 	$effect(() => {
 		// Prefetch the web component so the first open is snappy.
@@ -49,6 +56,7 @@
 
 	async function show() {
 		const token = ++showToken;
+		dismissible = false;
 		// Register first so `{#if rendered && (desktop || ready)}` mounts the dialog
 		// in the same flush as `rendered = true` (avoids a tick where nothing is in the DOM).
 		if (!desktop.current) {
@@ -78,10 +86,17 @@
 		sheet?.snapToPoint?.(1, { behavior: 'instant' });
 		sheet?.focus?.({ preventScroll: true });
 		document.body.classList.add('scroll-locked');
+		opened = true;
+		// Allow swipe-dismiss only after the opening snap has settled.
+		window.setTimeout(() => {
+			if (token === showToken) dismissible = true;
+		}, 350);
 	}
 
 	function hide() {
 		showToken += 1;
+		dismissible = false;
+		opened = false;
 		closingFromProp = true;
 		dialog?.close();
 		closingFromProp = false;
@@ -90,8 +105,11 @@
 	}
 
 	$effect(() => {
-		if (open) void show();
-		else if (rendered) hide();
+		if (open) {
+			if (!opened) void show();
+		} else if (rendered) {
+			hide();
+		}
 	});
 
 	$effect(() => () => document.body.classList.remove('scroll-locked'));
@@ -99,7 +117,22 @@
 	function onDialogClose() {
 		document.body.classList.remove('scroll-locked');
 		if (closingFromProp) return;
+		// Spurious collapse during open — put the dialog back.
+		if (open && !dismissible) {
+			queueMicrotask(() => {
+				if (!open || !dialog || dialog.open) return;
+				dialog.showModal();
+				const sheet = panel as HTMLElement & {
+					snapToPoint?: (index: number, options?: { behavior?: ScrollBehavior }) => void;
+				};
+				sheet?.snapToPoint?.(1, { behavior: 'instant' });
+				document.body.classList.add('scroll-locked');
+			});
+			return;
+		}
 		// Swipe-dismiss / Escape / backdrop — sync parent `open` state.
+		opened = false;
+		dismissible = false;
 		if (open) onclose();
 		rendered = false;
 	}
@@ -111,6 +144,7 @@
 
 	function onCloseClick(event: MouseEvent) {
 		event.preventDefault();
+		dismissible = true;
 		onclose();
 	}
 </script>

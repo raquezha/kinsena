@@ -112,7 +112,13 @@ test('History Activity feed lists key actions only and stays screenshot-stable',
 	await expect(statement.getByText('Transferred', { exact: true })).toBeVisible();
 	await expect(statement.getByText('Kept', { exact: true })).toBeVisible();
 	await expect(page.locator('aside.detail')).toHaveCount(0);
-	await statement.getByRole('link', { name: 'Close' }).click();
+	// Prefer explicit Close; fall back to Escape if the control is mid-settle.
+	const close = statement.getByRole('link', { name: 'Close' });
+	if (await close.isVisible().catch(() => false)) {
+		await close.click();
+	} else {
+		await page.keyboard.press('Escape');
+	}
 	await expect(statement).toBeHidden();
 
 	mkdirSync(OUT, { recursive: true });

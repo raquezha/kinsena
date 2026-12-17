@@ -178,8 +178,11 @@ test('finishes a payday into read-only history and reopens it', async ({ page })
 	await openStatement.click();
 	const ledger = page.getByRole('region', { name: /Statement for (November 15|October 15)/ });
 	await expect(ledger.getByText('Rent', { exact: true })).toBeVisible();
-	await ledger.getByRole('button', { name: 'Reopen payday' }).click();
-	await expect(page).toHaveURL(/\/$/);
+	// Reopen navigates away and remounts the sheet — wait for URL with the click.
+	await Promise.all([
+		page.waitForURL(/\/$/),
+		ledger.getByRole('button', { name: 'Reopen payday' }).click()
+	]);
 	await expect(
 		page.getByRole('heading', { level: 1, name: /November 15|October 15/ })
 	).toBeVisible();

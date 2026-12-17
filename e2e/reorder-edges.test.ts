@@ -173,7 +173,7 @@ test('edge: routing mode keeps cards uniform (decisions only in item sheet)', as
 	await page.mouse.up();
 });
 
-test('edge: grip stays for 2+ open rows after reorder', async ({ page }) => {
+test('edge: grip stays for 2+ open rows after reorder', async ({ page }, testInfo) => {
 	test.setTimeout(90_000);
 	await ensureEmptyOpenList(page);
 	await addItem(page, 'Swap A', '10');
@@ -182,7 +182,12 @@ test('edge: grip stays for 2+ open rows after reorder', async ({ page }) => {
 	await expect.poll(async () => openRowNames(page)).toEqual(['Swap A', 'Swap B', 'Swap C']);
 
 	// One long before-drop (covered in detail by the first edge test).
-	await dragOpenItem(page, 'Swap C', 'Swap A', 'before');
+	// Mobile/tablet: real touch points — mouse drags are flaky with hasTouch + floating dock.
+	if (testInfo.project.name === 'desktop') {
+		await dragOpenItem(page, 'Swap C', 'Swap A', 'before');
+	} else {
+		await dragOpenItemTouch(page, 'Swap C', 'Swap A', 'before');
+	}
 	await expect
 		.poll(async () => openRowNames(page), { timeout: 10_000 })
 		.toEqual(['Swap C', 'Swap A', 'Swap B']);

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
 	addItem,
 	dragOpenItem,
+	dragOpenItemTouch,
 	ensureEmptyOpenList,
 	markSalaryIn,
 	openRowBoxes,
@@ -10,6 +11,20 @@ import {
 	sheet,
 	signIn
 } from './support/app.ts';
+
+async function dragPersist(
+	page: Page,
+	fromName: string,
+	toName: string,
+	place: 'before' | 'after' = 'after',
+	project = 'desktop'
+) {
+	if (project === 'desktop') {
+		await dragOpenItem(page, fromName, toName, place);
+	} else {
+		await dragOpenItemTouch(page, fromName, toName, place);
+	}
+}
 
 async function skipViaMoreMenu(page: Page, name: string) {
 	const item = row(page, name);
@@ -27,8 +42,11 @@ test.beforeEach(async ({ page }) => {
 	await signIn(page);
 });
 
-test('grip drag persists after drop and reload without expanding rows', async ({ page }) => {
+test('grip drag persists after drop and reload without expanding rows', async ({
+	page
+}, testInfo) => {
 	test.setTimeout(90_000);
+	const project = testInfo.project.name;
 	await ensureEmptyOpenList(page);
 	await addItem(page, 'Reorder Alpha', '100');
 	await addItem(page, 'Reorder Beta', '200');
@@ -46,7 +64,7 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 	expect(before).toHaveLength(3);
 	const beforeByName = Object.fromEntries(before.map((entry) => [entry.name, entry]));
 
-	await dragOpenItem(page, 'Reorder Alpha', 'Reorder Gamma');
+	await dragPersist(page, 'Reorder Alpha', 'Reorder Gamma', 'after', project);
 
 	await expect
 		.poll(async () => openRowNames(page), { timeout: 10_000 })
@@ -70,7 +88,7 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 		.toBe(true);
 
 	// Former "Move up" from [Beta, Gamma, Alpha]: insert Alpha before Gamma.
-	await dragOpenItem(page, 'Reorder Alpha', 'Reorder Gamma', 'before');
+	await dragPersist(page, 'Reorder Alpha', 'Reorder Gamma', 'before', project);
 	await expect
 		.poll(async () => openRowNames(page), { timeout: 10_000 })
 		.toEqual(['Reorder Beta', 'Reorder Alpha', 'Reorder Gamma']);
@@ -79,7 +97,7 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 		.poll(async () => openRowNames(page))
 		.toEqual(['Reorder Beta', 'Reorder Alpha', 'Reorder Gamma']);
 	// Former "Move down": place Alpha after Gamma.
-	await dragOpenItem(page, 'Reorder Alpha', 'Reorder Gamma', 'after');
+	await dragPersist(page, 'Reorder Alpha', 'Reorder Gamma', 'after', project);
 	await expect
 		.poll(async () => openRowNames(page), { timeout: 10_000 })
 		.toEqual(['Reorder Beta', 'Reorder Gamma', 'Reorder Alpha']);
