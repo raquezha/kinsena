@@ -87,8 +87,9 @@ describe('compactSync', () => {
 	});
 
 	it('formats a name-only update without treating it as money', () => {
+		// EVERY splits ₱2,000 across mid/end → mid target is ₱1,000 (matches item).
 		const result = compact(
-			[item({ name: 'Old Rent', fullAmount: 200_000 })],
+			[item({ name: 'Old Rent', fullAmount: 100_000, fullAmountExpr: '1,000.00' })],
 			[tpl({ name: 'Rent & Parking', defaultAmount: 200_000 })]
 		);
 		expect(result.rows[0]).toEqual({
