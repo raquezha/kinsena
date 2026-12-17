@@ -69,19 +69,19 @@ test('grip drag persists after drop and reload without expanding rows', async ({
 		)
 		.toBe(true);
 
-	await row(page, 'Reorder Alpha').getByRole('button', { name: 'Move up' }).focus();
-	await page.keyboard.press('Enter');
+	// Former "Move up" from [Beta, Gamma, Alpha]: insert Alpha before Gamma.
+	await dragOpenItem(page, 'Reorder Alpha', 'Reorder Gamma', 'before');
 	await expect
-		.poll(async () => openRowNames(page))
+		.poll(async () => openRowNames(page), { timeout: 10_000 })
 		.toEqual(['Reorder Beta', 'Reorder Alpha', 'Reorder Gamma']);
-	await expect(row(page, 'Reorder Alpha').getByRole('button', { name: 'Move up' })).toBeFocused();
 	await page.reload();
 	await expect
 		.poll(async () => openRowNames(page))
 		.toEqual(['Reorder Beta', 'Reorder Alpha', 'Reorder Gamma']);
-	await row(page, 'Reorder Alpha').getByRole('button', { name: 'Move down' }).click();
+	// Former "Move down": place Alpha after Gamma.
+	await dragOpenItem(page, 'Reorder Alpha', 'Reorder Gamma', 'after');
 	await expect
-		.poll(async () => openRowNames(page))
+		.poll(async () => openRowNames(page), { timeout: 10_000 })
 		.toEqual(['Reorder Beta', 'Reorder Gamma', 'Reorder Alpha']);
 
 	const reloaded = await openRowBoxes(page);

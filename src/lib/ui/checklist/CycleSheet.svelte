@@ -6,6 +6,7 @@
 	import { summarizeIncomes, type PaydayIncome } from '../../domain/income.ts';
 	import type { Payday } from '../../domain/models.ts';
 	import { formatEdit } from '../../domain/money.ts';
+	import { celebrateFinish } from '../motion/confetti.ts';
 	import Sheet from '../overlay/Sheet.svelte';
 	import ConfirmButton from './ConfirmButton.svelte';
 
@@ -161,7 +162,10 @@
 					action="?/finish"
 					fields={{ paydayId: payday.id }}
 					confirm="Yes, finish it"
-					onsubmit={finish.enhance({ success: 'Payday finished. It is in History.' })}
+					onsubmit={finish.enhance({
+						success: 'Payday finished. It is in History.',
+						onsuccess: celebrateFinish
+					})}
 				>
 					Finish payday
 				</ConfirmButton>

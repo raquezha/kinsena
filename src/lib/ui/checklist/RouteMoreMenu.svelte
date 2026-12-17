@@ -5,12 +5,15 @@
 	import type { Decision } from '../../domain/decision.ts';
 	import { DECISION_LABELS } from '../../domain/decision.ts';
 	import type { RouteItem } from '../../domain/models.ts';
+	import { attachFloating } from '../floating.ts';
 	import Icon from '../icons/Icon.svelte';
 
 	let { item }: { item: RouteItem } = $props();
 
 	let open = $state(false);
 	let rootEl = $state<HTMLDivElement | null>(null);
+	let triggerEl = $state<HTMLButtonElement | null>(null);
+	let popoverEl = $state<HTMLDivElement | null>(null);
 	/** Ignore the opening click so the menu does not instantly close. */
 	let ignoreOutsideUntil = 0;
 
@@ -20,6 +23,15 @@
 		{ decision: 'CUSTOM', label: DECISION_LABELS.CUSTOM },
 		{ decision: 'SKIPPED', label: DECISION_LABELS.SKIPPED }
 	];
+
+	$effect(() => {
+		if (!open || !triggerEl || !popoverEl) return;
+		return attachFloating(triggerEl, popoverEl, {
+			placement: 'bottom-end',
+			strategy: 'fixed',
+			gap: 6
+		});
+	});
 
 	function stopSwipe(event: Event) {
 		event.stopPropagation();
@@ -65,6 +77,7 @@
 
 <div class="more" class:open bind:this={rootEl}>
 	<button
+		bind:this={triggerEl}
 		class="trigger"
 		type="button"
 		aria-label={`More routing actions for ${item.name}`}
@@ -76,7 +89,12 @@
 		<Icon name="more" size={14} />
 	</button>
 	{#if open}
-		<div class="popover" role="menu" aria-label={`Routing options for ${item.name}`}>
+		<div
+			bind:this={popoverEl}
+			class="popover"
+			role="menu"
+			aria-label={`Routing options for ${item.name}`}
+		>
 			{#each actions as action (action.decision)}
 				<form method="POST" action="?/decide" use:enhance={undoEnhance('Decision saved')}>
 					<input type="hidden" name="itemId" value={item.id} />
@@ -133,9 +151,9 @@
 	}
 
 	.popover {
-		position: absolute;
-		top: calc(100% + 0.35rem);
-		right: 0;
+		position: fixed;
+		top: 0;
+		left: 0;
 		z-index: calc(var(--z-menu) + 1);
 		display: grid;
 		width: 8rem;

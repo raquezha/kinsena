@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import type { CurrencyCode } from '../../domain/currency.ts';
@@ -11,10 +12,19 @@
 		size = 'md'
 	}: { cents: number; currency: CurrencyCode; size?: 'md' | 'hero' } = $props();
 
-	// The number rolls to its new value instead of jumping.
-	const tween = Tween.of(() => cents, {
-		duration: () => (prefersReducedMotion.current ? 0 : 520),
-		easing: cubicOut
+	// Native Number Ticker: count up on mount, then roll between values.
+	const tween = new Tween(
+		untrack(() => (prefersReducedMotion.current ? cents : 0)),
+		{
+			duration: 0,
+			easing: cubicOut
+		}
+	);
+
+	$effect(() => {
+		void tween.set(cents, {
+			duration: prefersReducedMotion.current ? 0 : 520
+		});
 	});
 
 	const shown = $derived(Math.round(tween.current));

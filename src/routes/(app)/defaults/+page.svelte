@@ -10,8 +10,11 @@
 	import DestinationRow from '#lib/ui/defaults/DestinationRow.svelte';
 	import DestinationSheet from '#lib/ui/defaults/DestinationSheet.svelte';
 	import SyncDefaults from '#lib/ui/defaults/SyncDefaults.svelte';
+	import BrandMark from '#lib/ui/defaults/BrandMark.svelte';
 	import Icon from '#lib/ui/icons/Icon.svelte';
 	import PageHeader from '#lib/ui/layout/PageHeader.svelte';
+	import Marquee from '#lib/ui/motion/Marquee.svelte';
+	import { DESTINATION_KIND_LABELS } from '#lib/domain/destination.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -99,6 +102,23 @@
 			<span class="empty-sub">Add a bank account or biller so you can route salary to it.</span>
 		</a>
 	{:else}
+		{#if data.destinations.length > 1}
+			<div class="dest-marquee" aria-hidden="true">
+				<Marquee duration={36} pauseOnHover>
+					{#each data.destinations as destination (destination.id)}
+						<span class="dest-chip">
+							{#if destination.brandIcon}
+								<span class="dest-mark"
+									><BrandMark brandIcon={destination.brandIcon} size={14} /></span
+								>
+							{/if}
+							<span class="dest-name">{destination.name}</span>
+							<span class="dest-kind">{DESTINATION_KIND_LABELS[destination.kind]}</span>
+						</span>
+					{/each}
+				</Marquee>
+			</div>
+		{/if}
 		<ul class="saved places">
 			{#each data.destinations as destination (destination.id)}
 				<li>
@@ -159,6 +179,40 @@
 	h2 {
 		margin-bottom: var(--space-3);
 		font-size: 1.45rem;
+	}
+
+	.dest-marquee {
+		margin: 0 0 var(--space-4);
+	}
+
+	.dest-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-shrink: 0;
+		padding: 0.35rem 0.75rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-raised);
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		white-space: nowrap;
+	}
+
+	.dest-mark {
+		display: grid;
+		place-items: center;
+		width: 1.1rem;
+		height: 1.1rem;
+	}
+
+	.dest-name {
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	.dest-kind {
+		color: var(--text-dim);
 	}
 
 	.empty-add {

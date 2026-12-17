@@ -21,9 +21,20 @@ export default defineConfig({
 	server: {
 		host: '127.0.0.1',
 		proxy: {
-			'/api/v1': process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
-			'/docs': process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
-			'/openapi.json': process.env.KINSENA_API_URL || 'http://127.0.0.1:8081'
+			// Keep the browser Host header so the Rust CSRF origin guard
+			// (Origin host must match Host) still passes through the Vite proxy.
+			'/api/v1': {
+				target: process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
+				changeOrigin: false
+			},
+			'/docs': {
+				target: process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
+				changeOrigin: false
+			},
+			'/openapi.json': {
+				target: process.env.KINSENA_API_URL || 'http://127.0.0.1:8081',
+				changeOrigin: false
+			}
 		}
 	},
 	test: {

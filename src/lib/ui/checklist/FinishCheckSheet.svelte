@@ -4,6 +4,7 @@
 	import { closeSheet } from '../../client/sheet-route.ts';
 	import { undoEnhance } from '../../client/undo.svelte.ts';
 	import type { FinishIssue } from '../../domain/finish.ts';
+	import { celebrateFinish } from '../motion/confetti.ts';
 	import Sheet from '../overlay/Sheet.svelte';
 	import ConfirmButton from './ConfirmButton.svelte';
 
@@ -62,7 +63,10 @@
 			action="?/finish"
 			fields={{ paydayId }}
 			confirm="Yes, finish anyway"
-			onsubmit={finish.enhance({ success: 'Payday finished. It is in History.' })}
+			onsubmit={finish.enhance({
+				success: 'Payday finished. It is in History.',
+				onsuccess: celebrateFinish
+			})}
 		>
 			Finish anyway
 		</ConfirmButton>

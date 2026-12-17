@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '../../client/clipboard.ts';
 	import { toasts } from '../../client/toasts.svelte.ts';
 	import type { CurrencyCode } from '../../domain/currency.ts';
 	import { formatMoney } from '../../domain/money.ts';
@@ -13,36 +14,10 @@
 		currency: CurrencyCode;
 	} = $props();
 
-	function fallbackCopy(text: string): boolean {
-		const area = document.createElement('textarea');
-		area.value = text;
-		area.setAttribute('readonly', '');
-		area.style.position = 'fixed';
-		area.style.opacity = '0';
-		document.body.appendChild(area);
-		area.select();
-		area.setSelectionRange(0, area.value.length);
-		const copied = document.execCommand('copy');
-		document.body.removeChild(area);
-		return copied;
-	}
-
 	async function copySummary() {
 		const text = formatMonthlyReportText(rollup, currency);
-		try {
-			if (navigator.clipboard?.writeText) {
-				await navigator.clipboard.writeText(text);
-				toasts.show('Copied monthly summary');
-				return;
-			}
-		} catch {
-			// Fall through to execCommand copy for non-HTTPS origins.
-		}
-		if (fallbackCopy(text)) {
-			toasts.show('Copied monthly summary');
-		} else {
-			toasts.error('Could not copy monthly summary');
-		}
+		if (await copyText(text)) toasts.show('Copied monthly summary');
+		else toasts.error('Could not copy monthly summary');
 	}
 </script>
 

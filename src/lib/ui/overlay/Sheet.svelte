@@ -2,6 +2,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import Icon from '../icons/Icon.svelte';
+	import BlurFade from '../motion/BlurFade.svelte';
 	import { SheetMotion } from './sheet-motion.svelte.ts';
 
 	let {
@@ -109,13 +110,17 @@
 			>
 				<div class="handle" aria-hidden="true"></div>
 				<div class="title-row">
-					<h2 id="{uid}-title">{title}</h2>
+					<h2 id="{uid}-title">
+						<BlurFade delayMs={40}>{title}</BlurFade>
+					</h2>
 					<a class="close" href={closeHref} onclick={onCloseClick} aria-label="Close">
 						<Icon name="close" size={18} />
 					</a>
 				</div>
 				{#if description}
-					<p id="{uid}-description" class="description">{description}</p>
+					<p id="{uid}-description" class="description">
+						<BlurFade delayMs={120} offset={4}>{description}</BlurFade>
+					</p>
 				{/if}
 			</header>
 			<div class="body">

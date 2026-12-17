@@ -23,6 +23,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0003_seed_official_holidays",
 		run: migrate_0003_seed_holidays,
 	},
+	Migration {
+		id: 4,
+		name: "0004_template_items_routing_columns",
+		run: migrate_0004_template_routing_columns,
+	},
 ];
 
 pub fn run_all(conn: &Connection) -> Result<(), String> {
@@ -249,6 +254,23 @@ fn migrate_0002_additive_columns(conn: &Connection) -> Result<(), String> {
 	)
 	.map_err(|e| format!("Failed backfilling payday_incomes: {e}"))?;
 
+	Ok(())
+}
+
+fn migrate_0004_template_routing_columns(conn: &Connection) -> Result<(), String> {
+	// Older local DBs predate several baseline columns. 0001 uses
+	// CREATE IF NOT EXISTS, so those columns never landed — add them now.
+	ensure_column(conn, "template_items", "minimum_amount", "INTEGER")?;
+	ensure_column(conn, "template_items", "due_day", "INTEGER")?;
+	ensure_column(
+		conn,
+		"template_items",
+		"fund_from",
+		"TEXT NOT NULL DEFAULT 'BEFORE_DUE'",
+	)?;
+	ensure_column(conn, "template_items", "destination_id", "INTEGER")?;
+	ensure_column(conn, "settings", "mid_month_salary", "INTEGER")?;
+	ensure_column(conn, "settings", "month_end_salary", "INTEGER")?;
 	Ok(())
 }
 

@@ -3,6 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { DESTINATION_KIND_LABELS } from '../../domain/destination.ts';
 	import type { Destination } from '../../domain/models.ts';
+	import { attachFloating } from '../floating.ts';
 	import Icon from '../icons/Icon.svelte';
 
 	let {
@@ -21,11 +22,23 @@
 	let selected = $derived(value);
 	let open = $state(false);
 	let rootEl = $state<HTMLDivElement | null>(null);
+	let triggerEl = $state<HTMLButtonElement | null>(null);
+	let menuEl = $state<HTMLUListElement | null>(null);
 
 	const selectedLabel = $derived.by(() => {
 		if (selected === null) return 'None yet';
 		const match = destinations.find((d) => d.id === selected);
 		return match ? `${match.name} · ${DESTINATION_KIND_LABELS[match.kind]}` : 'None yet';
+	});
+
+	$effect(() => {
+		if (!open || !triggerEl || !menuEl) return;
+		return attachFloating(triggerEl, menuEl, {
+			placement: 'bottom-start',
+			strategy: 'fixed',
+			matchWidth: true,
+			gap: 4
+		});
 	});
 
 	function pick(next: number | null) {
@@ -55,6 +68,7 @@
 	<input type="hidden" {name} value={selected ?? ''} />
 	<div class="dropdown">
 		<button
+			bind:this={triggerEl}
 			type="button"
 			class="input trigger"
 			class:open
@@ -70,6 +84,7 @@
 		</button>
 		{#if open}
 			<ul
+				bind:this={menuEl}
 				class="menu"
 				role="listbox"
 				aria-labelledby={labelId}
@@ -162,10 +177,9 @@
 	}
 
 	.menu {
-		position: absolute;
-		top: calc(100% + var(--space-1));
+		position: fixed;
+		top: 0;
 		left: 0;
-		right: 0;
 		z-index: var(--z-menu);
 		list-style: none;
 		margin: 0;

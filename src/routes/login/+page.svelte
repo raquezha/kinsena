@@ -4,6 +4,8 @@
 	import { fly } from 'svelte/transition';
 	import { api, ApiError } from '#lib/client/api.ts';
 	import Logo from '#lib/ui/brand/Logo.svelte';
+	import DotPattern from '#lib/ui/motion/DotPattern.svelte';
+	import LightRays from '#lib/ui/motion/LightRays.svelte';
 
 	let password = $state('');
 	let errorMsg: string | null = $state(null);
@@ -22,7 +24,9 @@
 				errorMsg =
 					err.status === 429
 						? 'Too many attempts. Wait a minute, then try again.'
-						: 'That passphrase did not match.';
+						: err.status === 401
+							? 'That passphrase did not match.'
+							: err.message || `Sign-in failed (${err.status}).`;
 			} else {
 				errorMsg = 'You seem to be offline.';
 			}
@@ -39,34 +43,41 @@
 
 <main class="login">
 	<div class="glow" aria-hidden="true"></div>
+	<DotPattern width={18} height={18} cr={1} glow mask="radial" />
+	<LightRays count={5} opacity={0.45} speed={16} blur={32} />
 	<section class="card" in:fly={{ y: 12, duration: prefersReducedMotion.current ? 0 : 320 }}>
-		<Logo size={72} animate />
-		<h1>Kinsena</h1>
-		<p class="tagline">Your payday routing checklist</p>
-		<form onsubmit={onSubmit}>
-			<label class="field">
-				<span>Passphrase</span>
-				<input
-					class="input"
-					type="password"
-					name="password"
-					bind:value={password}
-					autocomplete="current-password"
-					required
-					aria-invalid={errorMsg ? 'true' : undefined}
-					aria-describedby={errorMsg ? 'login-error' : undefined}
-				/>
-			</label>
-			{#if errorMsg}
-				{#key attempt}
-					<p id="login-error" class="form-error shake" role="alert">{errorMsg}</p>
-				{/key}
-			{/if}
-			<button class="button primary block" type="submit" disabled={submitting}>
-				{submitting ? 'Signing in…' : 'Sign in'}
-			</button>
-		</form>
-		<p class="hint">One private passphrase, set on your server.</p>
+		<div class="card-body">
+			<Logo size={72} animate />
+			<h1>Kinsena</h1>
+			<p class="tagline">Your payday routing checklist</p>
+			<form onsubmit={onSubmit}>
+				<label class="field">
+					<span>Passphrase</span>
+					<input
+						class="input"
+						type="password"
+						name="password"
+						bind:value={password}
+						autocomplete="current-password"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
+						required
+						aria-invalid={errorMsg ? 'true' : undefined}
+						aria-describedby={errorMsg ? 'login-error' : undefined}
+					/>
+				</label>
+				{#if errorMsg}
+					{#key attempt}
+						<p id="login-error" class="form-error shake" role="alert">{errorMsg}</p>
+					{/key}
+				{/if}
+				<button class="button primary block" type="submit" disabled={submitting}>
+					{submitting ? 'Signing in…' : 'Sign in'}
+				</button>
+			</form>
+			<p class="hint">One private passphrase, set on your server.</p>
+		</div>
 	</section>
 </main>
 
@@ -91,16 +102,22 @@
 
 	.card {
 		position: relative;
+		z-index: 1;
 		width: min(100%, 380px);
-		display: grid;
-		justify-items: center;
-		gap: var(--space-2);
 		padding: var(--space-8) var(--space-6);
 		background: rgb(27 26 22 / 0.86);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-xl);
 		box-shadow: var(--shadow-card);
 		backdrop-filter: blur(12px);
+	}
+
+	.card-body {
+		position: relative;
+		z-index: 1;
+		display: grid;
+		justify-items: center;
+		gap: var(--space-2);
 	}
 
 	h1 {

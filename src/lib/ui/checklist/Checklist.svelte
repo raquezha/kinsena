@@ -14,7 +14,6 @@
 	import { formatPaydayInstallment } from '../../domain/installment-progress.ts';
 	import type { Destination, RouteItem, TemplateItem } from '../../domain/models.ts';
 	import ChecklistRow from './ChecklistRow.svelte';
-	import MoveActions from './MoveActions.svelte';
 	import Icon from '../icons/Icon.svelte';
 	import './checklist-dnd.css';
 
@@ -101,16 +100,6 @@
 	function onFinalize(event: CustomEvent<DndEvent<RouteItem>>) {
 		clearZoneMinSize();
 		void saveOrder(event.detail.items);
-	}
-
-	function moveItem(index: number, direction: number) {
-		const next = [...openItems];
-		const target = index + direction;
-		const current = next[index];
-		const other = next[target];
-		if (!current || !other || saving) return;
-		[next[index], next[target]] = [other, current];
-		void saveOrder(next);
 	}
 
 	async function saveOrder(next: RouteItem[]) {
@@ -226,7 +215,7 @@
 				onconsider={onConsider}
 				onfinalize={onFinalize}
 			>
-				{#each openItems as item, index (item.id)}
+				{#each openItems as item (item.id)}
 					<li class="row-wrap" class:movable={showHandles} aria-label={item.name}>
 						<ChecklistRow
 							{item}
@@ -238,15 +227,6 @@
 							ontoggle={checklist.toggle(item)}
 							ondelete={() => checklist.remove(item)}
 						/>
-						{#if showHandles}
-							<MoveActions
-								name={item.name}
-								{index}
-								count={openItems.length}
-								{saving}
-								onmove={(direction) => moveItem(index, direction)}
-							/>
-						{/if}
 					</li>
 				{/each}
 			</ul>

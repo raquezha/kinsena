@@ -6,7 +6,11 @@
 	import type { PaydaySummary } from '../../domain/summary.ts';
 	import Amount from '../money/Amount.svelte';
 	import Icon from '../icons/Icon.svelte';
+	import CircularProgress from '../motion/CircularProgress.svelte';
+	import MagicSpotlight from '../motion/MagicSpotlight.svelte';
+	import Ripple from '../motion/Ripple.svelte';
 	import MoneyInBreakdown from './MoneyInBreakdown.svelte';
+	import './summary-card.css';
 
 	let {
 		payday,
@@ -36,6 +40,8 @@
 </script>
 
 <section class="wallet" aria-label="Payday summary">
+	<MagicSpotlight size={240} />
+	<Ripple mainCircleSize={120} mainCircleOpacity={0.16} numCircles={5} />
 	<header>
 		<div class="brand">
 			<span class="emblem"><Icon name="salary" size={22} /></span>
@@ -115,11 +121,19 @@
 					{/if}
 				</dd>
 			</div>
-			<div>
+			<div class="stat-progress">
 				<dt>Progress</dt>
-				<dd class="tabular">
-					{summary.doneCount} of {summary.itemCount}
-					<span class="sub-stat">{remaining} remaining</span>
+				<dd class="progress-dd">
+					<CircularProgress
+						value={Math.round(Math.min(progress, 1) * 100)}
+						size={52}
+						stroke={8}
+						label="Routed so far"
+					/>
+					<span class="progress-copy tabular">
+						{summary.doneCount} of {summary.itemCount}
+						<span class="sub-stat">{remaining} remaining</span>
+					</span>
 				</dd>
 			</div>
 		</dl>
@@ -128,7 +142,7 @@
 	<div
 		class="progress"
 		role="progressbar"
-		aria-label="Routed so far"
+		aria-label="Routed amount"
 		aria-valuemin={0}
 		aria-valuemax={100}
 		aria-valuenow={Math.round(Math.min(progress, 1) * 100)}
@@ -144,185 +158,3 @@
 		</p>
 	{/if}
 </section>
-
-<style>
-	.wallet {
-		position: relative;
-		overflow: hidden;
-		display: grid;
-		gap: var(--space-4);
-		padding: var(--space-5);
-		border-radius: var(--radius-lg);
-		border: 1px solid var(--border-subtle);
-		background:
-			radial-gradient(circle at 100% 0%, var(--accent-soft), transparent 55%), var(--surface);
-	}
-
-	@media (min-width: 640px) {
-		.wallet {
-			padding: var(--space-6);
-		}
-	}
-
-	header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-
-	.brand {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.privacy-toggle {
-		background: transparent;
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		color: var(--text-muted);
-		width: 32px;
-		height: 32px;
-		display: grid;
-		place-items: center;
-		cursor: pointer;
-		padding: 0;
-		transition:
-			color var(--duration-fast),
-			border-color var(--duration-fast);
-	}
-
-	.privacy-toggle:hover {
-		color: var(--text);
-		border-color: var(--border-strong);
-	}
-
-	.masked {
-		letter-spacing: 0.18em;
-		color: var(--text-muted);
-		user-select: none;
-	}
-
-	.masked-stat {
-		letter-spacing: 0.12em;
-		color: var(--text-muted);
-		user-select: none;
-	}
-
-	.emblem {
-		display: grid;
-		place-items: center;
-		color: var(--accent);
-	}
-
-	.eyebrow {
-		color: var(--accent);
-		font-size: var(--text-xs);
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
-	.summary-body {
-		display: grid;
-		gap: var(--space-4);
-	}
-
-	.primary {
-		display: grid;
-		gap: var(--space-3);
-		min-width: 0;
-	}
-
-	.hero {
-		font-size: clamp(2rem, 6vw, 2.75rem);
-		line-height: 1.05;
-	}
-
-	.not-set {
-		font-size: var(--text-xl);
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.hero.negative {
-		color: var(--danger);
-	}
-
-	.progress {
-		height: 4px;
-		border-radius: 999px;
-		background: var(--tint-muted);
-		overflow: hidden;
-	}
-
-	.progress span {
-		display: block;
-		height: 100%;
-		background: linear-gradient(90deg, var(--accent), var(--accent-strong));
-		transform-origin: left;
-		transition: transform var(--duration-slow) var(--ease-out);
-	}
-
-	.stats {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-3) var(--space-4);
-		margin: 0;
-	}
-
-	.sub-stat {
-		display: block;
-		color: var(--text-dim);
-		font-size: var(--text-xs);
-		font-weight: 500;
-	}
-
-	dt {
-		color: var(--text-dim);
-		font-size: var(--text-xs);
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-	}
-
-	dd {
-		margin: 2px 0 0;
-		font-weight: 700;
-	}
-
-	.muted {
-		color: var(--text-dim);
-		font-weight: 600;
-	}
-
-	.warning {
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-sm);
-		background: var(--notice-soft);
-		color: var(--notice);
-		font-size: var(--text-xs);
-		font-weight: 600;
-	}
-
-	@media (min-width: 640px) {
-		.stats {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			gap: var(--space-4) var(--space-5);
-		}
-	}
-
-	@media (min-width: 900px) {
-		.summary-body {
-			grid-template-columns: auto minmax(0, 1fr);
-			align-items: center;
-			gap: var(--space-6);
-		}
-
-		.stats {
-			padding-left: var(--space-6);
-			border-left: 1px solid var(--border-subtle);
-		}
-	}
-</style>

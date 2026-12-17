@@ -3,6 +3,7 @@
 	import type { CatalogIcon } from '../../domain/recurring-catalog.ts';
 	import { getRecurringIcon } from '../../domain/recurring-icon.ts';
 	import { brandKeyFromIcon, encodeBrandIcon } from '../../domain/template-icon.ts';
+	import { attachFloating } from '../floating.ts';
 	import type { IconName } from '../icons/paths.ts';
 	import Icon from '../icons/Icon.svelte';
 	import BrandMark from './BrandMark.svelte';
@@ -23,6 +24,9 @@
 	} = $props();
 
 	let pickerOpen = $state(false);
+	let rootEl = $state<HTMLDivElement | null>(null);
+	let anchorEl = $state<HTMLDivElement | null>(null);
+	let panelEl = $state<HTMLDivElement | null>(null);
 	let autoBrand = $state<ResolvedBrandIcon | null>(null);
 	let autoBrandName = $state<string | null>(null);
 	let lockedBrand = $state<ResolvedBrandIcon | null>(null);
@@ -30,6 +34,16 @@
 	const isAuto = $derived(value === null || value === '');
 	const triggerBrand = $derived(isAuto ? autoBrand : lockedBrand);
 	const triggerIcon = $derived(getRecurringIcon(title, null, isAuto ? null : value));
+
+	$effect(() => {
+		if (!pickerOpen || !anchorEl || !panelEl) return;
+		return attachFloating(anchorEl, panelEl, {
+			placement: 'bottom-start',
+			strategy: 'fixed',
+			matchWidth: true,
+			gap: 6
+		});
+	});
 
 	// Live brand match while Auto — typing "BDO" fills the trigger; clearing reverts.
 	$effect(() => {
@@ -91,18 +105,35 @@
 		value = null;
 		lockedBrand = null;
 	}
+
+	function onWindowClick(event: MouseEvent) {
+		if (!pickerOpen || !rootEl) return;
+		if (!rootEl.contains(event.target as Node)) pickerOpen = false;
+	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (!pickerOpen) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			pickerOpen = false;
+		}
+	}
 </script>
 
-<div class="picker">
+<svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
+
+<div class="picker" bind:this={rootEl}>
 	<input type="hidden" name={iconName} value={isAuto ? '' : (value ?? '')} />
 	<div class="field">
 		<span class="field-label" id="template-name-label">Name</span>
-		<div class="name-row">
+		<div class="name-row" bind:this={anchorEl}>
 			<button
 				type="button"
 				class="trigger"
 				class:open={pickerOpen}
 				aria-expanded={pickerOpen}
+				aria-haspopup="dialog"
 				aria-label="Choose icon"
 				title="Choose icon"
 				onclick={() => (pickerOpen = !pickerOpen)}
@@ -129,16 +160,18 @@
 	</div>
 
 	{#if pickerOpen}
-		<IconPickerPanel
-			{title}
-			{value}
-			{isAuto}
-			{autoBrand}
-			{autoBrandName}
-			onSelectAuto={selectAuto}
-			onSelectCategory={selectCategory}
-			onSelectBrand={selectBrand}
-		/>
+		<div bind:this={panelEl} class="floating-panel" role="dialog" aria-label="Choose icon">
+			<IconPickerPanel
+				{title}
+				{value}
+				{isAuto}
+				{autoBrand}
+				{autoBrandName}
+				onSelectAuto={selectAuto}
+				onSelectCategory={selectCategory}
+				onSelectBrand={selectBrand}
+			/>
+		</div>
 	{/if}
 </div>
 
@@ -200,5 +233,18 @@
 	.name-row .input {
 		flex: 1;
 		min-width: 0;
+	}
+
+	.floating-panel {
+		position: fixed;
+		top: 0;
+		left: 0;
+		z-index: var(--z-menu);
+		box-sizing: border-box;
+		padding: var(--space-3);
+		border-radius: var(--radius-md);
+		border: 1px solid var(--border-strong);
+		background: var(--surface-raised);
+		box-shadow: var(--shadow-float);
 	}
 </style>
