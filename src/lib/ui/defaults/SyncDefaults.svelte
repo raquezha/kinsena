@@ -13,7 +13,7 @@
 	let open = $state(false);
 	let busy = $state(false);
 	let error: string | null = $state(null);
-	const hasDeletes = $derived((preview?.rows.some((row) => row.kind === 'delete') ?? false));
+	const hasDeletes = $derived(preview?.rows.some((row) => row.kind === 'delete') ?? false);
 
 	function begin() {
 		if (!preview) {

@@ -2,11 +2,7 @@ import type { ClientActionResult } from './actions.ts';
 import { api, ApiError } from './api.ts';
 import type { Payday, RouteItem, TemplateItem } from '../domain/models.ts';
 import { formatEdit } from '../domain/money.ts';
-import {
-	diffPaydayWithTemplates,
-	syncAllSignature,
-	type SyncPlan
-} from '../domain/payday-sync.ts';
+import { diffPaydayWithTemplates, syncAllSignature, type SyncPlan } from '../domain/payday-sync.ts';
 import { flag, num, optNum, optStr, str } from './form-fields.ts';
 
 type ActionHandler = (fd: FormData) => Promise<ClientActionResult>;

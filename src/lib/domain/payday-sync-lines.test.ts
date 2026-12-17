@@ -123,7 +123,12 @@ describe('compactSync', () => {
 });
 
 describe('compactSyncAll', () => {
-	const end = { id: 6, cadence: 'MONTH_END', scheduledDate: '2026-12-30', isClosed: false } as const;
+	const end = {
+		id: 6,
+		cadence: 'MONTH_END',
+		scheduledDate: '2026-12-30',
+		isClosed: false
+	} as const;
 
 	it('returns null with no open paydays', () => {
 		expect(compactSyncAll([], labels)).toBeNull();

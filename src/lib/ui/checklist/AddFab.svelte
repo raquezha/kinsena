@@ -24,9 +24,7 @@
 		position: fixed;
 		z-index: var(--z-fab);
 		right: var(--space-5);
-		bottom: calc(
-			var(--nav-height) + var(--safe-bottom) + var(--nav-dock-inset) + var(--space-4)
-		);
+		bottom: calc(var(--nav-height) + var(--safe-bottom) + var(--nav-dock-inset) + var(--space-4));
 		display: grid;
 		place-items: center;
 		width: 60px;

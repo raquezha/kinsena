@@ -27,9 +27,7 @@ export const load: PageLoad = async ({ parent, fetch }) => {
 		openPaydays.length === 0
 			? []
 			: await Promise.all(
-					openPaydays.map((payday) =>
-						api.get<PaydayDetail>(`/api/v1/paydays/${payday.id}`, fetch)
-					)
+					openPaydays.map((payday) => api.get<PaydayDetail>(`/api/v1/paydays/${payday.id}`, fetch))
 				);
 
 	const sync = compactSyncAll(

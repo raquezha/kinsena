@@ -53,41 +53,29 @@ function updateChange(changes: SyncFieldChange[], labels: SyncLabels): string {
 	return extra > 0 ? `${text} · +${extra} more` : text;
 }
 
-function rowsForPlan(
-	plan: SyncPlan,
-	labels: SyncLabels,
-	paydayNote: string | null
-): SyncRow[] {
+function rowsForPlan(plan: SyncPlan, labels: SyncLabels, paydayNote: string | null): SyncRow[] {
 	return [
-		...plan.updates.map(
-			(entry): SyncRow => ({
-				kind: 'update',
-				name: entry.name,
-				change: updateChange(entry.changes, labels),
-				note: paydayNote
-			})
-		),
-		...plan.deletes.map(
-			(entry): SyncRow => ({
-				kind: 'delete',
-				name: entry.name,
-				change: 'removed',
-				note: paydayNote
-					? `${REASONS[entry.reason]} · ${paydayNote}`
-					: REASONS[entry.reason]
-			})
-		),
-		...plan.adds.map(
-			(entry): SyncRow => ({
-				kind: 'add',
-				name: entry.name,
-				change:
-					entry.target.fullAmountExpr === ''
-						? 'added · varies'
-						: `added ${formatMoney(entry.target.fullAmount, labels.currency)}`,
-				note: paydayNote
-			})
-		)
+		...plan.updates.map((entry): SyncRow => ({
+			kind: 'update',
+			name: entry.name,
+			change: updateChange(entry.changes, labels),
+			note: paydayNote
+		})),
+		...plan.deletes.map((entry): SyncRow => ({
+			kind: 'delete',
+			name: entry.name,
+			change: 'removed',
+			note: paydayNote ? `${REASONS[entry.reason]} · ${paydayNote}` : REASONS[entry.reason]
+		})),
+		...plan.adds.map((entry): SyncRow => ({
+			kind: 'add',
+			name: entry.name,
+			change:
+				entry.target.fullAmountExpr === ''
+					? 'added · varies'
+					: `added ${formatMoney(entry.target.fullAmount, labels.currency)}`,
+			note: paydayNote
+		}))
 	];
 }
 
@@ -133,9 +121,7 @@ export function compactSyncAll(
 	const primary = changing[0] ?? withCounts[0]!;
 	const labelByPayday = multi || (changing.length === 0 && entries.length > 1);
 	const rows = withCounts.flatMap((entry) =>
-		entry.count === 0
-			? []
-			: rowsForPlan(entry.plan, labels, multi ? entry.title : null)
+		entry.count === 0 ? [] : rowsForPlan(entry.plan, labels, multi ? entry.title : null)
 	);
 	const kept = withCounts.reduce((sum, entry) => sum + entry.plan.kept.length, 0);
 	const count = withCounts.reduce((sum, entry) => sum + entry.count, 0);
