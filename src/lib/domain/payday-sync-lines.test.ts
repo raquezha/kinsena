@@ -86,6 +86,19 @@ describe('compactSync', () => {
 		expect(result.rows[1]!.change).toBe('added · varies');
 	});
 
+	it('formats a name-only update without treating it as money', () => {
+		const result = compact(
+			[item({ name: 'Old Rent', fullAmount: 200_000 })],
+			[tpl({ name: 'Rent & Parking', defaultAmount: 200_000 })]
+		);
+		expect(result.rows[0]).toEqual({
+			kind: 'update',
+			name: 'Old Rent',
+			change: 'Old Rent → Rent & Parking',
+			note: null
+		});
+	});
+
 	it('collapses routed items into one muted line', () => {
 		const one = compact(
 			[item({ decision: 'FULL', fullAmount: 1 })],
