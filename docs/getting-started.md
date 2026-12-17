@@ -31,7 +31,7 @@ Keep the passphrase file out of Git and synced notes. Kinsena refuses to start w
 
 === "From Source"
 
-    Requires **Rust (stable)** and **Node.js 22.17+** (see `.nvmrc`):
+    Requires **Rust (stable)** and **Node.js 24+** (see `.nvmrc`):
 
     ```bash
     npm ci

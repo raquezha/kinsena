@@ -4,7 +4,7 @@ Thanks for contributing! Kinsena is a single-binary Rust (`axum` + `rusqlite`) a
 
 ## Local Setup
 
-Requires **Rust (stable)** and **Node.js 22.17+** (see `.nvmrc`).
+Requires **Rust (stable)** and **Node.js 24+** (see `.nvmrc`).
 
 ```bash
 npm ci
