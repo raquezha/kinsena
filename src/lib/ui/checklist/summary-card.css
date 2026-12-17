@@ -10,7 +10,7 @@
 	background:
 		radial-gradient(circle at 100% 0%, var(--accent-soft), transparent 55%), var(--surface);
 }
-.wallet > :not(.magic):not(.ripple) {
+.wallet > :not(.ripple) {
 	position: relative;
 	z-index: 1;
 }

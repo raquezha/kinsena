@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactSync } from './payday-sync-lines.ts';
+import { compactSync, compactSyncAll } from './payday-sync-lines.ts';
 import { diffPaydayWithTemplates } from './payday-sync.ts';
 import type { RouteItem, TemplateItem } from './models.ts';
 
@@ -119,5 +119,79 @@ describe('compactSync', () => {
 			'paused',
 			'installments done'
 		]);
+	});
+});
+
+describe('compactSyncAll', () => {
+	const end = { id: 6, cadence: 'MONTH_END', scheduledDate: '2026-12-30', isClosed: false } as const;
+
+	it('returns null with no open paydays', () => {
+		expect(compactSyncAll([], labels)).toBeNull();
+	});
+
+	it('labels rows with payday titles when several paydays change', () => {
+		const result = compactSyncAll(
+			[
+				{
+					payday: mid,
+					plan: diffPaydayWithTemplates({
+						payday: mid,
+						items: [item({ id: 1, paydayId: 5, fullAmount: 1 })],
+						templates: [tpl()]
+					})
+				},
+				{
+					payday: end,
+					plan: diffPaydayWithTemplates({
+						payday: end,
+						items: [item({ id: 2, paydayId: 6, fullAmount: 1 })],
+						templates: [tpl()]
+					})
+				}
+			],
+			labels
+		);
+		expect(result?.title).toBe('Update open paydays?');
+		expect(result?.count).toBe(2);
+		expect(result?.rows).toEqual([
+			{
+				kind: 'update',
+				name: 'Rent',
+				change: '₱0.01 → ₱1,000.00',
+				note: 'December 15'
+			},
+			{
+				kind: 'update',
+				name: 'Rent',
+				change: '₱0.01 → ₱1,000.00',
+				note: 'December 30'
+			}
+		]);
+	});
+
+	it('uses open-paydays title when every open payday already matches', () => {
+		const result = compactSyncAll(
+			[
+				{
+					payday: mid,
+					plan: diffPaydayWithTemplates({
+						payday: mid,
+						items: [item({ id: 1, paydayId: 5 })],
+						templates: [tpl()]
+					})
+				},
+				{
+					payday: end,
+					plan: diffPaydayWithTemplates({
+						payday: end,
+						items: [item({ id: 2, paydayId: 6 })],
+						templates: [tpl()]
+					})
+				}
+			],
+			labels
+		);
+		expect(result?.count).toBe(0);
+		expect(result?.paydayTitle).toBe('open paydays');
 	});
 });

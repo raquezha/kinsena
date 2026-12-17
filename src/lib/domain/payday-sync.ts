@@ -212,3 +212,10 @@ export function syncSignature(plan: SyncPlan): string {
 		...plan.deletes.map((entry) => `d${entry.itemId}`)
 	].join('|');
 }
+
+/** Fingerprint across every open payday so one confirm covers them all. */
+export function syncAllSignature(
+	entries: ReadonlyArray<{ paydayId: number; plan: SyncPlan }>
+): string {
+	return entries.map(({ paydayId, plan }) => `${paydayId}:${syncSignature(plan)}`).join(';');
+}

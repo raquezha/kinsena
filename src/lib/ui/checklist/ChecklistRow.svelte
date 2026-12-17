@@ -5,7 +5,6 @@
 	import type { CurrencyCode } from '../../domain/currency.ts';
 	import type { Destination, RouteItem } from '../../domain/models.ts';
 	import Icon from '../icons/Icon.svelte';
-	import GlareHover from '../motion/GlareHover.svelte';
 	import ChecklistItemCard from './ChecklistItemCard.svelte';
 	import { SwipeToDelete } from './swipe.svelte.ts';
 
@@ -73,7 +72,6 @@
 		onpointercancel={onPointerUp}
 		role="presentation"
 	>
-		<GlareHover opacity={0.22} duration={520} />
 		<ChecklistItemCard
 			{item}
 			{currency}
@@ -137,12 +135,6 @@
 			transform 160ms ease,
 			border-color 160ms ease,
 			opacity 160ms ease;
-	}
-
-	/* Keep row content above the glare wash for hit targets / text. */
-	.card > :global(:not(.glare)) {
-		position: relative;
-		z-index: 2;
 	}
 	.swipe:has(:global(.more.open)) .card {
 		overflow: visible;

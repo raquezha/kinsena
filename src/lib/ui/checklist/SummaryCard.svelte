@@ -7,7 +7,6 @@
 	import Amount from '../money/Amount.svelte';
 	import Icon from '../icons/Icon.svelte';
 	import CircularProgress from '../motion/CircularProgress.svelte';
-	import MagicSpotlight from '../motion/MagicSpotlight.svelte';
 	import Ripple from '../motion/Ripple.svelte';
 	import MoneyInBreakdown from './MoneyInBreakdown.svelte';
 	import './summary-card.css';
@@ -40,7 +39,6 @@
 </script>
 
 <section class="wallet" aria-label="Payday summary">
-	<MagicSpotlight size={240} />
 	<Ripple mainCircleSize={120} mainCircleOpacity={0.16} numCircles={5} />
 	<header>
 		<div class="brand">

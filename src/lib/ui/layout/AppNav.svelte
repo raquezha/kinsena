@@ -51,8 +51,8 @@
 		{#each NAV_ITEMS as item (item.href)}
 			{@const current = isCurrent(item, page.url.pathname)}
 			<li class:active-item={item.href === '/'}>
-				<a href={item.href} aria-current={current ? 'page' : undefined} title={item.label}>
-					<span class="icon"><Icon name={item.icon} /></span>
+				<a href={item.href} aria-current={current ? 'page' : undefined}>
+					<span class="icon"><Icon name={item.icon} size={18} /></span>
 					<span class="label">{item.label}</span>
 					<kbd class="kbd shortcut" aria-hidden="true">{item.shortcut}</kbd>
 				</a>

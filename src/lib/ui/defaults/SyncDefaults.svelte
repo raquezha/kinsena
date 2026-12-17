@@ -13,12 +13,19 @@
 	let open = $state(false);
 	let busy = $state(false);
 	let error: string | null = $state(null);
-	const hasDeletes = $derived((preview?.deletes.length ?? 0) > 0);
+	const hasDeletes = $derived((preview?.rows.some((row) => row.kind === 'delete') ?? false));
 
 	function begin() {
-		if (!preview) return;
+		if (!preview) {
+			toasts.show('No open payday to update');
+			return;
+		}
 		if (preview.count === 0) {
-			toasts.show(`${preview.paydayTitle} already matches your Defaults`);
+			toasts.show(
+				preview.paydayTitle === 'open paydays'
+					? 'Open paydays already match your Defaults'
+					: `${preview.paydayTitle} already matches your Defaults`
+			);
 			return;
 		}
 		error = null;
@@ -49,19 +56,21 @@
 				busy = true;
 				error = null;
 				void (async () => {
+					const multi = preview.paydayTitle === 'open paydays';
 					const result = await dispatchFormAction(action.pathname, action.search, formData);
 					error = failureMessage(result);
 					if (!error) {
 						await invalidateAll();
 						open = false;
-						toasts.show('Updated payday from defaults');
+						toasts.show(
+							multi ? 'Updated open paydays from defaults' : 'Updated payday from defaults'
+						);
 					}
 					busy = false;
 				})();
 				return async () => {};
 			}}
 		>
-			<input type="hidden" name="paydayId" value={preview.paydayId} />
 			<input type="hidden" name="signature" value={preview.signature} />
 			<ul class="rows">
 				{#each preview.rows as row, index (index)}

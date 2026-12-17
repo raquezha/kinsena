@@ -227,7 +227,9 @@ pub struct UpdateRouteItemInput {
 	pub name: Option<String>,
 	pub full_amount: Option<String>,
 	pub minimum_amount: Option<String>,
-	pub destination_id: Option<i64>,
+	/// Nested option: omit = leave unchanged, `null` = clear, number = set.
+	#[schema(value_type = Option<i64>)]
+	pub destination_id: Option<Option<i64>>,
 	pub due_date: Option<String>,
 	pub icon: Option<String>,
 }
@@ -240,7 +242,9 @@ pub struct UpdateTemplateInput {
 	pub minimum_amount: Option<String>,
 	pub due_day: Option<i64>,
 	pub fund_from: Option<FundFrom>,
-	pub destination_id: Option<i64>,
+	/// Nested option: omit = leave unchanged, `null` = clear, number = set.
+	#[schema(value_type = Option<i64>)]
+	pub destination_id: Option<Option<i64>>,
 	pub installment_count: Option<i64>,
 	pub icon: Option<String>,
 	pub apply_to_open: Option<bool>,

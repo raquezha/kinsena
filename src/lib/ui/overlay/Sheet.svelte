@@ -2,8 +2,8 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import Icon from '../icons/Icon.svelte';
-	import BlurFade from '../motion/BlurFade.svelte';
-	import { SheetMotion } from './sheet-motion.svelte.ts';
+	import { ensureBottomSheet } from './register-bottom-sheet.ts';
+	import './sheet.css';
 
 	let {
 		open,
@@ -26,57 +26,87 @@
 	} = $props();
 
 	const uid = $props.id();
-	const phone = new MediaQuery('max-width: 639.98px');
-	const motion = new SheetMotion(untrack(() => (open ? 1 : 0)));
+	/** Desktop keeps a side panel; phone/tablet use pure-web-bottom-sheet. */
+	const desktop = new MediaQuery('min-width: 1100px');
 	let dialog: HTMLDialogElement | undefined = $state();
 	let panel: HTMLElement | undefined = $state();
 	let rendered = $state(untrack(() => open));
+	let ready = $state(false);
 	// Server-rendered sheets start with the open attribute so they work without JavaScript.
-	// Spread it once so Svelte never rewrites it: clearing `open` on a modal dialog
-	// leaves it stuck in the top layer, ignoring Escape.
 	const serverAttributes = untrack(() => (open ? { open: true } : {}));
+	/** Ignore the dialog `close` we trigger ourselves when `open` becomes false. */
+	let closingFromProp = false;
+	let showToken = 0;
+
+	$effect(() => {
+		// Prefetch the web component so the first open is snappy.
+		if (!desktop.current) {
+			void ensureBottomSheet().then(() => {
+				ready = true;
+			});
+		}
+	});
 
 	async function show() {
+		const token = ++showToken;
+		// Register first so `{#if rendered && (desktop || ready)}` mounts the dialog
+		// in the same flush as `rendered = true` (avoids a tick where nothing is in the DOM).
+		if (!desktop.current) {
+			await ensureBottomSheet();
+			if (token !== showToken) return;
+			ready = true;
+		}
 		rendered = true;
 		await tick();
-		if (!dialog) return;
-		if (dialog.open) dialog.close(); // opened by the server without JS
+		if (token !== showToken) return;
+		if (!dialog) await tick();
+		if (token !== showToken || !dialog) return;
+
+		if (dialog.open) {
+			closingFromProp = true;
+			dialog.close();
+			closingFromProp = false;
+		}
 		dialog.showModal();
-		// Focus the panel, not the close button, so opening never paints a focus ring on ×.
-		panel?.focus({ preventScroll: true });
+		// Force the initial snap — scroll-driven height stays 0 if snap never lands.
+		await tick();
+		if (token !== showToken) return;
+		const sheet = panel as HTMLElement & {
+			snapToPoint?: (index: number, options?: { behavior?: ScrollBehavior }) => void;
+		};
+		// With [100% top, 70% initial]: 0=collapsed, 1=70%, 2=full.
+		sheet?.snapToPoint?.(1, { behavior: 'instant' });
+		sheet?.focus?.({ preventScroll: true });
 		document.body.classList.add('scroll-locked');
-		await motion.enter();
 	}
 
-	async function hide() {
-		const finished = await motion.exit();
-		if (!finished || open) return; // reopened while closing
+	function hide() {
+		showToken += 1;
+		closingFromProp = true;
 		dialog?.close();
+		closingFromProp = false;
 		document.body.classList.remove('scroll-locked');
 		rendered = false;
 	}
 
 	$effect(() => {
 		if (open) void show();
-		else if (rendered) void hide();
+		else if (rendered) hide();
 	});
 
 	$effect(() => () => document.body.classList.remove('scroll-locked'));
 
+	function onDialogClose() {
+		document.body.classList.remove('scroll-locked');
+		if (closingFromProp) return;
+		// Swipe-dismiss / Escape / backdrop — sync parent `open` state.
+		if (open) onclose();
+		rendered = false;
+	}
+
 	function onCancel(event: Event) {
-		event.preventDefault(); // animate out instead of closing instantly
+		event.preventDefault();
 		onclose();
-	}
-
-	function onPointerDown(event: PointerEvent) {
-		if (!phone.current || event.button !== 0) return;
-		if ((event.target as HTMLElement).closest('a, button')) return;
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-		motion.startDrag(event.clientY, panel?.offsetHeight ?? 1);
-	}
-
-	function onPointerUp() {
-		if (motion.endDrag()) onclose();
 	}
 
 	function onCloseClick(event: MouseEvent) {
@@ -85,214 +115,87 @@
 	}
 </script>
 
-{#if rendered}
-	<dialog
-		bind:this={dialog}
-		class="sheet-layer"
-		{...serverAttributes}
-		aria-labelledby="{uid}-title"
-		aria-describedby={description ? `${uid}-description` : undefined}
-		oncancel={onCancel}
-		style:--t={motion.current}
-	>
-		<!-- Escape closes the sheet for keyboard users; this is the pointer equivalent. -->
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="backdrop" onclick={onclose}></div>
-		<section bind:this={panel} class="panel" tabindex="-1" class:dragging={motion.dragging}>
-			<!-- Dragging is a pointer shortcut; the close button and Escape do the same. -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<header
-				class="grab"
-				onpointerdown={onPointerDown}
-				onpointermove={(event) => motion.drag(event.clientY)}
-				onpointerup={onPointerUp}
-				onpointercancel={onPointerUp}
-			>
-				<div class="handle" aria-hidden="true"></div>
-				<div class="title-row">
-					<h2 id="{uid}-title">
-						<BlurFade delayMs={40}>{title}</BlurFade>
-					</h2>
-					<a class="close" href={closeHref} onclick={onCloseClick} aria-label="Close">
-						<Icon name="close" size={18} />
-					</a>
+{#if rendered && (desktop.current || ready)}
+	{#if desktop.current}
+		<dialog
+			bind:this={dialog}
+			class="sheet-layer side"
+			{...serverAttributes}
+			aria-labelledby="{uid}-title"
+			aria-describedby={description ? `${uid}-description` : undefined}
+			oncancel={onCancel}
+			onclose={onDialogClose}
+		>
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="backdrop" onclick={onclose}></div>
+			<section bind:this={panel} class="panel side-panel" tabindex="-1">
+				<header class="grab">
+					<div class="title-row">
+						<h2 id="{uid}-title">{title}</h2>
+						<a class="close" href={closeHref} onclick={onCloseClick} aria-label="Close">
+							<Icon name="close" size={18} />
+						</a>
+					</div>
+					{#if description}
+						<p id="{uid}-description" class="description">{description}</p>
+					{/if}
+				</header>
+				<div class="body">
+					{@render children()}
 				</div>
-				{#if description}
-					<p id="{uid}-description" class="description">
-						<BlurFade delayMs={120} offset={4}>{description}</BlurFade>
-					</p>
+				{#if footer}
+					<div class="footer">
+						{@render footer()}
+					</div>
 				{/if}
-			</header>
-			<div class="body">
-				{@render children()}
-			</div>
-			{#if footer}
-				<div class="footer">
-					{@render footer()}
-				</div>
-			{/if}
-		</section>
-	</dialog>
+			</section>
+		</dialog>
+	{:else}
+		<!-- pure-web-bottom-sheet: native CSS scroll-snap motion -->
+		<bottom-sheet-dialog-manager class="sheet-host">
+			<dialog
+				bind:this={dialog}
+				class="sheet-layer bottom"
+				{...serverAttributes}
+				aria-labelledby="{uid}-title"
+				aria-describedby={description ? `${uid}-description` : undefined}
+				oncancel={onCancel}
+				onclose={onDialogClose}
+			>
+				<!-- Library docs recommend tabindex so the sheet can receive focus. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<bottom-sheet
+					class="kinsena-sheet"
+					swipe-to-dismiss
+					nested-scroll
+					nested-scroll-optimization
+					tabindex="0"
+					bind:this={panel}
+				>
+					<!-- --snap = height from viewport bottom. Larger first; top = fully expanded. -->
+					<div slot="snap" style="--snap: 100%" class="top"></div>
+					<div slot="snap" style="--snap: 70%" class="initial"></div>
+					<div slot="header" class="sheet-header">
+						<div class="title-row">
+							<h2 id="{uid}-title">{title}</h2>
+							<a class="close" href={closeHref} onclick={onCloseClick} aria-label="Close">
+								<Icon name="close" size={18} />
+							</a>
+						</div>
+						{#if description}
+							<p id="{uid}-description" class="description">{description}</p>
+						{/if}
+					</div>
+					{#if footer}
+						<div slot="footer" class="footer">
+							{@render footer()}
+						</div>
+					{/if}
+					<div class="sheet-body">
+						{@render children()}
+					</div>
+				</bottom-sheet>
+			</dialog>
+		</bottom-sheet-dialog-manager>
+	{/if}
 {/if}
-
-<style>
-	.sheet-layer {
-		position: fixed;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		max-width: none;
-		max-height: none;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: inherit;
-		overflow: hidden;
-		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-	}
-
-	.sheet-layer::backdrop {
-		background: transparent;
-	}
-
-	.backdrop {
-		position: absolute;
-		inset: 0;
-		background: var(--scrim);
-		backdrop-filter: blur(6px);
-		opacity: clamp(0, var(--t), 1);
-	}
-
-	.panel {
-		position: relative;
-		outline: none;
-		width: 100%;
-		max-height: calc(100dvh - var(--safe-top) - 24px);
-		display: flex;
-		flex-direction: column;
-		background: var(--surface-raised);
-		border: 1px solid var(--border);
-		border-bottom: 0;
-		border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-		box-shadow: 0 -16px 48px rgb(0 0 0 / 0.55);
-		padding-bottom: var(--safe-bottom);
-		transform: translateY(calc((1 - var(--t)) * 100%));
-		will-change: transform;
-	}
-
-	.grab {
-		padding: var(--space-2) var(--space-5) var(--space-2);
-		touch-action: none;
-		cursor: grab;
-		user-select: none;
-	}
-
-	.dragging .grab {
-		cursor: grabbing;
-	}
-
-	.handle {
-		width: 40px;
-		height: 5px;
-		border-radius: 999px;
-		background: var(--border-strong);
-		margin: 2px auto var(--space-3);
-	}
-
-	.title-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-
-	h2 {
-		font-size: var(--text-lg);
-		font-weight: 750;
-	}
-
-	.description {
-		margin-top: var(--space-1);
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-	}
-
-	.close {
-		display: grid;
-		place-items: center;
-		width: var(--tap);
-		height: var(--tap);
-		border-radius: 50%;
-		background: var(--surface-hover);
-		color: var(--text-muted);
-	}
-
-	.footer {
-		flex: none;
-		padding: var(--space-4) var(--space-8) calc(var(--space-5) + var(--safe-bottom));
-		border-top: 1px solid var(--border-subtle);
-		background: var(--surface-raised);
-	}
-
-	.panel:has(.footer) .body {
-		padding-bottom: var(--space-5);
-	}
-
-	.body {
-		padding: var(--space-6) var(--space-8) var(--space-10);
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-
-	/* Tablet: a centered dialog that scales in */
-	@media (min-width: 640px) {
-		.sheet-layer {
-			align-items: center;
-			padding: var(--space-8);
-		}
-
-		.panel {
-			max-width: 480px;
-			border: 1px solid var(--border);
-			border-radius: var(--radius-xl);
-			box-shadow: var(--shadow-float);
-			padding-bottom: 0;
-			opacity: clamp(0, var(--t), 1);
-			transform: translateY(calc((1 - var(--t)) * 24px)) scale(calc(0.96 + 0.04 * var(--t)));
-		}
-
-		.handle {
-			display: none;
-		}
-
-		.grab {
-			padding-top: var(--space-5);
-			cursor: default;
-		}
-	}
-
-	/* Desktop: a side panel that slides in from the right */
-	@media (min-width: 1100px) {
-		.sheet-layer {
-			justify-content: flex-end;
-			align-items: stretch;
-			padding: var(--space-3);
-		}
-
-		.panel {
-			max-width: 420px;
-			max-height: none;
-			height: 100%;
-			transform: translateX(calc((1 - var(--t)) * 110%));
-			opacity: 1;
-		}
-
-		.backdrop {
-			backdrop-filter: none;
-			background: var(--scrim-soft);
-		}
-	}
-</style>

@@ -57,5 +57,8 @@ export function templateFitsPayday(rule: TemplateRule, payday: PaydaySlot): bool
 	if (payday.cadence === 'OTHER') return false;
 	if (rule.fundFrom === 'EVERY' || rule.fundFrom === payday.cadence) return true;
 	if (rule.fundFrom !== 'BEFORE_DUE') return false;
+	// No due day yet → keep on mid/end paydays (same as spawn). A due day
+	// pins the template to the payday that funds that date.
+	if (rule.dueDay === null) return true;
 	return dueDateForPayday(rule, payday) !== null;
 }

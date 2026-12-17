@@ -8,16 +8,22 @@ test('uses the navigation and editor style that fits the viewport', async ({ pag
 	if (!navBox || !viewport) throw new Error('missing layout boxes');
 
 	await page.keyboard.press('n');
-	const panel = page.getByRole('dialog', { name: 'Add an item' }).locator('.panel');
-	await expect(panel).toBeVisible();
+	const dialog = page.getByRole('dialog', { name: 'Add an item' });
+	await expect(dialog).toBeVisible();
+	// Desktop uses `.panel`; mobile uses pure-web-bottom-sheet.
+	const surface = dialog.locator('.panel, bottom-sheet.kinsena-sheet').first();
+	await expect(surface).toBeVisible();
 	await page.waitForTimeout(600);
-	const panelBox = await panel.boundingBox();
+	const panelBox = await surface.boundingBox();
 	if (!panelBox) throw new Error('missing panel box');
 
 	if (info.project.name === 'mobile') {
-		expect(navBox.y + navBox.height).toBeCloseTo(viewport.height, 0);
-		// Allow a 3px subpixel gap so a sticky progress bar or sheet chrome does not flake.
-		expect(Math.abs(panelBox.y + panelBox.height - viewport.height)).toBeLessThan(3);
+		// Floating dock: inset from the bottom and side edges (not edge-flush).
+		expect(viewport.height - (navBox.y + navBox.height)).toBeGreaterThanOrEqual(8);
+		expect(navBox.x).toBeGreaterThanOrEqual(8);
+		expect(viewport.width - (navBox.x + navBox.width)).toBeGreaterThanOrEqual(8);
+		// Opens at ~70% snap — allow some room under full viewport.
+		expect(panelBox.height).toBeGreaterThan(viewport.height * 0.4);
 	} else if (info.project.name === 'tablet') {
 		expect(navBox.width).toBeLessThan(120);
 		const center = panelBox.x + panelBox.width / 2;
@@ -29,5 +35,5 @@ test('uses the navigation and editor style that fits the viewport', async ({ pag
 		expect(panelBox.height).toBeGreaterThan(viewport.height * 0.8);
 	}
 	await page.keyboard.press('Escape');
-	await expect(panel).toBeHidden();
+	await expect(dialog).toBeHidden();
 });

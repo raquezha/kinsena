@@ -1594,7 +1594,11 @@ pub fn update_route_item(
         Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
         None => cur.minimum_amount,
     };
-    let destination_id = input.destination_id.or(cur.destination_id);
+    // omit = keep, Some(None) = clear, Some(Some(id)) = set
+    let destination_id = match input.destination_id {
+        None => cur.destination_id,
+        Some(v) => v,
+    };
     let due_date = match input.due_date {
         Some(d) if d.trim().is_empty() => None,
         Some(d) => {
@@ -1655,7 +1659,11 @@ pub fn update_template(
     };
     let due_day = input.due_day.or(cur.due_day);
     let fund_from = input.fund_from.unwrap_or(cur.fund_from);
-    let destination_id = input.destination_id.or(cur.destination_id);
+    // omit = keep, Some(None) = clear, Some(Some(id)) = set
+    let destination_id = match input.destination_id {
+        None => cur.destination_id,
+        Some(v) => v,
+    };
     let installment_count = input.installment_count.or(cur.installment_count);
     let icon = input.icon.or(cur.icon);
 

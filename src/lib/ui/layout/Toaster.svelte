@@ -58,7 +58,9 @@
 		position: fixed;
 		z-index: var(--z-toast);
 		left: 50%;
-		bottom: calc(var(--nav-height) + var(--safe-bottom) + var(--space-4));
+		bottom: calc(
+			var(--nav-height) + var(--safe-bottom) + var(--nav-dock-inset) + var(--space-4)
+		);
 		transform: translateX(-50%);
 		width: min(calc(100% - 2 * var(--space-4)), 420px);
 		display: grid;

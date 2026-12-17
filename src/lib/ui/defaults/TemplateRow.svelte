@@ -9,7 +9,6 @@
 	import { getRecurringIcon } from '../../domain/recurring-icon.ts';
 	import type { IconName } from '../icons/paths.ts';
 	import Icon from '../icons/Icon.svelte';
-	import GlareHover from '../motion/GlareHover.svelte';
 	import './template-row.css';
 	import BrandMark from './BrandMark.svelte';
 	import InstallmentProgress from './InstallmentProgress.svelte';
@@ -47,7 +46,6 @@
 </script>
 
 <div class="template-row" class:paused={!active}>
-	<GlareHover opacity={0.22} duration={520} />
 	<div class="top">
 		<a
 			class="identity"

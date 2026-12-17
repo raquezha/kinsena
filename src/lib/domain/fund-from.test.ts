@@ -29,4 +29,12 @@ describe('template assignment', () => {
 		expect(dueDateForPayday({ fundFrom: 'MID_MONTH', dueDay: 18 }, end)).toBeNull();
 		expect(dueDateForPayday({ fundFrom: 'EVERY', dueDay: 20 }, other)).toBeNull();
 	});
+
+	it('keeps BEFORE_DUE with no due day on mid and end paydays', () => {
+		expect(templateFitsPayday({ fundFrom: 'BEFORE_DUE', dueDay: null }, mid)).toBe(true);
+		expect(templateFitsPayday({ fundFrom: 'BEFORE_DUE', dueDay: null }, end)).toBe(true);
+		expect(templateFitsPayday({ fundFrom: 'BEFORE_DUE', dueDay: null }, other)).toBe(false);
+		expect(templateFitsPayday({ fundFrom: 'BEFORE_DUE', dueDay: 20 }, mid)).toBe(true);
+		expect(templateFitsPayday({ fundFrom: 'BEFORE_DUE', dueDay: 20 }, end)).toBe(false);
+	});
 });

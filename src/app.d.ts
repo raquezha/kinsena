@@ -11,6 +11,18 @@ declare global {
 			pushed?: boolean;
 		}
 	}
+
+	namespace svelteHTML {
+		interface IntrinsicElements {
+			'bottom-sheet': import('svelte/elements').HTMLAttributes<HTMLElement> & {
+				'swipe-to-dismiss'?: boolean | string;
+				'nested-scroll'?: boolean | string;
+				'nested-scroll-optimization'?: boolean | string;
+				'content-height'?: boolean | string;
+			};
+			'bottom-sheet-dialog-manager': import('svelte/elements').HTMLAttributes<HTMLElement>;
+		}
+	}
 }
 
 export {};

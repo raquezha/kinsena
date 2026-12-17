@@ -1,13 +1,78 @@
 import type { ClientActionResult } from './actions.ts';
-import { api } from './api.ts';
+import { api, ApiError } from './api.ts';
+import type { Payday, RouteItem, TemplateItem } from '../domain/models.ts';
+import { formatEdit } from '../domain/money.ts';
+import {
+	diffPaydayWithTemplates,
+	syncAllSignature,
+	type SyncPlan
+} from '../domain/payday-sync.ts';
 import { flag, num, optNum, optStr, str } from './form-fields.ts';
 
 type ActionHandler = (fd: FormData) => Promise<ClientActionResult>;
 
 const ok = (): ClientActionResult => ({ type: 'success', status: 200 });
 
+interface PaydayDetail {
+	payday: Payday;
+	items: RouteItem[];
+}
+
+async function applyPaydayPlan(paydayId: number, plan: SyncPlan): Promise<void> {
+	// Hand-added items never appear in the plan (templateId-null is skipped by diff).
+	for (const entry of plan.deletes) {
+		await api.del(`/api/v1/items/${entry.itemId}`);
+	}
+	for (const entry of plan.updates) {
+		const { target } = entry;
+		// Omit fullAmount when the default varies — otherwise we'd PATCH "0" and wipe
+		// whatever the user typed for this payday while syncing name/destination/etc.
+		await api.patch(`/api/v1/items/${entry.itemId}`, {
+			name: target.name,
+			...(target.fullAmountExpr !== '' ? { fullAmount: target.fullAmountExpr } : {}),
+			minimumAmount: target.minimumAmount === null ? '' : formatEdit(target.minimumAmount),
+			// Explicit null clears destination (API uses nested Option).
+			destinationId: target.destinationId,
+			dueDate: target.dueDate ?? ''
+		});
+	}
+	if (plan.adds.length > 0) {
+		await api.post(`/api/v1/paydays/${paydayId}/sync-defaults`);
+	}
+}
+
+/**
+ * Apply Defaults → every open payday (add / update / delete of template-linked
+ * items only). Preview is computed in the Defaults page load; signature refuses
+ * a stale confirm. Adds still go through sync-defaults so new rows keep templateId.
+ */
 const syncDefaults: ActionHandler = async (fd) => {
-	await api.post(`/api/v1/paydays/${num(fd, 'paydayId')}/sync-defaults`);
+	const signature = str(fd, 'signature');
+	const [openPaydays, templates] = await Promise.all([
+		api.get<Payday[]>('/api/v1/paydays?closed=false'),
+		api.get<TemplateItem[]>('/api/v1/defaults')
+	]);
+	const details = await Promise.all(
+		openPaydays.map((payday) => api.get<PaydayDetail>(`/api/v1/paydays/${payday.id}`))
+	);
+	const entries = details.map((detail) => ({
+		paydayId: detail.payday.id,
+		plan: diffPaydayWithTemplates({
+			payday: detail.payday,
+			items: detail.items,
+			templates
+		})
+	}));
+	if (syncAllSignature(entries) !== signature) {
+		throw new ApiError(
+			409,
+			'Defaults changed since the preview. Close and review the update again.'
+		);
+	}
+
+	for (const { paydayId, plan } of entries) {
+		await applyPaydayPlan(paydayId, plan);
+	}
 	return ok();
 };
 
