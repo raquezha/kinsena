@@ -38,6 +38,10 @@ Options:
   --yes                            Skip interactive confirmation prompt
   --dry-run                        Validate config, show changes, and print plan
   -h, --help                       Show this help
+
+Local gate (default): lint, svelte-check, unit tests, cargo build + test.
+Playwright e2e is skipped locally (runs on GitHub Actions). Set
+DEPLOY_RUN_E2E=1 to force a full local e2e pass before tagging.
 EOF
 }
 
@@ -243,13 +247,18 @@ run_cmd() {
 	fi
 }
 
-echo "==> Running local checks (lint, check, test, cargo build, e2e, cargo test)"
+echo "==> Running local checks (lint, check, test, cargo build, cargo test)"
 run_cmd npm run lint
 run_cmd npm run check
 run_cmd npm test
 run_cmd cargo build --manifest-path backend/Cargo.toml
-run_cmd npm run test:e2e
 run_cmd cargo test --manifest-path backend/Cargo.toml
+if [[ "${DEPLOY_RUN_E2E:-}" == "1" ]]; then
+	echo "==> DEPLOY_RUN_E2E=1 — running Playwright e2e locally"
+	run_cmd npm run test:e2e
+else
+	echo "==> Skipping local Playwright e2e (runs on GitHub Actions). Set DEPLOY_RUN_E2E=1 to force."
+fi
 
 if ! $DRY_RUN && ! $ASSUME_YES; then
 	printf '\nType "%s" to bump, tag, push, and deploy: ' "$release_tag"

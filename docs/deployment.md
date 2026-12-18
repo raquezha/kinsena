@@ -37,7 +37,7 @@ You can run the compiled `kinsena-server` binary directly on any Linux host with
 
 ## Automated Releases (`npm run deploy` & GitHub Actions)
 
-`npm run deploy` (`deploy/deploy.sh`) runs local checks, bumps the version in `package.json` and `backend/Cargo.toml`, tags `vX.Y.Z`, and pushes to GitHub.
+`npm run deploy` (`deploy/deploy.sh`) runs a **fast local gate** (lint, `svelte-check`, Vitest, `cargo build` + `cargo test`), bumps the version in `package.json` and `backend/Cargo.toml`, tags `vX.Y.Z`, and pushes to GitHub. Playwright e2e is skipped locally by default (it still runs on GitHub Actions); set `DEPLOY_RUN_E2E=1` to force a full local e2e pass before tagging.
 
 GitHub Actions ([`.github/workflows/publish.yml`](https://github.com/raquezha/kinsena/blob/main/.github/workflows/publish.yml)) then:
 
