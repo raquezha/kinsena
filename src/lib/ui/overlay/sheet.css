@@ -158,8 +158,14 @@ bottom-sheet.kinsena-sheet {
 	/* Library default initial-snap animation is 0.5s — cut it. */
 	--initial-snap-duration: 0.15s;
 	color: var(--text);
+	outline: none;
 	border-top-left-radius: var(--radius-xl);
 	border-top-right-radius: var(--radius-xl);
+}
+
+bottom-sheet.kinsena-sheet:focus,
+bottom-sheet.kinsena-sheet:focus-visible {
+	outline: none;
 }
 
 bottom-sheet.kinsena-sheet::part(sheet) {
@@ -177,6 +183,7 @@ bottom-sheet.kinsena-sheet::part(handle) {
 	border-radius: 999px;
 	background: var(--border-strong);
 	margin: 2px auto var(--space-2);
+	outline: none;
 }
 
 bottom-sheet.kinsena-sheet::part(header),

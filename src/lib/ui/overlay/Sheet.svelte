@@ -196,14 +196,12 @@
 				oncancel={onCancel}
 				onclose={onDialogClose}
 			>
-				<!-- Library docs recommend tabindex so the sheet can receive focus. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<bottom-sheet
 					class="kinsena-sheet"
 					swipe-to-dismiss
 					nested-scroll
 					nested-scroll-optimization
-					tabindex="0"
+					tabindex="-1"
 					bind:this={panel}
 				>
 					<!-- --snap = height from viewport bottom. Larger first; top = fully expanded. -->
