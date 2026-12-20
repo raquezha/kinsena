@@ -213,4 +213,39 @@ describe('formatPaydayInstallment', () => {
 			)
 		).toBe('16 of 21 (2/2)');
 	});
+
+	it('tracks per-payday EVERY installments on every payday without splitting', () => {
+		const progress = installmentProgress(
+			{
+				amount: 100000,
+				count: 21,
+				completed: 16,
+				fundFrom: 'EVERY',
+				dueDay: null,
+				perPayday: true
+			},
+			'2026-12-20'
+		);
+		// 5 paydays left: Dec 31, Jan 15, Jan 31, Feb 15, Feb 28.
+		expect(progress.remaining).toBe(5);
+		expect(progress.left).toBe(500000);
+		expect(progress.finishDate).toBe('2027-02-28');
+
+		const perPayday = {
+			installmentCount: 21,
+			installmentsCompleted: 15,
+			fundFrom: 'EVERY' as const,
+			installmentPerPayday: true
+		};
+		expect(
+			formatPaydayInstallment(perPayday, { isDone: false, decision: 'PENDING' }, 'MID_MONTH')
+		).toBe('16 of 21');
+		expect(
+			formatPaydayInstallment(
+				{ ...perPayday, installmentsCompleted: 16 },
+				{ isDone: true, decision: 'FULL' },
+				'MID_MONTH'
+			)
+		).toBe('16 of 21');
+	});
 });

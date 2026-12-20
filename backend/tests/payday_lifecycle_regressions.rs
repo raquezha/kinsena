@@ -812,3 +812,88 @@ async fn sync_defaults_matches_due_day_and_skips_custom_paydays() {
     .await;
     assert_eq!(d_custom["items"].as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn per_payday_installment_steps_on_both_paydays_and_skips_split() {
+    let (_dir, app, token) = setup_authed_app().await;
+
+    let (s, tmpl) = json_req(
+        &app,
+        "POST",
+        "/api/v1/defaults",
+        Some(&token),
+        Some(r#"{"name":"Steam Deck","defaultAmount":"1,000.00","fundFrom":"EVERY","installmentCount":21,"installmentsCompleted":15,"installmentPerPayday":true}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    assert_eq!(tmpl["installmentPerPayday"], true);
+    let tmpl_id = tmpl["id"].as_i64().unwrap();
+
+    let (_, mid) = json_req(
+        &app,
+        "POST",
+        "/api/v1/paydays",
+        Some(&token),
+        Some(r#"{"title":"Dec 15","cadence":"MID_MONTH","scheduledDate":"2026-12-15"}"#),
+    )
+    .await;
+    let (_, end) = json_req(
+        &app,
+        "POST",
+        "/api/v1/paydays",
+        Some(&token),
+        Some(r#"{"title":"Dec 30","cadence":"MONTH_END","scheduledDate":"2026-12-30"}"#),
+    )
+    .await;
+
+    let (_, d_mid) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/paydays/{}/sync-defaults", mid["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    let mid_item = &d_mid["items"][0];
+    assert_eq!(mid_item["fullAmount"], 100_000);
+
+    let (s, _) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/items/{}/toggle-done", mid_item["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, list1) = json_req(&app, "GET", "/api/v1/defaults", Some(&token), None).await;
+    assert_eq!(
+        list1.as_array().unwrap().iter().find(|t| t["id"] == tmpl_id).unwrap()["installmentsCompleted"],
+        16
+    );
+
+    let (_, d_end) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/paydays/{}/sync-defaults", end["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    let end_item = &d_end["items"][0];
+    assert_eq!(end_item["fullAmount"], 100_000);
+    let (s, _) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/items/{}/toggle-done", end_item["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, list2) = json_req(&app, "GET", "/api/v1/defaults", Some(&token), None).await;
+    assert_eq!(
+        list2.as_array().unwrap().iter().find(|t| t["id"] == tmpl_id).unwrap()["installmentsCompleted"],
+        17
+    );
+}

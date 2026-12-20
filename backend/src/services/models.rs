@@ -24,6 +24,7 @@ pub struct TemplateItem {
 	pub destination_id: Option<i64>,
 	pub installment_count: Option<i64>,
 	pub installments_completed: i64,
+	pub installment_per_payday: bool,
 	pub is_active: bool,
 	pub icon: Option<String>,
 	pub is_archived: bool,
@@ -187,6 +188,7 @@ pub struct CreateTemplateInput {
 	pub destination_id: Option<i64>,
 	pub installment_count: Option<i64>,
 	pub installments_completed: Option<i64>,
+	pub installment_per_payday: Option<bool>,
 	pub icon: Option<String>,
 	pub apply_to_open: Option<bool>,
 }
@@ -262,6 +264,7 @@ pub struct UpdateTemplateInput {
 	#[schema(value_type = Option<i64>)]
 	pub installment_count: Option<Option<i64>>,
 	pub installments_completed: Option<i64>,
+	pub installment_per_payday: Option<bool>,
 	pub icon: Option<String>,
 	pub apply_to_open: Option<bool>,
 }

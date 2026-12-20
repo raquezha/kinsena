@@ -128,6 +128,7 @@ fn migrate_0001_baseline(conn: &Connection) -> Result<(), String> {
 			cadence TEXT NOT NULL DEFAULT 'ANY',
 			installment_count INTEGER,
 			installments_completed INTEGER NOT NULL DEFAULT 0,
+			installment_per_payday INTEGER NOT NULL DEFAULT 0,
 			is_active INTEGER NOT NULL DEFAULT 1,
 			icon TEXT,
 			is_archived INTEGER NOT NULL DEFAULT 0,
@@ -230,6 +231,12 @@ fn migrate_0002_additive_columns(conn: &Connection) -> Result<(), String> {
 		conn,
 		"template_items",
 		"installments_completed",
+		"INTEGER NOT NULL DEFAULT 0",
+	)?;
+	ensure_column(
+		conn,
+		"template_items",
+		"installment_per_payday",
 		"INTEGER NOT NULL DEFAULT 0",
 	)?;
 	ensure_column(

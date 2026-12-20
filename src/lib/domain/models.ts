@@ -28,6 +28,8 @@ export interface TemplateItem {
 	installmentCount: number | null;
 	/** Paid installments toward installmentCount. */
 	installmentsCompleted: number;
+	/** When true on EVERY + installment, each payday counts as 1 full payment (no 2-part split). */
+	installmentPerPayday?: boolean;
 	/** When false, skipped on future payday generation. Still listed on Defaults. */
 	isActive: boolean;
 	/**

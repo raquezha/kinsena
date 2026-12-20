@@ -16,6 +16,9 @@ export function templateAmountParts(
 	if (template.defaultAmount === null) return { primary: 'Varies' };
 	const monthly = formatMoney(template.defaultAmount, currency);
 	if (template.fundFrom !== 'EVERY') return { primary: monthly };
+	if (template.installmentPerPayday && template.installmentCount !== null) {
+		return { primary: `${monthly}/payday`, secondary: 'Every payday' };
+	}
 	const { mid, end } = everyPaydayShares(template.defaultAmount);
 	const secondary =
 		mid === end
@@ -25,7 +28,11 @@ export function templateAmountParts(
 }
 
 export function templateScheduleLabel(template: TemplateItem): string {
-	const parts = [FUND_FROM_LABELS[template.fundFrom]];
+	const base =
+		template.fundFrom === 'EVERY' && template.installmentPerPayday && template.installmentCount
+			? 'Every payday'
+			: FUND_FROM_LABELS[template.fundFrom];
+	const parts = [base];
 	if (template.dueDay) parts.push(`Due day ${template.dueDay}`);
 	return parts.join(' · ');
 }

@@ -34,6 +34,7 @@
 	let fundFrom = $state('EVERY');
 	let installmentCount = $state('');
 	let installmentsCompleted = $state('');
+	let installmentCadence = $state<'month' | 'payday'>('month');
 	let amountText = $state('');
 	let dueDayText = $state('');
 	$effect(() => {
@@ -44,12 +45,14 @@
 			fundFrom = template.fundFrom;
 			installmentCount = template.installmentCount?.toString() ?? '';
 			installmentsCompleted = template.installmentsCompleted.toString();
+			installmentCadence = template.installmentPerPayday ? 'payday' : 'month';
 			amountText = template.defaultAmount === null ? '' : formatEdit(template.defaultAmount);
 			dueDayText = template.dueDay?.toString() ?? '';
 		}
 	});
 	const isInstallment = $derived(installmentCount.trim() !== '');
 	const monthlySplit = $derived((fundFrom as FundFrom) === 'EVERY');
+	const perPayday = $derived(monthlySplit && isInstallment && installmentCadence === 'payday');
 	const progress = $derived(
 		installmentProgressFromText(
 			{
@@ -57,7 +60,8 @@
 				count: installmentCount,
 				completed: installmentsCompleted,
 				fundFrom: fundFrom as FundFrom,
-				dueDay: dueDayText
+				dueDay: dueDayText,
+				perPayday
 			},
 			localIsoDate(new Date())
 		)
@@ -107,7 +111,13 @@
 				<input type="hidden" name="templateId" value={shown.id} />
 				<IconPicker bind:title bind:value={icon} />
 				<label class="field">
-					<span>{monthlySplit ? 'Monthly amount' : 'Default amount'}</span>
+					<span
+						>{perPayday
+							? 'Amount per payday'
+							: monthlySplit
+								? 'Monthly amount'
+								: 'Default amount'}</span
+					>
 					<input
 						class="input money"
 						name="amount"
@@ -115,7 +125,9 @@
 						autocomplete="off"
 						bind:value={amountText}
 					/>
-					{#if monthlySplit}
+					{#if perPayday}
+						<small>Charged on both the 15th and month-end. Each payday counts as 1 payment.</small>
+					{:else if monthlySplit}
 						<small>
 							Split evenly across mid-month and month-end
 							{#if perPaydayHint}
@@ -125,7 +137,7 @@
 					{/if}
 				</label>
 				<label class="field">
-					<span>{monthlySplit ? 'Monthly minimum' : 'Minimum'}</span>
+					<span>{monthlySplit && !perPayday ? 'Monthly minimum' : 'Minimum'}</span>
 					<input
 						class="input money"
 						name="minimum"
@@ -154,7 +166,9 @@
 						bind:value={installmentCount}
 					/>
 					<small>
-						{#if (fundFrom as FundFrom) === 'EVERY' && isInstallment}
+						{#if perPayday}
+							Installment + Per payday: each payday charges the full amount and counts as 1 payment.
+						{:else if (fundFrom as FundFrom) === 'EVERY' && isInstallment}
 							Installment + Split monthly: the monthly amount is split across mid-month and
 							month-end. One payment counts per month.
 						{:else if isInstallment}
@@ -164,6 +178,17 @@
 						{/if}
 					</small>
 				</label>
+				{#if isInstallment && monthlySplit}
+					<ChoiceGroup
+						name="installmentPerPayday"
+						legend="Count payments"
+						bind:value={installmentCadence}
+						options={[
+							{ value: 'month', label: 'Per month' },
+							{ value: 'payday', label: 'Per payday' }
+						]}
+					/>
+				{/if}
 				{#if isInstallment}
 					<label class="field">
 						<span>Already paid</span>

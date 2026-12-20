@@ -20,6 +20,8 @@ export interface InstallmentInput {
 	completed: number;
 	fundFrom: FundFrom;
 	dueDay: number | null;
+	/** When true on EVERY, each payday counts as 1 payment instead of splitting 1 monthly payment. */
+	perPayday?: boolean;
 }
 
 export interface InstallmentProgress {
@@ -68,11 +70,26 @@ function nthSlot(first: string, n: number): string {
 	});
 }
 
+/** Date of the nth (1-based) payment stepping by payday slots (15th and month-end). */
+function nthPaydaySlot(first: string, n: number): string {
+	let current = first;
+	for (let i = 1; i < n; i++) {
+		const { year, month, day } = fromIsoDate(current);
+		if (day <= 15) {
+			current = toIsoDate({ year, month, day: lastDayOfMonth(year, month) });
+		} else {
+			const next = addMonths(year, month, 1);
+			current = toIsoDate({ year: next.year, month: next.month, day: 15 });
+		}
+	}
+	return current;
+}
+
 /**
  * Paid / left amounts, progress, and an estimated finish date. Every fund-from
  * mode pays one installment per month (EVERY splits it over mid-month and
- * month-end, and the month-end half completes it), starting from the next
- * matching payday on or after `today`.
+ * month-end, and the month-end half completes it), unless `perPayday` is true
+ * on EVERY (in which case every payday counts as one installment).
  */
 export function installmentProgress(input: InstallmentInput, today: string): InstallmentProgress {
 	const count = Math.max(1, Math.floor(input.count));
@@ -80,6 +97,13 @@ export function installmentProgress(input: InstallmentInput, today: string): Ins
 	const remaining = count - completed;
 	const total = input.amount === null ? null : input.amount * count;
 	const paid = input.amount === null ? null : input.amount * completed;
+	const perPayday = input.fundFrom === 'EVERY' && Boolean(input.perPayday);
+	const finishDate =
+		remaining === 0
+			? null
+			: perPayday
+				? nthPaydaySlot(nextPayday(today), remaining)
+				: nthSlot(firstSlot(input.fundFrom, input.dueDay, today), remaining);
 	return {
 		count,
 		completed,
@@ -88,8 +112,7 @@ export function installmentProgress(input: InstallmentInput, today: string): Ins
 		total,
 		paid,
 		left: total === null || paid === null ? null : total - paid,
-		finishDate:
-			remaining === 0 ? null : nthSlot(firstSlot(input.fundFrom, input.dueDay, today), remaining)
+		finishDate
 	};
 }
 
@@ -103,25 +126,29 @@ export function installmentProgress(input: InstallmentInput, today: string): Ins
  */
 export function formatPaydayInstallment(
 	template:
-		Pick<TemplateItem, 'installmentCount' | 'installmentsCompleted' | 'fundFrom'> | undefined,
+		| Pick<
+				TemplateItem,
+				'installmentCount' | 'installmentsCompleted' | 'fundFrom' | 'installmentPerPayday'
+		  >
+		| undefined,
 	item: { isDone: boolean; decision: string },
 	paydayCadence?: import('./cadence.ts').PaydayCadence
 ): string | null {
 	if (!template || template.installmentCount === null) return null;
 	const count = Math.max(1, template.installmentCount);
 	const completed = Math.max(0, template.installmentsCompleted);
-	const isEvery = template.fundFrom === 'EVERY';
+	const isSplitEvery = template.fundFrom === 'EVERY' && !template.installmentPerPayday;
 
 	if (item.decision === 'SKIPPED' && !item.isDone) {
 		return `${Math.min(completed, count)} of ${count}`;
 	}
 
-	const serverAlreadyStepped = item.isDone && !(isEvery && paydayCadence === 'MID_MONTH');
+	const serverAlreadyStepped = item.isDone && !(isSplitEvery && paydayCadence === 'MID_MONTH');
 	const current = serverAlreadyStepped
 		? Math.min(Math.max(completed, 1), count)
 		: Math.min(completed + 1, count);
 
-	if (isEvery && paydayCadence) {
+	if (isSplitEvery && paydayCadence) {
 		const part = paydayCadence === 'MID_MONTH' ? '1/2' : '2/2';
 		return `${current} of ${count} (${part})`;
 	}
@@ -160,6 +187,7 @@ export function installmentProgressFromText(
 		completed: string;
 		fundFrom: FundFrom;
 		dueDay: string;
+		perPayday?: boolean;
 	},
 	today: string
 ): InstallmentProgress | null {
@@ -173,7 +201,8 @@ export function installmentProgressFromText(
 			count,
 			completed: wholeNumber(fields.completed) ?? 0,
 			fundFrom: fields.fundFrom,
-			dueDay: dueDay !== null && dueDay >= 1 && dueDay <= 31 ? dueDay : null
+			dueDay: dueDay !== null && dueDay >= 1 && dueDay <= 31 ? dueDay : null,
+			perPayday: fields.perPayday
 		},
 		today
 	);
@@ -183,7 +212,12 @@ export function installmentProgressFromText(
 export function templateInstallmentProgress(
 	template: Pick<
 		TemplateItem,
-		'defaultAmount' | 'installmentCount' | 'installmentsCompleted' | 'fundFrom' | 'dueDay'
+		| 'defaultAmount'
+		| 'installmentCount'
+		| 'installmentsCompleted'
+		| 'fundFrom'
+		| 'dueDay'
+		| 'installmentPerPayday'
 	>,
 	today: string
 ): InstallmentProgress | null {
@@ -194,7 +228,8 @@ export function templateInstallmentProgress(
 			count: template.installmentCount,
 			completed: template.installmentsCompleted,
 			fundFrom: template.fundFrom,
-			dueDay: template.dueDay
+			dueDay: template.dueDay,
+			perPayday: template.installmentPerPayday
 		},
 		today
 	);

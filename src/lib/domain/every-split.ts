@@ -32,10 +32,16 @@ export function everyPaydayShares(total: Cents): { mid: Cents; end: Cents } {
  * end. Single-slot fund-from keeps the stored amount as-is.
  */
 export function spawnAmountFromTemplate(
-	template: Pick<TemplateItem, 'defaultAmount' | 'minimumAmount' | 'fundFrom'>,
+	template: Pick<
+		TemplateItem,
+		'defaultAmount' | 'minimumAmount' | 'fundFrom' | 'installmentPerPayday'
+	>,
 	cadence: PaydayCadence
 ): { fullAmount: Cents | null; minimumAmount: Cents | null } {
-	const split = template.fundFrom === 'EVERY' && everyPaydayPartIndex(cadence) !== null;
+	const split =
+		template.fundFrom === 'EVERY' &&
+		!template.installmentPerPayday &&
+		everyPaydayPartIndex(cadence) !== null;
 	if (!split) {
 		return { fullAmount: template.defaultAmount, minimumAmount: template.minimumAmount };
 	}

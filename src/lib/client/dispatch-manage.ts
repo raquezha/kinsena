@@ -84,6 +84,9 @@ const updateTemplate: ActionHandler = async (fd) => {
 		installmentsCompleted: fd.has('installmentsCompleted')
 			? (optNum(fd, 'installmentsCompleted') ?? 0)
 			: undefined,
+		installmentPerPayday: fd.has('installmentPerPayday')
+			? str(fd, 'installmentPerPayday') === 'payday' || flag(fd, 'installmentPerPayday')
+			: undefined,
 		icon: str(fd, 'icon')
 	});
 	return ok();
@@ -137,6 +140,8 @@ export const manageActions: Record<string, ActionHandler> = {
 			destinationId: optNum(fd, 'destinationId'),
 			installmentCount: optNum(fd, 'installmentCount'),
 			installmentsCompleted: optNum(fd, 'installmentsCompleted') ?? 0,
+			installmentPerPayday:
+				str(fd, 'installmentPerPayday') === 'payday' || flag(fd, 'installmentPerPayday'),
 			icon: optStr(fd, 'icon'),
 			applyToOpen: fd.has('applyToOpen') ? flag(fd, 'applyToOpen') : true
 		});
