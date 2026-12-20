@@ -477,6 +477,107 @@ pub fn split_every_amount(monthly_cents: i64, is_first_payday_of_month: bool) ->
 	}
 }
 
+fn days_in_month(year: i32, month: u32) -> u32 {
+	let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+	NaiveDate::from_ymd_opt(ny, nm, 1)
+		.unwrap()
+		.pred_opt()
+		.unwrap()
+		.day()
+}
+
+fn add_months(year: i32, month: u32, delta: i32) -> (i32, u32) {
+	let idx = year * 12 + (month as i32 - 1) + delta;
+	let new_year = idx.div_euclid(12);
+	let new_month = (idx.rem_euclid(12) + 1) as u32;
+	(new_year, new_month)
+}
+
+fn due_date_in_month(year: i32, month: u32, due_day: i64) -> NaiveDate {
+	let last = days_in_month(year, month) as i64;
+	let clamped = due_day.clamp(1, last) as u32;
+	NaiveDate::from_ymd_opt(year, month, clamped).unwrap()
+}
+
+fn fund_payday_date(due: NaiveDate) -> NaiveDate {
+	let (year, month, day) = (due.year(), due.month(), due.day());
+	let end_day = 30.min(days_in_month(year, month));
+	if day >= end_day {
+		return NaiveDate::from_ymd_opt(year, month, end_day).unwrap();
+	}
+	if day >= 15 {
+		return NaiveDate::from_ymd_opt(year, month, 15).unwrap();
+	}
+	let (py, pm) = add_months(year, month, -1);
+	let prev_end = 30.min(days_in_month(py, pm));
+	NaiveDate::from_ymd_opt(py, pm, prev_end).unwrap()
+}
+
+/// Computes the due date (`YYYY-MM-DD`) to stamp on a synced route item, matching `dueDateForPayday`.
+pub fn due_date_for_payday(
+	fund_from: FundFrom,
+	due_day: Option<i64>,
+	cadence: PaydayCadence,
+	scheduled_date: NaiveDate,
+) -> Option<String> {
+	if cadence == PaydayCadence::Other {
+		return None;
+	}
+	let due_day = due_day?;
+	let same_slot = matches!(
+		(fund_from, cadence),
+		(FundFrom::Every, _)
+			| (FundFrom::MidMonth, PaydayCadence::MidMonth)
+			| (FundFrom::MonthEnd, PaydayCadence::MonthEnd)
+	);
+	if same_slot {
+		return Some(
+			due_date_in_month(scheduled_date.year(), scheduled_date.month(), due_day)
+				.format("%Y-%m-%d")
+				.to_string(),
+		);
+	}
+	if fund_from != FundFrom::BeforeDue {
+		return None;
+	}
+	for offset in [-1, 0, 1] {
+		let (cy, cm) = add_months(scheduled_date.year(), scheduled_date.month(), offset);
+		let due = due_date_in_month(cy, cm, due_day);
+		if fund_payday_date(due) == scheduled_date {
+			return Some(due.format("%Y-%m-%d").to_string());
+		}
+	}
+	None
+}
+
+/// Mirrors `templateFitsPayday` from the frontend domain model.
+pub fn template_fits_payday(
+	fund_from: FundFrom,
+	due_day: Option<i64>,
+	cadence: PaydayCadence,
+	scheduled_date: NaiveDate,
+) -> bool {
+	if cadence == PaydayCadence::Other {
+		return false;
+	}
+	let same_slot = matches!(
+		(fund_from, cadence),
+		(FundFrom::Every, _)
+			| (FundFrom::MidMonth, PaydayCadence::MidMonth)
+			| (FundFrom::MonthEnd, PaydayCadence::MonthEnd)
+	);
+	if same_slot {
+		return true;
+	}
+	if fund_from != FundFrom::BeforeDue {
+		return false;
+	}
+	if due_day.is_none() {
+		return true;
+	}
+	due_date_for_payday(fund_from, due_day, cadence, scheduled_date).is_some()
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

@@ -81,6 +81,9 @@ const updateTemplate: ActionHandler = async (fd) => {
 		fundFrom: str(fd, 'fundFrom'),
 		destinationId: optNum(fd, 'destinationId'),
 		installmentCount: optNum(fd, 'installmentCount'),
+		installmentsCompleted: fd.has('installmentsCompleted')
+			? (optNum(fd, 'installmentsCompleted') ?? 0)
+			: undefined,
 		icon: str(fd, 'icon')
 	});
 	return ok();
@@ -133,6 +136,7 @@ export const manageActions: Record<string, ActionHandler> = {
 			fundFrom: str(fd, 'fundFrom') || 'BEFORE_DUE',
 			destinationId: optNum(fd, 'destinationId'),
 			installmentCount: optNum(fd, 'installmentCount'),
+			installmentsCompleted: optNum(fd, 'installmentsCompleted') ?? 0,
 			icon: optStr(fd, 'icon'),
 			applyToOpen: fd.has('applyToOpen') ? flag(fd, 'applyToOpen') : true
 		});

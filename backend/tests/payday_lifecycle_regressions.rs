@@ -697,3 +697,118 @@ async fn custom_payday_delete_guards_and_cleanup() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn update_template_persists_installments_completed() {
+    let (_dir, app, token) = setup_authed_app().await;
+
+    let (status, created) = json_req(
+        &app,
+        "POST",
+        "/api/v1/defaults",
+        Some(&token),
+        Some(r#"{"name":"Steam Deck","defaultAmount":"2,000.00","fundFrom":"EVERY","installmentCount":21,"installmentsCompleted":15}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["installmentsCompleted"], 15);
+    let id = created["id"].as_i64().unwrap();
+
+    let (status, updated) = json_req(
+        &app,
+        "PATCH",
+        &format!("/api/v1/defaults/{id}"),
+        Some(&token),
+        Some(r#"{"installmentsCompleted":16}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["installmentsCompleted"], 16);
+
+    // Clearing dueDay / installmentCount with null resets them instead of keeping old values.
+    let (status, cleared) = json_req(
+        &app,
+        "PATCH",
+        &format!("/api/v1/defaults/{id}"),
+        Some(&token),
+        Some(r#"{"dueDay":null,"installmentCount":null,"destinationId":null}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(cleared["dueDay"].is_null());
+    assert!(cleared["installmentCount"].is_null());
+    assert_eq!(cleared["installmentsCompleted"], 0);
+    assert!(cleared["destinationId"].is_null());
+}
+
+#[tokio::test]
+async fn sync_defaults_matches_due_day_and_skips_custom_paydays() {
+    let (_dir, app, token) = setup_authed_app().await;
+
+    // BEFORE_DUE with dueDay=20 belongs only to MID_MONTH (Dec 15), not MONTH_END (Dec 30) or OTHER.
+    let (s, _) = json_req(
+        &app,
+        "POST",
+        "/api/v1/defaults",
+        Some(&token),
+        Some(r#"{"name":"Electric","defaultAmount":"1,000.00","dueDay":20,"fundFrom":"BEFORE_DUE"}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+
+    let (_, mid) = json_req(
+        &app,
+        "POST",
+        "/api/v1/paydays",
+        Some(&token),
+        Some(r#"{"title":"Dec 15","cadence":"MID_MONTH","scheduledDate":"2026-12-15"}"#),
+    )
+    .await;
+    let (_, end) = json_req(
+        &app,
+        "POST",
+        "/api/v1/paydays",
+        Some(&token),
+        Some(r#"{"title":"Dec 30","cadence":"MONTH_END","scheduledDate":"2026-12-30"}"#),
+    )
+    .await;
+    let (_, custom) = json_req(
+        &app,
+        "POST",
+        "/api/v1/paydays",
+        Some(&token),
+        Some(r#"{"title":"Bonus","cadence":"OTHER","scheduledDate":"2026-12-22"}"#),
+    )
+    .await;
+
+    let (_, d_mid) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/paydays/{}/sync-defaults", mid["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(d_mid["items"].as_array().unwrap().len(), 1);
+    assert_eq!(d_mid["items"][0]["dueDate"], "2026-12-20");
+
+    let (_, d_end) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/paydays/{}/sync-defaults", end["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(d_end["items"].as_array().unwrap().len(), 0);
+
+    let (_, d_custom) = json_req(
+        &app,
+        "POST",
+        &format!("/api/v1/paydays/{}/sync-defaults", custom["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(d_custom["items"].as_array().unwrap().len(), 0);
+}

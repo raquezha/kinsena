@@ -4,8 +4,8 @@ use crate::auth::now_ms;
 use crate::db::Db;
 use crate::domain::{
     Decision, DestinationKind, FundFrom, HolidayKind, IncomeSource, PayRule, PaydayCadence,
-    parse_amount, parse_iso_date, parse_optional_amount, ph_national_holidays, shift_pay_date,
-    split_every_amount,
+    due_date_for_payday, parse_amount, parse_iso_date, parse_optional_amount, ph_national_holidays,
+    shift_pay_date, split_every_amount, template_fits_payday,
 };
 use crate::error::AppError;
 use chrono::{Datelike, NaiveDate};
@@ -917,13 +917,7 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 			{
 				continue;
 			}
-			let matches = match t.fund_from {
-				FundFrom::Every => true,
-				FundFrom::MidMonth => payday.cadence == PaydayCadence::MidMonth,
-				FundFrom::MonthEnd => payday.cadence == PaydayCadence::MonthEnd,
-				FundFrom::BeforeDue => true,
-			};
-			if !matches {
+			if !template_fits_payday(t.fund_from, t.due_day, payday.cadence, scheduled) {
 				continue;
 			}
 			let already: Option<i64> = tx
@@ -938,6 +932,7 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 				continue;
 			}
 
+			let due_date = due_date_for_payday(t.fund_from, t.due_day, payday.cadence, scheduled);
 			let (full, full_expr) = match (t.fund_from, t.default_amount) {
 				(FundFrom::Every, Some(amt)) => {
 					let share = split_every_amount(amt, is_first_half);
@@ -948,8 +943,8 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 			};
 			sort += 1;
 			tx.execute(
-				"INSERT INTO route_items (payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, is_done, sort_order, template_id, icon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, 'PENDING', 0, ?7, ?8, ?9)",
-				params![payday_id, t.destination_id, t.name, full, full_expr, t.minimum_amount, sort, t.id, t.icon],
+				"INSERT INTO route_items (payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, due_date, is_done, sort_order, template_id, icon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, 'PENDING', ?7, 0, ?8, ?9, ?10)",
+				params![payday_id, t.destination_id, t.name, full, full_expr, t.minimum_amount, due_date, sort, t.id, t.icon],
 			)
 			.map_err(|e| e.to_string())?;
 		}
@@ -1012,10 +1007,14 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
         parse_optional_amount(input.minimum_amount.as_deref()).map_err(AppError::bad_request)?;
     let now = now_ms();
 
+    let installments_completed = match input.installment_count {
+        Some(count) => input.installments_completed.unwrap_or(0).clamp(0, count),
+        None => 0,
+    };
     let id = db
 		.with_conn(|conn| {
 			conn.execute(
-				"INSERT INTO template_items (name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, is_active, icon, is_archived, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, 1, ?8, 0, ?9)",
+				"INSERT INTO template_items (name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, is_active, icon, is_archived, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, 0, ?10)",
 				params![
 					name,
 					default_amount,
@@ -1024,6 +1023,7 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
 					input.fund_from.as_str(),
 					input.destination_id,
 					input.installment_count,
+					installments_completed,
 					input.icon,
 					now
 				],
@@ -1657,20 +1657,30 @@ pub fn update_template(
         Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
         None => cur.minimum_amount,
     };
-    let due_day = input.due_day.or(cur.due_day);
+    let due_day = input.due_day.unwrap_or(cur.due_day);
     let fund_from = input.fund_from.unwrap_or(cur.fund_from);
     // omit = keep, Some(None) = clear, Some(Some(id)) = set
     let destination_id = match input.destination_id {
         None => cur.destination_id,
         Some(v) => v,
     };
-    let installment_count = input.installment_count.or(cur.installment_count);
+    let installment_count = input.installment_count.unwrap_or(cur.installment_count);
+    let mut installments_completed = match installment_count {
+        Some(count) => input
+            .installments_completed
+            .unwrap_or(cur.installments_completed)
+            .clamp(0, count),
+        None => 0,
+    };
+    if let Some(count) = installment_count {
+        installments_completed = installments_completed.min(count);
+    }
     let icon = input.icon.or(cur.icon);
 
     db.with_conn(|conn| {
 		conn.execute(
-			"UPDATE template_items SET name = ?1, default_amount = ?2, minimum_amount = ?3, due_day = ?4, fund_from = ?5, destination_id = ?6, installment_count = ?7, icon = ?8 WHERE id = ?9",
-			params![name, default_amount, minimum_amount, due_day, fund_from.as_str(), destination_id, installment_count, icon, template_id],
+			"UPDATE template_items SET name = ?1, default_amount = ?2, minimum_amount = ?3, due_day = ?4, fund_from = ?5, destination_id = ?6, installment_count = ?7, installments_completed = ?8, icon = ?9 WHERE id = ?10",
+			params![name, default_amount, minimum_amount, due_day, fund_from.as_str(), destination_id, installment_count, installments_completed, icon, template_id],
 		)
 		.map_err(|e| e.to_string())?;
 		Ok(())

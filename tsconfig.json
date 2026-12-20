@@ -15,5 +15,6 @@
 		"eslint.config.js",
 		"playwright.config.ts",
 		"drizzle.config.ts"
-	]
+	],
+	"exclude": ["src/service-worker", "src/service-worker.*"]
 }

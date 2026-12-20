@@ -186,6 +186,7 @@ pub struct CreateTemplateInput {
 	pub fund_from: FundFrom,
 	pub destination_id: Option<i64>,
 	pub installment_count: Option<i64>,
+	pub installments_completed: Option<i64>,
 	pub icon: Option<String>,
 	pub apply_to_open: Option<bool>,
 }
@@ -221,6 +222,14 @@ pub struct UpdatePaydayInput {
 	pub note: Option<String>,
 }
 
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+	T: Deserialize<'de>,
+	D: serde::Deserializer<'de>,
+{
+	Deserialize::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateRouteItemInput {
@@ -228,6 +237,7 @@ pub struct UpdateRouteItemInput {
 	pub full_amount: Option<String>,
 	pub minimum_amount: Option<String>,
 	/// Nested option: omit = leave unchanged, `null` = clear, number = set.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
 	#[schema(value_type = Option<i64>)]
 	pub destination_id: Option<Option<i64>>,
 	pub due_date: Option<String>,
@@ -240,12 +250,18 @@ pub struct UpdateTemplateInput {
 	pub name: Option<String>,
 	pub default_amount: Option<String>,
 	pub minimum_amount: Option<String>,
-	pub due_day: Option<i64>,
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<i64>)]
+	pub due_day: Option<Option<i64>>,
 	pub fund_from: Option<FundFrom>,
 	/// Nested option: omit = leave unchanged, `null` = clear, number = set.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
 	#[schema(value_type = Option<i64>)]
 	pub destination_id: Option<Option<i64>>,
-	pub installment_count: Option<i64>,
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<i64>)]
+	pub installment_count: Option<Option<i64>>,
+	pub installments_completed: Option<i64>,
 	pub icon: Option<String>,
 	pub apply_to_open: Option<bool>,
 }

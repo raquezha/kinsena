@@ -44,6 +44,11 @@
 	 * snap point, which auto-closes the dialog. Ignore dismiss until settled.
 	 */
 	let dismissible = false;
+	/** Guard against soft-keyboard open/close viewport resizes collapsing the sheet. */
+	let keyboardTransitioning = false;
+	let keyboardTimer: number | undefined;
+	let explicitClose = false;
+	let lastSnapIndex = 1;
 
 	$effect(() => {
 		// Prefetch the web component so the first open is snappy.
@@ -57,6 +62,8 @@
 	async function show() {
 		const token = ++showToken;
 		dismissible = false;
+		explicitClose = false;
+		lastSnapIndex = 1;
 		// Register first so `{#if rendered && (desktop || ready)}` mounts the dialog
 		// in the same flush as `rendered = true` (avoids a tick where nothing is in the DOM).
 		if (!desktop.current) {
@@ -112,25 +119,55 @@
 		}
 	});
 
-	$effect(() => () => document.body.classList.remove('scroll-locked'));
+	$effect(() => () => {
+		document.body.classList.remove('scroll-locked');
+		window.clearTimeout(keyboardTimer);
+	});
+
+	$effect(() => {
+		if (!open || desktop.current) return;
+		const vv = window.visualViewport;
+		if (!vv) return;
+		let lastHeight = vv.height;
+		const onResize = () => {
+			if (vv.height !== lastHeight) {
+				keyboardTransitioning = true;
+				window.clearTimeout(keyboardTimer);
+				keyboardTimer = window.setTimeout(() => {
+					keyboardTransitioning = false;
+				}, 600);
+			}
+			lastHeight = vv.height;
+		};
+		vv.addEventListener('resize', onResize);
+		return () => vv.removeEventListener('resize', onResize);
+	});
+
+	$effect(() => {
+		const el = panel;
+		if (!el || desktop.current) return;
+		el.addEventListener('snap-position-change', onSnapChange);
+		return () => el.removeEventListener('snap-position-change', onSnapChange);
+	});
 
 	function onDialogClose() {
 		document.body.classList.remove('scroll-locked');
 		if (closingFromProp) return;
-		// Spurious collapse during open — put the dialog back.
-		if (open && !dismissible) {
+		// Spurious collapse during open or keyboard resize — put the dialog back.
+		if (open && (!dismissible || keyboardTransitioning) && !explicitClose) {
 			queueMicrotask(() => {
 				if (!open || !dialog || dialog.open) return;
 				dialog.showModal();
 				const sheet = panel as HTMLElement & {
 					snapToPoint?: (index: number, options?: { behavior?: ScrollBehavior }) => void;
 				};
-				sheet?.snapToPoint?.(1, { behavior: 'instant' });
+				sheet?.snapToPoint?.(lastSnapIndex, { behavior: 'instant' });
 				document.body.classList.add('scroll-locked');
 			});
 			return;
 		}
 		// Swipe-dismiss / Escape / backdrop — sync parent `open` state.
+		explicitClose = false;
 		opened = false;
 		dismissible = false;
 		if (open) onclose();
@@ -139,13 +176,26 @@
 
 	function onCancel(event: Event) {
 		event.preventDefault();
+		explicitClose = true;
 		onclose();
 	}
 
 	function onCloseClick(event: MouseEvent) {
 		event.preventDefault();
+		explicitClose = true;
 		dismissible = true;
 		onclose();
+	}
+
+	function onBottomDialogClick(event: MouseEvent) {
+		if (event.target === dialog) explicitClose = true;
+	}
+
+	function onSnapChange(event: Event) {
+		const detail = (event as CustomEvent<{ sheetState?: string; snapIndex?: number }>).detail;
+		if (detail?.sheetState !== 'collapsed' && typeof detail?.snapIndex === 'number') {
+			lastSnapIndex = detail.snapIndex;
+		}
 	}
 </script>
 
@@ -193,6 +243,7 @@
 				{...serverAttributes}
 				aria-labelledby="{uid}-title"
 				aria-describedby={description ? `${uid}-description` : undefined}
+				onclick={onBottomDialogClick}
 				oncancel={onCancel}
 				onclose={onDialogClose}
 			>

@@ -4,7 +4,7 @@
 	let {
 		name,
 		size = 22,
-		stroke = 2
+		stroke = 1.75
 	}: { name: IconName; size?: number; stroke?: number } = $props();
 </script>
 
