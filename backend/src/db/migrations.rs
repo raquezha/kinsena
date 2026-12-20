@@ -28,6 +28,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0004_template_items_routing_columns",
 		run: migrate_0004_template_routing_columns,
 	},
+	Migration {
+		id: 5,
+		name: "0005_template_items_installment_per_payday",
+		run: migrate_0005_installment_per_payday,
+	},
 ];
 
 pub fn run_all(conn: &Connection) -> Result<(), String> {
@@ -236,12 +241,6 @@ fn migrate_0002_additive_columns(conn: &Connection) -> Result<(), String> {
 	ensure_column(
 		conn,
 		"template_items",
-		"installment_per_payday",
-		"INTEGER NOT NULL DEFAULT 0",
-	)?;
-	ensure_column(
-		conn,
-		"template_items",
 		"is_active",
 		"INTEGER NOT NULL DEFAULT 1",
 	)?;
@@ -331,5 +330,15 @@ fn migrate_0003_seed_holidays(conn: &Connection) -> Result<(), String> {
 		)
 		.map_err(|e| format!("Failed seeding holiday {name}: {e}"))?;
 	}
+	Ok(())
+}
+
+fn migrate_0005_installment_per_payday(conn: &Connection) -> Result<(), String> {
+	ensure_column(
+		conn,
+		"template_items",
+		"installment_per_payday",
+		"INTEGER NOT NULL DEFAULT 0",
+	)?;
 	Ok(())
 }

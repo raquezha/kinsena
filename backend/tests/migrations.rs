@@ -13,7 +13,7 @@ fn fresh_and_reopened_db_migrations_are_idempotent() {
 			let count: i64 = conn
 				.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;
-			assert_eq!(count, 4);
+			assert_eq!(count, 5);
 			let currency: String = conn
 				.query_row("SELECT currency FROM settings WHERE id = 1", [], |r| {
 					r.get(0)
@@ -31,7 +31,7 @@ fn fresh_and_reopened_db_migrations_are_idempotent() {
 		let count: i64 = conn
 			.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
 			.map_err(|e| e.to_string())?;
-		assert_eq!(count, 4);
+		assert_eq!(count, 5);
 		Ok(())
 	})
 	.unwrap();
