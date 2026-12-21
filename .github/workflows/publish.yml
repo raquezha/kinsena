@@ -39,19 +39,11 @@ jobs:
             exit 1
           fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run check
-      - run: npm run test:coverage
+      - run: npm --prefix web ci
+      - run: cd web && npx tsc --noEmit
+      - run: npm --prefix web run lint
+      - run: npm --prefix web run build:export
       - run: cd backend && cargo clippy --all-targets -- -D warnings && cargo test && cargo build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v6
-        if: failure()
-        with:
-          name: playwright-results
-          path: test-results
-          retention-days: 7
 
   publish:
     needs: verify
@@ -138,8 +130,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npm run build
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build:export
       - name: Deploy static bundle and release binary over SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -172,7 +164,7 @@ jobs:
           ssh "${SSH_OPTS[@]}" -- "$DEPLOY_SSH_HOST" "backup $RELEASE_TAG"
           ssh "${SSH_OPTS[@]}" -- "$DEPLOY_SSH_HOST" "update main"
           ssh "${SSH_OPTS[@]}" -- "$DEPLOY_SSH_HOST" "install-binary $RELEASE_TAG"
-          tar -czf - -C build . | ssh "${SSH_OPTS[@]}" -- "$DEPLOY_SSH_HOST" "upload-build"
+          tar -czf - -C web/out . | ssh "${SSH_OPTS[@]}" -- "$DEPLOY_SSH_HOST" "upload-build"
           ssh "${SSH_OPTS[@]}" -- "$DEPLOY_SSH_HOST" "restart"
 
           if [[ -n "${DEPLOY_HEALTH_URL:-}" ]]; then

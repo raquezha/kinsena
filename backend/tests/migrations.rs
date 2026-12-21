@@ -141,3 +141,87 @@ fn upgrades_legacy_db_in_place_and_backfills_incomes() {
 	})
 	.unwrap();
 }
+
+#[test]
+fn repairs_drifted_db_even_when_all_migration_ids_are_recorded() {
+	let dir = TempDir::new().unwrap();
+	let path = dir.path().join("drifted.db");
+
+	{
+		let conn = Connection::open(&path).unwrap();
+		conn.execute_batch(
+			"
+			CREATE TABLE schema_migrations (
+				id INTEGER PRIMARY KEY NOT NULL,
+				name TEXT NOT NULL,
+				applied_at INTEGER NOT NULL
+			);
+			INSERT INTO schema_migrations (id, name, applied_at) VALUES
+				(1, '0001_baseline_schema', 1),
+				(2, '0002_additive_columns_and_incomes_backfill', 1),
+				(3, '0003_seed_official_holidays', 1),
+				(4, '0004_template_items_routing_columns', 1),
+				(5, '0005_template_items_installment_per_payday', 1);
+			CREATE TABLE destinations (
+				id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+				name TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				created_at INTEGER NOT NULL
+			);
+			CREATE TABLE template_items (
+				id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+				name TEXT NOT NULL,
+				default_amount INTEGER,
+				created_at INTEGER NOT NULL
+			);
+			CREATE TABLE paydays (
+				id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+				title TEXT NOT NULL,
+				cadence TEXT NOT NULL,
+				scheduled_date TEXT NOT NULL,
+				pay_date TEXT NOT NULL,
+				created_at INTEGER NOT NULL
+			);
+			CREATE TABLE route_items (
+				id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+				payday_id INTEGER,
+				destination_id INTEGER,
+				name TEXT NOT NULL,
+				full_amount INTEGER NOT NULL DEFAULT 0,
+				chosen_amount INTEGER NOT NULL DEFAULT 0,
+				decision TEXT NOT NULL DEFAULT 'PENDING',
+				is_done INTEGER NOT NULL DEFAULT 0,
+				sort_order INTEGER NOT NULL DEFAULT 0
+			);
+			CREATE TABLE settings (
+				id INTEGER PRIMARY KEY NOT NULL,
+				currency TEXT NOT NULL DEFAULT 'PHP'
+			);
+			INSERT INTO settings (id, currency) VALUES (1, 'PHP');
+			",
+		)
+		.unwrap();
+	}
+
+	let db = Db::open(&path).unwrap();
+	db.with_conn(|conn| {
+		for (table, col) in [
+			("destinations", "is_archived"),
+			("template_items", "installment_per_payday"),
+			("template_items", "fund_from"),
+			("template_items", "icon"),
+			("paydays", "is_closed"),
+			("route_items", "full_amount_expr"),
+			("route_items", "decision_reason"),
+			("settings", "pay_rule"),
+		] {
+			let sql = format!(
+				"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{col}'"
+			);
+			let present: i64 = conn.query_row(&sql, [], |r| r.get(0)).map_err(|e| e.to_string())?;
+			assert_eq!(present, 1, "expected {table}.{col} to be repaired");
+		}
+		Ok(())
+	})
+	.unwrap();
+}

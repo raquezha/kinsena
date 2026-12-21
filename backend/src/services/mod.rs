@@ -1628,7 +1628,13 @@ pub fn update_route_item(
         }
         None => cur.due_date,
     };
-    let icon = input.icon.or(cur.icon);
+    let icon = match input.icon {
+        Some(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+        }
+        None => cur.icon,
+    };
     let chosen_amount = match cur.decision {
         Decision::Full => full_amount,
         Decision::Minimum => minimum_amount.unwrap_or(0),
@@ -1701,7 +1707,13 @@ pub fn update_template(
         .unwrap_or(cur.installment_per_payday)
         && fund_from == FundFrom::Every
         && installment_count.is_some();
-    let icon = input.icon.or(cur.icon);
+    let icon = match input.icon {
+        Some(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+        }
+        None => cur.icon,
+    };
 
     db.with_conn(|conn| {
 		conn.execute(

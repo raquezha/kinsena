@@ -1,0 +1,111 @@
+"use client";
+
+import * as Dialog from "@radix-ui/react-dialog";
+import { X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Drawer } from "vaul";
+
+interface ResponsiveSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}
+
+function useIsDesktop(): boolean {
+  const [desktop, setDesktop] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1100px)");
+    const update = () => setDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  return desktop;
+}
+
+export function ResponsiveSheet({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  footer,
+}: ResponsiveSheetProps) {
+  const desktop = useIsDesktop();
+
+  if (desktop) {
+    return (
+      <Dialog.Root open={open} onOpenChange={onOpenChange}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]" />
+          <Dialog.Content className="surface-popover fixed inset-y-3 right-3 z-50 flex w-[420px] max-w-[calc(100vw-24px)] flex-col overflow-hidden outline-none">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 pt-5 pb-4">
+              <div className="min-w-0">
+                <Dialog.Title className="text-[17px] font-semibold text-[var(--ink)]">
+                  {title}
+                </Dialog.Title>
+                {description && (
+                  <Dialog.Description className="mt-0.5 text-[13px] text-[var(--ink-muted)]">
+                    {description}
+                  </Dialog.Description>
+                )}
+              </div>
+              <Dialog.Close
+                aria-label="Close"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" strokeWidth={2} />
+              </Dialog.Close>
+            </div>
+            <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+            {footer && (
+              <div className="border-t border-[var(--line)] bg-[var(--bg-surface)] px-6 py-4">
+                {footer}
+              </div>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
+  return (
+    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
+        <Drawer.Content className="surface-popover fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-b-none rounded-t-[24px] outline-none">
+          <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-[var(--line-strong)]" />
+          <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 pt-3 pb-3.5">
+            <div className="min-w-0">
+              <Drawer.Title className="text-[17px] font-semibold text-[var(--ink)]">
+                {title}
+              </Drawer.Title>
+              {description && (
+                <Drawer.Description className="mt-0.5 text-[13px] text-[var(--ink-muted)]">
+                  {description}
+                </Drawer.Description>
+              )}
+            </div>
+            <Drawer.Close
+              aria-label="Close"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-hover)]"
+            >
+              <X className="h-4 w-4" strokeWidth={2} />
+            </Drawer.Close>
+          </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          {footer && (
+            <div className="border-t border-[var(--line)] bg-[var(--bg-surface)] px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+              {footer}
+            </div>
+          )}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}

@@ -1,0 +1,135 @@
+export type PaydayCadence = "MID_MONTH" | "MONTH_END" | "OTHER";
+export type FundFrom = "BEFORE_DUE" | "MID_MONTH" | "MONTH_END" | "EVERY";
+export type Decision = "PENDING" | "FULL" | "MINIMUM" | "CUSTOM" | "SKIPPED";
+export type DestinationKind = "ACCOUNT" | "BILLER";
+export type IncomeSource = "SALARY" | "OTHER";
+
+export interface PayRule {
+  daysOfMonth: [number, number];
+  shortMonthPolicy: "LAST_DAY";
+  shiftOnNonWorking: boolean;
+  shift: "PREVIOUS" | "NEXT";
+  weekendDays: number[];
+  includeNationalHolidays: boolean;
+  includeLocalHolidays: boolean;
+}
+
+export interface Settings {
+  currency: string;
+  midMonthSalary: number | null;
+  monthEndSalary: number | null;
+  payRule: PayRule;
+}
+
+export interface Destination {
+  id: number;
+  name: string;
+  kind: DestinationKind;
+  isArchived: boolean;
+  createdAt: number;
+}
+
+export interface TemplateItem {
+  id: number;
+  name: string;
+  defaultAmount: number | null;
+  minimumAmount: number | null;
+  dueDay: number | null;
+  fundFrom: FundFrom;
+  destinationId: number | null;
+  installmentCount: number | null;
+  installmentsCompleted: number;
+  installmentPerPayday: boolean;
+  isActive: boolean;
+  icon: string | null;
+  isArchived: boolean;
+  createdAt: number;
+}
+
+export interface Payday {
+  id: number;
+  title: string;
+  cadence: PaydayCadence;
+  scheduledDate: string;
+  payDate: string;
+  expectedAmount: number | null;
+  receivedAmount: number | null;
+  receivedAt: string | null;
+  note: string | null;
+  isClosed: boolean;
+  createdAt: number;
+}
+
+export interface PaydayIncome {
+  id: number;
+  paydayId: number;
+  amount: number;
+  source: IncomeSource;
+  note: string | null;
+  receivedAt: string;
+  createdAt: number;
+}
+
+export interface RouteItem {
+  id: number;
+  paydayId: number | null;
+  destinationId: number | null;
+  name: string;
+  fullAmount: number;
+  fullAmountExpr: string | null;
+  minimumAmount: number | null;
+  chosenAmount: number;
+  decision: Decision;
+  decisionReason: string | null;
+  dueDate: string | null;
+  isDone: boolean;
+  sortOrder: number;
+  templateId: number | null;
+  icon: string | null;
+}
+
+export interface PaydaySummary {
+  moneyIn: number;
+  planned: number;
+  routed: number;
+  leftToRoute: number;
+  doneCount: number;
+  openCount: number;
+  blankCount: number;
+}
+
+export interface PaydayDetail {
+  payday: Payday;
+  items: RouteItem[];
+  incomes: PaydayIncome[];
+  summary?: PaydaySummary;
+}
+
+export interface Holiday {
+  id: number;
+  date: string;
+  name: string;
+  kind: "NATIONAL" | "LOCAL";
+  createdAt: number;
+}
+
+export interface ActivityEvent {
+  id: number;
+  createdAt: number;
+  action: string;
+  paydayId: number | null;
+  entityType: string;
+  entityId: number | null;
+  summary: string;
+}
+
+export type ResolvedBrandIcon =
+  | { kind: "svg"; path: string; color: string }
+  | { kind: "monogram"; label: string; color: string };
+
+export const FUND_FROM_LABELS: Record<FundFrom, string> = {
+  BEFORE_DUE: "Before due date",
+  MID_MONTH: "Mid-month",
+  MONTH_END: "Month end",
+  EVERY: "Split monthly",
+};

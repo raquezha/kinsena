@@ -1,0 +1,463 @@
+"use client";
+
+import { CalendarDays, ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { api, formatMoney, formatShortDate } from "@/lib/api";
+import { buildYearSchedule, formatWeekdayDate, type ScheduleSlot } from "@/lib/pay-calendar";
+import type { Holiday, Payday, PaydayDetail, Settings } from "@/lib/types";
+import { useLiveSync } from "@/lib/use-live-sync";
+
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
+  const s = detail.summary;
+  const note = detail.payday.note?.trim();
+  const moneyIn = s?.moneyIn ?? detail.incomes.reduce((acc, i) => acc + i.amount, 0);
+  const routed =
+    s?.routed ??
+    detail.items
+      .filter((i) => i.isDone)
+      .reduce((acc, i) => acc + (i.chosenAmount || i.fullAmount), 0);
+  const done = s?.doneCount ?? detail.items.filter((i) => i.isDone).length;
+  const total = done + (s?.openCount ?? detail.items.filter((i) => !i.isDone && i.decision !== "SKIPPED").length);
+
+  if (detail.payday.isClosed) {
+    const parts: string[] = [];
+    if (routed > 0) parts.push(`Routed ${formatMoney(routed, currency)}`);
+    if (done > 0) parts.push(`${done} ${done === 1 ? "bill" : "bills"}`);
+    if (moneyIn > 0 && moneyIn > routed) {
+      parts.push(`${formatMoney(moneyIn - routed, currency)} left`);
+    }
+    if (note) parts.unshift(note);
+    return parts.length > 0 ? parts.join(" · ") : "Finished payday";
+  }
+
+  const parts: string[] = [];
+  if (note) parts.push(note);
+  if (total > 0) parts.push(`${done}/${total} routed`);
+  if (moneyIn > 0) parts.push(`${formatMoney(moneyIn, currency)} in`);
+  else if (routed > 0) parts.push(`${formatMoney(routed, currency)} routed`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+export default function CalendarPage() {
+  const currentYear = new Date().getFullYear();
+  const [year, setYear] = useState(currentYear);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [paydays, setPaydays] = useState<Payday[]>([]);
+  const [detailsById, setDetailsById] = useState<Record<number, PaydayDetail>>({});
+  const [selectedDetail, setSelectedDetail] = useState<PaydayDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadYearDetails = useCallback(async (allPaydays: Payday[], targetYear: number) => {
+    const matching = allPaydays.filter(
+      (p) =>
+        p.scheduledDate.startsWith(`${targetYear}-`) || p.payDate.startsWith(`${targetYear}-`),
+    );
+    if (matching.length === 0) {
+      setDetailsById({});
+      return;
+    }
+    const settled = await Promise.all(
+      matching.map((p) =>
+        api
+          .get<PaydayDetail>(`/api/v1/paydays/${p.id}`)
+          .then((d) => [p.id, d] as const)
+          .catch(() => null),
+      ),
+    );
+    const map: Record<number, PaydayDetail> = {};
+    for (const entry of settled) {
+      if (entry) map[entry[0]] = entry[1];
+    }
+    setDetailsById(map);
+  }, []);
+
+  const load = useCallback(
+    async (targetYear: number) => {
+      try {
+        const [s, h, openP, closedP] = await Promise.all([
+          api.get<Settings>("/api/v1/settings"),
+          api.get<Holiday[]>(`/api/v1/holidays?year=${targetYear}`),
+          api.get<Payday[]>("/api/v1/paydays?closed=false"),
+          api.get<Payday[]>("/api/v1/paydays?closed=true"),
+        ]);
+        const all = [...openP, ...closedP];
+        setSettings(s);
+        setHolidays(h);
+        setPaydays(all);
+        await loadYearDetails(all, targetYear);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadYearDetails],
+  );
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      api.get<Settings>("/api/v1/settings"),
+      api.get<Holiday[]>(`/api/v1/holidays?year=${year}`),
+      api.get<Payday[]>("/api/v1/paydays?closed=false"),
+      api.get<Payday[]>("/api/v1/paydays?closed=true"),
+    ])
+      .then(async ([s, h, openP, closedP]) => {
+        if (!alive) return;
+        const all = [...openP, ...closedP];
+        setSettings(s);
+        setHolidays(h);
+        setPaydays(all);
+        const matching = all.filter(
+          (p) => p.scheduledDate.startsWith(`${year}-`) || p.payDate.startsWith(`${year}-`),
+        );
+        const settled = await Promise.all(
+          matching.map((p) =>
+            api
+              .get<PaydayDetail>(`/api/v1/paydays/${p.id}`)
+              .then((d) => [p.id, d] as const)
+              .catch(() => null),
+          ),
+        );
+        if (!alive) return;
+        const map: Record<number, PaydayDetail> = {};
+        for (const entry of settled) {
+          if (entry) map[entry[0]] = entry[1];
+        }
+        setDetailsById(map);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [year]);
+
+  useLiveSync(() => void load(year));
+
+  const yearHolidays = useMemo(
+    () => holidays.filter((h) => h.date.startsWith(`${year}-`)),
+    [holidays, year],
+  );
+
+  const slots = useMemo(() => {
+    if (!settings) return [];
+    const byDate = new Map<string, { id: number; payDate: string; isClosed: boolean }>();
+    for (const p of paydays) {
+      byDate.set(p.scheduledDate, { id: p.id, payDate: p.payDate, isClosed: p.isClosed });
+    }
+    return buildYearSchedule(year, settings.payRule, holidays, byDate);
+  }, [year, settings, holidays, paydays]);
+
+  const months = useMemo(() => {
+    const map = new Map<number, { name: string; items: ScheduleSlot[] }>();
+    for (const s of slots) {
+      const entry = map.get(s.month) ?? { name: s.monthName, items: [] };
+      entry.items.push(s);
+      map.set(s.month, entry);
+    }
+    return Array.from(map.entries());
+  }, [slots]);
+
+  const currency = settings?.currency ?? "PHP";
+  const shiftedCount = slots.filter((s) => s.shifted).length;
+  const openIds = useMemo(() => new Set(paydays.filter((p) => !p.isClosed).map((p) => p.id)), [paydays]);
+  const today = todayIso();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
+            Calendar
+          </h1>
+          <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
+            Full-year pay schedule with automatic weekend shifts and payday summaries.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {year !== currentYear && (
+            <button
+              type="button"
+              onClick={() => setYear(currentYear)}
+              className="h-9 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
+            >
+              This year
+            </button>
+          )}
+          <div className="flex items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setYear((y) => y - 1)}
+              aria-label="Previous year"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="tabular px-3 text-[13px] font-semibold text-[var(--ink)]">
+              {year}
+            </span>
+            <button
+              type="button"
+              onClick={() => setYear((y) => y + 1)}
+              aria-label="Next year"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div key={n} className="h-32 animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="surface-card grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden">
+            <div className="px-4 py-4 sm:px-5">
+              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
+                Paydays
+              </p>
+              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                {slots.length}
+              </p>
+            </div>
+            <div className="px-4 py-4 sm:px-5">
+              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                Shifted
+              </p>
+              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                {shiftedCount}
+              </p>
+            </div>
+            <div className="px-4 py-4 sm:px-5">
+              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                Holidays
+              </p>
+              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                {yearHolidays.length}
+              </p>
+            </div>
+          </div>
+
+          <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {months.map(([monthNum, group]) => {
+              const isCurrentMonth =
+                year === currentYear && monthNum === new Date().getMonth() + 1;
+              return (
+                <div
+                  key={monthNum}
+                  className={`surface-card overflow-hidden ${
+                    isCurrentMonth ? "ring-2 ring-[var(--accent)]" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
+                    <span className="text-[13px] font-semibold text-[var(--ink)]">
+                      {group.name}
+                    </span>
+                    {isCurrentMonth && (
+                      <span className="rounded-full bg-[var(--pastel-mint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-mint-ink)]">
+                        Now
+                      </span>
+                    )}
+                  </div>
+                  <div className="divide-y divide-[var(--line)]">
+                    {group.items.map((slot) => {
+                      const isOpen = slot.paydayId !== null && openIds.has(slot.paydayId);
+                      const isPast = slot.payDate < today && !isOpen;
+                      const detail = slot.paydayId !== null ? detailsById[slot.paydayId] : undefined;
+                      const summaryLine = detail ? oneLineSummary(detail, currency) : null;
+
+                      const content = (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`tabular text-[14px] font-semibold ${
+                                isPast ? "text-[var(--ink-muted)]" : "text-[var(--ink)]"
+                              }`}
+                            >
+                              {formatWeekdayDate(slot.payDate)}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {slot.locked && (
+                                <Lock
+                                  className="h-3 w-3 text-[var(--ink-muted)]"
+                                  aria-label="Closed payday"
+                                />
+                              )}
+                              {isOpen && (
+                                <span className="rounded-full bg-[var(--pastel-mint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-mint-ink)]">
+                                  Open
+                                </span>
+                              )}
+                              {!isOpen && slot.shifted && (
+                                <span className="rounded-full bg-[var(--pastel-butter)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-butter-ink)]">
+                                  Shifted
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {summaryLine && (
+                            <p className="tabular mt-1 truncate text-[12px] font-medium text-[var(--positive)]">
+                              {summaryLine}
+                            </p>
+                          )}
+                          {slot.reason && (
+                            <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                              {slot.reason}
+                            </p>
+                          )}
+                        </>
+                      );
+
+                      return detail ? (
+                        <button
+                          key={slot.scheduledDate}
+                          type="button"
+                          onClick={() => setSelectedDetail(detail)}
+                          className="block w-full px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/55"
+                        >
+                          {content}
+                        </button>
+                      ) : (
+                        <div key={slot.scheduledDate} className="px-4 py-3">
+                          {content}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <CalendarDays className="h-4 w-4 text-[var(--ink-muted)]" />
+              <h2 className="text-[15px] font-semibold text-[var(--ink)]">
+                Holidays in {year}{" "}
+                <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
+                  {yearHolidays.length}
+                </span>
+              </h2>
+            </div>
+            <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
+              {yearHolidays.length === 0 ? (
+                <p className="px-5 py-6 text-center text-[13px] text-[var(--ink-muted)]">
+                  No holidays listed for {year}.
+                </p>
+              ) : (
+                <div className="grid divide-y divide-[var(--line)] sm:grid-cols-2 sm:divide-y-0">
+                  {yearHolidays.map((h) => (
+                    <div
+                      key={`${h.id}-${h.date}`}
+                      className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3 last:border-b-0 sm:odd:border-r"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-[var(--ink)]">
+                          {h.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--ink-muted)]">
+                          {h.kind === "NATIONAL" ? "National" : "Local"}
+                        </p>
+                      </div>
+                      <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
+                        {formatShortDate(h.date)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      <ResponsiveSheet
+        open={selectedDetail !== null}
+        onOpenChange={(open) => !open && setSelectedDetail(null)}
+        title={selectedDetail?.payday.title ?? "Payday summary"}
+        description={
+          selectedDetail
+            ? `${selectedDetail.payday.isClosed ? "Finished" : "Open"} · ${formatShortDate(selectedDetail.payday.payDate)}`
+            : undefined
+        }
+      >
+        {selectedDetail && (
+          <div className="space-y-4">
+            {selectedDetail.payday.note && (
+              <p className="rounded-[12px] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--ink-secondary)]">
+                {selectedDetail.payday.note}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-[16px] bg-[var(--bg-subtle)] px-4 py-3">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  Money in
+                </p>
+                <p className="font-display tabular mt-1 text-[20px] font-bold text-[var(--ink)]">
+                  {formatMoney(
+                    selectedDetail.summary?.moneyIn ??
+                      selectedDetail.incomes.reduce((s, i) => s + i.amount, 0),
+                    currency,
+                  )}
+                </p>
+              </div>
+              <div className="rounded-[16px] bg-[var(--pastel-mint)] px-4 py-3 text-[var(--pastel-mint-ink)]">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] opacity-70">
+                  Routed
+                </p>
+                <p className="font-display tabular mt-1 text-[20px] font-bold">
+                  {formatMoney(
+                    selectedDetail.summary?.routed ??
+                      selectedDetail.items
+                        .filter((i) => i.isDone)
+                        .reduce((s, i) => s + (i.chosenAmount || i.fullAmount), 0),
+                    currency,
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="divide-y divide-[var(--line)] rounded-[14px] border border-[var(--line)]">
+              {selectedDetail.items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]"
+                >
+                  <span
+                    className={
+                      item.decision === "SKIPPED"
+                        ? "truncate text-[var(--ink-muted)] line-through"
+                        : "truncate font-medium text-[var(--ink)]"
+                    }
+                  >
+                    {item.name}
+                  </span>
+                  <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
+                    {item.decision === "SKIPPED"
+                      ? "Skipped"
+                      : formatMoney(item.chosenAmount || item.fullAmount, currency)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </ResponsiveSheet>
+    </div>
+  );
+}

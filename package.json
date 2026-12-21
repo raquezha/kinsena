@@ -13,16 +13,10 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
-		"build": "vite build",
-		"preview": "vite preview",
-		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-		"lint": "prettier --check . && eslint .",
-		"format": "prettier --write .",
-		"test": "vitest run",
-		"test:coverage": "vitest run --coverage",
-		"test:e2e": "vite build && playwright test --project=mobile --project=tablet --project=desktop --project=activity-e2e",
+		"dev": "npm --prefix web run dev",
+		"build": "npm --prefix web run build:export",
+		"check": "cd web && npx tsc --noEmit",
+		"lint": "npm --prefix web run lint",
 		"icons": "sh scripts/generate-icons.sh",
 		"deploy": "bash deploy/deploy.sh"
 	},

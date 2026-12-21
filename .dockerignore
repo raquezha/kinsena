@@ -1,6 +1,9 @@
 .git
 .github
 node_modules
+web/node_modules
+web/.next
+web/out
 .svelte-kit
 build
 coverage

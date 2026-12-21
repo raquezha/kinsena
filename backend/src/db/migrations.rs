@@ -86,6 +86,60 @@ pub fn run_all(conn: &Connection) -> Result<(), String> {
 		}
 	}
 
+	verify_and_repair_columns(conn)?;
+
+	Ok(())
+}
+
+/// Self-healing safety net for databases whose `schema_migrations` table
+/// already recorded older migration IDs before a column was added.
+fn verify_and_repair_columns(conn: &Connection) -> Result<(), String> {
+	ensure_column(conn, "destinations", "is_archived", "INTEGER NOT NULL DEFAULT 0")?;
+
+	ensure_column(conn, "template_items", "minimum_amount", "INTEGER")?;
+	ensure_column(conn, "template_items", "due_day", "INTEGER")?;
+	ensure_column(
+		conn,
+		"template_items",
+		"fund_from",
+		"TEXT NOT NULL DEFAULT 'BEFORE_DUE'",
+	)?;
+	ensure_column(conn, "template_items", "destination_id", "INTEGER")?;
+	ensure_column(conn, "template_items", "cadence", "TEXT NOT NULL DEFAULT 'ANY'")?;
+	ensure_column(conn, "template_items", "installment_count", "INTEGER")?;
+	ensure_column(
+		conn,
+		"template_items",
+		"installments_completed",
+		"INTEGER NOT NULL DEFAULT 0",
+	)?;
+	ensure_column(
+		conn,
+		"template_items",
+		"installment_per_payday",
+		"INTEGER NOT NULL DEFAULT 0",
+	)?;
+	ensure_column(conn, "template_items", "is_active", "INTEGER NOT NULL DEFAULT 1")?;
+	ensure_column(conn, "template_items", "icon", "TEXT")?;
+	ensure_column(conn, "template_items", "is_archived", "INTEGER NOT NULL DEFAULT 0")?;
+
+	ensure_column(conn, "paydays", "expected_amount", "INTEGER")?;
+	ensure_column(conn, "paydays", "received_amount", "INTEGER")?;
+	ensure_column(conn, "paydays", "received_at", "TEXT")?;
+	ensure_column(conn, "paydays", "note", "TEXT")?;
+	ensure_column(conn, "paydays", "is_closed", "INTEGER NOT NULL DEFAULT 0")?;
+
+	ensure_column(conn, "route_items", "full_amount_expr", "TEXT")?;
+	ensure_column(conn, "route_items", "minimum_amount", "INTEGER")?;
+	ensure_column(conn, "route_items", "decision_reason", "TEXT")?;
+	ensure_column(conn, "route_items", "due_date", "TEXT")?;
+	ensure_column(conn, "route_items", "template_id", "INTEGER")?;
+	ensure_column(conn, "route_items", "icon", "TEXT")?;
+
+	ensure_column(conn, "settings", "mid_month_salary", "INTEGER")?;
+	ensure_column(conn, "settings", "month_end_salary", "INTEGER")?;
+	ensure_column(conn, "settings", "pay_rule", "TEXT")?;
+
 	Ok(())
 }
 

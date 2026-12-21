@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" fill="#11221B" />
+  <text x="48" y="146" font-family="'Bricolage Grotesque', system-ui, -apple-system, sans-serif" font-size="146" font-weight="800" letter-spacing="-8" fill="#FAFBF6">15</text>
+  <rect x="130" y="154" width="88" height="60" rx="14" fill="#BDE898" />
+  <text x="174" y="200" text-anchor="middle" font-family="'Fraunces', Georgia, serif" font-size="46" font-weight="700" letter-spacing="-2" fill="#11221B">30</text>
+</svg>

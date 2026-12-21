@@ -1,0 +1,506 @@
+"use client";
+
+import * as Switch from "@radix-ui/react-switch";
+import { Plus, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { BrandMark } from "@/components/brand-mark";
+import { CategoryIcon } from "@/components/category-icon";
+import { IconPicker } from "@/components/icon-picker";
+import { Select } from "@/components/ui-select";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { SyncDefaultsButton } from "@/components/sync-defaults-sheet";
+import { api, formatCentsInput, formatMoney } from "@/lib/api";
+import { useBrandIcons } from "@/lib/use-brand-icons";
+import { useLiveSync } from "@/lib/use-live-sync";
+import {
+  type Destination,
+  FUND_FROM_LABELS,
+  type FundFrom,
+  type Payday,
+  type Settings,
+  type TemplateItem,
+} from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const FUND_OPTIONS: FundFrom[] = ["BEFORE_DUE", "MID_MONTH", "MONTH_END", "EVERY"];
+
+export default function DefaultsPage() {
+  const [templates, setTemplates] = useState<TemplateItem[]>([]);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [currency, setCurrency] = useState("PHP");
+  const [openPaydays, setOpenPaydays] = useState<Payday[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [editing, setEditing] = useState<TemplateItem | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [minAmount, setMinAmount] = useState("");
+  const [dueDay, setDueDay] = useState("");
+  const [fundFrom, setFundFrom] = useState<FundFrom>("EVERY");
+  const [destId, setDestId] = useState("");
+  const [installmentCount, setInstallmentCount] = useState("");
+  const [installmentsCompleted, setInstallmentsCompleted] = useState("");
+  const [perPayday, setPerPayday] = useState(false);
+  const [iconKey, setIconKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2600);
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const [t, d, s, p] = await Promise.all([
+        api.get<TemplateItem[]>("/api/v1/defaults"),
+        api.get<Destination[]>("/api/v1/destinations"),
+        api.get<Settings>("/api/v1/settings"),
+        api.get<Payday[]>("/api/v1/paydays?closed=false"),
+      ]);
+      setTemplates(t);
+      setDestinations(d);
+      setCurrency(s.currency);
+      setOpenPaydays(p);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useLiveSync(() => {
+    void load();
+  });
+
+  const brandNames = useMemo(
+    () => [
+      ...templates.map((t) => t.name),
+      ...destinations.map((d) => d.name),
+    ],
+    [templates, destinations],
+  );
+  const brandIcons = useBrandIcons(brandNames);
+
+  function openEdit(t: TemplateItem) {
+    setEditing(t);
+    setName(t.name);
+    setAmount(formatCentsInput(t.defaultAmount));
+    setMinAmount(formatCentsInput(t.minimumAmount));
+    setDueDay(t.dueDay?.toString() ?? "");
+    setFundFrom(t.fundFrom);
+    setDestId(t.destinationId?.toString() ?? "");
+    setInstallmentCount(t.installmentCount?.toString() ?? "");
+    setInstallmentsCompleted(t.installmentsCompleted.toString());
+    setPerPayday(t.installmentPerPayday);
+    setIconKey(t.icon ?? "");
+  }
+
+  function openAdd() {
+    setEditing(null);
+    setName("");
+    setAmount("");
+    setMinAmount("");
+    setDueDay("");
+    setFundFrom("EVERY");
+    setDestId("");
+    setInstallmentCount("");
+    setInstallmentsCompleted("0");
+    setPerPayday(false);
+    setIconKey("");
+    setAddOpen(true);
+  }
+
+  async function saveTemplate(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const payload = {
+      name: name.trim(),
+      defaultAmount: amount.trim() || undefined,
+      minimumAmount: minAmount.trim() || undefined,
+      dueDay: dueDay.trim() ? Number(dueDay) : null,
+      fundFrom,
+      destinationId: destId ? Number(destId) : null,
+      installmentCount: installmentCount.trim() ? Number(installmentCount) : null,
+      installmentsCompleted: installmentCount.trim()
+        ? Number(installmentsCompleted || 0)
+        : 0,
+      installmentPerPayday: fundFrom === "EVERY" && installmentCount.trim() !== "" && perPayday,
+      icon: iconKey.trim(),
+    };
+    try {
+      if (editing) {
+        await api.patch(`/api/v1/defaults/${editing.id}`, payload);
+        setEditing(null);
+        showToast("Saved item updated");
+      } else {
+        await api.post("/api/v1/defaults", { ...payload, applyToOpen: true });
+        setAddOpen(false);
+        showToast("Saved item added");
+      }
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleActive(t: TemplateItem) {
+    await api.post(`/api/v1/defaults/${t.id}/toggle-active`);
+    await load();
+  }
+
+  async function archiveTemplate(t: TemplateItem) {
+    setBusy(true);
+    try {
+      await api.del(`/api/v1/defaults/${t.id}`);
+      setEditing(null);
+      await load();
+      showToast(`Removed ${t.name}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const destMap = new Map(destinations.map((d) => [d.id, d.name]));
+  const sheetOpen = addOpen || editing !== null;
+  const isInstallment = installmentCount.trim() !== "";
+  const isEvery = fundFrom === "EVERY";
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
+            Defaults
+          </h1>
+          <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
+            Starting templates copied into upcoming paydays.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <SyncDefaultsButton
+            openPaydays={openPaydays}
+            templates={templates}
+            destinations={destinations}
+            currency={currency}
+            onDone={(msg) => {
+              showToast(msg);
+              void load();
+            }}
+          />
+          <button
+            type="button"
+            onClick={openAdd}
+            className="flex h-10 items-center gap-1.5 rounded-full bg-[var(--brand-mint)] px-4 text-[13px] font-semibold text-[var(--brand-accent-ink)] shadow-xs transition-transform hover:brightness-95 active:scale-95"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.5} />
+            Add item
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-3">
+          <div className="h-24 animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
+          <div className="h-24 animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {templates.map((t) => {
+            const pct =
+              t.installmentCount && t.installmentCount > 0
+                ? Math.min(100, Math.round((t.installmentsCompleted / t.installmentCount) * 100))
+                : null;
+            const filledBlocks = pct === null ? 0 : Math.round((pct / 100) * 10);
+            const amountLabel =
+              t.defaultAmount === null
+                ? "Varies"
+                : t.fundFrom === "EVERY" && t.installmentPerPayday && t.installmentCount
+                  ? `${formatMoney(t.defaultAmount, currency)}/payday`
+                  : t.fundFrom === "EVERY"
+                    ? `${formatMoney(t.defaultAmount, currency)}/mo`
+                    : formatMoney(t.defaultAmount, currency);
+            const splitHint =
+              t.defaultAmount !== null &&
+              t.fundFrom === "EVERY" &&
+              !(t.installmentPerPayday && t.installmentCount)
+                ? `${formatMoney(Math.round(t.defaultAmount / 2), currency)} each`
+                : null;
+            const remaining =
+              t.installmentCount !== null
+                ? Math.max(0, t.installmentCount - t.installmentsCompleted)
+                : 0;
+            const leftAmount =
+              t.installmentCount !== null && t.defaultAmount !== null
+                ? remaining * t.defaultAmount
+                : null;
+
+            return (
+              <motion.div
+                key={t.id}
+                layout
+                className={cn(
+                  "surface-card flex flex-col justify-between gap-3.5 p-4 transition-opacity",
+                  !t.isActive && "opacity-55",
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(t)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    {(() => {
+                      const dName = t.destinationId ? destMap.get(t.destinationId) : undefined;
+                      const brand = brandIcons[t.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
+                      const hasCatalogOverride = Boolean(t.icon && !t.icon.startsWith("brand:"));
+                      return !hasCatalogOverride && brand ? (
+                        <BrandMark brand={brand} size={36} />
+                      ) : (
+                        <CategoryIcon name={t.name} iconKey={t.icon} />
+                      );
+                    })()}
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-bold">
+                        {t.name}
+                      </p>
+                      <p className="truncate text-[12px] opacity-75">
+                        {t.fundFrom === "EVERY" && t.installmentPerPayday && t.installmentCount
+                          ? "Every payday"
+                          : FUND_FROM_LABELS[t.fundFrom]}
+                        {t.dueDay ? ` · Due day ${t.dueDay}` : ""}
+                      </p>
+                    </div>
+                  </button>
+
+                  <Switch.Root
+                    checked={t.isActive}
+                    onCheckedChange={() => void toggleActive(t)}
+                    aria-label={`Toggle ${t.name}`}
+                    className="h-6 w-10 shrink-0 rounded-full bg-black/15 p-0.5 transition-colors data-[state=checked]:bg-[#11221b] dark:bg-white/15 dark:data-[state=checked]:bg-[#bde898]"
+                  >
+                    <Switch.Thumb className="block h-5 w-5 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-4 dark:data-[state=checked]:bg-[#11221b]" />
+                  </Switch.Root>
+                </div>
+
+                {pct !== null && t.installmentCount !== null && (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-10 gap-1" aria-hidden="true">
+                      {Array.from({ length: 10 }, (_, idx) => (
+                        <span
+                          key={idx}
+                          className={cn(
+                            "h-2 rounded-[3px]",
+                            idx < filledBlocks
+                              ? "bg-[var(--positive-bar)]"
+                              : "bg-[var(--bg-subtle)]",
+                          )}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ink-secondary)]">
+                      <span className="flex items-center gap-1.5">
+                        <span className="tabular font-semibold text-[var(--ink)]">
+                          {t.installmentsCompleted} of {t.installmentCount} paid
+                        </span>
+                        <span className="tabular rounded-full bg-[var(--pastel-mint)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--pastel-mint-ink)]">
+                          {pct}%
+                        </span>
+                      </span>
+                      <span className="tabular font-medium text-[var(--ink-muted)]">
+                        {remaining === 0
+                          ? "Done"
+                          : `${leftAmount !== null ? `${formatMoney(leftAmount, currency)} left · ` : ""}${remaining} ${t.installmentPerPayday ? (remaining === 1 ? "payday" : "paydays") : remaining === 1 ? "mo" : "mos"}`}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-end justify-between gap-2 pt-0.5">
+                  <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
+                    {t.destinationId ? (destMap.get(t.destinationId) ?? "Destination") : "Unassigned"}
+                  </span>
+                  <div className="text-right">
+                    <p className="tabular text-[14px] font-bold">
+                      {amountLabel}
+                    </p>
+                    {splitHint && (
+                      <p className="tabular text-[11px] opacity-70">{splitHint}</p>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+
+      <ResponsiveSheet
+        open={sheetOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAddOpen(false);
+            setEditing(null);
+          }
+        }}
+        title={editing ? editing.name : "New saved item"}
+        description={FUND_FROM_LABELS[fundFrom]}
+        footer={
+          <div className="space-y-2">
+            <button
+              type="submit"
+              form="template-form"
+              disabled={busy}
+              className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+            >
+              {editing ? "Save changes" : "Add default"}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void archiveTemplate(editing)}
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--danger-soft)] text-[13px] font-medium text-[var(--danger)]"
+              >
+                <Trash2 className="h-4 w-4" />
+                Remove default
+              </button>
+            )}
+          </div>
+        }
+      >
+        <form id="template-form" onSubmit={saveTemplate} className="space-y-3">
+          <Field label="Name">
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+            />
+          </Field>
+          <Field label={isEvery && isInstallment && perPayday ? "Amount per payday" : isEvery ? "Monthly amount" : "Default amount"}>
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Blank if varies"
+              className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={isEvery && !(isInstallment && perPayday) ? "Monthly minimum" : "Minimum"}>
+              <input
+                inputMode="decimal"
+                value={minAmount}
+                onChange={(e) => setMinAmount(e.target.value)}
+                placeholder="Optional"
+                className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              />
+            </Field>
+            <Field label="Due day">
+              <input
+                inputMode="numeric"
+                value={dueDay}
+                onChange={(e) => setDueDay(e.target.value)}
+                placeholder="1 to 31"
+                className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Total payments">
+              <input
+                inputMode="numeric"
+                value={installmentCount}
+                onChange={(e) => setInstallmentCount(e.target.value)}
+                placeholder="Blank if recurring"
+                className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              />
+            </Field>
+            {isInstallment && (
+              <Field label="Already paid">
+                <input
+                  inputMode="numeric"
+                  value={installmentsCompleted}
+                  onChange={(e) => setInstallmentsCompleted(e.target.value)}
+                  className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                />
+              </Field>
+            )}
+          </div>
+          {isInstallment && isEvery && (
+            <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-[var(--bg-subtle)] p-1">
+              {[
+                { val: false, label: "Per month" },
+                { val: true, label: "Per payday" },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setPerPayday(opt.val)}
+                  className={cn(
+                    "h-9 rounded-[9px] text-[13px] font-medium transition-colors",
+                    perPayday === opt.val
+                      ? "surface-card text-[var(--ink)]"
+                      : "text-[var(--ink-muted)]",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <Field label="Fund from">
+            <Select
+              value={fundFrom}
+              onChange={(e) => setFundFrom(e.target.value as FundFrom)}
+              className="text-[15px]"
+            >
+              {FUND_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {FUND_FROM_LABELS[opt]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Destination">
+            <Select
+              value={destId}
+              onChange={(e) => setDestId(e.target.value)}
+              className="text-[15px]"
+            >
+              <option value="">None</option>
+              {destinations.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <IconPicker value={iconKey} onChange={setIconKey} />
+        </form>
+      </ResponsiveSheet>
+
+      {toast && (
+        <div className="surface-popover fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-medium text-[var(--accent-ink)] md:bottom-6">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}

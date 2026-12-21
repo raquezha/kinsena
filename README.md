@@ -1,91 +1,127 @@
 <div align="center">
+  <img src="docs/assets/logo.png" width="80" height="80" alt="Kinsena logo" />
+  <h1>Kinsena</h1>
+  <p>A self hosted payday checklist for planning bills, recording income, and routing money twice a month.</p>
   <p>
-    <a href="https://github.com/raquezha/kinsena/actions/workflows/publish.yml"><img src="https://github.com/raquezha/kinsena/actions/workflows/publish.yml/badge.svg" alt="Publish image CI" /></a>
-    <a href="https://github.com/raquezha/kinsena/actions/workflows/docs.yml"><img src="https://github.com/raquezha/kinsena/actions/workflows/docs.yml/badge.svg" alt="Deploy Docs" /></a>
-    <a href="https://github.com/raquezha/kinsena/releases"><img src="https://img.shields.io/github/v/release/raquezha/kinsena?color=f59e0b" alt="Latest Release" /></a>
-    <a href="https://raquezha.github.io/kinsena/"><img src="https://img.shields.io/badge/docs-zensical-f59e0b" alt="Documentation" /></a>
-    <img src="https://img.shields.io/badge/rust-axum%20%2B%20sqlite-dea584?logo=rust" alt="Rust + SQLite" />
-    <img src="https://img.shields.io/badge/svelte-5-ff3e00?logo=svelte&logoColor=white" alt="Svelte 5" />
+    <a href="https://github.com/raquezha/kinsena/actions/workflows/publish.yml"><img src="https://github.com/raquezha/kinsena/actions/workflows/publish.yml/badge.svg" alt="Build" /></a>
+    <a href="https://github.com/raquezha/kinsena/releases"><img src="https://img.shields.io/github/v/release/raquezha/kinsena?color=11221B" alt="Latest release" /></a>
+    <img src="https://img.shields.io/badge/rust-axum%20%2B%20sqlite-dea584?logo=rust" alt="Rust and SQLite" />
+    <img src="https://img.shields.io/badge/next.js-16-11221B?logo=nextdotjs" alt="Next.js 16" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" /></a>
   </p>
-
-  <img src="static/icon.svg" width="84" height="84" alt="Kinsena logo" />
-  <h1>Kinsena</h1>
-  <p><strong>Kinsenas na. Sahod na. Saan mapupunta ang pera?</strong></p>
-  <p>A self-hosted payday routing checklist for bills, statements, and transfers.<br />Single Rust binary (<code>axum</code> + <code>rusqlite</code> + Scalar OpenAPI) serving a Svelte 5 static SPA.</p>
-
   <p>
-    <a href="https://raquezha.github.io/kinsena/">Documentation</a>
+    <a href="#quick-start">Quick start</a>
     &middot;
-    <a href="https://raquezha.github.io/kinsena/getting-started/">Quickstart</a>
+    <a href="#features">Features</a>
     &middot;
-    <a href="https://raquezha.github.io/kinsena/api/">API &amp; Scalar Docs</a>
+    <a href="https://raquezha.github.io/kinsena/">Docs</a>
     &middot;
-    <a href="docs/llms.txt">AI Docs (<code>llms.txt</code>)</a>
+    <a href="https://raquezha.github.io/kinsena/api/">API</a>
     &middot;
     <a href="https://github.com/raquezha/kinsena/releases">Releases</a>
   </p>
 </div>
 
----
-
-## Why this exists
-
-Full disclosure: this is a personal, AI-assisted project ("AI slop" that I actually use every payday). I'm an Android developer by day, so I use Kinsena as a sandbox to wreak a little havoc, let the AI do its thing, read what it writes, and learn new tech along the way (Rust, `axum`, `rusqlite`, `utoipa`, Svelte 5, Vite, and self-hosted Linux/Docker). It's not every day you can turn a random idea into a real app you rely on twice a month.
-
-## Highlights
-
-- **Payday routing, not bank scraping:** Plan upcoming bills ahead of payday, record money in, and route each item as Full, Min, Custom, or Skip.
-- **Smart recurring rules:** Supports **Split monthly** (`EVERY`), **Before due date** (`BEFORE_DUE`), fixed-N installments, and automatic brand/category icons.
-- **Single-binary simplicity:** One compiled Rust binary (`kinsena-server`) serves `/api/v1/*`, interactive Scalar API docs at `/docs`, `/openapi.json`, and the static SvelteKit SPA.
-- **Exact money math:** Stores integer centavos, parses inline sums like `10,538.91 + 3403`, and logs key routing events into History.
-- **Self-hosted & private:** Single passphrase auth, constant-time verification, SQLite-backed HTTP-only sessions, and automated backups.
-
-## Preview
-
 <div align="center">
-  <img src="docs/screenshots/showcase.gif" alt="Kinsena across Desktop, Tablet, and Mobile" width="100%" />
+  <img src="docs/screenshots/showcase.gif" alt="Kinsena on desktop, tablet, and mobile" width="100%" />
 </div>
 
-## Quickstart (Docker)
+Kinsena answers one question every payday: *where does this paycheck go?*
 
-Create a private passphrase file (**at least 16 characters**) outside this repository, then run:
+Instead of connecting bank accounts or categorizing every receipt after the fact, you keep a reusable checklist of bills and transfers, record money in, decide how much to send to each destination, and check items off as you pay them.
+
+## Quick start
+
+Create a passphrase file (**at least 16 characters**) outside the repository, then run the container:
 
 ```bash
-docker run -d -p 127.0.0.1:8080:8080 \
+docker run -d \
+  --name kinsena \
+  -p 127.0.0.1:8080:8080 \
   -v "$(pwd)/data:/app/data" \
-  -v "$HOME/kinsena-deploy/credentials/password:/run/secrets/kinsena_password:ro" \
+  -v "$HOME/kinsena-password:/run/secrets/kinsena_password:ro" \
   -e KINSENA_PASSWORD_FILE=/run/secrets/kinsena_password \
   ghcr.io/raquezha/kinsena:stable
 ```
 
-Open `http://127.0.0.1:8080` for the app, `/docs` for interactive Scalar API docs, and `/openapi.json` for the OpenAPI 3.1 spec.
+Once it starts, open:
 
-## Documentation
+- `http://127.0.0.1:8080` for the web app
+- `http://127.0.0.1:8080/docs` for interactive Scalar API docs
+- `http://127.0.0.1:8080/openapi.json` for the OpenAPI 3.1 schema
 
-Full guides are published at **[raquezha.github.io/kinsena](https://raquezha.github.io/kinsena/)** (built with [Zensical](zensical.toml)):
+## Features
 
-- [Getting Started](docs/getting-started.md): Docker, source build, and environment variables
-- [User Guide](docs/guide.md): Defaults, Split monthly rules, Money in, shortcuts, and security
-- [Deployment](docs/deployment.md): SQLite backups, Compose auto-updates, and hardened SSH deploys
-- [API & Architecture](docs/api.md): Rust backend, OpenAPI 3.1, Scalar `/docs`, and AI-ready [`llms.txt`](docs/llms.txt)
+- Plan upcoming paydays ahead of time with recurring Defaults, **Split monthly** (`EVERY`), and **Before due date** (`BEFORE_DUE`) rules.
+- Route each bill as Full, Min, Custom, or Skip, and drag open items into the order you pay them.
+- Track installments by month or per payday, and preview diffs before updating open paydays from Defaults.
+- View pay dates and one line payday summaries on the Calendar, with weekend shifts, built in Philippine national holidays, and custom local holidays.
+- Store money as integer centavos and enter inline sums like `10,538.91 + 3403`.
+- Switch between 42 light and dark color palettes, with theme matched icon tiles and server resolved brand marks (`POST /api/v1/icons/resolve`).
+- Sync open tabs and devices in real time over Server Sent Events (`/api/v1/sync/events`), pull to refresh on mobile, and install as a PWA on iOS, Android, and desktop.
+- Run everything from a single Rust binary backed by SQLite, passphrase auth, HTTP only sessions, and idempotent migrations that repair missing columns on startup.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `KINSENA_PASSWORD_FILE` | required | Path to a file containing your login passphrase (16 or more characters). |
+| `HOST` | `0.0.0.0` | Interface the server binds to. |
+| `PORT` | `8080` | HTTP port. |
+| `DB_PATH` | `/app/data/kinsena.db` | SQLite database file path. |
+| `STATIC_DIR` | `/app/static` | Directory containing the exported frontend bundle. |
+
+See [Getting Started](docs/getting-started.md) and [Deployment](docs/deployment.md) for backups, Docker Compose, and reverse proxy setup.
+
+## Project structure
+
+```text
+web/       Next.js 16 static frontend (React, TypeScript, Tailwind CSS)
+backend/   Rust server (axum, rusqlite, utoipa OpenAPI 3.1, Scalar UI)
+docs/      Zensical documentation site and API reference
+deploy/    Release and deployment scripts
+```
 
 ## Development
 
+Prerequisites: Node.js 24 or newer and Rust stable.
+
 ```bash
-npm run dev               # Vite dev server (proxies /api/v1, /docs, /openapi.json to :8080)
-npm run lint              # Prettier + ESLint
-npm run check             # svelte-check (TypeScript strict)
-npm run test:coverage     # Vitest domain unit tests + coverage
-npm run test:e2e          # Playwright E2E against Rust kinsena-server in 3 viewports
-cd backend && cargo test  # Rust unit, migration, API workflow, and lifecycle tests
-npm run deploy            # Semver bump, tag, push, and deploy
+# Frontend (web/)
+cd web && npm install
+KINSENA_API_URL=http://127.0.0.1:8080 npm run dev
+
+# Backend (backend/)
+cd backend && cargo test
 ```
 
-## Contributing & Security
+Root helper scripts:
 
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-- See [SECURITY.md](SECURITY.md) for reporting security issues and handling credentials.
+```bash
+npm run check     # TypeScript strict check for web/
+npm run lint      # ESLint for web/
+npm run build     # Static export to web/out
+npm run deploy    # Version bump, tag, push, and deploy
+```
+
+## Documentation
+
+Full guides live at [raquezha.github.io/kinsena](https://raquezha.github.io/kinsena/):
+
+- [Getting Started](docs/getting-started.md)
+- [User Guide](docs/guide.md)
+- [Deployment](docs/deployment.md)
+- [API and Architecture](docs/api.md)
+- [AI ready docs (`llms.txt`)](docs/llms.txt)
+
+## About
+
+I build Android apps for a living and wrote Kinsena as a personal, AI assisted project I actually use every payday. It is also where I experiment with Rust, `axum`, `rusqlite`, `utoipa`, Next.js, and self hosted Docker workflows.
+
+## Contributing and security
+
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines before opening a pull request.
+- See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and handling credentials.
 
 ## License
 

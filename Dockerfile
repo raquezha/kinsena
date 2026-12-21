@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
 FROM node:24-bookworm-slim AS frontend
-WORKDIR /app
+WORKDIR /app/web
 ENV CI=true
-COPY package.json package-lock.json .npmrc ./
+COPY web/package.json web/package-lock.json ./
 RUN npm ci
-COPY . .
-RUN npm run build
+COPY web/ ./
+RUN npm run build:export
 
 FROM rust:1-bookworm AS rust-build
 WORKDIR /app/backend
@@ -30,7 +30,7 @@ ENV HOST=0.0.0.0 \
     STATIC_DIR=/app/static \
     DB_PATH=/app/data/kinsena.db
 COPY --from=rust-build --chown=node:node /app/backend/target/release/kinsena-server ./kinsena-server
-COPY --from=frontend --chown=node:node /app/build ./static
+COPY --from=frontend --chown=node:node /app/web/out ./static
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 8080
