@@ -40,6 +40,7 @@ function decisionLabel(decision: string): string {
 export default function HistoryPage() {
   const [closed, setClosed] = useState<Payday[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
+  const [activityTotal, setActivityTotal] = useState(0);
   const [currency, setCurrency] = useState("PHP");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,6 +57,7 @@ export default function HistoryPage() {
         api.get<Settings>("/api/v1/settings"),
       ]);
       setClosed(p);
+      setActivityTotal(a.length);
       setActivity(a.slice(0, 40));
       setCurrency(s.currency);
     } finally {
@@ -73,6 +75,7 @@ export default function HistoryPage() {
       .then(([p, a, s]) => {
         if (!alive) return;
         setClosed(p);
+        setActivityTotal(a.length);
         setActivity(a.slice(0, 40));
         setCurrency(s.currency);
       })
@@ -138,32 +141,29 @@ export default function HistoryPage() {
         <div className="h-40 animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
       ) : (
         <>
-          <div className="surface-card grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden">
-            <div className="px-4 py-4 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
-                Finished
+          <div className="surface-card grid grid-cols-2 divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="col-span-2 px-5 py-4 sm:col-span-1">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                Total received
               </p>
-              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                {closed.length}
-              </p>
-            </div>
-            <div className="px-4 py-4 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--brand-mint-strong)]" aria-hidden="true" />
-                Received
-              </p>
-              <p className="font-display tabular mt-1.5 truncate text-[19px] font-bold leading-tight text-[var(--ink)] sm:text-[24px]">
+              <p className="font-display tabular mt-1 text-[28px] font-bold leading-tight text-[var(--ink)] sm:text-[24px]">
                 {formatMoney(totalReceived, currency)}
               </p>
             </div>
-            <div className="px-4 py-4 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--ink-muted)]" aria-hidden="true" />
+            <div className="border-r border-[var(--line)] px-5 py-3.5 sm:border-r-0 sm:py-4">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                Finished
+              </p>
+              <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
+                {closed.length}
+              </p>
+            </div>
+            <div className="px-5 py-3.5 sm:py-4">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
                 Activity
               </p>
-              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                {activity.length}
+              <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
+                {activityTotal}
               </p>
             </div>
           </div>
@@ -198,42 +198,33 @@ export default function HistoryPage() {
                             {monthLabel}
                           </div>
                         )}
-                        <div className="flex items-center justify-between gap-2 px-4 py-3.5 transition hover:bg-[var(--bg-hover)]">
-                          <button
-                            type="button"
-                            onClick={() => void openDetail(p)}
-                            className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-[14px] font-semibold text-[var(--ink)]">
-                                {p.title}
-                              </p>
-                              <p className="text-[12px] text-[var(--ink-muted)]">
-                                Paid {formatShortDate(p.payDate)}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
-                                {p.receivedAmount !== null
-                                  ? formatMoney(p.receivedAmount, currency)
-                                  : "None"}
-                              </span>
-                              <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
-                            </div>
-                          </button>
-                          {idx === 0 && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void reopen(p.id)}
-                              aria-label={`Reopen ${p.title}`}
-                              title="Reopen latest payday"
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--pastel-butter)] hover:text-[var(--pastel-butter-ink)]"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
-                            </button>
-                          )}
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void openDetail(p)}
+                          className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[var(--bg-hover)]"
+                        >
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-2 truncate text-[14px] font-semibold text-[var(--ink)]">
+                              <span className="truncate">{p.title}</span>
+                              {idx === 0 && (
+                                <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+                                  Latest
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[12px] text-[var(--ink-muted)]">
+                              Paid {formatShortDate(p.payDate)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
+                              {p.receivedAmount !== null
+                                ? formatMoney(p.receivedAmount, currency)
+                                : "None"}
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                          </div>
+                        </button>
                       </div>
                     );
                   })

@@ -28,6 +28,7 @@ export default function SettingsPage() {
     () => false,
   );
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -73,11 +74,13 @@ export default function SettingsPage() {
       api.get<Settings>("/api/v1/settings"),
       api.get<Holiday[]>("/api/v1/holidays"),
       api.get<Destination[]>("/api/v1/destinations"),
-    ]).then(([s, h, d]) => {
+      api.get<{ version?: string }>("/api/v1/health").catch(() => null),
+    ]).then(([s, h, d, health]) => {
       if (!alive) return;
       setSettings(s);
       setHolidays(h);
       setDestinations(d);
+      if (health?.version) setAppVersion(health.version);
     });
     return () => {
       alive = false;
@@ -441,66 +444,68 @@ export default function SettingsPage() {
       )}
 
       {/* Local Holidays */}
-      <section className="space-y-2.5">
-        <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
-          Local holidays{" "}
-          <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
-            {localHolidays.length}
-          </span>
-        </h2>
-        <div className="surface-card space-y-5 p-5">
-          <form onSubmit={addHoliday} className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="date"
-              required
-              value={holidayDate}
-              onChange={(e) => setHolidayDate(e.target.value)}
-              className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none sm:w-44"
-            />
-            <input
-              required
-              value={holidayName}
-              onChange={(e) => setHolidayName(e.target.value)}
-              placeholder="e.g. Quezon City Day"
-              className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none sm:flex-1"
-            />
-            <button
-              type="submit"
-              className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)]"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.2} />
-              Add
-            </button>
-          </form>
+      {rule?.includeLocalHolidays && (
+        <section className="space-y-2.5">
+          <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
+            Local holidays{" "}
+            <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
+              {localHolidays.length}
+            </span>
+          </h2>
+          <div className="surface-card space-y-5 p-5">
+            <form onSubmit={addHoliday} className="flex flex-col gap-3 sm:flex-row">
+              <input
+                type="date"
+                required
+                value={holidayDate}
+                onChange={(e) => setHolidayDate(e.target.value)}
+                className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none sm:w-44"
+              />
+              <input
+                required
+                value={holidayName}
+                onChange={(e) => setHolidayName(e.target.value)}
+                placeholder="e.g. Quezon City Day"
+                className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none sm:flex-1"
+              />
+              <button
+                type="submit"
+                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)]"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.2} />
+                Add
+              </button>
+            </form>
 
-          {localHolidays.length === 0 ? (
-            <p className="text-[13px] text-[var(--ink-muted)]">
-              No custom local holidays added. Official Philippine national holidays are automatic.
-            </p>
-          ) : (
-            <div className="divide-y divide-[var(--line)]">
-              {localHolidays.map((h) => (
-                <div key={h.id} className="flex items-center justify-between py-2.5">
-                  <div>
-                    <p className="text-[13px] font-semibold text-[var(--ink)]">{h.name}</p>
-                    <p className="tabular text-[12px] text-[var(--ink-muted)]">
-                      {formatShortDate(h.date)}
-                    </p>
+            {localHolidays.length === 0 ? (
+              <p className="text-[13px] text-[var(--ink-muted)]">
+                No custom local holidays added. Official Philippine national holidays are automatic.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--line)]">
+                {localHolidays.map((h) => (
+                  <div key={h.id} className="flex items-center justify-between py-2.5">
+                    <div>
+                      <p className="text-[13px] font-semibold text-[var(--ink)]">{h.name}</p>
+                      <p className="tabular text-[12px] text-[var(--ink-muted)]">
+                        {formatShortDate(h.date)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${h.name}`}
+                      onClick={() => void removeHoliday(h.id)}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${h.name}`}
-                    onClick={() => void removeHoliday(h.id)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Destinations manager */}
       <section className="space-y-2.5">
@@ -624,6 +629,12 @@ export default function SettingsPage() {
           Log out
         </button>
       </div>
+
+      {appVersion && (
+        <p className="tabular pb-2 text-center text-[12px] text-[var(--ink-muted)]">
+          Kinsena v{appVersion}
+        </p>
+      )}
 
       {toast && (
         <div className="surface-popover fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-semibold text-[var(--bg-canvas)] md:bottom-6">

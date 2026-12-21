@@ -44,6 +44,10 @@ export default function DefaultsPage() {
   const [installmentsCompleted, setInstallmentsCompleted] = useState("");
   const [perPayday, setPerPayday] = useState(false);
   const [iconKey, setIconKey] = useState("");
+  const [addingDest, setAddingDest] = useState(false);
+  const [newDestName, setNewDestName] = useState("");
+  const [newDestKind, setNewDestKind] = useState<"ACCOUNT" | "BILLER">("ACCOUNT");
+  const [creatingDest, setCreatingDest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -98,6 +102,8 @@ export default function DefaultsPage() {
     setInstallmentsCompleted(t.installmentsCompleted.toString());
     setPerPayday(t.installmentPerPayday);
     setIconKey(t.icon ?? "");
+    setAddingDest(false);
+    setNewDestName("");
   }
 
   function openAdd() {
@@ -467,20 +473,101 @@ export default function DefaultsPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Destination">
-            <Select
-              value={destId}
-              onChange={(e) => setDestId(e.target.value)}
-              className="text-[15px]"
-            >
-              <option value="">None</option>
-              {destinations.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <div className="block">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
+                Destination
+              </span>
+              {!addingDest && (
+                <button
+                  type="button"
+                  onClick={() => setAddingDest(true)}
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+                  New
+                </button>
+              )}
+            </div>
+            {destinations.length > 0 && !addingDest && (
+              <Select
+                value={destId}
+                onChange={(e) => setDestId(e.target.value)}
+                className="text-[15px]"
+              >
+                <option value="">None</option>
+                {destinations.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {(addingDest || destinations.length === 0) && (
+              <div className="space-y-2 rounded-[14px] bg-[var(--bg-subtle)]/70 p-3">
+                {destinations.length === 0 && !addingDest && (
+                  <p className="text-[12px] text-[var(--ink-muted)]">
+                    No destinations yet. Create one right here.
+                  </p>
+                )}
+                <input
+                  value={newDestName}
+                  onChange={(e) => setNewDestName(e.target.value)}
+                  placeholder="e.g. BDO Savings or Meralco"
+                  className="h-10 w-full rounded-[10px] bg-[var(--bg-surface)] px-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Select
+                      value={newDestKind}
+                      onChange={(e) => setNewDestKind(e.target.value as "ACCOUNT" | "BILLER")}
+                      className="h-10 text-[13px]"
+                    >
+                      <option value="ACCOUNT">Account</option>
+                      <option value="BILLER">Biller</option>
+                    </Select>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={creatingDest || !newDestName.trim()}
+                    onClick={async () => {
+                      const trimmed = newDestName.trim();
+                      if (!trimmed) return;
+                      setCreatingDest(true);
+                      try {
+                        const created = await api.post<Destination>("/api/v1/destinations", {
+                          name: trimmed,
+                          kind: newDestKind,
+                        });
+                        setDestinations((prev) => [...prev, created]);
+                        setDestId(created.id.toString());
+                        setNewDestName("");
+                        setAddingDest(false);
+                        showToast(`Added ${created.name}`);
+                      } finally {
+                        setCreatingDest(false);
+                      }
+                    }}
+                    className="h-10 shrink-0 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-45"
+                  >
+                    {creatingDest ? "Adding..." : "Add"}
+                  </button>
+                  {destinations.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingDest(false);
+                        setNewDestName("");
+                      }}
+                      className="h-10 shrink-0 rounded-full px-3 text-[13px] font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
           <IconPicker value={iconKey} onChange={setIconKey} />
         </form>
       </ResponsiveSheet>
