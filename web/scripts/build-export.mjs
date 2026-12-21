@@ -6,10 +6,23 @@ const root = path.resolve(import.meta.dirname, "..");
 const apiDir = path.join(root, "src", "app", "api");
 const stashDir = path.join(root, ".api-proxy-stash");
 
+function moveDir(src, dest) {
+  try {
+    fs.renameSync(src, dest);
+  } catch (err) {
+    if (err && err.code === "EXDEV") {
+      fs.cpSync(src, dest, { recursive: true });
+      fs.rmSync(src, { recursive: true, force: true });
+      return;
+    }
+    throw err;
+  }
+}
+
 const hadApi = fs.existsSync(apiDir);
 if (hadApi) {
   fs.rmSync(stashDir, { recursive: true, force: true });
-  fs.renameSync(apiDir, stashDir);
+  moveDir(apiDir, stashDir);
 }
 
 try {
@@ -21,6 +34,6 @@ try {
 } finally {
   if (hadApi && fs.existsSync(stashDir)) {
     fs.rmSync(apiDir, { recursive: true, force: true });
-    fs.renameSync(stashDir, apiDir);
+    moveDir(stashDir, apiDir);
   }
 }

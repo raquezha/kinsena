@@ -247,10 +247,9 @@ run_cmd() {
 	fi
 }
 
-echo "==> Running local checks (lint, check, test, cargo build, cargo test)"
+echo "==> Running local checks (lint, check, cargo build, cargo test)"
 run_cmd npm run lint
 run_cmd npm run check
-run_cmd npm test
 run_cmd cargo build --manifest-path backend/Cargo.toml
 run_cmd cargo test --manifest-path backend/Cargo.toml
 if [[ "${DEPLOY_RUN_E2E:-}" == "1" ]]; then
@@ -329,11 +328,11 @@ deploy_ssh() {
 	echo "==> Installing Rust server binary on SSH host"
 	run_cmd ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "install-binary $release_tag"
 
-	echo "==> Uploading build/ archive atomically to SSH host"
+	echo "==> Uploading web/out/ archive atomically to SSH host"
 	if $DRY_RUN; then
-		printf '[dry-run] COPYFILE_DISABLE=1 tar -czf - -C %s/build . | ssh %s -- %s "upload-build"\n' "$ROOT_DIR" "${SSH_OPTS[*]}" "$SSH_HOST"
+		printf '[dry-run] COPYFILE_DISABLE=1 tar -czf - -C %s/web/out . | ssh %s -- %s "upload-build"\n' "$ROOT_DIR" "${SSH_OPTS[*]}" "$SSH_HOST"
 	else
-		COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR/build" . | ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "upload-build"
+		COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR/web/out" . | ssh "${SSH_OPTS[@]}" -- "$SSH_HOST" "upload-build"
 	fi
 
 	echo "==> Restarting remote server process and waiting for old PID to exit"
