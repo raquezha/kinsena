@@ -107,6 +107,8 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--ink);
+    overscroll-behavior-y: none;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -123,6 +125,23 @@
   button,
   a {
     outline-color: var(--ink);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  nav,
+  button {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 }
 
@@ -134,29 +153,31 @@
   font-variant-numeric: tabular-nums;
 }
 
-.surface-card {
-  background: var(--bg-surface);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
+@layer components {
+  .surface-card {
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
 
-.surface-popover {
-  background: var(--bg-surface);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-popover);
-}
+  .surface-popover {
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-popover);
+  }
 
-.surface-dock {
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-dock);
-}
+  .surface-dock {
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-dock);
+  }
 
-.surface-inset {
-  background: var(--bg-subtle);
-  border-radius: var(--radius-inner);
+  .surface-inset {
+    background: var(--bg-subtle);
+    border-radius: var(--radius-inner);
+  }
 }
 
 /* Whisper-quiet corner ripple arc masked to upper-right so it never crosses text */

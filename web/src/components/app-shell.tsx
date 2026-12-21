@@ -188,7 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={href}
               href={href}
               className={cn(
-                "relative flex flex-col items-center justify-center rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-colors",
+                "relative flex flex-col items-center justify-center rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95",
                 active ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]",
               )}
             >
@@ -227,7 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={href}
               href={href}
               className={cn(
-                "relative flex flex-col items-center justify-center rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-colors",
+                "relative flex flex-col items-center justify-center rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95",
                 active ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]",
               )}
             >

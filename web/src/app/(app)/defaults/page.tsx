@@ -573,7 +573,7 @@ export default function DefaultsPage() {
       </ResponsiveSheet>
 
       {toast && (
-        <div className="surface-popover fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-medium text-[var(--accent-ink)] md:bottom-6">
+        <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-semibold text-[var(--bg-canvas)] shadow-[var(--shadow-popover)] md:bottom-6">
           {toast}
         </div>
       )}
