@@ -180,6 +180,8 @@ pub struct AddIncomeInput {
 pub struct UpdateIncomeBreakdownInput {
 	pub gross_amount: Option<String>,
 	pub breakdown: Option<Vec<PayslipLine>>,
+	pub amount: Option<String>,
+	pub received_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

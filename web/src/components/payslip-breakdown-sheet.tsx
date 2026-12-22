@@ -62,6 +62,8 @@ export function PayslipBreakdownSheet({
     [income],
   );
   const [draftLines, setDraftLines] = useState<DraftLine[]>(initialLines);
+  const [payDate, setPayDate] = useState(income?.receivedAt ?? "");
+  const [syncNet, setSyncNet] = useState(false);
   const [nextId, setNextId] = useState(initialLines.length + 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +125,12 @@ export function PayslipBreakdownSheet({
         {
           grossAmount: totals.gross > 0 ? (totals.gross / 100).toFixed(2) : "",
           breakdown: totals.validLines,
+          amount:
+            syncNet && totals.computedNet > 0
+              ? (totals.computedNet / 100).toFixed(2)
+              : undefined,
+          receivedAt:
+            payDate && payDate !== income.receivedAt ? payDate : undefined,
         },
       );
       onSaved(updated);
@@ -148,6 +156,18 @@ export function PayslipBreakdownSheet({
       }
     >
       <form onSubmit={handleSave} className="space-y-4">
+        <label className="block space-y-1.5">
+          <span className="text-[12px] font-medium text-[var(--ink-secondary)]">
+            Pay date
+          </span>
+          <input
+            type="date"
+            value={payDate}
+            onChange={(e) => setPayDate(e.target.value)}
+            className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13.5px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+          />
+        </label>
+
         <div className="flex flex-wrap gap-2">
           {QUICK_CHIPS.filter(
             (chip) =>
@@ -245,18 +265,23 @@ export function PayslipBreakdownSheet({
               </strong>
             </span>
             {(() => {
-              const diff = totals.computedNet - income.amount;
+              const targetNet = syncNet ? totals.computedNet : income.amount;
+              const diff = totals.computedNet - targetNet;
               if (diff === 0) {
                 return (
                   <span className="rounded-full bg-[var(--positive-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--positive)]">
-                    Matches net
+                    {syncNet ? "Will update net" : "Matches net"}
                   </span>
                 );
               }
               return (
-                <span className="tabular rounded-full bg-[var(--pastel-butter)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--pastel-butter-ink)]">
-                  Off by {formatMoney(Math.abs(diff), currency)}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setSyncNet(true)}
+                  className="tabular rounded-full bg-[var(--pastel-butter)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--pastel-butter-ink)] transition hover:opacity-90"
+                >
+                  Off by {formatMoney(Math.abs(diff), currency)} · Use net
+                </button>
               );
             })()}
           </div>

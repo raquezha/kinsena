@@ -879,7 +879,13 @@ export default function HistoryPage() {
         onClose={() => setEditingIncome(null)}
         onSaved={(updated) => {
           setDetail(updated);
+          setSelected(updated.payday);
           setClosedDetails((prev) => ({ ...prev, [updated.payday.id]: updated }));
+          setClosed((prev) =>
+            prev
+              .map((p) => (p.id === updated.payday.id ? updated.payday : p))
+              .sort((a, b) => b.payDate.localeCompare(a.payDate) || b.id - a.id),
+          );
         }}
       />
     </div>

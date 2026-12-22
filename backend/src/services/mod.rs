@@ -1617,9 +1617,28 @@ pub fn update_income_breakdown(
         None => None,
     };
 
-    // Allowed on finished paydays because it only updates payslip metadata, never routed amounts or totals.
+    let new_amount = match input.amount.as_deref() {
+        Some(raw) if !raw.trim().is_empty() => {
+            let parsed = parse_amount(Some(raw)).map_err(AppError::bad_request)?;
+            if parsed.cents <= 0 {
+                return Err(AppError::bad_request("Amount must be greater than zero"));
+            }
+            Some(parsed.cents)
+        }
+        _ => None,
+    };
+    let new_received_at = match input.received_at.as_deref() {
+        Some(raw) if !raw.trim().is_empty() => {
+            parse_iso_date(raw).map_err(AppError::bad_request)?;
+            Some(raw.trim().to_string())
+        }
+        _ => None,
+    };
+
+    // Allowed on finished paydays for metadata corrections (breakdown, date, or net sync).
     db.with_conn(|conn| {
-		let changed = conn
+		let tx = conn.transaction().map_err(|e| e.to_string())?;
+		let changed = tx
 			.execute(
 				"UPDATE payday_incomes SET gross_amount = ?1, breakdown_json = ?2 WHERE id = ?3 AND payday_id = ?4",
 				params![gross_amount, breakdown_json, income_id, payday_id],
@@ -1628,6 +1647,45 @@ pub fn update_income_breakdown(
 		if changed == 0 {
 			return Err("NOT_FOUND".to_string());
 		}
+		if let Some(cents) = new_amount {
+			tx.execute(
+				"UPDATE payday_incomes SET amount = ?1 WHERE id = ?2 AND payday_id = ?3",
+				params![cents, income_id, payday_id],
+			)
+			.map_err(|e| e.to_string())?;
+			tx.execute(
+				"UPDATE paydays SET received_amount = (SELECT COALESCE(SUM(amount), 0) FROM payday_incomes WHERE payday_id = ?1) WHERE id = ?1",
+				[payday_id],
+			)
+			.map_err(|e| e.to_string())?;
+		}
+		if let Some(ref date) = new_received_at {
+			tx.execute(
+				"UPDATE payday_incomes SET received_at = ?1 WHERE id = ?2 AND payday_id = ?3",
+				params![date, income_id, payday_id],
+			)
+			.map_err(|e| e.to_string())?;
+			tx.execute(
+				"UPDATE paydays SET received_at = (SELECT MIN(received_at) FROM payday_incomes WHERE payday_id = ?1) WHERE id = ?1",
+				[payday_id],
+			)
+			.map_err(|e| e.to_string())?;
+			let item_count: i64 = tx
+				.query_row(
+					"SELECT COUNT(*) FROM route_items WHERE payday_id = ?1",
+					[payday_id],
+					|r| r.get(0),
+				)
+				.map_err(|e| e.to_string())?;
+			if item_count == 0 {
+				tx.execute(
+					"UPDATE paydays SET pay_date = ?1, scheduled_date = ?1 WHERE id = ?2",
+					params![date, payday_id],
+				)
+				.map_err(|e| e.to_string())?;
+			}
+		}
+		tx.commit().map_err(|e| e.to_string())?;
 		Ok(())
 	})
 	.map_err(|e| {
