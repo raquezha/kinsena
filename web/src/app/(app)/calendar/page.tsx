@@ -224,34 +224,71 @@ export default function CalendarPage() {
         </div>
       ) : (
         <>
-          <div className="surface-card grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden">
-            <div className="px-4 py-4 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
-                Paydays
-              </p>
-              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                {slots.length}
-              </p>
+          <div className="surface-card overflow-hidden">
+            <div className="grid grid-cols-3 divide-x divide-[var(--line)]">
+              <div className="px-4 py-4 sm:px-5">
+                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
+                  Paydays
+                </p>
+                <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                  {slots.length}
+                </p>
+              </div>
+              <div className="px-4 py-4 sm:px-5">
+                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                  Shifted
+                </p>
+                <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                  {shiftedCount}
+                </p>
+              </div>
+              <div className="px-4 py-4 sm:px-5">
+                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                  Holidays
+                </p>
+                <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                  {yearHolidays.length}
+                </p>
+              </div>
             </div>
-            <div className="px-4 py-4 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
-                Shifted
-              </p>
-              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                {shiftedCount}
-              </p>
-            </div>
-            <div className="px-4 py-4 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
-                Holidays
-              </p>
-              <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                {yearHolidays.length}
-              </p>
-            </div>
+
+            {slots.length > 0 && (
+              <div className="border-t border-[var(--line)] px-4 py-3 sm:px-5">
+                <div className="flex items-center gap-1" aria-label={`${year} payday timeline`}>
+                  {slots.map((slot) => {
+                    const isOpen = slot.paydayId !== null && openIds.has(slot.paydayId);
+                    const detail = slot.paydayId !== null ? detailsById[slot.paydayId] : undefined;
+                    const colorClass = slot.locked
+                      ? "bg-[var(--positive-bar)]"
+                      : isOpen
+                        ? "bg-[var(--accent)]"
+                        : slot.shifted
+                          ? "bg-[var(--warning)]"
+                          : "bg-[var(--bg-hover)]";
+                    const title = `${formatWeekdayDate(slot.payDate)}${slot.locked ? " · Finished" : isOpen ? " · Open" : slot.shifted ? " · Shifted" : ""}`;
+                    return detail ? (
+                      <button
+                        key={slot.payDate}
+                        type="button"
+                        title={title}
+                        aria-label={title}
+                        onClick={() => setSelectedDetail(detail)}
+                        className={`h-2.5 flex-1 rounded-full transition-opacity hover:opacity-80 ${colorClass}`}
+                      />
+                    ) : (
+                      <span
+                        key={slot.payDate}
+                        title={title}
+                        className={`h-2.5 flex-1 rounded-full ${colorClass}`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">

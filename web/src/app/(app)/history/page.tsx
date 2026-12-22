@@ -1,12 +1,41 @@
 "use client";
 
 import { ChevronRight, RotateCcw } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
+import {
+  AccountsVsBillersCard,
+  AllocationChart,
+  BillVolatilityChart,
+  buildAllocationSegments,
+  CashFlowForecastCard,
+  CutoffCompareCard,
+  DecisionHabitsCard,
+  DestinationRankingChart,
+  DivergingVarianceChart,
+  ExpectedVarianceCard,
+  FreeRateChart,
+  IncomeMixCard,
+  InstallmentProgressCard,
+  MonthlyTotalsCard,
+  PaydayTrendChart,
+  PayoffTimelineCard,
+  RecurringVsOneOffCard,
+  UpcomingReliefCard,
+  type PaydayChartPoint,
+} from "@/components/history-charts";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
-import type { ActivityEvent, Payday, PaydayDetail, Settings } from "@/lib/types";
+import type {
+  ActivityEvent,
+  Destination,
+  Payday,
+  PaydayDetail,
+  Settings,
+  TemplateItem,
+} from "@/lib/types";
 import { useBrandIcons } from "@/lib/use-brand-icons";
 import { useLiveSync } from "@/lib/use-live-sync";
 
@@ -39,9 +68,15 @@ function decisionLabel(decision: string): string {
 
 export default function HistoryPage() {
   const [closed, setClosed] = useState<Payday[]>([]);
+  const [closedDetails, setClosedDetails] = useState<Record<number, PaydayDetail>>({});
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [activityTotal, setActivityTotal] = useState(0);
   const [currency, setCurrency] = useState("PHP");
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [tab, setTab] = useState<"overview" | "insights">("overview");
+  const [insightGroup, setInsightGroup] = useState<"all" | "trends" | "spending" | "income" | "goals">("trends");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -49,21 +84,47 @@ export default function HistoryPage() {
   const [detail, setDetail] = useState<PaydayDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
+  const fetchDetailsMap = useCallback(async (paydays: Payday[]) => {
+    const recent = paydays.slice(0, 12);
+    const entries = await Promise.all(
+      recent.map(async (p) => {
+        try {
+          const d = await api.get<PaydayDetail>(`/api/v1/paydays/${p.id}`);
+          return [p.id, d] as const;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const map: Record<number, PaydayDetail> = {};
+    for (const entry of entries) {
+      if (entry) map[entry[0]] = entry[1];
+    }
+    return map;
+  }, []);
+
   const load = useCallback(async () => {
     try {
-      const [p, a, s] = await Promise.all([
+      const [p, a, s, d, t] = await Promise.all([
         api.get<Payday[]>("/api/v1/paydays?closed=true"),
         api.get<ActivityEvent[]>("/api/v1/activity"),
         api.get<Settings>("/api/v1/settings"),
+        api.get<Destination[]>("/api/v1/destinations"),
+        api.get<TemplateItem[]>("/api/v1/defaults"),
       ]);
       setClosed(p);
       setActivityTotal(a.length);
       setActivity(a.slice(0, 40));
       setCurrency(s.currency);
+      setSettings(s);
+      setDestinations(d);
+      setTemplates(t);
+      const map = await fetchDetailsMap(p);
+      setClosedDetails(map);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchDetailsMap]);
 
   useEffect(() => {
     let alive = true;
@@ -71,13 +132,20 @@ export default function HistoryPage() {
       api.get<Payday[]>("/api/v1/paydays?closed=true"),
       api.get<ActivityEvent[]>("/api/v1/activity"),
       api.get<Settings>("/api/v1/settings"),
+      api.get<Destination[]>("/api/v1/destinations"),
+      api.get<TemplateItem[]>("/api/v1/defaults"),
     ])
-      .then(([p, a, s]) => {
+      .then(async ([p, a, s, d, t]) => {
         if (!alive) return;
         setClosed(p);
         setActivityTotal(a.length);
         setActivity(a.slice(0, 40));
         setCurrency(s.currency);
+        setSettings(s);
+        setDestinations(d);
+        setTemplates(t);
+        const map = await fetchDetailsMap(p);
+        if (alive) setClosedDetails(map);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -85,7 +153,7 @@ export default function HistoryPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [fetchDetailsMap]);
 
   useLiveSync(() => void load());
 
@@ -100,13 +168,62 @@ export default function HistoryPage() {
     [closed],
   );
 
+  const chartPoints = useMemo<PaydayChartPoint[]>(() => {
+    return closed.slice(0, 12).map((p) => {
+      const d = closedDetails[p.id];
+      const received = d
+        ? d.incomes.reduce((s, i) => s + i.amount, 0) || p.receivedAmount || 0
+        : p.receivedAmount || 0;
+      const routed = d
+        ? d.items
+            .filter((i) => i.decision !== "SKIPPED")
+            .reduce((s, i) => s + i.chosenAmount, 0)
+        : 0;
+      const free = Math.max(0, received - routed);
+      const dt = new Date(`${p.payDate.slice(0, 10)}T00:00:00`);
+      const label = Number.isNaN(dt.getTime())
+        ? p.payDate.slice(5)
+        : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      return { payday: p, received, routed, free, label };
+    });
+  }, [closed, closedDetails]);
+
+  const allocationDetails = useMemo(
+    () =>
+      chartPoints
+        .map((pt) => closedDetails[pt.payday.id])
+        .filter((d): d is PaydayDetail => Boolean(d)),
+    [chartPoints, closedDetails],
+  );
+
+  const allocationSegments = useMemo(() => {
+    const received = chartPoints.reduce((s, pt) => s + pt.received, 0);
+    return buildAllocationSegments(allocationDetails, received, 4);
+  }, [chartPoints, allocationDetails]);
+
+  const detailSegments = useMemo(() => {
+    if (!detail) return [];
+    const received =
+      detail.incomes.reduce((s, i) => s + i.amount, 0) ||
+      detail.payday.receivedAmount ||
+      0;
+    return buildAllocationSegments([detail], received, 4);
+  }, [detail]);
+
   async function openDetail(payday: Payday) {
     setSelected(payday);
+    const cached = closedDetails[payday.id];
+    if (cached) {
+      setDetail(cached);
+      setDetailLoading(false);
+      return;
+    }
     setDetail(null);
     setDetailLoading(true);
     try {
       const d = await api.get<PaydayDetail>(`/api/v1/paydays/${payday.id}`);
       setDetail(d);
+      setClosedDetails((prev) => ({ ...prev, [payday.id]: d }));
     } finally {
       setDetailLoading(false);
     }
@@ -128,13 +245,48 @@ export default function HistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
-          History
-        </h1>
-        <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
-          Finished paydays and recent routing activity.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
+            History
+          </h1>
+          <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
+            {tab === "overview"
+              ? "Finished paydays and recent routing activity."
+              : "Trends, destinations, and installment payoff progress."}
+          </p>
+        </div>
+
+        <div className="surface-card relative inline-flex rounded-full p-1">
+          {([
+            { id: "overview", label: "Overview" },
+            { id: "insights", label: "Insights" },
+          ] as const).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setTab(item.id)}
+                className={`relative rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  active
+                    ? "text-[var(--accent-ink)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="history-tab-pill"
+                    transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {loading ? (
@@ -168,7 +320,184 @@ export default function HistoryPage() {
             </div>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+          <AnimatePresence mode="wait">
+            {tab === "insights" ? (
+              <motion.div
+                key="insights"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-5"
+              >
+                {chartPoints.length === 0 && templates.every((t) => (t.installmentCount ?? 0) === 0) ? (
+                  <div className="surface-card px-5 py-10 text-center text-[14px] text-[var(--ink-muted)]">
+                    Finish a payday or add an installment template to unlock charts.
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      {(
+                        [
+                          { id: "trends", label: "Trends" },
+                          { id: "spending", label: "Spending" },
+                          { id: "income", label: "Income" },
+                          { id: "goals", label: "Goals" },
+                          { id: "all", label: "All" },
+                        ] as const
+                      ).map((g) => {
+                        const active = insightGroup === g.id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setInsightGroup(g.id)}
+                            className={`relative shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                              active
+                                ? "text-[var(--accent-ink)]"
+                                : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)] hover:text-[var(--ink)]"
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="insight-group-pill"
+                                transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                                className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                              />
+                            )}
+                            <span className="relative z-10">{g.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={insightGroup}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="space-y-5"
+                      >
+                        {(insightGroup === "all" || insightGroup === "trends") && (
+                          <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+                            <PaydayTrendChart
+                              points={chartPoints}
+                              currency={currency}
+                              onSelect={(p) => void openDetail(p)}
+                            />
+                            <FreeRateChart points={chartPoints} currency={currency} />
+                          </div>
+                        )}
+
+                        {insightGroup === "trends" && (
+                          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
+                            <DivergingVarianceChart points={chartPoints} currency={currency} />
+                            <ExpectedVarianceCard points={chartPoints} currency={currency} />
+                          </div>
+                        )}
+
+                        {insightGroup === "all" && (
+                          <div className="grid gap-5 md:grid-cols-2">
+                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
+                            <DivergingVarianceChart points={chartPoints} currency={currency} />
+                          </div>
+                        )}
+
+                        {(insightGroup === "all" || insightGroup === "income") && (
+                          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                            <CutoffCompareCard points={chartPoints} currency={currency} />
+                            <IncomeMixCard details={allocationDetails} currency={currency} />
+                            {insightGroup === "all" && (
+                              <UpcomingReliefCard templates={templates} currency={currency} />
+                            )}
+                          </div>
+                        )}
+
+                        {(insightGroup === "all" || insightGroup === "spending") && (
+                          <>
+                            <div className="grid gap-5 lg:grid-cols-2">
+                              <AllocationChart
+                                segments={allocationSegments}
+                                currency={currency}
+                                title="Where money went"
+                                subtitle={`Latest ${chartPoints.length} ${chartPoints.length === 1 ? "payday" : "paydays"}`}
+                              />
+                              <DestinationRankingChart
+                                details={allocationDetails}
+                                destinations={destinations}
+                                currency={currency}
+                              />
+                            </div>
+                            <BillVolatilityChart details={allocationDetails} currency={currency} />
+                            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                              <AccountsVsBillersCard
+                                details={allocationDetails}
+                                destinations={destinations}
+                                currency={currency}
+                              />
+                              <RecurringVsOneOffCard
+                                details={allocationDetails}
+                                currency={currency}
+                              />
+                              <DecisionHabitsCard details={allocationDetails} />
+                              {insightGroup === "all" && (
+                                <ExpectedVarianceCard points={chartPoints} currency={currency} />
+                              )}
+                            </div>
+                          </>
+                        )}
+
+                        {insightGroup === "goals" && (
+                          <div className="grid gap-5 md:grid-cols-2">
+                            <CashFlowForecastCard
+                              points={chartPoints}
+                              details={allocationDetails}
+                              templates={templates}
+                              settings={settings}
+                              currency={currency}
+                            />
+                            <UpcomingReliefCard templates={templates} currency={currency} />
+                          </div>
+                        )}
+
+                        {(insightGroup === "all" || insightGroup === "goals") && (
+                          <div className="grid gap-5 lg:grid-cols-2">
+                            <PayoffTimelineCard templates={templates} currency={currency} />
+                            <InstallmentProgressCard
+                              templates={templates}
+                              currency={currency}
+                            />
+                          </div>
+                        )}
+
+                        {insightGroup === "all" && (
+                          <CashFlowForecastCard
+                            points={chartPoints}
+                            details={allocationDetails}
+                            templates={templates}
+                            settings={settings}
+                            currency={currency}
+                          />
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
+                  </>
+                )}
+              </motion.div>
+            ) : (
+              <motion.div
+                key="overview"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-6"
+              >
+                <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
             <section className="space-y-3">
               <h2 className="px-1 text-[15px] font-semibold text-[var(--ink)]">
                 Finished paydays
@@ -260,7 +589,10 @@ export default function HistoryPage() {
                 )}
               </div>
             </section>
-          </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </>
       )}
 
@@ -310,6 +642,15 @@ export default function HistoryPage() {
                 </p>
               </div>
             </div>
+
+            {detailSegments.length > 0 && (
+              <AllocationChart
+                segments={detailSegments}
+                currency={currency}
+                title="Breakdown"
+                compact
+              />
+            )}
 
             {detail.incomes.length > 0 && (
               <div className="space-y-2">

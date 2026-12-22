@@ -12,7 +12,9 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { AnimatePresence, Reorder, motion, useDragControls } from "motion/react";
 import Link from "next/link";
@@ -79,6 +81,9 @@ export default function ActivePage() {
   const [moneySource, setMoneySource] = useState<"SALARY" | "OTHER">("SALARY");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [syncOffline, setSyncOffline] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -115,12 +120,25 @@ export default function ActivePage() {
     void loadAll();
   }, [loadAll]);
 
-  useLiveSync(() => {
-    void loadAll(selectedId);
-  });
+  useLiveSync(
+    () => {
+      void loadAll(selectedId);
+    },
+    useCallback((status: "online" | "offline") => setSyncOffline(status === "offline"), []),
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (e.key === "Escape" && searchQuery && document.activeElement === searchInputRef.current) {
+        setSearchQuery("");
+        searchInputRef.current?.blur();
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -130,7 +148,10 @@ export default function ActivePage() {
         return;
       }
       const key = e.key.toLowerCase();
-      if (key === "n") {
+      if (key === "/") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (key === "n") {
         e.preventDefault();
         setAddOpen(true);
       } else if (key === "m") {
@@ -144,7 +165,7 @@ export default function ActivePage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loadAll, selectedId, showToast]);
+  }, [loadAll, selectedId, showToast, searchQuery]);
 
   const latestOrderRef = useRef<number[]>([]);
   const brandNames = useMemo(
@@ -169,9 +190,13 @@ export default function ActivePage() {
   }
 
   async function toggleDone(item: RouteItem) {
-    await api.post(`/api/v1/items/${item.id}/toggle-done`);
-    await loadAll(selectedId);
-    showToast(item.isDone ? `Unmarked ${item.name}` : `Routed ${item.name}`);
+    try {
+      await api.post(`/api/v1/items/${item.id}/toggle-done`);
+      await loadAll(selectedId);
+      showToast(item.isDone ? `Unmarked ${item.name}` : `Routed ${item.name}`);
+    } catch {
+      showToast(`Couldn't save ${item.name}. Try again.`);
+    }
   }
 
   function openItemSheet(item: RouteItem, amountSeed?: number) {
@@ -386,10 +411,7 @@ export default function ActivePage() {
     (sum, i) => sum + (i.decision !== "PENDING" && i.chosenAmount > 0 ? i.chosenAmount : i.fullAmount),
     0,
   );
-  const leftToRoute = moneyIn - routed;
   const freeAfterPlanned = moneyIn - planned;
-  const totalCount = openItems.length + doneItems.length;
-  const progressPct = totalCount === 0 ? 0 : Math.round((doneItems.length / totalCount) * 100);
 
   const masked = (value: number) => (hideMoney ? "••••••" : formatMoney(value, currency));
   const splitMoney = (value: number) => {
@@ -399,7 +421,7 @@ export default function ActivePage() {
     if (!match) return { symbol: "", whole: full, cents: "" };
     return { symbol: match[1] ?? "", whole: match[2] ?? full, cents: match[3] ?? "" };
   };
-  const balanceParts = splitMoney(leftToRoute);
+  const freeParts = splitMoney(Math.abs(freeAfterPlanned));
 
   if (loading) {
     return (
@@ -489,280 +511,383 @@ export default function ActivePage() {
 
       {detail && (
         <>
-          {/* SIGNATURE DEEP FOREST HERO MATCHING 15/30 ICON */}
-          <section className="hero-forest overflow-hidden p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--hero-muted)]">
-                      Left to route
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setHideMoney((h) => !h)}
-                      aria-label={hideMoney ? "Show amounts" : "Hide amounts"}
-                      className="rounded-full p-1 text-[var(--hero-muted)] transition-colors hover:text-[var(--hero-ink)]"
-                    >
-                      {hideMoney ? (
-                        <Eye className="h-3.5 w-3.5" strokeWidth={2} />
-                      ) : (
-                        <EyeOff className="h-3.5 w-3.5" strokeWidth={2} />
-                      )}
-                    </button>
-                  </div>
+          {/* Mobile payday switcher lives outside the card so nav and status stay separate */}
+          <div className="flex items-center justify-between gap-2 md:hidden">
+            <div className="surface-card inline-flex items-center gap-1 rounded-full p-1">
+              {paydays.map((p) => {
+                const active = p.id === selectedId;
+                return (
                   <button
+                    key={p.id}
                     type="button"
-                    onClick={() => {
-                      setCycleNote(detail.payday.note ?? "");
-                      setCycleExpected(formatCentsInput(detail.payday.expectedAmount));
-                      setCycleSheetOpen(true);
-                    }}
-                    aria-label="Edit payday details"
-                    title="Edit payday note or expected amount"
-                    className="flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--hero-ink)]/90 ring-1 ring-[var(--hero-line)] transition-opacity hover:opacity-80"
+                    onClick={() => void selectPayday(p.id)}
+                    className={cn(
+                      "rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
+                      active
+                        ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink)]",
+                    )}
                   >
-                    <span>Arrives {formatShortDate(detail.payday.payDate)}</span>
-                    <Pencil className="h-2.5 w-2.5 opacity-70" />
+                    {p.title.replace(/\s+payday$/i, "")}
                   </button>
-                </div>
-
-                <p className="font-display tabular mt-2 flex items-baseline leading-none font-bold tracking-[-0.035em] text-[var(--hero-ink)]">
-                  {balanceParts.symbol && (
-                    <span className="mr-1 text-[24px] font-semibold text-[var(--brand-mint)] sm:text-[30px]">
-                      {balanceParts.symbol}
-                    </span>
-                  )}
-                  <span className="text-[44px] sm:text-[52px]">{balanceParts.whole}</span>
-                  {balanceParts.cents && (
-                    <span className="text-[22px] font-semibold opacity-45 sm:text-[26px]">
-                      {balanceParts.cents}
-                    </span>
-                  )}
-                </p>
-
-                {detail.payday.note && (
-                  <p className="mt-2 truncate text-[12px] font-medium text-[var(--hero-muted)]">
-                    {detail.payday.note}
-                  </p>
-                )}
-
-                <div className="mt-3.5 flex items-center gap-2 md:hidden">
-                  <div className="inline-flex items-center gap-1 rounded-full bg-white/10 p-0.5 ring-1 ring-[var(--hero-line)]">
-                    {paydays.map((p) => {
-                      const active = p.id === selectedId;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => void selectPayday(p.id)}
-                          className={cn(
-                            "rounded-full px-3 py-1 text-[12px] font-semibold transition-colors",
-                            active
-                              ? "bg-[var(--brand-mint)] text-[var(--brand-accent-ink)]"
-                              : "opacity-75 hover:opacity-100",
-                          )}
-                        >
-                          {p.title.replace(/\s+payday$/i, "")}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const d = new Date();
-                        setOtherDate(
-                          `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-                        );
-                        setOtherPaydayOpen(true);
-                      }}
-                      aria-label="New off-cycle payday"
-                      title="Add off-cycle payday"
-                      className="flex h-6 w-6 items-center justify-center rounded-full opacity-75 transition-opacity hover:opacity-100"
-                    >
-                      <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Compact 3-metric strip with tactile Money in action */}
-            <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-[var(--hero-line)] pt-4">
+                );
+              })}
               <button
                 type="button"
-                onClick={() => setMoneyInOpen(true)}
-                className="group -m-1.5 rounded-[14px] bg-white/8 p-2 text-left ring-1 ring-[var(--hero-line)] transition-colors hover:bg-white/14"
+                onClick={() => {
+                  const d = new Date();
+                  setOtherDate(
+                    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+                  );
+                  setOtherPaydayOpen(true);
+                }}
+                aria-label="New off-cycle payday"
+                title="Add off-cycle payday"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
               >
-                <span className="flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--brand-mint)]">
-                  Money in
-                  <Plus className="h-3 w-3" strokeWidth={2.6} />
-                </span>
-                <p className="tabular mt-0.5 truncate text-[14px] font-bold text-[var(--hero-ink)] sm:text-[16px]">
-                  {masked(moneyIn)}
-                </p>
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
               </button>
-
-              <div className="min-w-0 py-0.5 pl-1">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--hero-muted)]">
-                  Routed
-                </p>
-                <p className="tabular mt-0.5 truncate text-[14px] font-bold text-[var(--hero-ink)] sm:text-[16px]">
-                  {masked(routed)}
-                </p>
-              </div>
-
-              <div className="min-w-0 py-0.5">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--hero-muted)]">
-                  Planned
-                </p>
-                <p className="tabular mt-0.5 truncate text-[14px] font-bold text-[var(--hero-ink)] sm:text-[16px]">
-                  {masked(planned)}
-                </p>
-              </div>
             </div>
+          </div>
 
-            {/* Luminous mint progress bar */}
-            <div className="mt-4 space-y-1.5">
-              <div className="h-2 overflow-hidden rounded-full bg-white/12">
-                <motion.div
-                  className="h-full rounded-full bg-[var(--brand-mint)]"
-                  initial={false}
-                  animate={{ width: `${progressPct}%` }}
-                  transition={{ type: "spring", stiffness: 260, damping: 28 }}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium">
-                <span className="tabular text-[var(--hero-muted)]">
-                  {doneItems.length} of {totalCount} routed · {progressPct}%
-                </span>
-                <span
-                  className={cn(
-                    "tabular font-semibold",
-                    freeAfterPlanned >= 0 ? "text-[var(--brand-mint)]" : "text-[#fca5a5]",
+          {/* Self-explanatory calm hero: every label matches one segment of the bar */}
+          <section className="surface-card p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                    {freeAfterPlanned >= 0 ? "Left after bills" : "Short of bills"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setHideMoney((h) => !h)}
+                    aria-label={hideMoney ? "Show amounts" : "Hide amounts"}
+                    className="-my-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  >
+                    {hideMoney ? (
+                      <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5" strokeWidth={2} />
+                    )}
+                  </button>
+                </div>
+                <p className="font-display tabular mt-1 flex items-baseline leading-none font-bold tracking-[-0.035em] text-[var(--ink)]">
+                  {freeParts.symbol && (
+                    <span className="mr-0.5 text-[22px] font-semibold text-[var(--ink-muted)] sm:text-[26px]">
+                      {freeParts.symbol}
+                    </span>
                   )}
-                >
-                  {freeAfterPlanned >= 0
-                    ? `${masked(freeAfterPlanned)} free`
-                    : `${masked(Math.abs(freeAfterPlanned))} short`}
-                </span>
+                  <span className="text-[38px] sm:text-[44px]">{freeParts.whole}</span>
+                  {freeParts.cents && (
+                    <span className="text-[19px] font-semibold text-[var(--ink-muted)] opacity-55 sm:text-[22px]">
+                      {freeParts.cents}
+                    </span>
+                  )}
+                </p>
+                <p className="tabular mt-1.5 truncate text-[12px] text-[var(--ink-muted)]">
+                  {masked(moneyIn)} in · {masked(routed + remainingToRoute)} bills
+                </p>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCycleNote(detail.payday.note ?? "");
+                  setCycleExpected(formatCentsInput(detail.payday.expectedAmount));
+                  setCycleSheetOpen(true);
+                }}
+                aria-label="Edit payday details"
+                title="Edit payday note or expected amount"
+                className="-mr-2 -mt-1 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-right text-[12px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                <span>Arrives {formatShortDate(detail.payday.payDate)}</span>
+                <Pencil className="h-3 w-3 opacity-70" />
+              </button>
             </div>
+
+            {/* 3-part paycheck bar with 1-to-1 matching labels */}
+            {(() => {
+              const barTotal = Math.max(moneyIn, routed + remainingToRoute, 1);
+              const paidPct = Math.round((routed / barTotal) * 100);
+              const unpaidPct = Math.round((remainingToRoute / barTotal) * 100);
+              const freePct = Math.max(0, 100 - paidPct - unpaidPct);
+              const shortMoney = (v: number) => {
+                if (hideMoney) return "••••";
+                const abs = Math.abs(v) / 100;
+                const sym = currency === "PHP" ? "₱" : "";
+                if (abs >= 1000) return `${sym}${(abs / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+                return `${sym}${Math.round(abs)}`;
+              };
+
+              return (
+                <div className="mt-4 space-y-3">
+                  <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full bg-[var(--bg-subtle)] p-0.5">
+                    {routed > 0 && (
+                      <motion.div
+                        initial={false}
+                        animate={{ width: `${Math.max(4, paidPct)}%` }}
+                        transition={{ type: "spring", stiffness: 240, damping: 28 }}
+                        className="h-full rounded-full bg-[var(--accent)]"
+                      />
+                    )}
+                    {remainingToRoute > 0 && (
+                      <motion.div
+                        initial={false}
+                        animate={{ width: `${Math.max(4, unpaidPct)}%` }}
+                        transition={{ type: "spring", stiffness: 240, damping: 28 }}
+                        className="h-full rounded-full bg-[var(--positive-bar)] opacity-55"
+                      />
+                    )}
+                    {freeAfterPlanned > 0 && (
+                      <motion.div
+                        initial={false}
+                        animate={{ width: `${Math.max(4, freePct)}%` }}
+                        transition={{ type: "spring", stiffness: 240, damping: 28 }}
+                        className="h-full rounded-full bg-[var(--bg-hover)]"
+                      />
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[12px]">
+                    <div className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                        <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                        Paid
+                      </span>
+                      <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
+                        {shortMoney(routed)}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                        <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)] opacity-70" />
+                        Unpaid
+                      </span>
+                      <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
+                        {shortMoney(remainingToRoute)}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                        <span className="h-2 w-2 rounded-full bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--line-strong)]" />
+                        Free
+                      </span>
+                      <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
+                        {freeAfterPlanned >= 0 ? shortMoney(freeAfterPlanned) : `-${shortMoney(freeAfterPlanned)}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {detail.payday.note ? (
+                    <div className="space-y-2 pt-1">
+                      <span className="block truncate text-[11.5px] text-[var(--ink-muted)]">
+                        {detail.payday.note}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMoneyInOpen(true)}
+                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:hidden"
+                      >
+                        <Plus className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={2.5} />
+                        <span>Add money received</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="pt-1 sm:hidden">
+                      <button
+                        type="button"
+                        onClick={() => setMoneyInOpen(true)}
+                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      >
+                        <Plus className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={2.5} />
+                        <span>Add money received</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </section>
+
+          {syncOffline && (
+            <div
+              role="status"
+              className="rounded-[14px] bg-[var(--warning-soft)] px-4 py-2.5 text-[12.5px] font-medium text-[var(--warning)]"
+            >
+              Offline, showing last synced data. Changes will retry when reconnected.
+            </div>
+          )}
 
           {/* Checklist inside crisp surface card */}
-          <section className="space-y-2.5 pt-1">
-            <div className="flex items-center justify-between gap-2 px-1">
-              <h2 className="text-[18px] font-bold tracking-tight text-[var(--ink)]">
-                To route{" "}
-                <span className="tabular ml-1 text-[13px] font-semibold text-[var(--ink-muted)]">
-                  {openItems.length}
-                </span>
-              </h2>
-              {openItems.length > 0 && (
-                <span className="tabular rounded-full bg-[var(--pastel-mint)] px-3 py-1 text-[12px] font-bold text-[var(--pastel-mint-ink)]">
-                  {masked(remainingToRoute)} left
-                </span>
-              )}
-              {openItems.length === 0 && doneItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFinishOpen(true)}
-                  disabled={busy}
-                  className="flex items-center gap-1.5 rounded-full bg-[var(--positive-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--positive)]"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  Finish payday
-                </button>
-              )}
-            </div>
+          {(() => {
+            const q = searchQuery.trim().toLowerCase();
+            const matches = (item: RouteItem) => {
+              if (!q) return true;
+              const dName = item.destinationId ? (destMap.get(item.destinationId) ?? "") : "";
+              return item.name.toLowerCase().includes(q) || dName.toLowerCase().includes(q);
+            };
+            const visibleOpen = openItems.filter(matches);
+            const visibleDone = doneItems.filter(matches);
+            const visibleSkipped = skippedItems.filter(matches);
 
-            {openItems.length === 0 ? (
-              <div className="surface-card py-10 text-center text-[14px] text-[var(--ink-muted)]">
-                Everything is routed for this payday.
-              </div>
-            ) : (
-              <Reorder.Group
-                axis="y"
-                values={openItems}
-                onReorder={handleReorder}
-                className="surface-card divide-y divide-[var(--line)] overflow-hidden"
-              >
-                {openItems.map((item) => {
-                  const dName = item.destinationId ? destMap.get(item.destinationId) : undefined;
-                  const brand =
-                    brandIcons[item.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
-                  return (
-                    <DraggableItemRow
-                      key={item.id}
-                      item={item}
-                      showGrip={openItems.length > 1}
-                      brand={brand}
-                      destName={dName}
-                      amountLabel={masked(item.chosenAmount || item.fullAmount)}
-                      onToggle={() => void toggleDone(item)}
-                      onOpen={() => openItemSheet(item)}
-                      onDragEnd={() => {
-                        if (latestOrderRef.current.length > 1) {
-                          void commitReorder(latestOrderRef.current);
-                        }
-                      }}
-                    />
-                  );
-                })}
-              </Reorder.Group>
-            )}
-          </section>
+            return (
+              <>
+                <section className="space-y-2.5 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <h2 className="text-[18px] font-bold tracking-tight text-[var(--ink)]">
+                      To route{" "}
+                      <span className="tabular ml-1 text-[13px] font-semibold text-[var(--ink-muted)]">
+                        {visibleOpen.length}
+                      </span>
+                    </h2>
 
-          {doneItems.length > 0 && (
-            <section className="space-y-2 pt-1">
-              <h2 className="px-1 text-[15px] font-bold tracking-tight text-[var(--ink)]">
-                Routed{" "}
-                <span className="tabular ml-1 text-[13px] font-medium text-[var(--ink-muted)]">
-                  {doneItems.length}
-                </span>
-              </h2>
-              <div className="surface-card divide-y divide-[var(--line)] overflow-hidden opacity-85">
-                {doneItems.map((item) => {
-                  const dName = item.destinationId ? destMap.get(item.destinationId) : undefined;
-                  const brand =
-                    brandIcons[item.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
-                  return (
-                    <ItemRow
-                      key={item.id}
-                      item={item}
-                      brand={brand}
-                      destName={dName}
-                      amountLabel={masked(item.chosenAmount || item.fullAmount)}
-                      onToggle={() => void toggleDone(item)}
-                      onOpen={() => openItemSheet(item)}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          )}
+                    <div className="flex items-center gap-2">
+                      {(openItems.length > 0 || doneItems.length > 0) && (
+                        <div className="relative flex items-center">
+                          <Search
+                            className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[var(--ink-muted)]"
+                            strokeWidth={2}
+                          />
+                          <input
+                            ref={searchInputRef}
+                            type="search"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search"
+                            aria-label="Search bills"
+                            className="h-9 w-[128px] rounded-full bg-[var(--bg-surface)] pl-8 pr-7 text-[12.5px] text-[var(--ink)] shadow-[var(--shadow-card)] placeholder:text-[var(--ink-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:w-[190px]"
+                          />
+                          {searchQuery ? (
+                            <button
+                              type="button"
+                              onClick={() => setSearchQuery("")}
+                              aria-label="Clear search"
+                              className="absolute right-2 flex h-5 w-5 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          ) : (
+                            <kbd className="pointer-events-none absolute right-2.5 hidden rounded border border-[var(--line-strong)] px-1 text-[9.5px] font-semibold text-[var(--ink-muted)] sm:inline-block">
+                              /
+                            </kbd>
+                          )}
+                        </div>
+                      )}
 
-          {skippedItems.length > 0 && (
-            <section className="space-y-1.5 pt-2">
-              <h2 className="text-[15px] font-semibold text-[var(--ink-muted)]">
-                Skipped{" "}
-                <span className="tabular ml-1 font-normal">{skippedItems.length}</span>
-              </h2>
-              <div className="divide-y divide-[var(--line)] opacity-60">
-                {skippedItems.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    destName={item.destinationId ? destMap.get(item.destinationId) : undefined}
-                    amountLabel={masked(item.fullAmount)}
-                    onToggle={() => void toggleDone(item)}
-                    onOpen={() => openItemSheet(item, item.fullAmount)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
+                      {openItems.length === 0 && doneItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setFinishOpen(true)}
+                          disabled={busy}
+                          className="flex items-center gap-1.5 rounded-full bg-[var(--positive-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--positive)]"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          Finish payday
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {visibleOpen.length > 0 && (
+                    <div className="hidden items-center gap-3 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)] lg:flex">
+                      <span className="flex-1 pl-[24px]">Item</span>
+                      <span className="w-[78px] text-center">Status</span>
+                      <span className="w-[96px] text-right">Amount</span>
+                      <span className="w-[36px]" />
+                    </div>
+                  )}
+
+                  {visibleOpen.length === 0 ? (
+                    <div className="surface-card py-10 text-center text-[14px] text-[var(--ink-muted)]">
+                      {q
+                        ? `No items match "${searchQuery}".`
+                        : "Everything is routed for this payday."}
+                    </div>
+                  ) : (
+                    <Reorder.Group
+                      axis="y"
+                      values={q ? visibleOpen : openItems}
+                      onReorder={q ? () => {} : handleReorder}
+                      className="surface-card divide-y divide-[var(--line)] overflow-hidden"
+                    >
+                      {visibleOpen.map((item) => {
+                        const dName = item.destinationId ? destMap.get(item.destinationId) : undefined;
+                        const brand =
+                          brandIcons[item.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
+                        return (
+                          <DraggableItemRow
+                            key={item.id}
+                            item={item}
+                            showGrip={!q && openItems.length > 1}
+                            brand={brand}
+                            destName={dName}
+                            amountLabel={masked(item.chosenAmount || item.fullAmount)}
+                            onToggle={() => void toggleDone(item)}
+                            onOpen={() => openItemSheet(item)}
+                            onDragEnd={() => {
+                              if (!q && latestOrderRef.current.length > 1) {
+                                void commitReorder(latestOrderRef.current);
+                              }
+                            }}
+                          />
+                        );
+                      })}
+                    </Reorder.Group>
+                  )}
+                </section>
+
+                {visibleDone.length > 0 && (
+                  <section className="space-y-2 pt-1">
+                    <h2 className="px-1 text-[15px] font-bold tracking-tight text-[var(--ink)]">
+                      Routed{" "}
+                      <span className="tabular ml-1 text-[13px] font-medium text-[var(--ink-muted)]">
+                        {visibleDone.length}
+                      </span>
+                    </h2>
+                    <div className="surface-card divide-y divide-[var(--line)] overflow-hidden opacity-85">
+                      {visibleDone.map((item) => {
+                        const dName = item.destinationId ? destMap.get(item.destinationId) : undefined;
+                        const brand =
+                          brandIcons[item.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
+                        return (
+                          <ItemRow
+                            key={item.id}
+                            item={item}
+                            brand={brand}
+                            destName={dName}
+                            amountLabel={masked(item.chosenAmount || item.fullAmount)}
+                            onToggle={() => void toggleDone(item)}
+                            onOpen={() => openItemSheet(item)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {visibleSkipped.length > 0 && (
+                  <section className="space-y-1.5 pt-2">
+                    <h2 className="text-[15px] font-semibold text-[var(--ink-muted)]">
+                      Skipped{" "}
+                      <span className="tabular ml-1 font-normal">{visibleSkipped.length}</span>
+                    </h2>
+                    <div className="divide-y divide-[var(--line)] opacity-60">
+                      {visibleSkipped.map((item) => (
+                        <ItemRow
+                          key={item.id}
+                          item={item}
+                          destName={item.destinationId ? destMap.get(item.destinationId) : undefined}
+                          amountLabel={masked(item.fullAmount)}
+                          onToggle={() => void toggleDone(item)}
+                          onOpen={() => openItemSheet(item, item.fullAmount)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
+            );
+          })()}
         </>
       )}
 
@@ -1285,6 +1410,57 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+function StatusPill({ item, hideWhenOpen = false }: { item: RouteItem; hideWhenOpen?: boolean }) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const isOverdue =
+    !item.isDone && item.decision !== "SKIPPED" && item.dueDate !== null && item.dueDate < today;
+
+  let label = "Open";
+  let classes = "bg-[var(--bg-subtle)] text-[var(--ink-secondary)]";
+  let dot = "bg-[var(--ink-muted)]";
+
+  if (item.decision === "SKIPPED") {
+    label = "Skipped";
+    classes = "bg-[var(--bg-subtle)] text-[var(--ink-muted)]";
+    dot = "bg-[var(--ink-muted)]/60";
+  } else if (item.isDone) {
+    label = "Paid";
+    classes = "bg-[var(--positive-soft)] text-[var(--positive)]";
+    dot = "bg-[var(--positive-bar)]";
+  } else if (isOverdue) {
+    label = "Overdue";
+    classes = "bg-[var(--danger-soft)] text-[var(--danger)]";
+    dot = "bg-[var(--danger)]";
+  } else if (item.decision === "MINIMUM") {
+    label = "Min";
+    classes = "bg-[var(--warning-soft)] text-[var(--warning)]";
+    dot = "bg-[var(--warning)]";
+  } else if (item.decision === "CUSTOM") {
+    label = "Custom";
+    classes = "bg-[var(--warning-soft)] text-[var(--warning)]";
+    dot = "bg-[var(--warning)]";
+  } else if (item.decision === "FULL") {
+    label = "Ready";
+    classes = "bg-[var(--pastel-sky)] text-[var(--pastel-sky-ink)]";
+    dot = "bg-[var(--pastel-sky-ink)]/70";
+  } else if (hideWhenOpen) {
+    return null;
+  }
+
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
+        classes,
+      )}
+    >
+      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
 function DraggableItemRow({
   item,
   showGrip,
@@ -1311,7 +1487,7 @@ function DraggableItemRow({
       dragListener={false}
       dragControls={controls}
       onDragEnd={onDragEnd}
-      className="flex items-center gap-1.5 bg-[var(--bg-surface)] px-3 py-3.5 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:gap-2 sm:px-4"
+      className="flex items-center gap-2 bg-[var(--bg-surface)] px-3.5 py-3 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:gap-3 sm:px-4 sm:py-3.5"
     >
       {showGrip && (
         <button
@@ -1334,16 +1510,24 @@ function DraggableItemRow({
           <CategoryIcon name={item.name} iconKey={item.icon} className="h-10 w-10 rounded-[13px]" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
+          <p className="truncate text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {item.name}
           </p>
-          <p className="truncate text-[12px] text-[var(--ink-muted)]">
-            {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
-              .filter(Boolean)
-              .join(" · ") || "Tap to route"}
-          </p>
+          <div className="mt-0.5 flex items-center gap-2">
+            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)]">
+              {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
+                .filter(Boolean)
+                .join(" · ") || "Tap to route"}
+            </p>
+            <span className="lg:hidden">
+              <StatusPill item={item} hideWhenOpen />
+            </span>
+          </div>
         </div>
-        <span className="tabular shrink-0 text-[15.5px] font-bold tracking-tight text-[var(--ink)]">
+        <div className="hidden w-[78px] shrink-0 justify-center lg:flex">
+          <StatusPill item={item} />
+        </div>
+        <span className="tabular shrink-0 text-[15px] font-bold tracking-tight text-[var(--ink)] lg:w-[96px] lg:text-right">
           {amountLabel}
         </span>
       </button>
@@ -1351,8 +1535,10 @@ function DraggableItemRow({
         type="button"
         onClick={onToggle}
         aria-label={`Mark ${item.name} routed`}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-all hover:border-[var(--positive-bar)] active:scale-90"
-      />
+        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-all group-hover:border-[var(--positive-bar)] group-active:scale-90" />
+      </button>
     </Reorder.Item>
   );
 }
@@ -1379,7 +1565,7 @@ function ItemRow({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.18 }}
-      className="flex items-center gap-3 px-4 py-3.5 transition-colors"
+      className="flex items-center gap-2 px-3.5 py-3 transition-colors sm:gap-3 sm:px-4 sm:py-3.5"
     >
       <button
         type="button"
@@ -1394,21 +1580,29 @@ function ItemRow({
         <div className="min-w-0 flex-1">
           <p
             className={cn(
-              "truncate text-[15px] font-semibold text-[var(--ink)]",
+              "truncate text-[15px] font-semibold leading-snug text-[var(--ink)]",
               item.isDone && "line-through opacity-55",
             )}
           >
             {item.name}
           </p>
-          <p className="truncate text-[12px] text-[var(--ink-muted)]">
-            {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
-              .filter(Boolean)
-              .join(" · ") || "Tap to route"}
-          </p>
+          <div className="mt-0.5 flex items-center gap-2">
+            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)]">
+              {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
+                .filter(Boolean)
+                .join(" · ") || "Tap to route"}
+            </p>
+            <span className="lg:hidden">
+              <StatusPill item={item} hideWhenOpen />
+            </span>
+          </div>
+        </div>
+        <div className="hidden w-[78px] shrink-0 justify-center lg:flex">
+          <StatusPill item={item} />
         </div>
         <span
           className={cn(
-            "tabular shrink-0 text-[15px] font-bold",
+            "tabular shrink-0 text-[15px] font-bold tracking-tight lg:w-[96px] lg:text-right",
             item.isDone ? "text-[var(--positive)]" : "text-[var(--ink)]",
           )}
         >
@@ -1420,14 +1614,18 @@ function ItemRow({
         type="button"
         onClick={onToggle}
         aria-label={item.isDone ? `Unmark ${item.name}` : `Mark ${item.name} routed`}
-        className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-90",
-          item.isDone
-            ? "border-[var(--positive-bar)] bg-[var(--positive-bar)] text-white"
-            : "border-[var(--line-strong)] bg-transparent hover:border-[var(--positive-bar)]",
-        )}
+        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
-        {item.isDone && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+        <span
+          className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-all group-active:scale-90",
+            item.isDone
+              ? "border-[var(--positive-bar)] bg-[var(--positive-bar)] text-white"
+              : "border-[var(--line-strong)] bg-transparent group-hover:border-[var(--positive-bar)]",
+          )}
+        >
+          {item.isDone && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+        </span>
       </button>
     </motion.div>
   );

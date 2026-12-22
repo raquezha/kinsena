@@ -1,0 +1,1999 @@
+"use client";
+
+import { motion } from "motion/react";
+import { useMemo, useState } from "react";
+import { formatMoney, formatShortDate } from "@/lib/api";
+import type { Destination, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
+
+export interface PaydayChartPoint {
+  payday: Payday;
+  received: number;
+  routed: number;
+  free: number;
+  label: string;
+}
+
+export interface AllocationSegment {
+  name: string;
+  amount: number;
+  pct: number;
+  color: string;
+  opacity?: number;
+}
+
+const CALM_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+// Calm tonal ramp derived from the active theme so charts feel peaceful on all 42 palettes.
+const SEGMENT_STYLES: Array<{ color: string; opacity: number }> = [
+  { color: "var(--accent)", opacity: 0.92 },
+  { color: "var(--positive-bar)", opacity: 0.88 },
+  { color: "var(--positive-bar)", opacity: 0.56 },
+  { color: "var(--ink-muted)", opacity: 0.62 },
+  { color: "var(--ink-muted)", opacity: 0.36 },
+];
+
+function compactMoney(cents: number, currency: string): string {
+  const symMap: Record<string, string> = {
+    PHP: "₱",
+    USD: "$",
+    EUR: "€",
+    GBP: "£",
+    JPY: "¥",
+    SGD: "S$",
+    AUD: "A$",
+    CAD: "C$",
+  };
+  const sym = symMap[currency] ?? `${currency} `;
+  const val = Math.abs(cents) / 100;
+  const sign = cents < 0 ? "-" : "";
+  if (val >= 1_000_000) return `${sign}${sym}${(val / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (val >= 1_000) return `${sign}${sym}${(val / 1_000).toFixed(val >= 10_000 ? 0 : 1).replace(/\.0$/, "")}k`;
+  return `${sign}${sym}${Math.round(val)}`;
+}
+
+function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
+  if (coords.length === 0) return "";
+  if (coords.length === 1) return `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+  let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p0 = coords[i];
+    const p1 = coords[i + 1];
+    const midX = (p0.x + p1.x) / 2;
+    d += ` C ${midX.toFixed(1)} ${p0.y.toFixed(1)}, ${midX.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+export function buildAllocationSegments(
+  details: PaydayDetail[],
+  totalReceived: number,
+  maxTop = 4,
+): AllocationSegment[] {
+  const totals = new Map<string, number>();
+  let routedSum = 0;
+
+  for (const detail of details) {
+    for (const item of detail.items) {
+      if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+      const key = item.name.trim() || "Other";
+      totals.set(key, (totals.get(key) ?? 0) + item.chosenAmount);
+      routedSum += item.chosenAmount;
+    }
+  }
+
+  const base = Math.max(totalReceived, routedSum, 1);
+  const sorted = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+
+  const segments: AllocationSegment[] = [];
+  const top = sorted.slice(0, maxTop);
+  const rest = sorted.slice(maxTop).reduce((sum, [, v]) => sum + v, 0);
+
+  top.forEach(([name, amount], idx) => {
+    const style = SEGMENT_STYLES[idx % SEGMENT_STYLES.length];
+    segments.push({
+      name,
+      amount,
+      pct: Math.round((amount / base) * 1000) / 10,
+      color: style.color,
+      opacity: style.opacity,
+    });
+  });
+
+  if (rest > 0) {
+    segments.push({
+      name: "Other routed",
+      amount: rest,
+      pct: Math.round((rest / base) * 1000) / 10,
+      color: SEGMENT_STYLES[4].color,
+      opacity: SEGMENT_STYLES[4].opacity,
+    });
+  }
+
+  const free = Math.max(0, totalReceived - routedSum);
+  if (free > 0) {
+    segments.push({
+      name: "Kept free",
+      amount: free,
+      pct: Math.round((free / base) * 1000) / 10,
+      color: "var(--bg-hover)",
+      opacity: 1,
+    });
+  }
+
+  return segments;
+}
+
+export function PaydayTrendChart({
+  points,
+  currency,
+  onSelect,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+  onSelect: (payday: Payday) => void;
+}) {
+  const [activeId, setActiveId] = useState<number | null>(null);
+
+  const ordered = useMemo(() => [...points].reverse(), [points]);
+
+  const maxVal = useMemo(() => {
+    const m = ordered.reduce((acc, p) => Math.max(acc, p.received, p.routed), 0);
+    return m > 0 ? m : 1;
+  }, [ordered]);
+
+  const avgReceived = useMemo(() => {
+    if (ordered.length === 0) return 0;
+    return Math.round(ordered.reduce((s, p) => s + p.received, 0) / ordered.length);
+  }, [ordered]);
+
+  const focused = useMemo(() => {
+    if (ordered.length === 0) return null;
+    if (activeId !== null) {
+      return ordered.find((p) => p.payday.id === activeId) ?? ordered[ordered.length - 1];
+    }
+    return ordered[ordered.length - 1];
+  }, [ordered, activeId]);
+
+  if (ordered.length === 0) return null;
+
+  const avgBottomPct = Math.min(92, Math.max(10, (avgReceived / maxVal) * 100));
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: CALM_EASE }}
+      className="surface-card space-y-5 p-6"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            {focused
+              ? `${focused.payday.title} · Paid ${formatShortDate(focused.payday.payDate)}`
+              : "Payday trend"}
+          </p>
+          <p className="font-display tabular mt-1 text-[28px] font-bold leading-none text-[var(--ink)]">
+            {focused ? formatMoney(focused.received, currency) : formatMoney(0, currency)}
+          </p>
+        </div>
+        {focused && (
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] font-medium">
+            <span className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+              <span className="tabular">{compactMoney(focused.routed, currency)}</span>
+              <span className="text-[var(--ink-muted)]">routed</span>
+            </span>
+            <span className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--line-strong)]" />
+              <span className="tabular">{compactMoney(focused.free, currency)}</span>
+              <span className="text-[var(--ink-muted)]">free</span>
+            </span>
+            {ordered.length > 1 && (
+              <span className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+                <span className="w-3 border-t border-dashed border-[var(--line-strong)]" />
+                <span className="tabular">Avg {compactMoney(avgReceived, currency)}</span>
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="relative pt-2">
+        <div className="relative flex h-[160px] items-end gap-1.5 sm:gap-4">
+          {ordered.length > 1 && (
+            <div
+              className="pointer-events-none absolute inset-x-0 z-0 border-t border-dashed border-[var(--line)]"
+              style={{ bottom: `calc(${avgBottomPct}% + 26px)` }}
+            />
+          )}
+
+          {ordered.map((point, idx) => {
+            const totalHeightPct = Math.max(12, Math.round((point.received / maxVal) * 100));
+            const routedSharePct =
+              point.received > 0
+                ? Math.min(100, Math.max(0, Math.round((point.routed / point.received) * 100)))
+                : 0;
+            const isSelected = focused?.payday.id === point.payday.id;
+
+            return (
+              <button
+                key={point.payday.id}
+                type="button"
+                onMouseEnter={() => setActiveId(point.payday.id)}
+                onFocus={() => setActiveId(point.payday.id)}
+                onClick={() => {
+                  setActiveId(point.payday.id);
+                  onSelect(point.payday);
+                }}
+                aria-label={`${point.payday.title}: received ${formatMoney(point.received, currency)}, routed ${formatMoney(point.routed, currency)}`}
+                className="group relative z-10 flex h-full flex-1 flex-col items-center justify-end gap-2.5 focus:outline-none"
+              >
+                <div className="flex w-full max-w-[44px] flex-1 items-end justify-center">
+                  <motion.div
+                    initial={{ scaleY: 0, opacity: 0.4 }}
+                    animate={{
+                      scaleY: 1,
+                      opacity: isSelected ? 1 : 0.62,
+                    }}
+                    transition={{
+                      scaleY: { duration: 0.52, delay: idx * 0.045, ease: CALM_EASE },
+                      opacity: { duration: 0.2 },
+                    }}
+                    style={{ height: `${totalHeightPct}%`, transformOrigin: "bottom" }}
+                    className="relative w-full overflow-hidden rounded-[12px] bg-[var(--bg-hover)] group-hover:opacity-95"
+                  >
+                    {routedSharePct > 0 && (
+                      <motion.div
+                        initial={{ scaleY: 0 }}
+                        animate={{ scaleY: 1 }}
+                        transition={{
+                          duration: 0.55,
+                          delay: 0.1 + idx * 0.045,
+                          ease: CALM_EASE,
+                        }}
+                        style={{ height: `${routedSharePct}%`, transformOrigin: "bottom" }}
+                        className="absolute inset-x-0 bottom-0 rounded-t-[6px] bg-[var(--accent)]"
+                      />
+                    )}
+                  </motion.div>
+                </div>
+                <span
+                  className={`tabular whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition-colors sm:px-2 sm:text-[10.5px] ${
+                    isSelected
+                      ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
+                      : "text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  {point.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="text-[12px] text-[var(--ink-muted)]">
+        Tap any payday bar to open its full summary.
+      </p>
+    </motion.section>
+  );
+}
+
+export function FreeRateChart({
+  points,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+}) {
+  const [activeId, setActiveId] = useState<number | null>(null);
+
+  const ordered = useMemo(() => {
+    return [...points]
+      .reverse()
+      .filter((p) => p.received > 0)
+      .map((p) => ({
+        ...p,
+        rate: Math.round((p.free / p.received) * 1000) / 10,
+      }));
+  }, [points]);
+
+  const avgRate = useMemo(() => {
+    if (ordered.length === 0) return 0;
+    return (
+      Math.round(
+        (ordered.reduce((sum, p) => sum + p.rate, 0) / ordered.length) * 10,
+      ) / 10
+    );
+  }, [ordered]);
+
+  const focused = useMemo(() => {
+    if (ordered.length === 0) return null;
+    if (activeId !== null) {
+      return ordered.find((p) => p.payday.id === activeId) ?? ordered[ordered.length - 1];
+    }
+    return ordered[ordered.length - 1];
+  }, [ordered, activeId]);
+
+  if (ordered.length === 0) return null;
+
+  const w = 320;
+  const h = 128;
+  const padX = 14;
+  const padY = 18;
+  const plotW = w - padX * 2;
+  const plotH = h - padY * 2;
+
+  const coords = ordered.map((p, idx) => {
+    const x =
+      ordered.length === 1 ? w / 2 : padX + (idx / (ordered.length - 1)) * plotW;
+    const y = padY + (1 - Math.min(100, Math.max(0, p.rate)) / 100) * plotH;
+    return { x, y, p };
+  });
+
+  const linePath = buildSmoothPath(coords);
+  const areaPath =
+    coords.length > 1
+      ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(h - padY).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(h - padY).toFixed(1)} Z`
+      : "";
+
+  const avgY = padY + (1 - Math.min(100, Math.max(0, avgRate)) / 100) * plotH;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.06, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            {focused ? `Kept free · ${focused.label}` : "Kept free rate"}
+          </p>
+          <p className="font-display tabular mt-1 text-[28px] font-bold leading-none text-[var(--ink)]">
+            {focused ? `${focused.rate}%` : "0%"}
+          </p>
+        </div>
+        <div className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-right">
+          <span className="tabular text-[11px] font-semibold text-[var(--ink-secondary)]">
+            Avg {avgRate}%
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full py-1">
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          className="h-[128px] w-full overflow-visible"
+          role="img"
+          aria-label="Kept free percentage over recent paydays"
+        >
+          <defs>
+            <linearGradient id="kinsena-free-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--positive-bar)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--positive-bar)" stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+
+          {ordered.length > 1 && (
+            <line
+              x1={padX}
+              x2={w - padX}
+              y1={avgY}
+              y2={avgY}
+              stroke="var(--line-strong)"
+              strokeWidth="1"
+              strokeDasharray="4 5"
+              opacity="0.7"
+            />
+          )}
+
+          {areaPath && (
+            <motion.path
+              d={areaPath}
+              fill="url(#kinsena-free-grad)"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.6, delay: 0.2, ease: CALM_EASE }}
+            />
+          )}
+
+          {coords.length > 1 && (
+            <motion.path
+              d={linePath}
+              fill="none"
+              stroke="var(--positive-bar)"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.75, ease: CALM_EASE }}
+            />
+          )}
+
+          {coords.map(({ x, y, p }, idx) => {
+            const active = focused?.payday.id === p.payday.id;
+            return (
+              <g
+                key={p.payday.id}
+                onMouseEnter={() => setActiveId(p.payday.id)}
+                onClick={() => setActiveId(p.payday.id)}
+                className="cursor-pointer"
+              >
+                <circle cx={x} cy={y} r={14} fill="transparent" />
+                {active && (
+                  <motion.circle
+                    cx={x}
+                    cy={y}
+                    r={9}
+                    fill="var(--positive-bar)"
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 0.16 }}
+                    transition={{ duration: 0.25 }}
+                  />
+                )}
+                <motion.circle
+                  cx={x}
+                  cy={y}
+                  r={active ? 4.5 : 3}
+                  fill={active ? "var(--positive-bar)" : "var(--bg-surface)"}
+                  stroke="var(--positive-bar)"
+                  strokeWidth="2"
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ duration: 0.3, delay: 0.15 + idx * 0.05 }}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <p className="text-[12px] text-[var(--ink-muted)]">
+        {focused
+          ? `${formatMoney(focused.free, currency)} left after routing ${formatMoney(focused.routed, currency)}.`
+          : `Tracked across ${ordered.length} paydays.`}
+      </p>
+    </motion.section>
+  );
+}
+
+export function AllocationChart({
+  segments,
+  currency,
+  title = "Where money went",
+  subtitle,
+  compact = false,
+}: {
+  segments: AllocationSegment[];
+  currency: string;
+  title?: string;
+  subtitle?: string;
+  compact?: boolean;
+}) {
+  if (segments.length === 0) return null;
+
+  const total = segments.reduce((sum, s) => sum + s.amount, 0) || 1;
+  const Wrapper = compact ? "section" : motion.section;
+  const wrapperProps = compact
+    ? { className: "space-y-3" }
+    : {
+        initial: { opacity: 0, y: 12 },
+        animate: { opacity: 1, y: 0 },
+        transition: { duration: 0.42, delay: 0.12, ease: CALM_EASE },
+        className: "surface-card space-y-5 p-6",
+      };
+
+  return (
+    <Wrapper {...wrapperProps}>
+      <div className="flex items-baseline justify-between gap-2">
+        <p
+          className={
+            compact
+              ? "text-[12px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]"
+              : "text-[15px] font-semibold text-[var(--ink)]"
+          }
+        >
+          {title}
+        </p>
+        {subtitle && (
+          <p className="text-[12px] text-[var(--ink-muted)]">{subtitle}</p>
+        )}
+      </div>
+
+      <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full">
+        {segments.map((seg, idx) => {
+          const widthPct = Math.max(2, (seg.amount / total) * 100);
+          return (
+            <motion.div
+              key={seg.name}
+              title={`${seg.name}: ${formatMoney(seg.amount, currency)} (${seg.pct}%)`}
+              initial={{ scaleX: 0, opacity: 0.4 }}
+              animate={{ scaleX: 1, opacity: seg.opacity ?? 1 }}
+              transition={{
+                duration: 0.55,
+                delay: 0.08 + idx * 0.05,
+                ease: CALM_EASE,
+              }}
+              style={{
+                width: `${widthPct}%`,
+                backgroundColor: seg.color,
+                transformOrigin: "left",
+              }}
+              className="h-full rounded-full"
+            />
+          );
+        })}
+      </div>
+
+      <div className={compact ? "grid grid-cols-2 gap-x-4 gap-y-2" : "space-y-3"}>
+        {segments.map((seg) => (
+          <div
+            key={seg.name}
+            className="flex min-w-0 items-center justify-between gap-3 text-[13px]"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{
+                  backgroundColor: seg.color,
+                  opacity: seg.opacity ?? 1,
+                }}
+              />
+              <span className="truncate font-medium text-[var(--ink)]">
+                {seg.name}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-baseline gap-2">
+              {!compact && (
+                <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
+                  {seg.pct}%
+                </span>
+              )}
+              <span className="tabular font-semibold text-[var(--ink)]">
+                {compact ? compactMoney(seg.amount, currency) : formatMoney(seg.amount, currency)}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Wrapper>
+  );
+}
+
+export function DestinationRankingChart({
+  details,
+  destinations,
+  currency,
+}: {
+  details: PaydayDetail[];
+  destinations: Destination[];
+  currency: string;
+}) {
+  const rows = useMemo(() => {
+    const destMap = new Map(destinations.map((d) => [d.id, d]));
+    const totals = new Map<string, { name: string; kind: string | null; amount: number; count: number }>();
+    let grandTotal = 0;
+
+    for (const detail of details) {
+      const seenThisPayday = new Set<string>();
+      for (const item of detail.items) {
+        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        const dest = item.destinationId ? destMap.get(item.destinationId) : undefined;
+        const key = dest ? `d:${dest.id}` : `n:${item.name.trim().toLowerCase()}`;
+        const label = dest ? dest.name : item.name.trim() || "Unassigned";
+        const prev = totals.get(key) ?? {
+          name: label,
+          kind: dest ? (dest.kind === "BILLER" ? "Biller" : "Account") : null,
+          amount: 0,
+          count: 0,
+        };
+        prev.amount += item.chosenAmount;
+        if (!seenThisPayday.has(key)) {
+          prev.count += 1;
+          seenThisPayday.add(key);
+        }
+        totals.set(key, prev);
+        grandTotal += item.chosenAmount;
+      }
+    }
+
+    const sorted = Array.from(totals.values()).sort((a, b) => b.amount - a.amount);
+    const max = sorted[0]?.amount ?? 1;
+    return sorted.slice(0, 6).map((r) => ({
+      ...r,
+      barPct: Math.max(4, Math.round((r.amount / max) * 100)),
+      sharePct: grandTotal > 0 ? Math.round((r.amount / grandTotal) * 1000) / 10 : 0,
+    }));
+  }, [details, destinations]);
+
+  if (rows.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
+      className="surface-card space-y-5 p-6"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[15px] font-semibold text-[var(--ink)]">
+          Top destinations
+        </p>
+        <p className="text-[12px] text-[var(--ink-muted)]">
+          Across {details.length} {details.length === 1 ? "payday" : "paydays"}
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        {rows.map((row, idx) => (
+          <div key={`${row.name}-${idx}`} className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-medium text-[var(--ink)]">
+                  {row.name}
+                </span>
+                {row.kind && (
+                  <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
+                    {row.kind}
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-baseline gap-2">
+                <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
+                  {row.sharePct}%
+                </span>
+                <span className="tabular font-semibold text-[var(--ink)]">
+                  {formatMoney(row.amount, currency)}
+                </span>
+              </div>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${row.barPct}%` }}
+                transition={{
+                  duration: 0.58,
+                  delay: 0.14 + idx * 0.055,
+                  ease: CALM_EASE,
+                }}
+                className="h-full rounded-full"
+                style={{
+                  backgroundColor: idx === 0 ? "var(--accent)" : "var(--positive-bar)",
+                  opacity: idx === 0 ? 0.92 : Math.max(0.35, 0.8 - idx * 0.1),
+                }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </motion.section>
+  );
+}
+
+export function CutoffCompareCard({
+  points,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+}) {
+  const stats = useMemo(() => {
+    const groups = {
+      MID_MONTH: { label: "Mid-month", count: 0, received: 0, routed: 0 },
+      MONTH_END: { label: "Month-end", count: 0, received: 0, routed: 0 },
+    };
+    for (const pt of points) {
+      if (pt.payday.cadence === "MID_MONTH") {
+        groups.MID_MONTH.count += 1;
+        groups.MID_MONTH.received += pt.received;
+        groups.MID_MONTH.routed += pt.routed;
+      } else if (pt.payday.cadence === "MONTH_END") {
+        groups.MONTH_END.count += 1;
+        groups.MONTH_END.received += pt.received;
+        groups.MONTH_END.routed += pt.routed;
+      }
+    }
+    const list = [groups.MID_MONTH, groups.MONTH_END]
+      .filter((g) => g.count > 0)
+      .map((g) => {
+        const avgRec = Math.round(g.received / g.count);
+        const avgRouted = Math.round(g.routed / g.count);
+        const avgFree = Math.max(0, avgRec - avgRouted);
+        const routedPct = avgRec > 0 ? Math.min(100, Math.round((avgRouted / avgRec) * 100)) : 0;
+        return { ...g, avgRec, avgRouted, avgFree, routedPct };
+      });
+    const maxRec = list.reduce((m, g) => Math.max(m, g.avgRec), 1);
+    return { list, maxRec };
+  }, [points]);
+
+  if (stats.list.length === 0) return null;
+
+  const heavier =
+    stats.list.length === 2
+      ? stats.list[0].avgRouted === stats.list[1].avgRouted
+        ? "Both cutoffs carry the same load."
+        : stats.list[0].avgRouted > stats.list[1].avgRouted
+          ? "Mid-month carries the heavier bill load."
+          : "Month-end carries the heavier bill load."
+      : `Average across ${stats.list[0].count} ${stats.list[0].count === 1 ? "payday" : "paydays"}.`;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.1, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Cutoff comparison
+        </p>
+        <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+          {heavier}
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        {stats.list.map((g, idx) => (
+          <div key={g.label} className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+              <span className="font-semibold text-[var(--ink)]">{g.label}</span>
+              <span className="tabular font-semibold text-[var(--ink)]">
+                {compactMoney(g.avgRec, currency)}
+                <span className="ml-1 text-[11px] font-normal text-[var(--ink-muted)]">avg</span>
+              </span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{
+                  width: `${Math.max(4, Math.round((g.avgRec / stats.maxRec) * 100))}%`,
+                }}
+                transition={{ duration: 0.55, delay: 0.12 + idx * 0.08, ease: CALM_EASE }}
+                className="relative h-full overflow-hidden rounded-full bg-[var(--bg-hover)]"
+              >
+                <div
+                  className="h-full rounded-full bg-[var(--accent)]"
+                  style={{ width: `${g.routedPct}%`, opacity: idx === 0 ? 0.9 : 0.72 }}
+                />
+              </motion.div>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
+              <span className="tabular">{compactMoney(g.avgRouted, currency)} routed</span>
+              <span className="tabular">{compactMoney(g.avgFree, currency)} free</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </motion.section>
+  );
+}
+
+export function AccountsVsBillersCard({
+  details,
+  destinations,
+  currency,
+}: {
+  details: PaydayDetail[];
+  destinations: Destination[];
+  currency: string;
+}) {
+  const split = useMemo(() => {
+    const destMap = new Map(destinations.map((d) => [d.id, d.kind]));
+    let accounts = 0;
+    let billers = 0;
+
+    for (const detail of details) {
+      for (const item of detail.items) {
+        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        const kind = item.destinationId ? destMap.get(item.destinationId) : undefined;
+        if (kind === "ACCOUNT") accounts += item.chosenAmount;
+        else if (kind === "BILLER") billers += item.chosenAmount;
+      }
+    }
+    const total = accounts + billers;
+    const accPct = total > 0 ? Math.round((accounts / total) * 100) : 0;
+    const billPct = total > 0 ? 100 - accPct : 0;
+    return { accounts, billers, total, accPct, billPct };
+  }, [details, destinations]);
+
+  if (split.total === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.14, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Accounts vs Billers
+        </p>
+        <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <span className="tabular font-semibold text-[var(--ink)]">{split.accPct}%</span> went to accounts you keep.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full">
+          {split.accounts > 0 && (
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, delay: 0.12, ease: CALM_EASE }}
+              style={{ width: `${Math.max(4, split.accPct)}%`, transformOrigin: "left" }}
+              className="h-full rounded-full bg-[var(--positive-bar)] opacity-85"
+            />
+          )}
+          {split.billers > 0 && (
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, delay: 0.18, ease: CALM_EASE }}
+              style={{ width: `${Math.max(4, split.billPct)}%`, transformOrigin: "left" }}
+              className="h-full rounded-full bg-[var(--accent)] opacity-88"
+            />
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-[12px]">
+          <div>
+            <p className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)] opacity-85" />
+              Accounts
+            </p>
+            <p className="tabular mt-0.5 text-[14px] font-bold text-[var(--ink)]">
+              {compactMoney(split.accounts, currency)}
+            </p>
+            <p className="tabular text-[11px] text-[var(--ink-muted)]">{split.accPct}% of routed</p>
+          </div>
+          <div>
+            <p className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)] opacity-88" />
+              Billers
+            </p>
+            <p className="tabular mt-0.5 text-[14px] font-bold text-[var(--ink)]">
+              {compactMoney(split.billers, currency)}
+            </p>
+            <p className="tabular text-[11px] text-[var(--ink-muted)]">{split.billPct}% of routed</p>
+          </div>
+        </div>
+      </div>
+    </motion.section>
+  );
+}
+
+export function UpcomingReliefCard({
+  templates,
+  currency,
+}: {
+  templates: TemplateItem[];
+  currency: string;
+}) {
+  const soonest = useMemo(() => {
+    const active = templates
+      .filter(
+        (t) =>
+          !t.isArchived &&
+          t.isActive &&
+          (t.installmentCount ?? 0) > 0 &&
+          t.installmentsCompleted < (t.installmentCount ?? 0),
+      )
+      .map((t) => {
+        const total = t.installmentCount ?? 1;
+        const done = t.installmentsCompleted;
+        const left = Math.max(0, total - done);
+        const monthly =
+          t.defaultAmount !== null
+            ? t.installmentPerPayday
+              ? t.defaultAmount * 2
+              : t.defaultAmount
+            : null;
+        return { template: t, total, done, left, monthly };
+      })
+      .sort((a, b) => a.left - b.left);
+    return active[0] ?? null;
+  }, [templates]);
+
+  if (!soonest) return null;
+
+  const pipCount = Math.min(12, soonest.total);
+  const filledPips = Math.round((soonest.done / soonest.total) * pipCount);
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Upcoming relief
+        </p>
+        <p className="font-display tabular mt-1 text-[24px] font-bold leading-tight text-[var(--ink)]">
+          {soonest.monthly !== null ? `${compactMoney(soonest.monthly, currency)}/mo` : soonest.template.name}
+        </p>
+        <p className="mt-0.5 text-[12.5px] text-[var(--ink-secondary)]">
+          {soonest.monthly !== null
+            ? `frees up when ${soonest.template.name} ends.`
+            : `${soonest.left} ${soonest.left === 1 ? "payment" : "payments"} left to go.`}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center gap-1" aria-hidden="true">
+          {Array.from({ length: pipCount }).map((_, idx) => (
+            <motion.span
+              key={idx}
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.25, delay: 0.16 + idx * 0.03 }}
+              className={`h-2 flex-1 rounded-full ${
+                idx < filledPips ? "bg-[var(--positive-bar)] opacity-85" : "bg-[var(--bg-hover)]"
+              }`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
+          <span className="tabular">
+            {soonest.done} of {soonest.total} paid
+          </span>
+          <span className="tabular font-semibold text-[var(--ink-secondary)]">
+            {soonest.left} left
+          </span>
+        </div>
+      </div>
+    </motion.section>
+  );
+}
+
+export function InstallmentProgressCard({
+  templates,
+  currency,
+}: {
+  templates: TemplateItem[];
+  currency: string;
+}) {
+  const installments = useMemo(
+    () =>
+      templates
+        .filter((t) => !t.isArchived && t.isActive && (t.installmentCount ?? 0) > 0)
+        .sort((a, b) => {
+          const pa = a.installmentsCompleted / (a.installmentCount || 1);
+          const pb = b.installmentsCompleted / (b.installmentCount || 1);
+          return pb - pa;
+        }),
+    [templates],
+  );
+
+  if (installments.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.24, ease: CALM_EASE }}
+      className="surface-card space-y-5 p-6"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[15px] font-semibold text-[var(--ink)]">
+          Installment progress
+        </p>
+        <p className="tabular text-[12px] text-[var(--ink-muted)]">
+          {installments.length} active
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        {installments.map((t, idx) => {
+          const total = t.installmentCount ?? 1;
+          const done = Math.min(total, t.installmentsCompleted);
+          const left = Math.max(0, total - done);
+          const pct = Math.round((done / total) * 100);
+          const remaining = t.defaultAmount !== null ? left * t.defaultAmount : null;
+
+          return (
+            <div key={t.id} className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="truncate font-medium text-[var(--ink)]">
+                  {t.name}
+                </span>
+                <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
+                  {done} of {total} paid
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.max(done > 0 ? 4 : 0, pct)}%` }}
+                  transition={{
+                    duration: 0.62,
+                    delay: 0.16 + idx * 0.06,
+                    ease: CALM_EASE,
+                  }}
+                  className="h-full rounded-full bg-[var(--positive-bar)]"
+                  style={{ opacity: left === 0 ? 0.95 : 0.78 }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11.5px] text-[var(--ink-muted)]">
+                <span className="tabular">{pct}% complete</span>
+                {remaining !== null && left > 0 ? (
+                  <span className="tabular">{formatMoney(remaining, currency)} left</span>
+                ) : left === 0 ? (
+                  <span className="font-semibold text-[var(--positive)]">Paid off</span>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </motion.section>
+  );
+}
+
+export function IncomeMixCard({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const mix = useMemo(() => {
+    let salary = 0;
+    let other = 0;
+    for (const d of details) {
+      for (const inc of d.incomes) {
+        if (inc.source === "OTHER") other += inc.amount;
+        else salary += inc.amount;
+      }
+    }
+    const total = salary + other;
+    const salPct = total > 0 ? Math.round((salary / total) * 100) : 0;
+    const otherPct = total > 0 ? 100 - salPct : 0;
+    return { salary, other, total, salPct, otherPct };
+  }, [details]);
+
+  if (mix.total === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.2, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Income mix
+        </p>
+        <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+          {mix.other > 0 ? (
+            <>
+              <span className="tabular font-semibold text-[var(--ink)]">{mix.otherPct}%</span> came from extra income.
+            </>
+          ) : (
+            "All recorded income is base salary."
+          )}
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full">
+          {mix.salary > 0 && (
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, delay: 0.14, ease: CALM_EASE }}
+              style={{ width: `${Math.max(4, mix.salPct)}%`, transformOrigin: "left" }}
+              className="h-full rounded-full bg-[var(--accent)] opacity-90"
+            />
+          )}
+          {mix.other > 0 && (
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, delay: 0.2, ease: CALM_EASE }}
+              style={{ width: `${Math.max(4, mix.otherPct)}%`, transformOrigin: "left" }}
+              className="h-full rounded-full bg-[var(--positive-bar)] opacity-85"
+            />
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-[12px]">
+          <div>
+            <p className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)] opacity-90" />
+              Salary
+            </p>
+            <p className="tabular mt-0.5 text-[14px] font-bold text-[var(--ink)]">
+              {compactMoney(mix.salary, currency)}
+            </p>
+          </div>
+          <div>
+            <p className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)] opacity-85" />
+              Extra
+            </p>
+            <p className="tabular mt-0.5 text-[14px] font-bold text-[var(--ink)]">
+              {compactMoney(mix.other, currency)}
+            </p>
+          </div>
+        </div>
+      </div>
+    </motion.section>
+  );
+}
+
+export function DecisionHabitsCard({ details }: { details: PaydayDetail[] }) {
+  const habits = useMemo(() => {
+    const counts = { FULL: 0, MINIMUM: 0, CUSTOM: 0, SKIPPED: 0 };
+    let total = 0;
+    for (const d of details) {
+      for (const item of d.items) {
+        if (item.decision === "FULL") counts.FULL += 1;
+        else if (item.decision === "MINIMUM") counts.MINIMUM += 1;
+        else if (item.decision === "CUSTOM") counts.CUSTOM += 1;
+        else if (item.decision === "SKIPPED") counts.SKIPPED += 1;
+        else continue;
+        total += 1;
+      }
+    }
+    return {
+      total,
+      fullPct: total > 0 ? Math.round((counts.FULL / total) * 100) : 0,
+      rows: [
+        { label: "Full", count: counts.FULL, color: "var(--positive-bar)" },
+        { label: "Min", count: counts.MINIMUM, color: "var(--warning)" },
+        { label: "Custom", count: counts.CUSTOM, color: "var(--accent)" },
+        { label: "Skipped", count: counts.SKIPPED, color: "var(--ink-muted)" },
+      ].filter((r) => r.count > 0),
+    };
+  }, [details]);
+
+  if (habits.total === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.22, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Decision habits
+        </p>
+        <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <span className="tabular font-semibold text-[var(--ink)]">{habits.fullPct}%</span> of bills were paid in full.
+        </p>
+      </div>
+
+      <div className="space-y-2.5">
+        <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full">
+          {habits.rows.map((r, idx) => (
+            <motion.div
+              key={r.label}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.5, delay: 0.12 + idx * 0.05, ease: CALM_EASE }}
+              style={{
+                width: `${Math.max(4, Math.round((r.count / habits.total) * 100))}%`,
+                backgroundColor: r.color,
+                transformOrigin: "left",
+              }}
+              className="h-full rounded-full opacity-85"
+            />
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-[var(--ink-muted)]">
+          {habits.rows.map((r) => (
+            <span key={r.label} className="flex items-center gap-1.5">
+              <span
+                className="h-2 w-2 rounded-full opacity-85"
+                style={{ backgroundColor: r.color }}
+              />
+              {r.label}
+              <span className="tabular font-semibold text-[var(--ink)]">{r.count}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </motion.section>
+  );
+}
+
+export function ExpectedVarianceCard({
+  points,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+}) {
+  const variance = useMemo(() => {
+    const withExpected = points.filter(
+      (pt) => pt.payday.expectedAmount !== null && pt.payday.expectedAmount > 0,
+    );
+    if (withExpected.length === 0) return null;
+    const totalExpected = withExpected.reduce((s, pt) => s + (pt.payday.expectedAmount ?? 0), 0);
+    const totalReceived = withExpected.reduce((s, pt) => s + pt.received, 0);
+    const diff = totalReceived - totalExpected;
+    const aboveCount = withExpected.filter((pt) => pt.received > (pt.payday.expectedAmount ?? 0)).length;
+    return { count: withExpected.length, totalExpected, totalReceived, diff, aboveCount };
+  }, [points]);
+
+  if (!variance) return null;
+
+  const isPositive = variance.diff > 0;
+  const isZero = variance.diff === 0;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.24, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Expected vs actual
+        </p>
+        <p
+          className={`font-display tabular mt-1 text-[24px] font-bold leading-tight ${
+            isPositive
+              ? "text-[var(--positive)]"
+              : isZero
+                ? "text-[var(--ink)]"
+                : "text-[var(--warning)]"
+          }`}
+        >
+          {isZero
+            ? "On target"
+            : `${isPositive ? "+" : "-"}${compactMoney(Math.abs(variance.diff), currency)}`}
+        </p>
+        <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
+          {isPositive
+            ? "above expected across tracked paydays."
+            : isZero
+              ? "matches expected salary exactly."
+              : "below expected across tracked paydays."}
+        </p>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-[var(--line)] pt-3 text-[11.5px] text-[var(--ink-muted)]">
+        <span className="tabular">
+          {variance.aboveCount} of {variance.count} beat plan
+        </span>
+        <span className="tabular font-semibold text-[var(--ink-secondary)]">
+          {compactMoney(variance.totalReceived, currency)} in
+        </span>
+      </div>
+    </motion.section>
+  );
+}
+
+export function MonthlyTotalsCard({
+  points,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+}) {
+  const months = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; received: number; routed: number; count: number }>();
+    for (const pt of points) {
+      const key = pt.payday.payDate.slice(0, 7);
+      const dt = new Date(`${key}-01T00:00:00`);
+      const label = Number.isNaN(dt.getTime())
+        ? key
+        : dt.toLocaleDateString("en-US", { month: "short" });
+      const prev = map.get(key) ?? { key, label, received: 0, routed: 0, count: 0 };
+      prev.received += pt.received;
+      prev.routed += pt.routed;
+      prev.count += 1;
+      map.set(key, prev);
+    }
+    const list = Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key)).slice(-6);
+    const maxVal = list.reduce((m, r) => Math.max(m, r.received, r.routed), 1);
+    return { list, maxVal };
+  }, [points]);
+
+  if (months.list.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.16, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-5"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Monthly totals
+        </p>
+        <p className="text-[11.5px] text-[var(--ink-muted)]">
+          Received vs routed
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        {months.list.map((m, idx) => {
+          const recPct = Math.max(4, Math.round((m.received / months.maxVal) * 100));
+          const routedPct = m.received > 0 ? Math.min(100, Math.round((m.routed / m.received) * 100)) : 0;
+          const free = Math.max(0, m.received - m.routed);
+          return (
+            <div key={m.key} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                <span className="font-semibold text-[var(--ink)]">{m.label}</span>
+                <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
+                  {compactMoney(free, currency)} free ·{" "}
+                  <strong className="font-semibold text-[var(--ink)]">
+                    {compactMoney(m.received, currency)}
+                  </strong>
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${recPct}%` }}
+                  transition={{ duration: 0.55, delay: 0.1 + idx * 0.06, ease: CALM_EASE }}
+                  className="h-full overflow-hidden rounded-full bg-[var(--bg-hover)]"
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] opacity-85"
+                    style={{ width: `${routedPct}%` }}
+                  />
+                </motion.div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </motion.section>
+  );
+}
+
+export function RecurringVsOneOffCard({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const split = useMemo(() => {
+    let recurring = 0;
+    let oneOff = 0;
+    for (const d of details) {
+      for (const item of d.items) {
+        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        if (item.templateId !== null) recurring += item.chosenAmount;
+        else oneOff += item.chosenAmount;
+      }
+    }
+    const total = recurring + oneOff;
+    const recPct = total > 0 ? Math.round((recurring / total) * 100) : 0;
+    const onePct = total > 0 ? 100 - recPct : 0;
+    return { recurring, oneOff, total, recPct, onePct };
+  }, [details]);
+
+  if (split.total === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between space-y-4 p-5"
+    >
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Recurring vs one-off
+        </p>
+        <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <span className="tabular font-semibold text-[var(--ink)]">{split.recPct}%</span> of routed money is predictable.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full">
+          {split.recurring > 0 && (
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, delay: 0.12, ease: CALM_EASE }}
+              style={{ width: `${Math.max(4, split.recPct)}%`, transformOrigin: "left" }}
+              className="h-full rounded-full bg-[var(--accent)] opacity-90"
+            />
+          )}
+          {split.oneOff > 0 && (
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, delay: 0.18, ease: CALM_EASE }}
+              style={{ width: `${Math.max(4, split.onePct)}%`, transformOrigin: "left" }}
+              className="h-full rounded-full bg-[var(--warning)] opacity-80"
+            />
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-[12px]">
+          <div>
+            <p className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)] opacity-90" />
+              Recurring
+            </p>
+            <p className="tabular mt-0.5 text-[14px] font-bold text-[var(--ink)]">
+              {compactMoney(split.recurring, currency)}
+            </p>
+          </div>
+          <div>
+            <p className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--warning)] opacity-80" />
+              One-off
+            </p>
+            <p className="tabular mt-0.5 text-[14px] font-bold text-[var(--ink)]">
+              {compactMoney(split.oneOff, currency)}
+            </p>
+          </div>
+        </div>
+      </div>
+    </motion.section>
+  );
+}
+
+export function DivergingVarianceChart({
+  points,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+}) {
+  const [activeId, setActiveId] = useState<number | null>(null);
+
+  const items = useMemo(() => {
+    return [...points]
+      .reverse()
+      .filter((pt) => pt.payday.expectedAmount !== null && pt.payday.expectedAmount > 0)
+      .map((pt) => {
+        const expected = pt.payday.expectedAmount ?? 0;
+        return {
+          ...pt,
+          expected,
+          delta: pt.received - expected,
+        };
+      });
+  }, [points]);
+
+  const maxAbs = useMemo(
+    () => items.reduce((m, it) => Math.max(m, Math.abs(it.delta)), 1),
+    [items],
+  );
+
+  const focused = useMemo(() => {
+    if (items.length === 0) return null;
+    if (activeId !== null) return items.find((i) => i.payday.id === activeId) ?? items[items.length - 1];
+    return items[items.length - 1];
+  }, [items, activeId]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.14, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            {focused ? `Variance · ${focused.label}` : "Salary variance"}
+          </p>
+          <p
+            className={`font-display tabular mt-0.5 text-[22px] font-bold leading-tight ${
+              focused && focused.delta > 0
+                ? "text-[var(--positive)]"
+                : focused && focused.delta < 0
+                  ? "text-[var(--warning)]"
+                  : "text-[var(--ink)]"
+            }`}
+          >
+            {focused
+              ? focused.delta === 0
+                ? "On plan"
+                : `${focused.delta > 0 ? "+" : "-"}${compactMoney(Math.abs(focused.delta), currency)}`
+              : "On plan"}
+          </p>
+        </div>
+        {focused && (
+          <p className="tabular text-right text-[11px] text-[var(--ink-muted)]">
+            {compactMoney(focused.received, currency)} vs {compactMoney(focused.expected, currency)}
+          </p>
+        )}
+      </div>
+
+      <div className="relative h-[120px] pt-2">
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[var(--line-strong)]" />
+        <div className="relative flex h-full items-stretch gap-2 sm:gap-3">
+          {items.map((it, idx) => {
+            const pct = Math.max(8, Math.round((Math.abs(it.delta) / maxAbs) * 92));
+            const isPos = it.delta >= 0;
+            const isSel = focused?.payday.id === it.payday.id;
+            return (
+              <button
+                key={it.payday.id}
+                type="button"
+                onMouseEnter={() => setActiveId(it.payday.id)}
+                onClick={() => setActiveId(it.payday.id)}
+                aria-label={`${it.label}: ${isPos ? "+" : "-"}${formatMoney(Math.abs(it.delta), currency)} vs expected`}
+                className="group relative flex flex-1 flex-col items-center focus:outline-none"
+              >
+                <div className="flex w-full flex-1 items-end justify-center pb-0.5">
+                  {isPos && it.delta !== 0 && (
+                    <motion.div
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1, opacity: isSel ? 1 : 0.65 }}
+                      transition={{ duration: 0.45, delay: idx * 0.04, ease: CALM_EASE }}
+                      style={{ height: `${pct}%`, transformOrigin: "bottom" }}
+                      className="w-full max-w-[26px] rounded-t-[6px] bg-[var(--positive-bar)]"
+                    />
+                  )}
+                </div>
+                <div className="flex w-full flex-1 items-start justify-center pt-0.5">
+                  {!isPos && (
+                    <motion.div
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1, opacity: isSel ? 1 : 0.65 }}
+                      transition={{ duration: 0.45, delay: idx * 0.04, ease: CALM_EASE }}
+                      style={{ height: `${pct}%`, transformOrigin: "top" }}
+                      className="w-full max-w-[26px] rounded-b-[6px] bg-[var(--warning)]"
+                    />
+                  )}
+                </div>
+                <span className="tabular mt-1 whitespace-nowrap text-[9.5px] font-semibold text-[var(--ink-muted)]">
+                  {it.label.split(" ")[0]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="text-[11.5px] text-[var(--ink-muted)]">
+        Bars above the line beat expected salary; bars below came in under.
+      </p>
+    </motion.section>
+  );
+}
+
+export function BillVolatilityChart({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const rows = useMemo(() => {
+    const byName = new Map<string, { name: string; values: number[] }>();
+    const ordered = [...details].reverse();
+    for (const d of ordered) {
+      for (const item of d.items) {
+        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        const key = item.name.trim().toLowerCase();
+        const entry = byName.get(key) ?? { name: item.name.trim(), values: [] };
+        entry.values.push(item.chosenAmount);
+        byName.set(key, entry);
+      }
+    }
+    const list = Array.from(byName.values())
+      .filter((r) => r.values.length >= 2)
+      .map((r) => {
+        const min = Math.min(...r.values);
+        const max = Math.max(...r.values);
+        const latest = r.values[r.values.length - 1];
+        const avg = Math.round(r.values.reduce((s, v) => s + v, 0) / r.values.length);
+        return { ...r, min, max, latest, avg, spread: max - min };
+      })
+      .filter((r) => r.spread > 0)
+      .sort((a, b) => b.spread - a.spread)
+      .slice(0, 5);
+
+    const globalMax = list.reduce((m, r) => Math.max(m, r.max), 1);
+    return { list, globalMax };
+  }, [details]);
+
+  if (rows.list.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.2, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-5"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Variable bill swings
+        </p>
+        <p className="text-[11px] text-[var(--ink-muted)]">Min to max range</p>
+      </div>
+
+      <div className="space-y-3.5">
+        {rows.list.map((r, idx) => {
+          const leftPct = Math.round((r.min / rows.globalMax) * 100);
+          const rightPct = Math.round((r.max / rows.globalMax) * 100);
+          const latestPct = Math.min(98, Math.max(2, Math.round((r.latest / rows.globalMax) * 100)));
+          const widthPct = Math.max(4, rightPct - leftPct);
+          return (
+            <div key={`${r.name}-${idx}`} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                <span className="truncate font-medium text-[var(--ink)]">{r.name}</span>
+                <span className="tabular shrink-0 text-[11px] text-[var(--ink-muted)]">
+                  {compactMoney(r.min, currency)} to {compactMoney(r.max, currency)}
+                </span>
+              </div>
+              <div className="relative h-2.5 w-full rounded-full bg-[var(--bg-subtle)]">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.5, delay: 0.1 + idx * 0.05, ease: CALM_EASE }}
+                  style={{ left: `${leftPct}%`, width: `${widthPct}%`, transformOrigin: "left" }}
+                  className="absolute inset-y-0.5 rounded-full bg-[var(--accent)] opacity-35"
+                />
+                <span
+                  style={{ left: `${latestPct}%` }}
+                  title={`Latest: ${formatMoney(r.latest, currency)} · Avg: ${formatMoney(r.avg, currency)}`}
+                  className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--bg-surface)] bg-[var(--accent)]"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="text-[11.5px] text-[var(--ink-muted)]">
+        Dot marks the latest amount inside each bill&apos;s historical range.
+      </p>
+    </motion.section>
+  );
+}
+
+export function CashFlowForecastCard({
+  points,
+  details,
+  templates,
+  settings,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  details: PaydayDetail[];
+  templates: TemplateItem[];
+  settings: Settings | null;
+  currency: string;
+}) {
+  const [thirteenthMode, setThirteenthMode] = useState<"off" | "full" | "half">("off");
+
+  const forecast = useMemo(() => {
+    // 1. Historical fallbacks for income and variable bills
+    const midHist = points.filter((p) => p.payday.cadence === "MID_MONTH");
+    const endHist = points.filter((p) => p.payday.cadence === "MONTH_END");
+    const avgAll =
+      points.length > 0
+        ? Math.round(points.reduce((s, p) => s + p.received, 0) / points.length)
+        : 0;
+    const avgMid =
+      midHist.length > 0
+        ? Math.round(midHist.reduce((s, p) => s + p.received, 0) / midHist.length)
+        : avgAll;
+    const avgEnd =
+      endHist.length > 0
+        ? Math.round(endHist.reduce((s, p) => s + p.received, 0) / endHist.length)
+        : avgAll;
+
+    const monthlyIncome =
+      (settings?.midMonthSalary ?? avgMid) + (settings?.monthEndSalary ?? avgEnd);
+
+    // Detect any already-received 13th month / mid-year bonus this year (avoid matching unrelated "Loan 1/2")
+    const currentYear = new Date().getFullYear();
+    const thirteenthPattern = /(13th|thirteenth)\b|mid[- ]?year\s*(bonus|13th)/i;
+    let alreadyLogged13th = 0;
+    for (const d of details) {
+      if (!d.payday.payDate.startsWith(`${currentYear}-`)) continue;
+      for (const inc of d.incomes) {
+        if (inc.source === "OTHER" && inc.note && thirteenthPattern.test(inc.note)) {
+          alreadyLogged13th += inc.amount;
+        }
+      }
+    }
+
+    const estFull13th = monthlyIncome;
+    const estRemaining13th = Math.max(0, estFull13th - alreadyLogged13th);
+    const estDec13th =
+      thirteenthMode === "full"
+        ? estRemaining13th
+        : thirteenthMode === "half"
+          ? alreadyLogged13th > 0
+            ? estRemaining13th
+            : Math.round(estFull13th / 2)
+          : 0;
+
+    const itemAvgs = new Map<string, number>();
+    const itemCounts = new Map<string, number>();
+    for (const d of details) {
+      for (const item of d.items) {
+        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        const k = item.name.trim().toLowerCase();
+        itemAvgs.set(k, (itemAvgs.get(k) ?? 0) + item.chosenAmount);
+        itemCounts.set(k, (itemCounts.get(k) ?? 0) + 1);
+      }
+    }
+
+    const activeTemplates = templates.filter((t) => !t.isArchived && t.isActive);
+    const now = new Date();
+    const months = [1, 2, 3].map((offset) => {
+      const dt = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const monthIndex = dt.getMonth(); // 0 = Jan, 11 = Dec
+      const label = dt.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+
+      let bonus13th = 0;
+      if (thirteenthMode === "full" && monthIndex === 11) {
+        bonus13th = estRemaining13th;
+      } else if (thirteenthMode === "half" && monthIndex === 11) {
+        bonus13th = alreadyLogged13th > 0 ? estRemaining13th : Math.round(estFull13th / 2);
+      } else if (thirteenthMode === "half" && monthIndex === 4) {
+        bonus13th = Math.round(estFull13th / 2);
+      }
+
+      const income = monthlyIncome + bonus13th;
+      let bills = 0;
+
+      for (const t of activeTemplates) {
+        const unit =
+          t.defaultAmount !== null
+            ? t.defaultAmount
+            : (() => {
+                const k = t.name.trim().toLowerCase();
+                const c = itemCounts.get(k) ?? 0;
+                return c > 0 ? Math.round((itemAvgs.get(k) ?? 0) / c) : 0;
+              })();
+
+        if (unit <= 0) continue;
+
+        if ((t.installmentCount ?? 0) > 0) {
+          const remaining = Math.max(0, (t.installmentCount ?? 0) - t.installmentsCompleted);
+          if (t.installmentPerPayday) {
+            const consumedBefore = 2 * (offset - 1);
+            const paymentsThisMonth = Math.max(0, Math.min(2, remaining - consumedBefore));
+            bills += paymentsThisMonth * unit;
+          } else {
+            if (offset <= remaining) bills += unit;
+          }
+        } else {
+          bills += unit;
+        }
+      }
+
+      const free = income - bills;
+      return { offset, label, income, bills, free, bonus13th };
+    });
+
+    const maxIncome = Math.max(...months.map((m) => Math.max(m.income, m.bills)), 1);
+    const totalFree = months.reduce((s, m) => s + m.free, 0);
+    const decInWindow = months.some((m) => m.bonus13th > 0);
+    return {
+      months,
+      maxIncome,
+      totalFree,
+      monthlyIncome,
+      alreadyLogged13th,
+      estFull13th,
+      estDec13th,
+      decInWindow,
+    };
+  }, [points, details, templates, settings, thirteenthMode]);
+
+  if (forecast.monthlyIncome <= 0 && forecast.months.every((m) => m.bills === 0)) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.12, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Next 3 months forecast
+          </p>
+          <p className="font-display tabular mt-0.5 text-[24px] font-bold leading-tight text-[var(--ink)]">
+            {forecast.totalFree >= 0
+              ? compactMoney(forecast.totalFree, currency)
+              : `-${compactMoney(Math.abs(forecast.totalFree), currency)}`}
+          </p>
+          <p className="text-[12px] text-[var(--ink-muted)]">
+            projected free cash from expected salary minus active defaults.
+          </p>
+        </div>
+
+        <div className="inline-flex items-center rounded-full bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+          {(
+            [
+              { id: "off", label: "No 13th" },
+              { id: "half", label: "1/2" },
+              { id: "full", label: "Full" },
+            ] as const
+          ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={thirteenthMode === opt.id}
+                onClick={() => setThirteenthMode(opt.id)}
+                className={`rounded-full px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  thirteenthMode === opt.id
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {forecast.months.map((m, idx) => {
+          const billPct = Math.min(100, Math.round((m.bills / forecast.maxIncome) * 100));
+          const freePct = Math.max(0, Math.min(100 - billPct, Math.round((Math.max(0, m.free) / forecast.maxIncome) * 100)));
+          return (
+            <div key={m.label} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                <span className="font-semibold text-[var(--ink)]">
+                  {m.label}
+                  {m.bonus13th > 0 && (
+                    <span className="ml-1.5 text-[10.5px] font-medium text-[var(--positive)]">
+                      +{compactMoney(m.bonus13th, currency)} 13th
+                    </span>
+                  )}
+                </span>
+                <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
+                  {compactMoney(m.bills, currency)} bills ·{" "}
+                  <strong className={`font-semibold ${m.free >= 0 ? "text-[var(--positive)]" : "text-[var(--warning)]"}`}>
+                    {m.free >= 0 ? `${compactMoney(m.free, currency)} free` : `${compactMoney(Math.abs(m.free), currency)} short`}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.max(m.bills > 0 ? 4 : 0, billPct)}%` }}
+                  transition={{ duration: 0.5, delay: 0.1 + idx * 0.06, ease: CALM_EASE }}
+                  className="h-full rounded-full bg-[var(--accent)] opacity-85"
+                />
+                {freePct > 0 && (
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${freePct}%` }}
+                    transition={{ duration: 0.5, delay: 0.16 + idx * 0.06, ease: CALM_EASE }}
+                    className="h-full rounded-full bg-[var(--positive-bar)] opacity-65"
+                  />
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {thirteenthMode !== "off" && (
+        <div className="space-y-1 border-t border-[var(--line)] pt-3 text-[11px] text-[var(--ink-muted)]">
+          {!forecast.decInWindow && forecast.estDec13th > 0 && (
+            <p className="tabular">
+              Est. December 13th month:{" "}
+              <strong className="font-semibold text-[var(--positive)]">
+                +{compactMoney(forecast.estDec13th, currency)}
+              </strong>{" "}
+              ({thirteenthMode === "half" ? "1/2 split" : "full year"} based on{" "}
+              {compactMoney(forecast.estFull13th, currency)}/mo basic)
+            </p>
+          )}
+          {forecast.alreadyLogged13th > 0 && (
+            <p className="tabular">
+              Subtracted {compactMoney(forecast.alreadyLogged13th, currency)} already logged as 13th month this year.
+            </p>
+          )}
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+export function PayoffTimelineCard({
+  templates,
+  currency,
+}: {
+  templates: TemplateItem[];
+  currency: string;
+}) {
+  const rows = useMemo(() => {
+    const now = new Date();
+    const list = templates
+      .filter(
+        (t) =>
+          !t.isArchived &&
+          t.isActive &&
+          (t.installmentCount ?? 0) > 0 &&
+          t.installmentsCompleted < (t.installmentCount ?? 0),
+      )
+      .map((t) => {
+        const remaining = Math.max(0, (t.installmentCount ?? 0) - t.installmentsCompleted);
+        const monthsLeft = t.installmentPerPayday ? Math.ceil(remaining / 2) : remaining;
+        const finishDate = new Date(now.getFullYear(), now.getMonth() + monthsLeft, 1);
+        const finishLabel = finishDate.toLocaleDateString("en-US", {
+          month: "short",
+          year: "numeric",
+        });
+        const totalLeft = t.defaultAmount !== null ? remaining * t.defaultAmount : null;
+        return { id: t.id, name: t.name, monthsLeft, finishLabel, totalLeft };
+      })
+      .sort((a, b) => a.monthsLeft - b.monthsLeft);
+
+    const maxMonths = list.reduce((m, r) => Math.max(m, r.monthsLeft), 1);
+    return { list, maxMonths };
+  }, [templates]);
+
+  if (rows.list.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-5"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          Payoff timeline
+        </p>
+        <p className="text-[11px] text-[var(--ink-muted)]">Estimated finish</p>
+      </div>
+
+      <div className="space-y-3.5">
+        {rows.list.map((r, idx) => {
+          const widthPct = Math.max(10, Math.round((r.monthsLeft / rows.maxMonths) * 100));
+          return (
+            <div key={r.id} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                <span className="truncate font-semibold text-[var(--ink)]">{r.name}</span>
+                <span className="tabular shrink-0 text-[11.5px] font-semibold text-[var(--positive)]">
+                  {r.finishLabel}
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${widthPct}%` }}
+                  transition={{ duration: 0.55, delay: 0.12 + idx * 0.06, ease: CALM_EASE }}
+                  className="h-full rounded-full bg-[var(--positive-bar)] opacity-75"
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
+                <span className="tabular">
+                  {r.monthsLeft} {r.monthsLeft === 1 ? "month" : "months"} left
+                </span>
+                {r.totalLeft !== null && (
+                  <span className="tabular">{compactMoney(r.totalLeft, currency)} remaining</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </motion.section>
+  );
+}
+

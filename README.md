@@ -55,7 +55,8 @@ Once it starts, open:
 - Plan upcoming paydays ahead of time with recurring Defaults, **Split monthly** (`EVERY`), and **Before due date** (`BEFORE_DUE`) rules.
 - Route each bill as Full, Min, Custom, or Skip, and drag open items into the order you pay them.
 - Track installments by month or per payday, and preview diffs before updating open paydays from Defaults.
-- View pay dates and one line payday summaries on the Calendar, with weekend shifts, built in Philippine national holidays, and custom local holidays.
+- Review your routing habits in **History (Insights tab)** with calm, animated charts: payday trend (received, routed, and kept free), kept free rate curve, tonal allocation breakdown, top destinations ranking, and installment payoff progress.
+- View pay dates, a clickable year timeline strip, and one line payday summaries on the Calendar, with weekend shifts, built in Philippine national holidays, and custom local holidays.
 - Store money as integer centavos and enter inline sums like `10,538.91 + 3403`.
 - Switch between 42 light and dark color palettes, with theme matched icon tiles and server resolved brand marks (`POST /api/v1/icons/resolve`).
 - Sync open tabs and devices in real time over Server Sent Events (`/api/v1/sync/events`), pull to refresh on mobile, and install as a PWA on iOS, Android, and desktop.
