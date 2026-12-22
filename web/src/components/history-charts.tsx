@@ -1981,6 +1981,342 @@ export function CashFlowForecastCard({
   );
 }
 
+export function IncomeHorizonCard({
+  points,
+  currency,
+}: {
+  points: PaydayChartPoint[];
+  currency: string;
+}) {
+  const [granularity, setGranularity] = useState<"payday" | "month" | "year">("month");
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+
+  const buckets = useMemo(() => {
+    const valid = points.filter((p) => p.received > 0);
+    if (granularity === "payday") {
+      return [...valid].reverse().map((p) => ({
+        key: `p:${p.payday.id}`,
+        label: p.label,
+        total: p.received,
+      }));
+    }
+
+    const years = new Set(valid.map((p) => p.payday.payDate.slice(0, 4)));
+    const multiYear = years.size > 1;
+    const map = new Map<string, { key: string; label: string; total: number }>();
+    for (const p of valid) {
+      const iso = p.payday.payDate.slice(0, 10);
+      if (granularity === "month") {
+        const key = iso.slice(0, 7);
+        const [y, m] = key.split("-").map(Number);
+        const label =
+          y && m
+            ? multiYear
+              ? new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+              : new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" })
+            : key;
+        const prev = map.get(key) ?? { key, label, total: 0 };
+        prev.total += p.received;
+        map.set(key, prev);
+      } else {
+        const key = iso.slice(0, 4);
+        const prev = map.get(key) ?? { key, label: key, total: 0 };
+        prev.total += p.received;
+        map.set(key, prev);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
+  }, [points, granularity]);
+
+  if (buckets.length === 0) return null;
+
+  const maxVal = buckets.reduce((m, b) => Math.max(m, b.total), 1);
+  const avgVal = Math.round(buckets.reduce((s, b) => s + b.total, 0) / buckets.length);
+  const focused =
+    (activeKey ? buckets.find((b) => b.key === activeKey) : undefined) ??
+    buckets[buckets.length - 1];
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: CALM_EASE }}
+      className="surface-card space-y-5 p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Income by {granularity} · {focused.label}
+          </p>
+          <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
+            {formatMoney(focused.total, currency)}
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-full bg-[var(--bg-subtle)] p-1">
+          {(
+            [
+              { id: "payday", label: "Payday" },
+              { id: "month", label: "Month" },
+              { id: "year", label: "Year" },
+            ] as const
+          ).map((opt) => {
+            const active = granularity === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setGranularity(opt.id);
+                  setActiveKey(null);
+                }}
+                className={`relative rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${
+                  active ? "text-[var(--accent-ink)]" : "text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="income-horizon-pill"
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+                <span className="relative z-10">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex h-[140px] items-end gap-1.5 pt-1 sm:gap-3">
+        {buckets.map((bucket, idx) => {
+          const heightPct = Math.max(12, Math.round((bucket.total / maxVal) * 100));
+          const isSelected = focused.key === bucket.key;
+          const labelStep = buckets.length <= 6 ? 1 : Math.ceil(buckets.length / 5);
+          const showLabel =
+            isSelected || idx === buckets.length - 1 || idx % labelStep === 0;
+          return (
+            <button
+              key={bucket.key}
+              type="button"
+              onMouseEnter={() => setActiveKey(bucket.key)}
+              onFocus={() => setActiveKey(bucket.key)}
+              onClick={() => setActiveKey(bucket.key)}
+              aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}`}
+              className="group flex h-full flex-1 flex-col items-center justify-end gap-2 focus:outline-none"
+            >
+              <div className="flex w-full max-w-[42px] flex-1 items-end justify-center">
+                <motion.div
+                  initial={{ scaleY: 0, opacity: 0.4 }}
+                  animate={{ scaleY: 1, opacity: isSelected ? 1 : 0.48 }}
+                  transition={{
+                    scaleY: { duration: 0.45, delay: idx * 0.03, ease: CALM_EASE },
+                    opacity: { duration: 0.18 },
+                  }}
+                  style={{ height: `${heightPct}%`, transformOrigin: "bottom" }}
+                  className={`w-full rounded-[10px] ${
+                    isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
+                  }`}
+                />
+              </div>
+              <span
+                className={`tabular h-3.5 whitespace-nowrap text-[10px] font-semibold ${
+                  isSelected ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                {showLabel ? bucket.label : ""}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="text-[12px] text-[var(--ink-muted)]">
+        Average {formatMoney(avgVal, currency)} per {granularity} across {buckets.length}{" "}
+        {buckets.length === 1 ? granularity : `${granularity}s`}.
+      </p>
+    </motion.section>
+  );
+}
+
+export function SalaryHealthCard({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const analysis = useMemo(() => {
+    const slips: Array<{ date: string; title: string; amount: number; breakdown: Map<string, { label: string; amount: number }> }> = [];
+
+    for (const d of details) {
+      for (const inc of d.incomes) {
+        if (inc.source !== "SALARY" || inc.amount <= 0) continue;
+        const bmap = new Map<string, { label: string; amount: number }>();
+        for (const line of inc.breakdown ?? []) {
+          if (line.amount <= 0) continue;
+          const k = line.label.trim().toLowerCase();
+          bmap.set(k, { label: line.label.trim(), amount: line.amount });
+        }
+        slips.push({
+          date: inc.receivedAt || d.payday.payDate,
+          title: d.payday.title,
+          amount: inc.amount,
+          breakdown: bmap,
+        });
+      }
+    }
+
+    if (slips.length < 2) return null;
+    slips.sort((a, b) => a.date.localeCompare(b.date));
+
+    const amounts = slips.map((s) => s.amount).sort((a, b) => a - b);
+    const mid = Math.floor(amounts.length / 2);
+    const median =
+      amounts.length % 2 === 0
+        ? Math.round((amounts[mid - 1] + amounts[mid]) / 2)
+        : amounts[mid];
+
+    const latest = slips[slips.length - 1];
+    const prev = slips[slips.length - 2];
+    const diffFromMedian = latest.amount - median;
+    const pctFromMedian = median > 0 ? Math.round((diffFromMedian / median) * 1000) / 10 : 0;
+
+    // Outlier-resistant linear trend across slips within +/- 35% of median.
+    let annualDelta = 0;
+    const inliers = slips.filter((s) => median > 0 && Math.abs(s.amount - median) / median <= 0.35);
+    if (inliers.length >= 4) {
+      const n = inliers.length;
+      const meanX = (n - 1) / 2;
+      const meanY = inliers.reduce((s, x) => s + x.amount, 0) / n;
+      let num = 0;
+      let den = 0;
+      for (let i = 0; i < n; i++) {
+        num += (i - meanX) * (inliers[i].amount - meanY);
+        den += (i - meanX) * (i - meanX);
+      }
+      const slope = den > 0 ? num / den : 0;
+      annualDelta = Math.round(slope * 24);
+    }
+
+    const alerts: Array<{ id: string; label: string; detail: string; tone: "up" | "down" | "warn" }> = [];
+
+    // Salary swings > 2% and > ₱200 vs median.
+    for (const s of [...slips].reverse()) {
+      const delta = s.amount - median;
+      const pct = median > 0 ? (delta / median) * 100 : 0;
+      if (Math.abs(delta) >= 20000 && Math.abs(pct) >= 2) {
+        alerts.push({
+          id: `slip:${s.date}:${s.amount}`,
+          label: `${formatShortDate(s.date)} · ${s.title}`,
+          detail: `${delta > 0 ? "+" : "-"}${formatMoney(Math.abs(delta), currency)} vs median (${pct > 0 ? "+" : ""}${pct.toFixed(1)}%)`,
+          tone: delta > 0 ? "up" : "down",
+        });
+      }
+      if (alerts.length >= 3) break;
+    }
+
+    // Breakdown line changes between latest and previous slip that both have breakdowns.
+    if (latest.breakdown.size > 0 && prev.breakdown.size > 0) {
+      for (const [k, cur] of latest.breakdown.entries()) {
+        const old = prev.breakdown.get(k);
+        if (!old) continue;
+        const delta = cur.amount - old.amount;
+        if (Math.abs(delta) >= 5000) {
+          alerts.push({
+            id: `line:${k}`,
+            label: cur.label,
+            detail: `${delta > 0 ? "+" : "-"}${formatMoney(Math.abs(delta), currency)} vs ${formatShortDate(prev.date)}`,
+            tone: "warn",
+          });
+        }
+      }
+    }
+
+    return {
+      count: slips.length,
+      median,
+      latest,
+      diffFromMedian,
+      pctFromMedian,
+      annualDelta,
+      alerts: alerts.slice(0, 4),
+    };
+  }, [details, currency]);
+
+  if (!analysis) return null;
+
+  const isSteady = analysis.alerts.length === 0;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Salary consistency
+          </p>
+          <p className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
+            {isSteady
+              ? "Paychecks are steady."
+              : analysis.diffFromMedian > 0
+                ? `Latest slip is ${compactMoney(analysis.diffFromMedian, currency)} above your usual.`
+                : analysis.diffFromMedian < 0
+                  ? `Latest slip is ${compactMoney(Math.abs(analysis.diffFromMedian), currency)} below your usual.`
+                  : `${analysis.alerts.length} ${analysis.alerts.length === 1 ? "swing" : "swings"} spotted across your slips.`}
+          </p>
+          <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">
+            Median {formatMoney(analysis.median, currency)} across {analysis.count} salary slips
+            {Math.abs(analysis.annualDelta) >= 100000
+              ? ` · Trend ${analysis.annualDelta > 0 ? "+" : "-"}${compactMoney(Math.abs(analysis.annualDelta), currency)}/yr`
+              : ""}
+          </p>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            isSteady
+              ? "bg-[var(--positive-soft)] text-[var(--positive)]"
+              : "bg-[var(--pastel-butter)] text-[var(--pastel-butter-ink)]"
+          }`}
+        >
+          {isSteady ? "Steady" : `${analysis.alerts.length} to check`}
+        </span>
+      </div>
+
+      {analysis.alerts.length > 0 && (
+        <div className="divide-y divide-[var(--line)] border-t border-[var(--line)] pt-1">
+          {analysis.alerts.map((alert) => (
+            <div
+              key={alert.id}
+              className="flex items-baseline justify-between gap-3 py-2.5 text-[12.5px]"
+            >
+              <span className="min-w-0 truncate font-medium text-[var(--ink)]">
+                {alert.label}
+              </span>
+              <span
+                className={`tabular shrink-0 font-semibold ${
+                  alert.tone === "down"
+                    ? "text-[var(--danger)]"
+                    : alert.tone === "up"
+                      ? "text-[var(--positive)]"
+                      : "text-[var(--ink-secondary)]"
+                }`}
+              >
+                {alert.detail}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
 export function PayslipBreakdownCard({
   details,
   currency,
@@ -1994,7 +2330,7 @@ export function PayslipBreakdownCard({
     let totalDeductions = 0;
     let totalSavings = 0;
     let totalNet = 0;
-    const totals = new Map<string, { label: string; amount: number; kind: string }>();
+    const totals = new Map<string, { label: string; amount: number; kind: string; minutes: number }>();
 
     for (const d of details) {
       for (const inc of d.incomes) {
@@ -2008,8 +2344,9 @@ export function PayslipBreakdownCard({
         for (const line of lines) {
           if (line.amount <= 0) continue;
           const key = `${line.kind}:${line.label.trim().toLowerCase()}`;
-          const prev = totals.get(key) ?? { label: line.label.trim(), amount: 0, kind: line.kind };
+          const prev = totals.get(key) ?? { label: line.label.trim(), amount: 0, kind: line.kind, minutes: 0 };
           prev.amount += line.amount;
+          if (line.minutes && line.minutes > 0) prev.minutes += line.minutes;
           totals.set(key, prev);
           if (line.kind === "EARNING") lineEarnings += line.amount;
           else if (line.kind === "DEDUCTION") {
@@ -2126,6 +2463,11 @@ export function PayslipBreakdownCard({
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-medium text-[var(--ink)]">{row.label}</span>
+                {row.minutes > 0 && (
+                  <span className="tabular shrink-0 text-[11px] font-medium text-[var(--ink-muted)]">
+                    {row.minutes} min
+                  </span>
+                )}
                 {row.kind === "SAVINGS" && (
                   <span className="shrink-0 rounded-full bg-[var(--positive-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--positive)]">
                     Savings

@@ -360,6 +360,7 @@ pub fn add_income(
                             label,
                             amount: line.amount,
                             kind: line.kind,
+                            minutes: line.minutes.filter(|&m| m > 0),
                         })
                     }
                 })
@@ -1602,6 +1603,7 @@ pub fn update_income_breakdown(
                             label,
                             amount: line.amount,
                             kind: line.kind,
+                            minutes: line.minutes.filter(|&m| m > 0),
                         })
                     }
                 })

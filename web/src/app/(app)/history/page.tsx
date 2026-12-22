@@ -18,6 +18,7 @@ import {
   DivergingVarianceChart,
   ExpectedVarianceCard,
   FreeRateChart,
+  IncomeHorizonCard,
   IncomeMixCard,
   InstallmentProgressCard,
   MonthlyTotalsCard,
@@ -25,6 +26,7 @@ import {
   PayoffTimelineCard,
   PayslipBreakdownCard,
   RecurringVsOneOffCard,
+  SalaryHealthCard,
   UpcomingReliefCard,
   type PaydayChartPoint,
 } from "@/components/history-charts";
@@ -476,6 +478,7 @@ export default function HistoryPage() {
 
                         {(insightGroup === "all" || insightGroup === "income") && (
                           <>
+                            <IncomeHorizonCard points={chartPoints} currency={currency} />
                             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                               <CutoffCompareCard points={routedPoints} currency={currency} />
                               <IncomeMixCard details={allocationDetails} currency={currency} />
@@ -484,6 +487,7 @@ export default function HistoryPage() {
                               )}
                             </div>
                             <PayslipBreakdownCard details={allocationDetails} currency={currency} />
+                            <SalaryHealthCard details={allocationDetails} currency={currency} />
                           </>
                         )}
 

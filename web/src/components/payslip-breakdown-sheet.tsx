@@ -12,6 +12,8 @@ interface DraftLine {
   label: string;
   amount: string;
   kind: PayslipLineKind;
+  minutes?: string;
+  isCustom?: boolean;
 }
 
 const QUICK_CHIPS: Array<{ label: string; kind: PayslipLineKind }> = [
@@ -22,6 +24,7 @@ const QUICK_CHIPS: Array<{ label: string; kind: PayslipLineKind }> = [
   { label: "PhilHealth", kind: "DEDUCTION" },
   { label: "HDMF", kind: "DEDUCTION" },
   { label: "HDMF MP2", kind: "SAVINGS" },
+  { label: "Late/Undertime", kind: "DEDUCTION" },
 ];
 
 function parseToCents(raw: string): number {
@@ -51,6 +54,10 @@ export function PayslipBreakdownSheet({
         label: line.label,
         amount: (line.amount / 100).toFixed(2).replace(/\.00$/, ""),
         kind: line.kind,
+        minutes: line.minutes ? String(line.minutes) : "",
+        isCustom: !QUICK_CHIPS.some(
+          (chip) => chip.label.toLowerCase() === line.label.trim().toLowerCase(),
+        ),
       })),
     [income],
   );
@@ -68,7 +75,17 @@ export function PayslipBreakdownSheet({
       const cents = parseToCents(line.amount);
       const label = line.label.trim();
       if (!label || cents <= 0) continue;
-      validLines.push({ label, amount: cents, kind: line.kind });
+      const isLateLine = label.toLowerCase() === "late/undertime";
+      const mins =
+        isLateLine && line.minutes
+          ? Math.round(Number(line.minutes.replace(/\D/g, "")))
+          : 0;
+      validLines.push({
+        label,
+        amount: cents,
+        kind: line.kind,
+        minutes: Number.isFinite(mins) && mins > 0 ? mins : undefined,
+      });
       if (line.kind === "EARNING") gross += cents;
       else if (line.kind === "DEDUCTION") deductions += cents;
       else savings += cents;
@@ -82,8 +99,8 @@ export function PayslipBreakdownSheet({
     };
   }, [draftLines]);
 
-  function addChip(label: string, kind: PayslipLineKind) {
-    setDraftLines((prev) => [...prev, { id: nextId, label, amount: "", kind }]);
+  function addChip(label: string, kind: PayslipLineKind, isCustom = false) {
+    setDraftLines((prev) => [...prev, { id: nextId, label, amount: "", kind, isCustom }]);
     setNextId((n) => n + 1);
   }
 
@@ -132,7 +149,12 @@ export function PayslipBreakdownSheet({
     >
       <form onSubmit={handleSave} className="space-y-4">
         <div className="flex flex-wrap gap-2">
-          {QUICK_CHIPS.map((chip) => (
+          {QUICK_CHIPS.filter(
+            (chip) =>
+              !draftLines.some(
+                (line) => line.label.trim().toLowerCase() === chip.label.toLowerCase(),
+              ),
+          ).map((chip) => (
             <button
               key={chip.label}
               type="button"
@@ -143,6 +165,14 @@ export function PayslipBreakdownSheet({
               {chip.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => addChip("", "DEDUCTION", true)}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ink)] ring-1 ring-inset ring-[var(--line-strong)] transition hover:bg-[var(--bg-hover)]"
+          >
+            <Plus className="h-3 w-3" strokeWidth={2.4} />
+            Custom
+          </button>
         </div>
 
         {draftLines.length > 0 && (
@@ -150,12 +180,18 @@ export function PayslipBreakdownSheet({
             {draftLines.map((line) => (
               <div key={line.id} className="space-y-2.5 py-3.5 first:pt-3.5 last:pb-1">
                 <div className="flex items-center gap-2">
-                  <input
-                    value={line.label}
-                    onChange={(e) => updateLine(line.id, { label: e.target.value })}
-                    placeholder="Line label"
-                    className="h-10 min-w-0 flex-1 rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
-                  />
+                  {line.isCustom ? (
+                    <input
+                      value={line.label}
+                      onChange={(e) => updateLine(line.id, { label: e.target.value })}
+                      placeholder="Line label"
+                      className="h-10 min-w-0 flex-1 rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate px-1 text-[13.5px] font-semibold text-[var(--ink)]">
+                      {line.label}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => removeLine(line.id)}
@@ -186,6 +222,15 @@ export function PayslipBreakdownSheet({
                     className="tabular h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-right text-[14px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
                   />
                 </div>
+                {line.label.trim().toLowerCase() === "late/undertime" && (
+                  <input
+                    inputMode="numeric"
+                    value={line.minutes ?? ""}
+                    onChange={(e) => updateLine(line.id, { minutes: e.target.value })}
+                    placeholder="Minutes (optional)"
+                    className="tabular h-9 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                  />
+                )}
               </div>
             ))}
           </div>

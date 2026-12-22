@@ -68,6 +68,7 @@ export interface PayslipLine {
   label: string;
   amount: number;
   kind: PayslipLineKind;
+  minutes?: number | null;
 }
 
 export interface PaydayIncome {

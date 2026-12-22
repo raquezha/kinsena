@@ -63,6 +63,8 @@ pub struct PayslipLine {
 	pub label: String,
 	pub amount: i64,
 	pub kind: PayslipLineKind,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub minutes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
