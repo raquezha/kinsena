@@ -8,6 +8,7 @@ import { CategoryIcon } from "@/components/category-icon";
 import {
   AccountsVsBillersCard,
   AllocationChart,
+  BalanceSnapshotsCard,
   BillVolatilityChart,
   buildAllocationSegments,
   CashFlowForecastCard,
@@ -364,7 +365,12 @@ export default function HistoryPage() {
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 className="space-y-5"
               >
-                {chartPoints.length === 0 && templates.every((t) => (t.installmentCount ?? 0) === 0) ? (
+                {chartPoints.length === 0 &&
+                templates.every(
+                  (t) =>
+                    (t.installmentCount ?? 0) === 0 &&
+                    (t.balanceSnapshot === null || t.balanceSnapshot <= 0),
+                ) ? (
                   <div className="surface-card px-5 py-10 text-center text-[14px] text-[var(--ink-muted)]">
                     Finish a payday or add an installment template to unlock charts.
                   </div>
@@ -499,13 +505,16 @@ export default function HistoryPage() {
                         )}
 
                         {(insightGroup === "all" || insightGroup === "goals") && (
-                          <div className="grid gap-5 lg:grid-cols-2">
-                            <PayoffTimelineCard templates={templates} currency={currency} />
-                            <InstallmentProgressCard
-                              templates={templates}
-                              currency={currency}
-                            />
-                          </div>
+                          <>
+                            <BalanceSnapshotsCard templates={templates} currency={currency} />
+                            <div className="grid gap-5 lg:grid-cols-2">
+                              <PayoffTimelineCard templates={templates} currency={currency} />
+                              <InstallmentProgressCard
+                                templates={templates}
+                                currency={currency}
+                              />
+                            </div>
+                          </>
                         )}
 
                         {insightGroup === "all" && (

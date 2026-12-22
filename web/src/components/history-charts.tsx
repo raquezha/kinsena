@@ -1980,6 +1980,79 @@ export function CashFlowForecastCard({
   );
 }
 
+export function BalanceSnapshotsCard({
+  templates,
+  currency,
+}: {
+  templates: TemplateItem[];
+  currency: string;
+}) {
+  const tracked = useMemo(
+    () =>
+      templates
+        .filter((t) => !t.isArchived && t.balanceSnapshot !== null && t.balanceSnapshot > 0)
+        .sort((a, b) => (b.balanceSnapshot ?? 0) - (a.balanceSnapshot ?? 0)),
+    [templates],
+  );
+
+  if (tracked.length === 0) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-6"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Balance snapshots
+          </p>
+          <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+            Statement balances tracked alongside your payday transfers.
+          </p>
+        </div>
+        <span className="tabular shrink-0 rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+          {tracked.length} {tracked.length === 1 ? "account" : "accounts"}
+        </span>
+      </div>
+
+      <div className="divide-y divide-[var(--line)]">
+        {tracked.map((t) => {
+          const monthlyTransfer =
+            t.defaultAmount !== null
+              ? t.fundFrom === "EVERY" && t.installmentPerPayday && t.installmentCount
+                ? t.defaultAmount * 2
+                : t.defaultAmount
+              : null;
+          return (
+            <div key={t.id} className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0">
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-semibold text-[var(--ink)]">{t.name}</p>
+                <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">
+                  <span>{t.balanceUpdatedAt ? `As of ${formatShortDate(t.balanceUpdatedAt)}` : "Date not set"}</span>
+                  {monthlyTransfer !== null && monthlyTransfer > 0 && (
+                    <>
+                      <span> · </span>
+                      <span className="whitespace-nowrap">
+                        Routing {compactMoney(monthlyTransfer, currency)}/mo
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+              <p className="font-display tabular shrink-0 text-[18px] font-bold text-[var(--ink)]">
+                {formatMoney(t.balanceSnapshot ?? 0, currency)}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </motion.section>
+  );
+}
+
 export function PayoffTimelineCard({
   templates,
   currency,

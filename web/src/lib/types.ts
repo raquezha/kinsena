@@ -43,6 +43,8 @@ export interface TemplateItem {
   isActive: boolean;
   icon: string | null;
   isArchived: boolean;
+  balanceSnapshot: number | null;
+  balanceUpdatedAt: string | null;
   createdAt: number;
 }
 

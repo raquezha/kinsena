@@ -10,7 +10,7 @@ import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { SyncDefaultsButton } from "@/components/sync-defaults-sheet";
-import { api, formatCentsInput, formatMoney } from "@/lib/api";
+import { api, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import { useBrandIcons } from "@/lib/use-brand-icons";
 import { useLiveSync } from "@/lib/use-live-sync";
 import {
@@ -44,6 +44,8 @@ export default function DefaultsPage() {
   const [installmentsCompleted, setInstallmentsCompleted] = useState("");
   const [perPayday, setPerPayday] = useState(false);
   const [iconKey, setIconKey] = useState("");
+  const [balanceSnapshot, setBalanceSnapshot] = useState("");
+  const [balanceUpdatedAt, setBalanceUpdatedAt] = useState("");
   const [addingDest, setAddingDest] = useState(false);
   const [newDestName, setNewDestName] = useState("");
   const [newDestKind, setNewDestKind] = useState<"ACCOUNT" | "BILLER">("ACCOUNT");
@@ -102,6 +104,8 @@ export default function DefaultsPage() {
     setInstallmentsCompleted(t.installmentsCompleted.toString());
     setPerPayday(t.installmentPerPayday);
     setIconKey(t.icon ?? "");
+    setBalanceSnapshot(formatCentsInput(t.balanceSnapshot));
+    setBalanceUpdatedAt(t.balanceUpdatedAt ?? "");
     setAddingDest(false);
     setNewDestName("");
   }
@@ -118,6 +122,8 @@ export default function DefaultsPage() {
     setInstallmentsCompleted("0");
     setPerPayday(false);
     setIconKey("");
+    setBalanceSnapshot("");
+    setBalanceUpdatedAt("");
     setAddOpen(true);
   }
 
@@ -137,6 +143,8 @@ export default function DefaultsPage() {
         : 0,
       installmentPerPayday: fundFrom === "EVERY" && installmentCount.trim() !== "" && perPayday,
       icon: iconKey.trim(),
+      balanceSnapshot: balanceSnapshot.replace(/,/g, "").trim(),
+      balanceUpdatedAt: balanceSnapshot.trim() ? balanceUpdatedAt.trim() : "",
     };
     try {
       if (editing) {
@@ -280,6 +288,12 @@ export default function DefaultsPage() {
                           : FUND_FROM_LABELS[t.fundFrom]}
                         {t.dueDay ? ` · Due day ${t.dueDay}` : ""}
                       </p>
+                      {t.balanceSnapshot !== null && t.balanceSnapshot > 0 && (
+                        <p className="tabular mt-0.5 truncate text-[11.5px] font-medium text-[var(--ink-muted)]">
+                          Balance {formatMoney(t.balanceSnapshot, currency)}
+                          {t.balanceUpdatedAt ? ` · ${formatShortDate(t.balanceUpdatedAt)}` : ""}
+                        </p>
+                      )}
                     </div>
                   </button>
 
@@ -460,6 +474,25 @@ export default function DefaultsPage() {
               ))}
             </div>
           )}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Balance snapshot">
+              <input
+                inputMode="decimal"
+                value={balanceSnapshot}
+                onChange={(e) => setBalanceSnapshot(e.target.value)}
+                placeholder="Optional"
+                className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              />
+            </Field>
+            <Field label="As of date">
+              <input
+                type="date"
+                value={balanceUpdatedAt}
+                onChange={(e) => setBalanceUpdatedAt(e.target.value)}
+                className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              />
+            </Field>
+          </div>
           <Field label="Fund from">
             <Select
               value={fundFrom}

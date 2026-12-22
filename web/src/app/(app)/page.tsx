@@ -933,29 +933,37 @@ export default function ActivePage() {
               </span>
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
-              {editingItem.minimumAmount !== null && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void decide(editingItem, "MINIMUM")}
-                  className="h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
-                >
-                  Min ({masked(editingItem.minimumAmount)})
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setSkipExpanded((v) => !v)}
-                className={cn(
-                  "h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]",
-                  editingItem.minimumAmount === null && "col-span-2",
-                )}
-              >
-                Skip this payday
-              </button>
-            </div>
+            {(() => {
+              const showMin =
+                editingItem.minimumAmount !== null &&
+                editingItem.minimumAmount > 0 &&
+                editingItem.minimumAmount < editingItem.fullAmount;
+              return (
+                <div className="grid grid-cols-2 gap-2">
+                  {showMin && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide(editingItem, "MINIMUM")}
+                      className="h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                    >
+                      Min ({masked(editingItem.minimumAmount!)})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setSkipExpanded((v) => !v)}
+                    className={cn(
+                      "h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]",
+                      !showMin && "col-span-2",
+                    )}
+                  >
+                    Skip this payday
+                  </button>
+                </div>
+              );
+            })()}
 
             {skipExpanded && (
               <div className="space-y-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-subtle)]/60 p-3">

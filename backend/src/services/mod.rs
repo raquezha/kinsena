@@ -887,7 +887,7 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 		let is_first_half = payday.cadence == PaydayCadence::MidMonth;
 
 		let mut tmpl_stmt = tx
-			.prepare("SELECT id, name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, created_at FROM template_items WHERE is_archived = 0 AND is_active = 1 ORDER BY id ASC")
+			.prepare("SELECT id, name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, balance_snapshot, balance_updated_at, created_at FROM template_items WHERE is_archived = 0 AND is_active = 1 ORDER BY id ASC")
 			.map_err(|e| e.to_string())?;
 		let templates = tmpl_stmt
 			.query_map([], |r| {
@@ -905,7 +905,9 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 					is_active: r.get::<_, i64>(10)? != 0,
 					icon: r.get(11)?,
 					is_archived: r.get::<_, i64>(12)? != 0,
-					created_at: r.get(13)?,
+					balance_snapshot: r.get(13)?,
+					balance_updated_at: r.get(14)?,
+					created_at: r.get(15)?,
 				})
 			})
 			.map_err(|e| e.to_string())?
@@ -983,7 +985,7 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 pub fn list_templates(db: &Db) -> Result<Vec<TemplateItem>, AppError> {
     db.with_conn(|conn| {
 		let mut stmt = conn
-			.prepare("SELECT id, name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, created_at FROM template_items WHERE is_archived = 0 ORDER BY id ASC")
+			.prepare("SELECT id, name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, balance_snapshot, balance_updated_at, created_at FROM template_items WHERE is_archived = 0 ORDER BY id ASC")
 			.map_err(|e| e.to_string())?;
 		let rows = stmt
 			.query_map([], |r| {
@@ -1001,7 +1003,9 @@ pub fn list_templates(db: &Db) -> Result<Vec<TemplateItem>, AppError> {
 					is_active: r.get::<_, i64>(10)? != 0,
 					icon: r.get(11)?,
 					is_archived: r.get::<_, i64>(12)? != 0,
-					created_at: r.get(13)?,
+					balance_snapshot: r.get(13)?,
+					balance_updated_at: r.get(14)?,
+					created_at: r.get(15)?,
 				})
 			})
 			.map_err(|e| e.to_string())?
@@ -1021,6 +1025,14 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
         parse_optional_amount(input.default_amount.as_deref()).map_err(AppError::bad_request)?;
     let minimum_amount =
         parse_optional_amount(input.minimum_amount.as_deref()).map_err(AppError::bad_request)?;
+    let balance_snapshot =
+        parse_optional_amount(input.balance_snapshot.as_deref()).map_err(AppError::bad_request)?;
+    let balance_updated_at = input
+        .balance_updated_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
     let now = now_ms();
 
     let installment_count = input.installment_count.filter(|&c| c >= 1);
@@ -1034,7 +1046,7 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
     let id = db
 		.with_conn(|conn| {
 			conn.execute(
-				"INSERT INTO template_items (name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, 0, ?11)",
+				"INSERT INTO template_items (name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, balance_snapshot, balance_updated_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, 0, ?11, ?12, ?13)",
 				params![
 					name,
 					default_amount,
@@ -1046,6 +1058,8 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
 					installments_completed,
 					if installment_per_payday { 1 } else { 0 },
 					input.icon,
+					balance_snapshot,
+					balance_updated_at,
 					now
 				],
 			)
@@ -1714,11 +1728,22 @@ pub fn update_template(
         }
         None => cur.icon,
     };
+    let balance_snapshot = match input.balance_snapshot {
+        Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
+        None => cur.balance_snapshot,
+    };
+    let balance_updated_at = match input.balance_updated_at {
+        Some(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+        }
+        None => cur.balance_updated_at,
+    };
 
     db.with_conn(|conn| {
 		conn.execute(
-			"UPDATE template_items SET name = ?1, default_amount = ?2, minimum_amount = ?3, due_day = ?4, fund_from = ?5, destination_id = ?6, installment_count = ?7, installments_completed = ?8, installment_per_payday = ?9, icon = ?10 WHERE id = ?11",
-			params![name, default_amount, minimum_amount, due_day, fund_from.as_str(), destination_id, installment_count, installments_completed, if installment_per_payday { 1 } else { 0 }, icon, template_id],
+			"UPDATE template_items SET name = ?1, default_amount = ?2, minimum_amount = ?3, due_day = ?4, fund_from = ?5, destination_id = ?6, installment_count = ?7, installments_completed = ?8, installment_per_payday = ?9, icon = ?10, balance_snapshot = ?11, balance_updated_at = ?12 WHERE id = ?13",
+			params![name, default_amount, minimum_amount, due_day, fund_from.as_str(), destination_id, installment_count, installments_completed, if installment_per_payday { 1 } else { 0 }, icon, balance_snapshot, balance_updated_at, template_id],
 		)
 		.map_err(|e| e.to_string())?;
 		Ok(())

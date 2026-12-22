@@ -28,6 +28,8 @@ pub struct TemplateItem {
 	pub is_active: bool,
 	pub icon: Option<String>,
 	pub is_archived: bool,
+	pub balance_snapshot: Option<i64>,
+	pub balance_updated_at: Option<String>,
 	pub created_at: i64,
 }
 
@@ -190,6 +192,8 @@ pub struct CreateTemplateInput {
 	pub installments_completed: Option<i64>,
 	pub installment_per_payday: Option<bool>,
 	pub icon: Option<String>,
+	pub balance_snapshot: Option<String>,
+	pub balance_updated_at: Option<String>,
 	pub apply_to_open: Option<bool>,
 }
 
@@ -266,6 +270,8 @@ pub struct UpdateTemplateInput {
 	pub installments_completed: Option<i64>,
 	pub installment_per_payday: Option<bool>,
 	pub icon: Option<String>,
+	pub balance_snapshot: Option<String>,
+	pub balance_updated_at: Option<String>,
 	pub apply_to_open: Option<bool>,
 }
 

@@ -122,6 +122,8 @@ fn verify_and_repair_columns(conn: &Connection) -> Result<(), String> {
 	ensure_column(conn, "template_items", "is_active", "INTEGER NOT NULL DEFAULT 1")?;
 	ensure_column(conn, "template_items", "icon", "TEXT")?;
 	ensure_column(conn, "template_items", "is_archived", "INTEGER NOT NULL DEFAULT 0")?;
+	ensure_column(conn, "template_items", "balance_snapshot", "INTEGER")?;
+	ensure_column(conn, "template_items", "balance_updated_at", "TEXT")?;
 
 	ensure_column(conn, "paydays", "expected_amount", "INTEGER")?;
 	ensure_column(conn, "paydays", "received_amount", "INTEGER")?;
