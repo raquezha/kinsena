@@ -25,6 +25,7 @@ import {
   PaydayTrendChart,
   PayoffTimelineCard,
   PayslipBreakdownCard,
+  PunctualityCard,
   RecurringVsOneOffCard,
   SalaryHealthCard,
   UpcomingReliefCard,
@@ -487,6 +488,7 @@ export default function HistoryPage() {
                               )}
                             </div>
                             <PayslipBreakdownCard details={allocationDetails} currency={currency} />
+                            <PunctualityCard details={allocationDetails} currency={currency} />
                             <SalaryHealthCard details={allocationDetails} currency={currency} />
                           </>
                         )}
@@ -586,6 +588,7 @@ export default function HistoryPage() {
                   </p>
                 ) : (
                   closed.map((p, idx) => {
+                    const monthKey = p.payDate.slice(0, 7);
                     const monthLabel = new Date(`${p.payDate.slice(0, 10)}T00:00:00`).toLocaleDateString(
                       undefined,
                       { month: "long", year: "numeric" },
@@ -597,11 +600,26 @@ export default function HistoryPage() {
                             { month: "long", year: "numeric" },
                           )
                         : null;
+                    const monthTotal =
+                      monthLabel !== prevLabel
+                        ? closed
+                            .filter((item) => item.payDate.slice(0, 7) === monthKey)
+                            .reduce(
+                              (sum, item) =>
+                                sum + effectivePaydayReceived(item, closedDetails[item.id]?.incomes),
+                              0,
+                            )
+                        : 0;
                     return (
                       <div key={p.id}>
                         {monthLabel !== prevLabel && (
-                          <div className="bg-[var(--bg-subtle)]/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                            {monthLabel}
+                          <div className="flex items-baseline justify-between gap-3 bg-[var(--bg-subtle)]/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                            <span>{monthLabel}</span>
+                            {monthTotal > 0 && (
+                              <span className="tabular font-semibold normal-case tracking-normal text-[var(--ink-secondary)]">
+                                {formatMoney(monthTotal, currency)}
+                              </span>
+                            )}
                           </div>
                         )}
                         <button

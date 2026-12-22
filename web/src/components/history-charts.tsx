@@ -1981,6 +1981,129 @@ export function CashFlowForecastCard({
   );
 }
 
+export function PunctualityCard({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+
+  const stats = useMemo(() => {
+    const entries: Array<{
+      key: string;
+      date: string;
+      label: string;
+      minutes: number;
+      amount: number;
+    }> = [];
+
+    for (const d of details) {
+      for (const inc of d.incomes) {
+        if (!inc.breakdown || inc.breakdown.length === 0) continue;
+        let minutes = 0;
+        let amount = 0;
+        for (const line of inc.breakdown) {
+          if (line.label.trim().toLowerCase() === "late/undertime" && line.amount > 0) {
+            amount += line.amount;
+            if (line.minutes && line.minutes > 0) minutes += line.minutes;
+          }
+        }
+        const date = inc.receivedAt || d.payday.payDate;
+        entries.push({
+          key: `${d.payday.id}:${inc.id}`,
+          date,
+          label: formatShortDate(date),
+          minutes,
+          amount,
+        });
+      }
+    }
+
+    if (entries.length === 0) return null;
+    entries.sort((a, b) => a.date.localeCompare(b.date));
+
+    const totalMinutes = entries.reduce((s, e) => s + e.minutes, 0);
+    const totalAmount = entries.reduce((s, e) => s + e.amount, 0);
+    let streak = 0;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].amount === 0 && entries[i].minutes === 0) streak += 1;
+      else break;
+    }
+
+    return { entries, totalMinutes, totalAmount, streak };
+  }, [details]);
+
+  if (!stats) return null;
+
+  const focused =
+    (activeKey ? stats.entries.find((e) => e.key === activeKey) : undefined) ??
+    stats.entries[stats.entries.length - 1];
+  const allClean = stats.totalAmount === 0 && stats.totalMinutes === 0;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: CALM_EASE }}
+      className="surface-card space-y-4 p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Punctuality · Late / Undertime
+          </p>
+          <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
+            {stats.totalMinutes > 0 ? `${stats.totalMinutes} min` : "0 min"}
+          </p>
+          <p className="mt-1 text-[12px] text-[var(--ink-muted)]">
+            {allClean
+              ? `Zero deductions across ${stats.entries.length} ${stats.entries.length === 1 ? "slip" : "slips"}.`
+              : `${formatMoney(stats.totalAmount, currency)} deducted across ${stats.entries.length} ${stats.entries.length === 1 ? "slip" : "slips"}`}
+          </p>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            allClean || stats.streak > 0
+              ? "bg-[var(--positive-soft)] text-[var(--positive)]"
+              : "bg-[var(--pastel-butter)] text-[var(--pastel-butter-ink)]"
+          }`}
+        >
+          {stats.streak > 0 ? `${stats.streak} clean streak` : "Keep going"}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {stats.entries.map((entry) => {
+          const clean = entry.amount === 0 && entry.minutes === 0;
+          const selected = focused.key === entry.key;
+          return (
+            <button
+              key={entry.key}
+              type="button"
+              onMouseEnter={() => setActiveKey(entry.key)}
+              onFocus={() => setActiveKey(entry.key)}
+              onClick={() => setActiveKey(entry.key)}
+              aria-label={`${entry.label}: ${clean ? "On time" : `${entry.minutes} min, ${formatMoney(entry.amount, currency)}`}`}
+              className={`h-3 flex-1 min-w-[16px] max-w-[36px] rounded-full transition ${
+                clean ? "bg-[var(--positive-bar)]" : "bg-[var(--pastel-butter)] ring-1 ring-inset ring-[var(--pastel-butter-ink)]/20"
+              } ${selected ? "opacity-100 ring-2 ring-[var(--ink)]/30" : "opacity-65 hover:opacity-100"}`}
+            />
+          );
+        })}
+      </div>
+
+      <p className="tabular text-[12px] text-[var(--ink-muted)]">
+        {focused.label}:{" "}
+        {focused.amount === 0 && focused.minutes === 0
+          ? "On time (0 min)"
+          : `${focused.minutes > 0 ? `${focused.minutes} min · ` : ""}${formatMoney(focused.amount, currency)} deducted`}
+      </p>
+    </motion.section>
+  );
+}
+
 export function IncomeHorizonCard({
   points,
   currency,

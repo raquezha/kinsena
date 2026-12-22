@@ -1678,9 +1678,20 @@ pub fn update_income_breakdown(
 				)
 				.map_err(|e| e.to_string())?;
 			if item_count == 0 {
+				let parsed_date = parse_iso_date(date).map_err(|e| e.to_string())?;
+				let new_title = format!(
+					"{}",
+					parsed_date.format("%B %e")
+				)
+				.replace("  ", " ");
+				let new_cadence = if parsed_date.day() <= 20 {
+					PaydayCadence::MidMonth
+				} else {
+					PaydayCadence::MonthEnd
+				};
 				tx.execute(
-					"UPDATE paydays SET pay_date = ?1, scheduled_date = ?1 WHERE id = ?2",
-					params![date, payday_id],
+					"UPDATE paydays SET pay_date = ?1, scheduled_date = ?1, title = ?2, cadence = ?3 WHERE id = ?4",
+					params![date, new_title, new_cadence.as_str(), payday_id],
 				)
 				.map_err(|e| e.to_string())?;
 			}
