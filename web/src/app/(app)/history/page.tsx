@@ -336,7 +336,7 @@ export default function HistoryPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <div className="flex items-center gap-1 py-0.5 sm:gap-1.5">
                       {(
                         [
                           { id: "trends", label: "Trends" },
@@ -353,10 +353,10 @@ export default function HistoryPage() {
                             type="button"
                             aria-pressed={active}
                             onClick={() => setInsightGroup(g.id)}
-                            className={`relative shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                            className={`relative flex-1 rounded-full px-2 py-1.5 text-center text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:flex-none sm:px-3.5 sm:text-[12.5px] ${
                               active
                                 ? "text-[var(--accent-ink)]"
-                                : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)] hover:text-[var(--ink)]"
+                                : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]"
                             }`}
                           >
                             {active && (
