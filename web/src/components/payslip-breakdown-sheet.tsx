@@ -1,0 +1,239 @@
+"use client";
+
+import { ArrowRight, Plus, Trash2 } from "lucide-react";
+import { type FormEvent, useMemo, useState } from "react";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { Select } from "@/components/ui-select";
+import { api, formatMoney, formatShortDate } from "@/lib/api";
+import type { PaydayDetail, PaydayIncome, PayslipLine, PayslipLineKind } from "@/lib/types";
+
+interface DraftLine {
+  id: number;
+  label: string;
+  amount: string;
+  kind: PayslipLineKind;
+}
+
+const QUICK_CHIPS: Array<{ label: string; kind: PayslipLineKind }> = [
+  { label: "Basic Salary", kind: "EARNING" },
+  { label: "Additional Pay", kind: "EARNING" },
+  { label: "Withheld Tax", kind: "DEDUCTION" },
+  { label: "SSS", kind: "DEDUCTION" },
+  { label: "PhilHealth", kind: "DEDUCTION" },
+  { label: "HDMF", kind: "DEDUCTION" },
+  { label: "HDMF MP2", kind: "SAVINGS" },
+];
+
+function parseToCents(raw: string): number {
+  const cleaned = raw.replace(/[₱$€£¥,\s]/g, "");
+  const n = Number(cleaned);
+  if (!cleaned || Number.isNaN(n) || n <= 0) return 0;
+  return Math.round(n * 100);
+}
+
+export function PayslipBreakdownSheet({
+  income,
+  paydayId,
+  currency,
+  onClose,
+  onSaved,
+}: {
+  income: PaydayIncome | null;
+  paydayId: number | null;
+  currency: string;
+  onClose: () => void;
+  onSaved: (detail: PaydayDetail) => void;
+}) {
+  const initialLines = useMemo<DraftLine[]>(
+    () =>
+      (income?.breakdown ?? []).map((line, idx) => ({
+        id: idx + 1,
+        label: line.label,
+        amount: (line.amount / 100).toFixed(2).replace(/\.00$/, ""),
+        kind: line.kind,
+      })),
+    [income],
+  );
+  const [draftLines, setDraftLines] = useState<DraftLine[]>(initialLines);
+  const [nextId, setNextId] = useState(initialLines.length + 1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const totals = useMemo(() => {
+    let gross = 0;
+    let deductions = 0;
+    let savings = 0;
+    const validLines: PayslipLine[] = [];
+    for (const line of draftLines) {
+      const cents = parseToCents(line.amount);
+      const label = line.label.trim();
+      if (!label || cents <= 0) continue;
+      validLines.push({ label, amount: cents, kind: line.kind });
+      if (line.kind === "EARNING") gross += cents;
+      else if (line.kind === "DEDUCTION") deductions += cents;
+      else savings += cents;
+    }
+    return {
+      gross,
+      deductions,
+      savings,
+      computedNet: Math.max(0, gross - deductions - savings),
+      validLines,
+    };
+  }, [draftLines]);
+
+  function addChip(label: string, kind: PayslipLineKind) {
+    setDraftLines((prev) => [...prev, { id: nextId, label, amount: "", kind }]);
+    setNextId((n) => n + 1);
+  }
+
+  function updateLine(id: number, patch: Partial<Omit<DraftLine, "id">>) {
+    setDraftLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  }
+
+  function removeLine(id: number) {
+    setDraftLines((prev) => prev.filter((l) => l.id !== id));
+  }
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    if (!income || !paydayId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.patch<PaydayDetail>(
+        `/api/v1/paydays/${paydayId}/incomes/${income.id}`,
+        {
+          grossAmount: totals.gross > 0 ? (totals.gross / 100).toFixed(2) : "",
+          breakdown: totals.validLines,
+        },
+      );
+      onSaved(updated);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save breakdown.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ResponsiveSheet
+      open={income !== null}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+      title="Payslip breakdown"
+      description={
+        income
+          ? `${income.note || (income.source === "SALARY" ? "Salary" : "Other income")} · ${formatShortDate(income.receivedAt)} · ${formatMoney(income.amount, currency)} net`
+          : undefined
+      }
+    >
+      <form onSubmit={handleSave} className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {QUICK_CHIPS.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => addChip(chip.label, chip.kind)}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+            >
+              <Plus className="h-3 w-3" strokeWidth={2.4} />
+              {chip.label}
+            </button>
+          ))}
+        </div>
+
+        {draftLines.length > 0 && (
+          <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+            {draftLines.map((line) => (
+              <div key={line.id} className="space-y-2.5 py-3.5 first:pt-3.5 last:pb-1">
+                <div className="flex items-center gap-2">
+                  <input
+                    value={line.label}
+                    onChange={(e) => updateLine(line.id, { label: e.target.value })}
+                    placeholder="Line label"
+                    className="h-10 min-w-0 flex-1 rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeLine(line.id)}
+                    aria-label={`Remove ${line.label || "line"}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink-muted)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-[132px_1fr] gap-2.5">
+                  <Select
+                    value={line.kind}
+                    aria-label={`Kind for ${line.label || "line"}`}
+                    onChange={(e) =>
+                      updateLine(line.id, { kind: e.target.value as PayslipLineKind })
+                    }
+                    className="h-10 pr-9 pl-3 text-[13px] font-medium"
+                  >
+                    <option value="EARNING">Earning</option>
+                    <option value="DEDUCTION">Deduction</option>
+                    <option value="SAVINGS">Savings</option>
+                  </Select>
+                  <input
+                    inputMode="decimal"
+                    value={line.amount}
+                    onChange={(e) => updateLine(line.id, { amount: e.target.value })}
+                    placeholder="0.00"
+                    className="tabular h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-right text-[14px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {totals.gross > 0 && income && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5 text-[12px] text-[var(--ink-secondary)]">
+            <span className="tabular">
+              Gross {formatMoney(totals.gross, currency)} · Computed net{" "}
+              <strong className="text-[var(--ink)]">
+                {formatMoney(totals.computedNet, currency)}
+              </strong>
+            </span>
+            {(() => {
+              const diff = totals.computedNet - income.amount;
+              if (diff === 0) {
+                return (
+                  <span className="rounded-full bg-[var(--positive-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--positive)]">
+                    Matches net
+                  </span>
+                );
+              }
+              return (
+                <span className="tabular rounded-full bg-[var(--pastel-butter)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--pastel-butter-ink)]">
+                  Off by {formatMoney(Math.abs(diff), currency)}
+                </span>
+              );
+            })()}
+          </div>
+        )}
+
+        {error && (
+          <p className="rounded-[12px] bg-[var(--danger-soft)] px-3 py-2 text-[12px] font-medium text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+        >
+          <span>{busy ? "Saving..." : "Save breakdown"}</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+            <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+          </span>
+        </button>
+      </form>
+    </ResponsiveSheet>
+  );
+}

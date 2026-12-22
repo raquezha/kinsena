@@ -3,7 +3,7 @@ use crate::error::AppError;
 use crate::services;
 use crate::services::models::{
 	AddIncomeInput, CreatePaydayInput, CreateRouteItemInput, Payday, PaydayDetail,
-	ReorderItemsInput, RouteItem, UpdatePaydayInput,
+	ReorderItemsInput, RouteItem, UpdateIncomeBreakdownInput, UpdatePaydayInput,
 };
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
@@ -231,6 +231,29 @@ pub async fn delete_payday(
 }
 
 #[utoipa::path(
+	patch,
+	path = "/paydays/{id}/incomes/{income_id}",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(
+		("id" = i64, Path, description = "Payday ID"),
+		("income_id" = i64, Path, description = "Income ID")
+	),
+	request_body = UpdateIncomeBreakdownInput,
+	responses((status = 200, description = "Updated payslip breakdown", body = PaydayDetail))
+)]
+pub async fn update_income_breakdown(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Path((id, income_id)): Path<(i64, i64)>,
+	Json(input): Json<UpdateIncomeBreakdownInput>,
+) -> Result<Json<PaydayDetail>, AppError> {
+	Ok(Json(services::update_income_breakdown(
+		&state.db, id, income_id, input,
+	)?))
+}
+
+#[utoipa::path(
 	delete,
 	path = "/paydays/{id}/incomes/{income_id}",
 	tag = "paydays",
@@ -255,7 +278,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.routes(routes!(ensure_upcoming))
 		.routes(routes!(get_payday, update_payday, delete_payday))
 		.routes(routes!(add_income))
-		.routes(routes!(remove_income))
+		.routes(routes!(update_income_breakdown, remove_income))
 		.routes(routes!(add_item))
 		.routes(routes!(reorder_items))
 		.routes(routes!(sync_defaults))

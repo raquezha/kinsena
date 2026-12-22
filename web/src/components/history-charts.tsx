@@ -11,6 +11,7 @@ export interface PaydayChartPoint {
   routed: number;
   free: number;
   label: string;
+  hasRouting?: boolean;
 }
 
 export interface AllocationSegment {
@@ -1974,6 +1975,168 @@ export function CashFlowForecastCard({
               Subtracted {compactMoney(forecast.alreadyLogged13th, currency)} already logged as 13th month this year.
             </p>
           )}
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+export function PayslipBreakdownCard({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const stats = useMemo(() => {
+    let slipCount = 0;
+    let totalGross = 0;
+    let totalDeductions = 0;
+    let totalSavings = 0;
+    let totalNet = 0;
+    const totals = new Map<string, { label: string; amount: number; kind: string }>();
+
+    for (const d of details) {
+      for (const inc of d.incomes) {
+        const lines = inc.breakdown;
+        if (!lines || lines.length === 0) continue;
+        slipCount += 1;
+        let slipGross = inc.grossAmount ?? 0;
+        let lineEarnings = 0;
+        let slipDeductions = 0;
+        let slipSavings = 0;
+        for (const line of lines) {
+          if (line.amount <= 0) continue;
+          const key = `${line.kind}:${line.label.trim().toLowerCase()}`;
+          const prev = totals.get(key) ?? { label: line.label.trim(), amount: 0, kind: line.kind };
+          prev.amount += line.amount;
+          totals.set(key, prev);
+          if (line.kind === "EARNING") lineEarnings += line.amount;
+          else if (line.kind === "DEDUCTION") {
+            totalDeductions += line.amount;
+            slipDeductions += line.amount;
+          } else if (line.kind === "SAVINGS") {
+            totalSavings += line.amount;
+            slipSavings += line.amount;
+          }
+        }
+        if (slipGross <= 0) {
+          slipGross = lineEarnings > 0 ? lineEarnings : inc.amount + slipDeductions + slipSavings;
+        }
+        totalGross += slipGross;
+        totalNet += inc.amount;
+      }
+    }
+
+    const deductionRows = Array.from(totals.values())
+      .filter((r) => r.kind === "DEDUCTION" || r.kind === "SAVINGS")
+      .sort((a, b) => b.amount - a.amount);
+
+    return { slipCount, totalGross, totalDeductions, totalSavings, totalNet, deductionRows };
+  }, [details]);
+
+  if (stats.slipCount === 0) return null;
+
+  const barTotal = Math.max(stats.totalGross, stats.totalNet + stats.totalDeductions + stats.totalSavings, 1);
+  const netPct = Math.round((stats.totalNet / barTotal) * 100);
+  const savePct = Math.round((stats.totalSavings / barTotal) * 100);
+  const dedPct = Math.max(0, 100 - netPct - savePct);
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: CALM_EASE }}
+      className="surface-card space-y-5 p-6"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Payslip breakdown
+          </p>
+          <p className="font-display tabular mt-1 text-[22px] font-bold leading-tight text-[var(--ink)]">
+            {formatMoney(stats.totalGross, currency)}{" "}
+            <span className="text-[13px] font-medium text-[var(--ink-muted)]">gross</span>
+          </p>
+        </div>
+        <span className="tabular shrink-0 rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+          {stats.slipCount} {stats.slipCount === 1 ? "slip" : "slips"}
+        </span>
+      </div>
+
+      <div className="space-y-2.5">
+        <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full bg-[var(--bg-subtle)] p-0.5">
+          {stats.totalNet > 0 && (
+            <div
+              className="h-full rounded-full bg-[var(--accent)]"
+              style={{ width: `${Math.max(4, netPct)}%` }}
+            />
+          )}
+          {stats.totalSavings > 0 && (
+            <div
+              className="h-full rounded-full bg-[var(--positive-bar)]"
+              style={{ width: `${Math.max(4, savePct)}%` }}
+            />
+          )}
+          {stats.totalDeductions > 0 && (
+            <div
+              className="h-full rounded-full bg-[var(--ink-muted)] opacity-45"
+              style={{ width: `${Math.max(4, dedPct)}%` }}
+            />
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 text-[12px]">
+          <div>
+            <span className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+              Net pay
+            </span>
+            <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
+              {compactMoney(stats.totalNet, currency)}
+            </p>
+          </div>
+          <div>
+            <span className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" />
+              Savings
+            </span>
+            <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
+              {compactMoney(stats.totalSavings, currency)}
+            </p>
+          </div>
+          <div>
+            <span className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--ink-muted)] opacity-60" />
+              Tax &amp; gov&apos;t
+            </span>
+            <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
+              {compactMoney(stats.totalDeductions, currency)}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {stats.deductionRows.length > 0 && (
+        <div className="divide-y divide-[var(--line)] border-t border-[var(--line)] pt-2">
+          {stats.deductionRows.map((row) => (
+            <div
+              key={`${row.kind}:${row.label}`}
+              className="flex items-center justify-between gap-2 py-2 text-[13px]"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-medium text-[var(--ink)]">{row.label}</span>
+                {row.kind === "SAVINGS" && (
+                  <span className="shrink-0 rounded-full bg-[var(--positive-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--positive)]">
+                    Savings
+                  </span>
+                )}
+              </div>
+              <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
+                {formatMoney(row.amount, currency)}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </motion.section>

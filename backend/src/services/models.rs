@@ -49,6 +49,22 @@ pub struct Payday {
 	pub created_at: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PayslipLineKind {
+	Earning,
+	Deduction,
+	Savings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PayslipLine {
+	pub label: String,
+	pub amount: i64,
+	pub kind: PayslipLineKind,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PaydayIncome {
@@ -58,6 +74,8 @@ pub struct PaydayIncome {
 	pub source: IncomeSource,
 	pub note: Option<String>,
 	pub received_at: String,
+	pub gross_amount: Option<i64>,
+	pub breakdown: Option<Vec<PayslipLine>>,
 	pub created_at: i64,
 }
 
@@ -151,6 +169,15 @@ pub struct AddIncomeInput {
 	pub source: IncomeSource,
 	pub note: Option<String>,
 	pub received_at: Option<String>,
+	pub gross_amount: Option<String>,
+	pub breakdown: Option<Vec<PayslipLine>>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateIncomeBreakdownInput {
+	pub gross_amount: Option<String>,
+	pub breakdown: Option<Vec<PayslipLine>>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

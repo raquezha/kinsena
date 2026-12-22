@@ -145,10 +145,15 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 			.ok_or_else(|| "NOT_FOUND".to_string())?;
 
 		let mut inc_stmt = conn
-			.prepare("SELECT id, payday_id, amount, source, note, received_at, created_at FROM payday_incomes WHERE payday_id = ?1 ORDER BY id ASC")
+			.prepare("SELECT id, payday_id, amount, source, note, received_at, gross_amount, breakdown_json, created_at FROM payday_incomes WHERE payday_id = ?1 ORDER BY id ASC")
 			.map_err(|e| e.to_string())?;
 		let incomes = inc_stmt
 			.query_map([payday_id], |r| {
+				let breakdown_json: Option<String> = r.get(7)?;
+				let breakdown = breakdown_json
+					.as_deref()
+					.and_then(|raw| serde_json::from_str::<Vec<PayslipLine>>(raw).ok())
+					.filter(|v| !v.is_empty());
 				Ok(PaydayIncome {
 					id: r.get(0)?,
 					payday_id: r.get(1)?,
@@ -156,7 +161,9 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 					source: IncomeSource::from_db(&r.get::<_, String>(3)?),
 					note: r.get(4)?,
 					received_at: r.get(5)?,
-					created_at: r.get(6)?,
+					gross_amount: r.get(6)?,
+					breakdown,
+					created_at: r.get(8)?,
 				})
 			})
 			.map_err(|e| e.to_string())?
@@ -338,6 +345,33 @@ pub fn add_income(
     if input.source == IncomeSource::Other && note.is_none() {
         return Err(AppError::bad_request("Describe other income"));
     }
+    let gross_amount =
+        parse_optional_amount(input.gross_amount.as_deref()).map_err(AppError::bad_request)?;
+    let breakdown_json = match input.breakdown {
+        Some(lines) => {
+            let cleaned: Vec<PayslipLine> = lines
+                .into_iter()
+                .filter_map(|line| {
+                    let label = line.label.trim().to_string();
+                    if label.is_empty() || line.amount <= 0 {
+                        None
+                    } else {
+                        Some(PayslipLine {
+                            label,
+                            amount: line.amount,
+                            kind: line.kind,
+                        })
+                    }
+                })
+                .collect();
+            if cleaned.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_string(&cleaned).map_err(|e| AppError::internal(e.to_string()))?)
+            }
+        }
+        None => None,
+    };
     let now = now_ms();
 
     db.with_conn(|conn| {
@@ -353,8 +387,8 @@ pub fn add_income(
 		}
 
 		tx.execute(
-			"INSERT INTO payday_incomes (payday_id, amount, source, note, received_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-			params![payday_id, parsed.cents, input.source.as_str(), note, received_at, now],
+			"INSERT INTO payday_incomes (payday_id, amount, source, note, received_at, gross_amount, breakdown_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+			params![payday_id, parsed.cents, input.source.as_str(), note, received_at, gross_amount, breakdown_json, now],
 		)
 		.map_err(|e| e.to_string())?;
 
@@ -1545,6 +1579,63 @@ pub fn ensure_upcoming_paydays(db: &Db, today_iso: &str) -> Result<Vec<Payday>, 
     }
 
     list_paydays(db, Some(false))
+}
+
+pub fn update_income_breakdown(
+    db: &Db,
+    payday_id: i64,
+    income_id: i64,
+    input: UpdateIncomeBreakdownInput,
+) -> Result<PaydayDetail, AppError> {
+    let gross_amount =
+        parse_optional_amount(input.gross_amount.as_deref()).map_err(AppError::bad_request)?;
+    let breakdown_json = match input.breakdown {
+        Some(lines) => {
+            let cleaned: Vec<PayslipLine> = lines
+                .into_iter()
+                .filter_map(|line| {
+                    let label = line.label.trim().to_string();
+                    if label.is_empty() || line.amount <= 0 {
+                        None
+                    } else {
+                        Some(PayslipLine {
+                            label,
+                            amount: line.amount,
+                            kind: line.kind,
+                        })
+                    }
+                })
+                .collect();
+            if cleaned.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_string(&cleaned).map_err(|e| AppError::internal(e.to_string()))?)
+            }
+        }
+        None => None,
+    };
+
+    // Allowed on finished paydays because it only updates payslip metadata, never routed amounts or totals.
+    db.with_conn(|conn| {
+		let changed = conn
+			.execute(
+				"UPDATE payday_incomes SET gross_amount = ?1, breakdown_json = ?2 WHERE id = ?3 AND payday_id = ?4",
+				params![gross_amount, breakdown_json, income_id, payday_id],
+			)
+			.map_err(|e| e.to_string())?;
+		if changed == 0 {
+			return Err("NOT_FOUND".to_string());
+		}
+		Ok(())
+	})
+	.map_err(|e| {
+		if e == "NOT_FOUND" {
+			AppError::not_found("Income entry not found")
+		} else {
+			AppError::internal(e)
+		}
+	})?;
+    get_payday_detail(db, payday_id)
 }
 
 pub fn remove_income(db: &Db, payday_id: i64, income_id: i64) -> Result<PaydayDetail, AppError> {

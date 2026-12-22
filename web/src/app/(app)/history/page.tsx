@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronRight, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
@@ -23,10 +23,13 @@ import {
   MonthlyTotalsCard,
   PaydayTrendChart,
   PayoffTimelineCard,
+  PayslipBreakdownCard,
   RecurringVsOneOffCard,
   UpcomingReliefCard,
   type PaydayChartPoint,
 } from "@/components/history-charts";
+import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
+import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { api, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
 import type {
@@ -34,6 +37,7 @@ import type {
   Destination,
   Payday,
   PaydayDetail,
+  PaydayIncome,
   Settings,
   TemplateItem,
 } from "@/lib/types";
@@ -86,9 +90,11 @@ export default function HistoryPage() {
   const [selected, setSelected] = useState<Payday | null>(null);
   const [detail, setDetail] = useState<PaydayDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [editingIncome, setEditingIncome] = useState<PaydayIncome | null>(null);
 
   const fetchDetailsMap = useCallback(async (paydays: Payday[]) => {
-    const recent = paydays.slice(0, 12);
+    const recent = paydays.slice(0, 36);
     const entries = await Promise.all(
       recent.map(async (p) => {
         try {
@@ -204,9 +210,10 @@ export default function HistoryPage() {
   );
 
   const chartPoints = useMemo<PaydayChartPoint[]>(() => {
-    return closed.slice(0, 12).map((p) => {
+    return closed.slice(0, 24).map((p) => {
       const d = closedDetails[p.id];
       const received = effectivePaydayReceived(p, d?.incomes);
+      const hasRouting = d ? d.items.length > 0 : false;
       const routed = d
         ? d.items
             .filter((i) => i.decision !== "SKIPPED")
@@ -217,9 +224,14 @@ export default function HistoryPage() {
       const label = Number.isNaN(dt.getTime())
         ? p.payDate.slice(5)
         : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      return { payday: p, received, routed, free, label };
+      return { payday: p, received, routed, free, label, hasRouting };
     });
   }, [closed, closedDetails]);
+
+  const routedPoints = useMemo(
+    () => chartPoints.filter((pt) => pt.hasRouting),
+    [chartPoints],
+  );
 
   const allocationDetails = useMemo(
     () =>
@@ -229,10 +241,15 @@ export default function HistoryPage() {
     [chartPoints, closedDetails],
   );
 
+  const routedDetails = useMemo(
+    () => allocationDetails.filter((d) => d.items.length > 0),
+    [allocationDetails],
+  );
+
   const allocationSegments = useMemo(() => {
-    const received = chartPoints.reduce((s, pt) => s + pt.received, 0);
-    return buildAllocationSegments(allocationDetails, received, 4);
-  }, [chartPoints, allocationDetails]);
+    const received = routedPoints.reduce((s, pt) => s + pt.received, 0);
+    return buildAllocationSegments(routedDetails, received, 4);
+  }, [routedPoints, routedDetails]);
 
   const detailSegments = useMemo(() => {
     if (!detail) return [];
@@ -287,7 +304,16 @@ export default function HistoryPage() {
           </p>
         </div>
 
-        <div className="surface-card relative inline-flex rounded-full p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="surface-card inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-[var(--ink)] transition hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.3} />
+            Past payslip
+          </button>
+          <div className="surface-card relative inline-flex rounded-full p-1">
           {([
             { id: "overview", label: "Overview" },
             { id: "insights", label: "Insights" },
@@ -316,6 +342,7 @@ export default function HistoryPage() {
               </button>
             );
           })}
+          </div>
         </div>
       </div>
 
@@ -428,7 +455,7 @@ export default function HistoryPage() {
                               currency={currency}
                               onSelect={(p) => void openDetail(p)}
                             />
-                            <FreeRateChart points={chartPoints} currency={currency} />
+                            <FreeRateChart points={routedPoints} currency={currency} />
                           </div>
                         )}
 
@@ -448,13 +475,16 @@ export default function HistoryPage() {
                         )}
 
                         {(insightGroup === "all" || insightGroup === "income") && (
-                          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                            <CutoffCompareCard points={chartPoints} currency={currency} />
-                            <IncomeMixCard details={allocationDetails} currency={currency} />
-                            {insightGroup === "all" && (
-                              <UpcomingReliefCard templates={templates} currency={currency} />
-                            )}
-                          </div>
+                          <>
+                            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                              <CutoffCompareCard points={routedPoints} currency={currency} />
+                              <IncomeMixCard details={allocationDetails} currency={currency} />
+                              {insightGroup === "all" && (
+                                <UpcomingReliefCard templates={templates} currency={currency} />
+                              )}
+                            </div>
+                            <PayslipBreakdownCard details={allocationDetails} currency={currency} />
+                          </>
                         )}
 
                         {(insightGroup === "all" || insightGroup === "spending") && (
@@ -464,26 +494,26 @@ export default function HistoryPage() {
                                 segments={allocationSegments}
                                 currency={currency}
                                 title="Where money went"
-                                subtitle={`Latest ${chartPoints.length} ${chartPoints.length === 1 ? "payday" : "paydays"}`}
+                                subtitle={`Latest ${routedPoints.length} routed ${routedPoints.length === 1 ? "payday" : "paydays"}`}
                               />
                               <DestinationRankingChart
-                                details={allocationDetails}
+                                details={routedDetails}
                                 destinations={destinations}
                                 currency={currency}
                               />
                             </div>
-                            <BillVolatilityChart details={allocationDetails} currency={currency} />
+                            <BillVolatilityChart details={routedDetails} currency={currency} />
                             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                               <AccountsVsBillersCard
-                                details={allocationDetails}
+                                details={routedDetails}
                                 destinations={destinations}
                                 currency={currency}
                               />
                               <RecurringVsOneOffCard
-                                details={allocationDetails}
+                                details={routedDetails}
                                 currency={currency}
                               />
-                              <DecisionHabitsCard details={allocationDetails} />
+                              <DecisionHabitsCard details={routedDetails} />
                               {insightGroup === "all" && (
                                 <ExpectedVarianceCard points={chartPoints} currency={currency} />
                               )}
@@ -581,6 +611,11 @@ export default function HistoryPage() {
                               {idx === 0 && (
                                 <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
                                   Latest
+                                </span>
+                              )}
+                              {closedDetails[p.id] && closedDetails[p.id].items.length === 0 && (
+                                <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+                                  Income only
                                 </span>
                               )}
                             </p>
@@ -728,9 +763,11 @@ export default function HistoryPage() {
                 </p>
                 <div className="divide-y divide-[var(--line)] rounded-[16px] border border-[var(--line)]">
                   {detail.incomes.map((inc) => (
-                    <div
+                    <button
                       key={inc.id}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                      type="button"
+                      onClick={() => setEditingIncome(inc)}
+                      className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-[var(--bg-hover)]"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-[13px] font-medium text-[var(--ink)]">
@@ -738,12 +775,18 @@ export default function HistoryPage() {
                         </p>
                         <p className="text-[11px] text-[var(--ink-muted)]">
                           {formatShortDate(inc.receivedAt)}
+                          {inc.breakdown && inc.breakdown.length > 0
+                            ? ` · ${inc.breakdown.length} slip lines`
+                            : " · Tap to add breakdown"}
                         </p>
                       </div>
-                      <span className="tabular text-[13px] font-semibold text-[var(--ink)]">
-                        {formatMoney(inc.amount, currency)}
-                      </span>
-                    </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="tabular text-[13px] font-semibold text-[var(--ink)]">
+                          {formatMoney(inc.amount, currency)}
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                      </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -814,6 +857,27 @@ export default function HistoryPage() {
           </div>
         )}
       </ResponsiveSheet>
+
+      <ImportPayslipsSheet
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        currency={currency}
+        onImported={async () => {
+          await load();
+        }}
+      />
+
+      <PayslipBreakdownSheet
+        key={editingIncome?.id ?? "none"}
+        income={editingIncome}
+        paydayId={selected?.id ?? null}
+        currency={currency}
+        onClose={() => setEditingIncome(null)}
+        onSaved={(updated) => {
+          setDetail(updated);
+          setClosedDetails((prev) => ({ ...prev, [updated.payday.id]: updated }));
+        }}
+      />
     </div>
   );
 }

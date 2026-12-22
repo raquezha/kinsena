@@ -62,6 +62,14 @@ export interface Payday {
   createdAt: number;
 }
 
+export type PayslipLineKind = "EARNING" | "DEDUCTION" | "SAVINGS";
+
+export interface PayslipLine {
+  label: string;
+  amount: number;
+  kind: PayslipLineKind;
+}
+
 export interface PaydayIncome {
   id: number;
   paydayId: number;
@@ -69,6 +77,8 @@ export interface PaydayIncome {
   source: IncomeSource;
   note: string | null;
   receivedAt: string;
+  grossAmount?: number | null;
+  breakdown?: PayslipLine[] | null;
   createdAt: number;
 }
 

@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Migration {
@@ -142,6 +142,9 @@ fn verify_and_repair_columns(conn: &Connection) -> Result<(), String> {
 	ensure_column(conn, "settings", "month_end_salary", "INTEGER")?;
 	ensure_column(conn, "settings", "pay_rule", "TEXT")?;
 
+	ensure_column(conn, "payday_incomes", "gross_amount", "INTEGER")?;
+	ensure_column(conn, "payday_incomes", "breakdown_json", "TEXT")?;
+
 	Ok(())
 }
 
@@ -158,7 +161,22 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, Stri
 	Ok(false)
 }
 
+fn has_table(conn: &Connection, table: &str) -> Result<bool, String> {
+	let exists: Option<i64> = conn
+		.query_row(
+			"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+			[table],
+			|r| r.get(0),
+		)
+		.optional()
+		.map_err(|e| e.to_string())?;
+	Ok(exists.is_some())
+}
+
 fn ensure_column(conn: &Connection, table: &str, column: &str, col_def: &str) -> Result<(), String> {
+	if !has_table(conn, table)? {
+		return Ok(());
+	}
 	if !has_column(conn, table, column)? {
 		let sql = format!("ALTER TABLE {table} ADD COLUMN {column} {col_def}");
 		conn.execute_batch(&sql)
@@ -217,6 +235,8 @@ fn migrate_0001_baseline(conn: &Connection) -> Result<(), String> {
 			source TEXT NOT NULL,
 			note TEXT,
 			received_at TEXT NOT NULL,
+			gross_amount INTEGER,
+			breakdown_json TEXT,
 			created_at INTEGER NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS payday_incomes_payday_id_idx ON payday_incomes(payday_id);
