@@ -25,7 +25,8 @@ import { CategoryIcon } from "@/components/category-icon";
 import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { api, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { ScalingMoneyInput } from "@/components/scaling-money-input";
+import { api, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import { fireConfetti } from "@/lib/confetti";
 import type {
   Destination,
@@ -79,6 +80,8 @@ export default function ActivePage() {
   const [moneyAmount, setMoneyAmount] = useState("");
   const [moneyNote, setMoneyNote] = useState("");
   const [moneySource, setMoneySource] = useState<"SALARY" | "OTHER">("SALARY");
+  const [moneyError, setMoneyError] = useState<string | null>(null);
+  const [moneyShake, setMoneyShake] = useState(0);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -309,10 +312,18 @@ export default function ActivePage() {
   async function handleAddMoney(e: FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
+    const cleaned = moneyAmount.replace(/,/g, "").trim();
+    const numeric = Number(cleaned);
+    if (!cleaned || Number.isNaN(numeric) || numeric <= 0) {
+      setMoneyError("Enter an amount greater than zero.");
+      setMoneyShake((k) => k + 1);
+      return;
+    }
+    setMoneyError(null);
     setBusy(true);
     try {
       await api.post(`/api/v1/paydays/${selectedId}/incomes`, {
-        amount: moneyAmount.trim(),
+        amount: cleaned,
         source: moneySource,
         note: moneyNote.trim() || undefined,
       });
@@ -403,14 +414,9 @@ export default function ActivePage() {
   const skippedItems = items.filter((i) => i.decision === "SKIPPED" && !i.isDone);
 
   const moneyIn = (detail?.incomes ?? []).reduce((sum, inc) => sum + inc.amount, 0);
-  const routed = doneItems.reduce((sum, i) => sum + (i.chosenAmount || i.fullAmount), 0);
-  const planned = items
-    .filter((i) => i.decision !== "SKIPPED")
-    .reduce((sum, i) => sum + i.fullAmount, 0);
-  const remainingToRoute = openItems.reduce(
-    (sum, i) => sum + (i.decision !== "PENDING" && i.chosenAmount > 0 ? i.chosenAmount : i.fullAmount),
-    0,
-  );
+  const routed = doneItems.reduce((sum, i) => sum + effectiveItemAmount(i), 0);
+  const remainingToRoute = openItems.reduce((sum, i) => sum + effectiveItemAmount(i), 0);
+  const planned = routed + remainingToRoute;
   const freeAfterPlanned = moneyIn - planned;
 
   const masked = (value: number) => (hideMoney ? "••••••" : formatMoney(value, currency));
@@ -821,7 +827,7 @@ export default function ActivePage() {
                             showGrip={!q && openItems.length > 1}
                             brand={brand}
                             destName={dName}
-                            amountLabel={masked(item.chosenAmount || item.fullAmount)}
+                            amountLabel={masked(effectiveItemAmount(item))}
                             onToggle={() => void toggleDone(item)}
                             onOpen={() => openItemSheet(item)}
                             onDragEnd={() => {
@@ -855,7 +861,7 @@ export default function ActivePage() {
                             item={item}
                             brand={brand}
                             destName={dName}
-                            amountLabel={masked(item.chosenAmount || item.fullAmount)}
+                            amountLabel={masked(effectiveItemAmount(item))}
                             onToggle={() => void toggleDone(item)}
                             onOpen={() => openItemSheet(item)}
                           />
@@ -1182,13 +1188,17 @@ export default function ActivePage() {
             ))}
           </div>
           <Field label="Amount">
-            <input
+            <ScalingMoneyInput
               required
-              inputMode="decimal"
+              currency={currency}
               value={moneyAmount}
-              onChange={(e) => setMoneyAmount(e.target.value)}
+              error={moneyError}
+              shakeKey={moneyShake}
+              onChange={(next) => {
+                setMoneyAmount(next);
+                if (moneyError) setMoneyError(null);
+              }}
               placeholder="0.00"
-              className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
             />
           </Field>
           <Field label="Note (optional)">

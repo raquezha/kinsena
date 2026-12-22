@@ -287,6 +287,7 @@ export function FreeRateChart({
   currency: string;
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [scrubbing, setScrubbing] = useState(false);
 
   const ordered = useMemo(() => {
     return [...points]
@@ -365,9 +366,30 @@ export function FreeRateChart({
       <div className="w-full py-1">
         <svg
           viewBox={`0 0 ${w} ${h}`}
-          className="h-[128px] w-full overflow-visible"
+          className="h-[128px] w-full touch-none select-none overflow-visible"
           role="img"
           aria-label="Kept free percentage over recent paydays"
+          onPointerMove={(e) => {
+            if (ordered.length <= 1) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const idx = Math.round(relX * (ordered.length - 1));
+            const target = ordered[idx];
+            if (target) setActiveId(target.payday.id);
+          }}
+          onPointerDown={(e) => {
+            if (ordered.length <= 1) return;
+            setScrubbing(true);
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const idx = Math.round(relX * (ordered.length - 1));
+            const target = ordered[idx];
+            if (target) setActiveId(target.payday.id);
+          }}
+          onPointerUp={() => setScrubbing(false)}
+          onPointerCancel={() => setScrubbing(false)}
+          onPointerLeave={() => setScrubbing(false)}
         >
           <defs>
             <linearGradient id="kinsena-free-grad" x1="0" y1="0" x2="0" y2="1">
@@ -389,13 +411,31 @@ export function FreeRateChart({
             />
           )}
 
+          {focused && (() => {
+            const fc = coords.find((c) => c.p.payday.id === focused.payday.id);
+            if (!fc) return null;
+            return (
+              <motion.line
+                initial={false}
+                animate={{ x1: fc.x, x2: fc.x }}
+                transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                y1={padY - 4}
+                y2={h - padY + 4}
+                stroke="var(--positive-bar)"
+                strokeWidth="1.25"
+                strokeDasharray="3 3"
+                opacity="0.45"
+              />
+            );
+          })()}
+
           {areaPath && (
             <motion.path
               d={areaPath}
               fill="url(#kinsena-free-grad)"
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.6, delay: 0.2, ease: CALM_EASE }}
+              animate={{ opacity: scrubbing ? 0.35 : 1 }}
+              transition={{ duration: scrubbing ? 0.14 : 0.3, ease: CALM_EASE }}
             />
           )}
 
@@ -407,9 +447,12 @@ export function FreeRateChart({
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.75, ease: CALM_EASE }}
+              initial={{ pathLength: 0, opacity: 1 }}
+              animate={{ pathLength: 1, opacity: scrubbing ? 0.38 : 1 }}
+              transition={{
+                pathLength: { duration: 0.75, ease: CALM_EASE },
+                opacity: { duration: scrubbing ? 0.14 : 0.25 },
+              }}
             />
           )}
 
@@ -572,7 +615,8 @@ export function DestinationRankingChart({
   destinations: Destination[];
   currency: string;
 }) {
-  const rows = useMemo(() => {
+  const [expanded, setExpanded] = useState(false);
+  const allRows = useMemo(() => {
     const destMap = new Map(destinations.map((d) => [d.id, d]));
     const totals = new Map<string, { name: string; kind: string | null; amount: number; count: number }>();
     let grandTotal = 0;
@@ -602,14 +646,16 @@ export function DestinationRankingChart({
 
     const sorted = Array.from(totals.values()).sort((a, b) => b.amount - a.amount);
     const max = sorted[0]?.amount ?? 1;
-    return sorted.slice(0, 6).map((r) => ({
+    return sorted.map((r) => ({
       ...r,
       barPct: Math.max(4, Math.round((r.amount / max) * 100)),
       sharePct: grandTotal > 0 ? Math.round((r.amount / grandTotal) * 1000) / 10 : 0,
     }));
   }, [details, destinations]);
 
-  if (rows.length === 0) return null;
+  if (allRows.length === 0) return null;
+  const canExpand = allRows.length > 4;
+  const rows = expanded || !canExpand ? allRows : allRows.slice(0, 4);
 
   return (
     <motion.section
@@ -619,9 +665,21 @@ export function DestinationRankingChart({
       className="surface-card space-y-5 p-6"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[15px] font-semibold text-[var(--ink)]">
-          Top destinations
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-[15px] font-semibold text-[var(--ink)]">
+            Top destinations
+          </p>
+          {canExpand && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              className="tabular rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+            >
+              {expanded ? `All ${allRows.length}` : `4 of ${allRows.length}`}
+            </button>
+          )}
+        </div>
         <p className="text-[12px] text-[var(--ink-muted)]">
           Across {details.length} {details.length === 1 ? "payday" : "paydays"}
         </p>
@@ -669,6 +727,16 @@ export function DestinationRankingChart({
           </div>
         ))}
       </div>
+
+      {canExpand && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="w-full rounded-full bg-[var(--bg-subtle)] py-2 text-[12px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+        >
+          {expanded ? "Show top 4" : `Show all ${allRows.length} destinations`}
+        </button>
+      )}
     </motion.section>
   );
 }

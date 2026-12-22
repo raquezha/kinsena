@@ -3,7 +3,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { api, formatMoney, formatShortDate } from "@/lib/api";
+import { api, effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
 import { buildYearSchedule, formatWeekdayDate, type ScheduleSlot } from "@/lib/pay-calendar";
 import type { Holiday, Payday, PaydayDetail, Settings } from "@/lib/types";
 import { useLiveSync } from "@/lib/use-live-sync";
@@ -21,7 +21,7 @@ function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
     s?.routed ??
     detail.items
       .filter((i) => i.isDone)
-      .reduce((acc, i) => acc + (i.chosenAmount || i.fullAmount), 0);
+      .reduce((acc, i) => acc + effectiveItemAmount(i), 0);
   const done = s?.doneCount ?? detail.items.filter((i) => i.isDone).length;
   const total = done + (s?.openCount ?? detail.items.filter((i) => !i.isDone && i.decision !== "SKIPPED").length);
 
@@ -463,7 +463,7 @@ export default function CalendarPage() {
                     selectedDetail.summary?.routed ??
                       selectedDetail.items
                         .filter((i) => i.isDone)
-                        .reduce((s, i) => s + (i.chosenAmount || i.fullAmount), 0),
+                        .reduce((s, i) => s + effectiveItemAmount(i), 0),
                     currency,
                   )}
                 </p>
@@ -487,7 +487,7 @@ export default function CalendarPage() {
                   <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
                     {item.decision === "SKIPPED"
                       ? "Skipped"
-                      : formatMoney(item.chosenAmount || item.fullAmount, currency)}
+                      : formatMoney(effectiveItemAmount(item), currency)}
                   </span>
                 </div>
               ))}

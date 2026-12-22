@@ -176,10 +176,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent md:hidden"
       />
 
-      {/* mintday-style floating pill dock with centered + button (< 768px) */}
+      {/* Sleek floating pill dock (< 768px) */}
       <nav
         aria-label="Mobile navigation"
-        className="surface-dock fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 px-2 py-1.5 md:hidden"
+        className="surface-dock fixed inset-x-4 bottom-[max(18px,calc(env(safe-area-inset-bottom)+10px))] z-30 mx-auto flex h-[58px] max-w-[380px] items-center justify-between gap-1 px-2 md:hidden"
       >
         {LEFT_MOBILE.map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
@@ -187,9 +187,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={href}
               href={href}
+              aria-label={label}
+              title={label}
               className={cn(
-                "relative flex flex-col items-center justify-center rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95",
-                active ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]",
+                "relative flex h-[44px] flex-1 items-center justify-center rounded-full transition-all active:scale-95",
+                active ? "text-[var(--ink)]" : "text-[var(--ink-muted)] hover:text-[var(--ink-secondary)]",
               )}
             >
               {active && (
@@ -199,8 +201,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   transition={{ type: "spring", stiffness: 460, damping: 36 }}
                 />
               )}
-              <Icon className="relative z-10 h-[18px] w-[18px]" strokeWidth={active ? 2.2 : 1.85} />
-              <span className="relative z-10 mt-0.5">{label}</span>
+              <Icon className="relative z-10 h-[22px] w-[22px]" strokeWidth={active ? 2.25 : 1.8} />
             </Link>
           );
         })}
@@ -208,6 +209,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           aria-label="Quick add item"
+          title="Add item"
           onClick={() => {
             if (pathname === "/") {
               window.dispatchEvent(new CustomEvent("kinsena:quick-add"));
@@ -215,9 +217,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               router.push("/?add=1");
             }
           }}
-          className="mx-1.5 -my-1 flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[var(--brand-mint)] text-[var(--brand-accent-ink)] ring-[3px] ring-[var(--bg-surface)] shadow-[0_8px_20px_-4px_rgba(17,34,27,0.34)] transition-transform hover:brightness-95 active:scale-90"
+          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-[var(--brand-mint)] text-[var(--brand-accent-ink)] transition-transform hover:brightness-95 active:scale-90"
         >
-          <Plus className="h-6 w-6" strokeWidth={2.6} />
+          <Plus className="h-[22px] w-[22px]" strokeWidth={2.4} />
         </button>
 
         {RIGHT_MOBILE.map(({ href, label, icon: Icon }) => {
@@ -226,9 +228,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={href}
               href={href}
+              aria-label={label}
+              title={label}
               className={cn(
-                "relative flex flex-col items-center justify-center rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95",
-                active ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]",
+                "relative flex h-[44px] flex-1 items-center justify-center rounded-full transition-all active:scale-95",
+                active ? "text-[var(--ink)]" : "text-[var(--ink-muted)] hover:text-[var(--ink-secondary)]",
               )}
             >
               {active && (
@@ -238,8 +242,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   transition={{ type: "spring", stiffness: 460, damping: 36 }}
                 />
               )}
-              <Icon className="relative z-10 h-[18px] w-[18px]" strokeWidth={active ? 2.2 : 1.85} />
-              <span className="relative z-10 mt-0.5">{label}</span>
+              <Icon className="relative z-10 h-[22px] w-[22px]" strokeWidth={active ? 2.25 : 1.8} />
             </Link>
           );
         })}

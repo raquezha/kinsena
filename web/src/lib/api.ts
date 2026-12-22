@@ -71,6 +71,26 @@ export function formatCentsInput(cents: number | null): string {
   return (cents / 100).toFixed(2).replace(/\.00$/, "");
 }
 
+export function effectiveItemAmount(item: {
+  decision: string;
+  chosenAmount: number;
+  fullAmount: number;
+}): number {
+  if (item.decision === "SKIPPED") return 0;
+  if (item.decision === "PENDING") return item.fullAmount;
+  return item.chosenAmount;
+}
+
+export function effectivePaydayReceived(
+  payday: { receivedAmount: number | null },
+  incomes?: Array<{ amount: number }>,
+): number {
+  if (incomes && incomes.length > 0) {
+    return incomes.reduce((sum, inc) => sum + inc.amount, 0);
+  }
+  return payday.receivedAmount ?? 0;
+}
+
 export function formatShortDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   if (!y || !m || !d) return iso;

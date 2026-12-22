@@ -27,7 +27,7 @@ import {
   type PaydayChartPoint,
 } from "@/components/history-charts";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { api, formatMoney, formatShortDate } from "@/lib/api";
+import { api, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
 import type {
   ActivityEvent,
   Destination,
@@ -73,11 +73,13 @@ export default function HistoryPage() {
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [activityTotal, setActivityTotal] = useState(0);
+  const [activityExpanded, setActivityExpanded] = useState(false);
   const [currency, setCurrency] = useState("PHP");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [tab, setTab] = useState<"overview" | "insights">("overview");
   const [insightGroup, setInsightGroup] = useState<"all" | "trends" | "spending" | "income" | "goals">("trends");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [selected, setSelected] = useState<Payday | null>(null);
@@ -105,22 +107,38 @@ export default function HistoryPage() {
 
   const load = useCallback(async () => {
     try {
-      const [p, a, s, d, t] = await Promise.all([
+      const [pRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
         api.get<Payday[]>("/api/v1/paydays?closed=true"),
         api.get<ActivityEvent[]>("/api/v1/activity"),
         api.get<Settings>("/api/v1/settings"),
         api.get<Destination[]>("/api/v1/destinations"),
         api.get<TemplateItem[]>("/api/v1/defaults"),
       ]);
-      setClosed(p);
-      setActivityTotal(a.length);
-      setActivity(a.slice(0, 40));
-      setCurrency(s.currency);
-      setSettings(s);
-      setDestinations(d);
-      setTemplates(t);
-      const map = await fetchDetailsMap(p);
-      setClosedDetails(map);
+      const failed: string[] = [];
+      if (pRes.status === "fulfilled") {
+        setClosed(pRes.value);
+        const map = await fetchDetailsMap(pRes.value);
+        setClosedDetails(map);
+      } else {
+        failed.push("paydays");
+      }
+      if (aRes.status === "fulfilled") {
+        setActivityTotal(aRes.value.length);
+        setActivity(aRes.value.slice(0, 40));
+      } else {
+        failed.push("activity");
+      }
+      if (sRes.status === "fulfilled") {
+        setCurrency(sRes.value.currency);
+        setSettings(sRes.value);
+      }
+      if (dRes.status === "fulfilled") setDestinations(dRes.value);
+      if (tRes.status === "fulfilled") setTemplates(tRes.value);
+      setLoadError(
+        failed.length > 0
+          ? `Could not load ${failed.join(" and ")}. Pull to refresh or check your connection.`
+          : null,
+      );
     } finally {
       setLoading(false);
     }
@@ -128,24 +146,40 @@ export default function HistoryPage() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([
+    Promise.allSettled([
       api.get<Payday[]>("/api/v1/paydays?closed=true"),
       api.get<ActivityEvent[]>("/api/v1/activity"),
       api.get<Settings>("/api/v1/settings"),
       api.get<Destination[]>("/api/v1/destinations"),
       api.get<TemplateItem[]>("/api/v1/defaults"),
     ])
-      .then(async ([p, a, s, d, t]) => {
+      .then(async ([pRes, aRes, sRes, dRes, tRes]) => {
         if (!alive) return;
-        setClosed(p);
-        setActivityTotal(a.length);
-        setActivity(a.slice(0, 40));
-        setCurrency(s.currency);
-        setSettings(s);
-        setDestinations(d);
-        setTemplates(t);
-        const map = await fetchDetailsMap(p);
-        if (alive) setClosedDetails(map);
+        const failed: string[] = [];
+        if (pRes.status === "fulfilled") {
+          setClosed(pRes.value);
+          const map = await fetchDetailsMap(pRes.value);
+          if (alive) setClosedDetails(map);
+        } else {
+          failed.push("paydays");
+        }
+        if (aRes.status === "fulfilled") {
+          setActivityTotal(aRes.value.length);
+          setActivity(aRes.value.slice(0, 40));
+        } else {
+          failed.push("activity");
+        }
+        if (sRes.status === "fulfilled") {
+          setCurrency(sRes.value.currency);
+          setSettings(sRes.value);
+        }
+        if (dRes.status === "fulfilled") setDestinations(dRes.value);
+        if (tRes.status === "fulfilled") setTemplates(tRes.value);
+        setLoadError(
+          failed.length > 0
+            ? `Could not load ${failed.join(" and ")}. Pull to refresh or check your connection.`
+            : null,
+        );
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -164,16 +198,14 @@ export default function HistoryPage() {
   const brandIcons = useBrandIcons(brandNames);
 
   const totalReceived = useMemo(
-    () => closed.reduce((sum, p) => sum + (p.receivedAmount ?? 0), 0),
-    [closed],
+    () => closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0),
+    [closed, closedDetails],
   );
 
   const chartPoints = useMemo<PaydayChartPoint[]>(() => {
     return closed.slice(0, 12).map((p) => {
       const d = closedDetails[p.id];
-      const received = d
-        ? d.incomes.reduce((s, i) => s + i.amount, 0) || p.receivedAmount || 0
-        : p.receivedAmount || 0;
+      const received = effectivePaydayReceived(p, d?.incomes);
       const routed = d
         ? d.items
             .filter((i) => i.decision !== "SKIPPED")
@@ -203,10 +235,7 @@ export default function HistoryPage() {
 
   const detailSegments = useMemo(() => {
     if (!detail) return [];
-    const received =
-      detail.incomes.reduce((s, i) => s + i.amount, 0) ||
-      detail.payday.receivedAmount ||
-      0;
+    const received = effectivePaydayReceived(detail.payday, detail.incomes);
     return buildAllocationSegments([detail], received, 4);
   }, [detail]);
 
@@ -293,6 +322,11 @@ export default function HistoryPage() {
         <div className="h-40 animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
       ) : (
         <>
+          {loadError && (
+            <div className="rounded-[16px] bg-[var(--danger-soft)] px-4 py-3 text-[13px] font-medium text-[var(--danger)]">
+              {loadError}
+            </div>
+          )}
           <div className="surface-card grid grid-cols-2 divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="col-span-2 px-5 py-4 sm:col-span-1">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
@@ -547,9 +581,12 @@ export default function HistoryPage() {
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
                             <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
-                              {p.receivedAmount !== null
-                                ? formatMoney(p.receivedAmount, currency)
-                                : "None"}
+                              {(() => {
+                                const rec = effectivePaydayReceived(p, closedDetails[p.id]?.incomes);
+                                return p.receivedAmount !== null || rec > 0
+                                  ? formatMoney(rec, currency)
+                                  : "None";
+                              })()}
                             </span>
                             <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
                           </div>
@@ -562,30 +599,55 @@ export default function HistoryPage() {
             </section>
 
             <section className="space-y-3">
-              <h2 className="px-1 text-[15px] font-semibold text-[var(--ink)]">
-                Recent activity
-              </h2>
-              <div className="surface-card max-h-[520px] divide-y divide-[var(--line)] overflow-y-auto">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[15px] font-semibold text-[var(--ink)]">
+                  Recent activity
+                </h2>
+                {activity.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setActivityExpanded((v) => !v)}
+                    aria-expanded={activityExpanded}
+                    className="tabular rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                  >
+                    {activityExpanded ? `All ${activity.length}` : `8 of ${activity.length}`}
+                  </button>
+                )}
+              </div>
+              <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {activity.length === 0 ? (
                   <p className="px-5 py-8 text-center text-[14px] text-[var(--ink-muted)]">
                     No activity recorded yet.
                   </p>
                 ) : (
-                  activity.map((ev) => (
-                    <div key={ev.id} className="px-4 py-3">
-                      <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
-                        {ev.summary}
-                      </p>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold capitalize text-[var(--ink-secondary)]">
-                          {ev.action}
-                        </span>
-                        <span className="tabular text-[11px] text-[var(--ink-muted)]">
-                          {formatEventTime(ev.createdAt)}
-                        </span>
+                  <>
+                    {(activityExpanded ? activity : activity.slice(0, 8)).map((ev) => (
+                      <div key={ev.id} className="px-4 py-3">
+                        <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
+                          {ev.summary}
+                        </p>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold capitalize text-[var(--ink-secondary)]">
+                            {ev.action}
+                          </span>
+                          <span className="tabular text-[11px] text-[var(--ink-muted)]">
+                            {formatEventTime(ev.createdAt)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    ))}
+                    {activity.length > 8 && (
+                      <button
+                        type="button"
+                        onClick={() => setActivityExpanded((v) => !v)}
+                        className="flex w-full items-center justify-center py-3 text-[12.5px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                      >
+                        {activityExpanded
+                          ? "Show latest 8"
+                          : `Show all ${activity.length} events`}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </section>
@@ -621,9 +683,7 @@ export default function HistoryPage() {
                 </p>
                 <p className="tabular mt-0.5 text-[18px] font-bold">
                   {formatMoney(
-                    detail.incomes.reduce((s, i) => s + i.amount, 0) ||
-                      detail.payday.receivedAmount ||
-                      0,
+                    effectivePaydayReceived(detail.payday, detail.incomes),
                     currency,
                   )}
                 </p>
