@@ -67,6 +67,7 @@ function BarLabel({
     <span aria-hidden="true" className="relative block h-4 w-full">
       {visible && (
         <span
+          data-axis-label=""
           className={`tabular absolute top-0 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] leading-3 font-semibold transition-colors sm:text-[10.5px] ${
             selected
               ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
@@ -2492,7 +2493,8 @@ export function IncomeHorizonCard({
     0,
     activeKey ? buckets.findIndex((b) => b.key === activeKey) : buckets.length - 1,
   );
-  const horizontal = granularity !== "payday";
+  const sparse = granularity === "year" || buckets.length <= 6;
+  const showValues = sparse;
   const visibleLabels = useMemo(
     () =>
       planBarLabels({
@@ -2510,6 +2512,7 @@ export function IncomeHorizonCard({
   const avgVal = Math.round(buckets.reduce((s, b) => s + b.total, 0) / buckets.length);
   const focused = buckets[focusedIdx] ?? buckets[buckets.length - 1];
   const anyBonus = buckets.some((b) => b.bonus13th > 0);
+  const showAvg = buckets.length > 1;
 
   return (
     <motion.section
@@ -2571,133 +2574,122 @@ export function IncomeHorizonCard({
         </div>
       </div>
 
-      {horizontal ? (
-        <div role="list" aria-label={`Income by ${granularity}`} className="space-y-1.5">
-          {buckets.map((bucket, idx) => {
-            const isSelected = focusedIdx === idx;
-            const widthPct = Math.max(4, Math.round((bucket.total / maxVal) * 100));
-            const bonusPct =
-              bucket.bonus13th > 0
-                ? Math.min(100, Math.max(6, Math.round((bucket.bonus13th / bucket.total) * 100)))
-                : 0;
-            return (
-              <button
-                key={bucket.key}
-                type="button"
-                role="listitem"
-                onMouseEnter={() => setActiveKey(bucket.key)}
-                onFocus={() => setActiveKey(bucket.key)}
-                onClick={() => setActiveKey(bucket.key)}
-                aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}${
-                  bucket.bonus13th > 0 ? `, includes ${formatMoney(bucket.bonus13th, currency)} 13th month pay` : ""
-                }`}
-                className={`group grid h-11 w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] px-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] ${
-                  isSelected ? "bg-[var(--bg-subtle)]" : "hover:bg-[var(--bg-subtle)]/60"
-                }`}
-              >
-                <span
-                  className={`tabular truncate text-[12px] font-semibold ${
-                    isSelected ? "text-[var(--ink)]" : "text-[var(--ink-secondary)]"
-                  }`}
-                >
-                  {bucket.label}
-                </span>
-                <span className="relative block h-3.5 min-w-0">
-                  <motion.span
-                    initial={{ width: 0 }}
-                    animate={{ width: `${widthPct}%` }}
-                    transition={{ width: { duration: 0.5, delay: idx * 0.04, ease: CALM_EASE } }}
-                    className="absolute inset-y-0 left-0 flex overflow-hidden rounded-full"
-                  >
-                    <span
-                      style={{ opacity: isSelected ? 1 : 0.55 }}
-                      className={`h-full flex-1 transition-opacity ${
-                        isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)]"
-                      }`}
-                    />
-                    {bonusPct > 0 && (
-                      <span
-                        style={{ width: `${bonusPct}%` }}
-                        className="h-full shrink-0 border-l-2 border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-90"
-                      />
-                    )}
-                  </motion.span>
-                </span>
-                <span className="flex min-w-[5.5rem] flex-col items-end leading-tight">
-                  <span
-                    className={`tabular text-[12.5px] font-semibold ${
-                      isSelected ? "text-[var(--ink)]" : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    {formatMoney(bucket.total, currency)}
-                  </span>
-                  {bucket.bonus13th > 0 && (
-                    <span className="tabular text-[10px] font-semibold text-[var(--positive)]">
-                      incl. {compactMoney(bucket.bonus13th, currency)} 13th
-                    </span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
+      <div className="min-w-0">
         <div
-          ref={barsRef}
-          style={{ columnGap: barGap }}
-          className="flex h-[150px] items-end pt-1"
+          role="group"
+          aria-label={`Income by ${granularity}`}
+          data-income-plot={granularity}
+          className="relative h-[160px]"
         >
-          {buckets.map((bucket, idx) => {
-            const heightPct = Math.max(12, Math.round((bucket.total / maxVal) * 100));
-            const isSelected = focusedIdx === idx;
-            return (
-              <button
-                key={bucket.key}
-                type="button"
-                onMouseEnter={() => setActiveKey(bucket.key)}
-                onFocus={() => setActiveKey(bucket.key)}
-                onClick={() => setActiveKey(bucket.key)}
-                aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}`}
-                className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2.5 focus:outline-none"
-              >
-                <div className="flex w-full max-w-[42px] flex-1 items-end justify-center">
-                  <motion.div
-                    initial={{ scaleY: 0, opacity: 0.4 }}
-                    animate={{ scaleY: 1, opacity: isSelected ? 1 : 0.48 }}
-                    transition={{
-                      scaleY: { duration: 0.45, delay: idx * 0.03, ease: CALM_EASE },
-                      opacity: { duration: 0.18 },
-                    }}
-                    style={{ height: `${heightPct}%`, transformOrigin: "bottom" }}
-                    className="flex w-full flex-col justify-end overflow-hidden rounded-[10px]"
+          {/* Inner plot area: leaves headroom for direct value labels so bars never touch the card edge. */}
+          <div className="absolute inset-x-0 top-5 bottom-0">
+            {showAvg && (
+              <div
+                aria-hidden="true"
+                data-testid="income-avg-line"
+                style={{ bottom: `${Math.min(100, (avgVal / maxVal) * 100)}%` }}
+                className="pointer-events-none absolute inset-x-0 z-0 border-t border-dashed border-[var(--line-strong)]"
+              />
+            )}
+            <div
+              ref={barsRef}
+              style={{ columnGap: barGap }}
+              className="relative z-10 flex h-full items-end"
+            >
+              {buckets.map((bucket, idx) => {
+                const heightPct = Math.max(6, Math.round((bucket.total / maxVal) * 100));
+                const bonusPct =
+                  bucket.bonus13th > 0
+                    ? Math.min(100, Math.max(8, Math.round((bucket.bonus13th / bucket.total) * 100)))
+                    : 0;
+                const isSelected = focusedIdx === idx;
+                return (
+                  <button
+                    key={bucket.key}
+                    type="button"
+                    onMouseEnter={() => setActiveKey(bucket.key)}
+                    onFocus={() => setActiveKey(bucket.key)}
+                    onClick={() => setActiveKey(bucket.key)}
+                    aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}${
+                      bucket.bonus13th > 0
+                        ? `, includes ${formatMoney(bucket.bonus13th, currency)} 13th month pay`
+                        : ""
+                    }`}
+                    className="group flex h-full min-w-0 flex-1 items-end justify-center focus:outline-none focus-visible:[&>div>div]:ring-2 focus-visible:[&>div>div]:ring-[var(--accent)]"
                   >
-                    {bucket.bonus13th > 0 && (
-                      <div
-                        style={{
-                          height: `${Math.min(100, Math.max(8, Math.round((bucket.bonus13th / bucket.total) * 100)))}%`,
-                        }}
-                        className="w-full shrink-0 border-b border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-65"
-                      />
-                    )}
                     <div
-                      className={`w-full flex-1 ${
-                        isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
-                      }`}
-                    />
-                  </motion.div>
-                </div>
-                <BarLabel text={bucket.label} selected={isSelected} visible={visibleLabels.has(idx)} />
-              </button>
-            );
-          })}
+                      style={{ height: `${heightPct}%` }}
+                      className={`relative w-full ${sparse ? "max-w-[56px]" : "max-w-[42px]"}`}
+                    >
+                      {showValues && (
+                        <span
+                          data-income-value=""
+                          className={`tabular pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-[var(--bg-surface)] px-1 text-[10.5px] leading-3 font-semibold transition-colors ${
+                            isSelected ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"
+                          }`}
+                        >
+                          {compactMoney(bucket.total, currency)}
+                        </span>
+                      )}
+                      <motion.div
+                        initial={{ scaleY: 0, opacity: 0.4 }}
+                        animate={{ scaleY: 1, opacity: isSelected ? 1 : 0.5 }}
+                        transition={{
+                          scaleY: { duration: 0.45, delay: Math.min(idx, 24) * 0.02, ease: CALM_EASE },
+                          opacity: { duration: 0.18 },
+                        }}
+                        style={{ transformOrigin: "bottom" }}
+                        className="flex h-full w-full flex-col justify-end overflow-hidden rounded-[10px]"
+                      >
+                        {bonusPct > 0 && (
+                          <div
+                            style={{ height: `${bonusPct}%` }}
+                            className="w-full shrink-0 border-b-2 border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-80"
+                          />
+                        )}
+                        <div
+                          className={`w-full flex-1 ${
+                            isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
+                          }`}
+                        />
+                      </motion.div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
-      )}
+        <div style={{ columnGap: barGap }} className="mt-2.5 flex">
+          {buckets.map((bucket, idx) => (
+            <div key={bucket.key} className="min-w-0 flex-1">
+              <BarLabel
+                text={bucket.label}
+                selected={focusedIdx === idx}
+                visible={visibleLabels.has(idx)}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
 
-      {anyBonus && (
-        <p className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-          <span className="h-2 w-2 rounded-full bg-[var(--brand-mint)]" aria-hidden="true" />
-          13th month pay
-        </p>
+      {(showAvg || anyBonus) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+          {showAvg && (
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 border-t border-dashed border-[var(--line-strong)]" aria-hidden="true" />
+              <span className="tabular" data-testid="income-avg-label">
+                Avg {compactMoney(avgVal, currency)}
+              </span>
+            </span>
+          )}
+          {anyBonus && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[var(--brand-mint)]" aria-hidden="true" />
+              13th month pay
+            </span>
+          )}
+        </div>
       )}
 
       <p className="text-[12px] text-[var(--ink-muted)]">

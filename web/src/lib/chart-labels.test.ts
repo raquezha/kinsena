@@ -170,3 +170,50 @@ test("bar gap shrinks with density and bars always keep a positive width", () =>
   assert.equal(barGapPx(300, 1), 0);
   assert.equal(barGapPx(0, 24), 0);
 });
+
+// ---- Income by Month / Year columns ----
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthLabels = (count: number, multiYear: boolean): string[] =>
+  Array.from({ length: count }, (_, i) => {
+    const m = MONTHS[i % 12];
+    return multiYear ? `${m} ’${String(23 + Math.floor(i / 12)).padStart(2, "0")}` : m;
+  });
+
+function assertNoOverlap(labels: string[], width: number) {
+  for (const selected of [null, 0, Math.floor(labels.length / 2), labels.length - 1]) {
+    const picked = planBarLabels({ chartWidth: width, labels, selectedIndex: selected });
+    assert.ok(picked.size >= 1);
+    const bs = boxes(picked, labels, width);
+    for (let k = 1; k < bs.length; k++) assert.ok(bs[k - 1].right + 4 <= bs[k].left, `${labels.length} labels at ${width}px, selected ${selected}`);
+    for (const b of bs) if (picked.size > 1) assert.ok(b.left >= -0.5 && b.right <= width + 0.5);
+  }
+}
+
+test("12 months (single year) at every width: all or thinned labels, never overlapping", () => {
+  for (const [, width] of WIDTHS) assertNoOverlap(monthLabels(12, false), width);
+  assert.equal(planBarLabels({ chartWidth: 744, labels: monthLabels(12, false), selectedIndex: null }).size, 12);
+});
+
+test("48 months over 2023–2026 with ’yy suffix are thinned without overlap at every width", () => {
+  const labels = monthLabels(48, true);
+  for (const [, width] of WIDTHS) assertNoOverlap(labels, width);
+  const mobile = planBarLabels({ chartWidth: 310, labels, selectedIndex: 47 });
+  assert.ok(mobile.size < 12, `mobile prints ${mobile.size}`);
+  assert.ok(Math.max(...mobile) >= 38, `a label near the latest months still prints (edge-safe), last is ${Math.max(...mobile)}`);
+});
+
+test("4 years (2023–2026) print every label at every width", () => {
+  const labels = ["2023", "2024", "2025", "2026"];
+  for (const [, width] of WIDTHS) {
+    assertNoOverlap(labels, width);
+    assert.equal(planBarLabels({ chartWidth: width, labels, selectedIndex: null }).size, 4);
+  }
+});
+
+test("sparse year columns stay capped and keep a roomy gap", () => {
+  for (const [, width] of WIDTHS) {
+    assert.ok(barGapPx(width, 4) >= 6);
+    assert.ok(barWidthPx(width, 4) <= 42);
+  }
+});
