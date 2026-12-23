@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
@@ -67,6 +67,23 @@ export function PayslipBreakdownSheet({
   const [nextId, setNextId] = useState(initialLines.length + 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pendingFocusRef = useRef<{ id: number; field: "label" | "amount" } | null>(null);
+  const labelRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const amountRefs = useRef<Record<number, HTMLInputElement | null>>({});
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    const el =
+      pending.field === "label"
+        ? labelRefs.current[pending.id]
+        : amountRefs.current[pending.id];
+    if (el) {
+      pendingFocusRef.current = null;
+      el.focus({ preventScroll: false });
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [draftLines]);
 
   const totals = useMemo(() => {
     let gross = 0;
@@ -102,7 +119,9 @@ export function PayslipBreakdownSheet({
   }, [draftLines]);
 
   function addChip(label: string, kind: PayslipLineKind, isCustom = false) {
-    setDraftLines((prev) => [...prev, { id: nextId, label, amount: "", kind, isCustom }]);
+    const id = nextId;
+    pendingFocusRef.current = { id, field: isCustom ? "label" : "amount" };
+    setDraftLines((prev) => [...prev, { id, label, amount: "", kind, isCustom }]);
     setNextId((n) => n + 1);
   }
 
@@ -202,6 +221,9 @@ export function PayslipBreakdownSheet({
                 <div className="flex items-center gap-2">
                   {line.isCustom ? (
                     <input
+                      ref={(el) => {
+                        labelRefs.current[line.id] = el;
+                      }}
                       value={line.label}
                       onChange={(e) => updateLine(line.id, { label: e.target.value })}
                       placeholder="Line label"
@@ -235,6 +257,9 @@ export function PayslipBreakdownSheet({
                     <option value="SAVINGS">Savings</option>
                   </Select>
                   <input
+                    ref={(el) => {
+                      amountRefs.current[line.id] = el;
+                    }}
                     inputMode="decimal"
                     value={line.amount}
                     onChange={(e) => updateLine(line.id, { amount: e.target.value })}
