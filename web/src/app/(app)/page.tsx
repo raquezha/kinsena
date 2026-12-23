@@ -22,6 +22,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { BrandLogo } from "@/components/brand-logo";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
+import { EmptyRoutedArt } from "@/components/empty-routed-art";
 import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
@@ -804,10 +805,31 @@ export default function ActivePage() {
                   )}
 
                   {visibleOpen.length === 0 ? (
-                    <div className="surface-card py-10 text-center text-[14px] text-[var(--ink-muted)]">
-                      {q
-                        ? `No items match "${searchQuery}".`
-                        : "Everything is routed for this payday."}
+                    <div className="surface-card flex flex-col items-center px-6 py-10 text-center">
+                      {q ? (
+                        <>
+                          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                            <Search className="h-5 w-5" strokeWidth={1.9} />
+                          </div>
+                          <p className="text-[14px] font-medium text-[var(--ink)]">
+                            No items match &ldquo;{searchQuery}&rdquo;.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <EmptyRoutedArt done={doneItems.length > 0} />
+                          <p className="text-[15px] font-semibold text-[var(--ink)]">
+                            {doneItems.length > 0
+                              ? "Everything is routed"
+                              : "Nothing to route yet"}
+                          </p>
+                          <p className="mt-1 max-w-[280px] text-[13px] text-[var(--ink-muted)]">
+                            {doneItems.length > 0
+                              ? "All items for this payday are marked done."
+                              : "Add a bill or sync your defaults to get started."}
+                          </p>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <Reorder.Group
