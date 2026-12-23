@@ -13,9 +13,7 @@ import {
   collectThirteenthSlips,
   is13thNote,
   planNextThirteenth,
-  TAX_FREE_BONUS_CEILING,
   THIRTEENTH_LABEL,
-  type ThirteenthEstimate,
 } from "@/lib/thirteenth";
 import type { Destination, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
 
@@ -2256,31 +2254,31 @@ export function CashFlowForecastCard({
       </div>
 
       {thirteenthMode !== "off" && (
-        <div className="space-y-1 border-t border-[var(--line)] pt-3 text-[11px] text-[var(--ink-muted)]">
+        <div className="border-t border-[var(--line)] pt-3 text-[11px] text-[var(--ink-muted)]">
           {thirteenthMode === "auto" ? (
-            <>
-              {forecast.nextSlot ? (
-                <p className="tabular">
-                  Next 13th month: {forecast.nextSlot.label},{" "}
-                  <strong className="font-semibold text-[var(--positive)]">
-                    +{compactMoney(forecast.nextSlot.amount, currency)}
-                  </strong>{" "}
-                  {forecast.estimate?.netBasis === "tax-free" ? "est. (tax-free)" : "est. after tax"}.
-                </p>
-              ) : (
-                <p>No 13th month installment left in the next 12 months.</p>
-              )}
+            forecast.nextSlot ? (
               <p className="tabular">
-                {forecast.estimate
-                  ? `Basic pay earned in the period ÷ 12: about ${compactMoney(forecast.estimate.estGross, currency)} gross at your latest basic (${compactMoney(forecast.estimate.latestBasic, currency)} a payday). ${thirteenthNetNote(forecast.estimate, currency)}`
-                  : "Estimated from half your monthly pay. Add Basic Salary to payslip breakdowns for a sharper number."}
-                {forecast.loggedLatestYear > 0 &&
-                  ` ${forecast.loggedLatestYear} logged in ${forecast.latestYear}.`}
+                Next 13th month: {forecast.nextSlot.label},{" "}
+                <strong className="font-semibold text-[var(--positive)]">
+                  +{compactMoney(forecast.nextSlot.amount, currency)}
+                </strong>{" "}
+                {forecast.estimate?.netBasis === "tax-free"
+                  ? "est. (tax-free)"
+                  : forecast.estimate?.estNet != null
+                    ? "est. net"
+                    : "est."}
+                {forecast.estimate && forecast.estimate.estNet !== forecast.estimate.estGross && (
+                  <>
+                    {" "}
+                    <span className="whitespace-nowrap">
+                      (~{compactMoney(forecast.estimate.estGross, currency)} gross at latest basic)
+                    </span>
+                  </>
+                )}
               </p>
-              {forecast.estimate && thirteenthBasicChangeNote(forecast.estimate, currency) && (
-                <p className="tabular">{thirteenthBasicChangeNote(forecast.estimate, currency)}</p>
-              )}
-            </>
+            ) : (
+              <p>No 13th month installment left in the next 12 months.</p>
+            )
           ) : (
             <p className="tabular">
               Est. {thirteenthMode === "half" ? "1/2 split in May and December" : "December payout"}{" "}
@@ -2711,23 +2709,6 @@ export function IncomeHorizonCard({
   );
 }
 
-/** Plain-language note on how the net figure was reached; never presented as a promise. */
-function thirteenthNetNote(est: ThirteenthEstimate, currency: string): string {
-  if (est.netBasis === "last-slip-rate" && est.estNet !== null) {
-    return `Est. net ${compactMoney(est.estNet, currency)} at your last slip's ${Math.round(est.taxRate * 1000) / 10}% tax.`;
-  }
-  if (est.netBasis === "tax-free") {
-    return `Tax-free while 13th month and other bonuses stay within ${compactMoney(TAX_FREE_BONUS_CEILING, currency)} a year.`;
-  }
-  return `${compactMoney(est.taxableExcess, currency)} would be over the ${compactMoney(TAX_FREE_BONUS_CEILING, currency)} tax-free ceiling and is taxable, so net may be lower.`;
-}
-
-function thirteenthBasicChangeNote(est: ThirteenthEstimate, currency: string): string | null {
-  if (!est.basicChange) return null;
-  const { from, to, date } = est.basicChange;
-  return `Basic pay ${to >= from ? "rose" : "dropped"} from ${compactMoney(from, currency)} to ${compactMoney(to, currency)} on ${formatShortDate(date)}; the estimate follows the new rate.`;
-}
-
 /** Stephen Few bullet graph: earned fill on a projected-gross track, with a target tick. */
 function BulletBar({
   earned,
@@ -2735,6 +2716,8 @@ function BulletBar({
   prior,
   logged,
   total,
+  summary,
+  priorNote,
   currency,
 }: {
   earned: number;
@@ -2742,6 +2725,10 @@ function BulletBar({
   prior: number | null;
   logged: number;
   total: number;
+  /** Right side of the row under the bar, e.g. "~₱26k net · ~₱29k gross". */
+  summary: string;
+  /** Short note shown only when basic pay changed mid-cycle. */
+  priorNote: string | null;
   currency: string;
 }) {
   const scale = bulletScale(earned, target, prior);
@@ -2774,16 +2761,14 @@ function BulletBar({
       </div>
       <div className="tabular flex flex-wrap items-center justify-between gap-x-3 text-[11px] font-medium text-[var(--ink-muted)]">
         <span>
-          Earned {compactMoney(earned, currency)} ({logged}/{total} paydays)
+          {logged}/{total} paydays
         </span>
-        <span className="text-[var(--ink-secondary)]">
-          Target ~{compactMoney(target, currency)} gross
-        </span>
+        <span className="text-[var(--ink-secondary)]">{summary}</span>
       </div>
-      {scale.priorPct !== null && prior !== null && (
+      {scale.priorPct !== null && prior !== null && priorNote && (
         <p className="tabular flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
           <span aria-hidden="true" className="h-2.5 w-px bg-[var(--ink-muted)] opacity-70" />
-          Prior basic pace ~{compactMoney(prior, currency)}
+          {priorNote}
         </p>
       )}
     </div>
@@ -2951,8 +2936,11 @@ export function ThirteenthMonthCard({
                 <span className="font-normal text-[var(--ink-muted)]"> · </span>
               </>
             )}
-            Est. {formatMoney(data.estimate.estGross, currency)} gross{" "}
-            <span className="text-[12px] font-normal text-[var(--ink-muted)]">(at current basic)</span>
+            {data.estimate.loggedPaydays > 0 ? (
+              <>Est. {formatMoney(data.estimate.estGross, currency)}</>
+            ) : (
+              <>Est. {formatMoney(data.estimate.estGross, currency)} gross</>
+            )}
           </p>
           <BulletBar
             earned={data.estimate.earnedSoFar}
@@ -2966,19 +2954,25 @@ export function ThirteenthMonthCard({
             }
             logged={data.estimate.loggedPaydays}
             total={data.estimate.paydaysPerInstallment}
+            summary={
+              data.estimate.netBasis === "tax-free"
+                ? `Tax-free · ~${compactMoney(data.estimate.estGross, currency)} gross`
+                : data.estimate.estNet !== null
+                  ? `~${compactMoney(data.estimate.estNet, currency)} net · ~${compactMoney(data.estimate.estGross, currency)} gross`
+                  : `~${compactMoney(data.estimate.estGross, currency)} gross`
+            }
+            priorNote={
+              data.estimate.basicChange
+                ? `Prior pace ~${compactMoney(
+                    Math.round(
+                      (data.estimate.paydaysPerInstallment * data.estimate.basicChange.from) / 12,
+                    ),
+                    currency,
+                  )} (${data.estimate.basicChange.to >= data.estimate.basicChange.from ? "raised" : "dropped"} to ${compactMoney(data.estimate.basicChange.to, currency)} ${formatShortDate(data.estimate.basicChange.date)})`
+                : null
+            }
             currency={currency}
           />
-          <p className="tabular text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
-            Basic pay actually earned in the period ÷ 12. {data.estimate.loggedPaydays} of{" "}
-            {data.estimate.paydaysPerInstallment} paydays logged since your last installment; the
-            other {data.estimate.remainingPaydays} use your latest basic of{" "}
-            {formatMoney(data.estimate.latestBasic, currency)}. {thirteenthNetNote(data.estimate, currency)}
-          </p>
-          {thirteenthBasicChangeNote(data.estimate, currency) && (
-            <p className="tabular text-[11.5px] text-[var(--ink-muted)]">
-              {thirteenthBasicChangeNote(data.estimate, currency)}
-            </p>
-          )}
         </div>
       )}
 
