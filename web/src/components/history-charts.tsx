@@ -6,6 +6,7 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
 import { buildLineGeometry, bulletScale } from "@/lib/chart-geometry";
 import { barGapPx, planBarLabels } from "@/lib/chart-labels";
+import { buildMonthlyTotals } from "@/lib/insights-year";
 import {
   basicPerPayday,
   buildThirteenthSchedule,
@@ -1627,28 +1628,18 @@ export function ExpectedVarianceCard({
 export function MonthlyTotalsCard({
   points,
   currency,
+  maxMonths,
 }: {
   points: PaydayChartPoint[];
   currency: string;
+  /** Keep only the latest N months; omit to show every month in `points`. */
+  maxMonths?: number;
 }) {
   const months = useMemo(() => {
-    const map = new Map<string, { key: string; label: string; received: number; routed: number; count: number }>();
-    for (const pt of points) {
-      const key = pt.payday.payDate.slice(0, 7);
-      const dt = new Date(`${key}-01T00:00:00`);
-      const label = Number.isNaN(dt.getTime())
-        ? key
-        : dt.toLocaleDateString("en-US", { month: "short" });
-      const prev = map.get(key) ?? { key, label, received: 0, routed: 0, count: 0 };
-      prev.received += pt.received;
-      prev.routed += pt.routed;
-      prev.count += 1;
-      map.set(key, prev);
-    }
-    const list = Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key)).slice(-6);
+    const list = buildMonthlyTotals(points, maxMonths);
     const maxVal = list.reduce((m, r) => Math.max(m, r.received, r.routed), 1);
     return { list, maxVal };
-  }, [points]);
+  }, [points, maxMonths]);
 
   if (months.list.length === 0) return null;
 
@@ -1657,7 +1648,7 @@ export function MonthlyTotalsCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.16, ease: CALM_EASE }}
-      className="surface-card space-y-4 p-5"
+      className="surface-card min-w-0 space-y-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
@@ -1668,7 +1659,11 @@ export function MonthlyTotalsCard({
         </p>
       </div>
 
-      <div className="space-y-3">
+      <div
+        className={
+          months.list.length > 6 ? "grid gap-x-8 gap-y-3 md:grid-cols-2" : "grid gap-y-3"
+        }
+      >
         {months.list.map((m, idx) => {
           const recPct = Math.max(4, Math.round((m.received / months.maxVal) * 100));
           const routedPct = m.received > 0 ? Math.min(100, Math.round((m.routed / m.received) * 100)) : 0;
@@ -1801,6 +1796,7 @@ export function DivergingVarianceChart({
   currency: string;
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [barsRef, barsWidth] = useElementWidth();
 
   const items = useMemo(() => {
     return [...points]
@@ -1827,6 +1823,18 @@ export function DivergingVarianceChart({
     return items[items.length - 1];
   }, [items, activeId]);
 
+  const focusedIdx = focused ? items.findIndex((i) => i.payday.id === focused.payday.id) : -1;
+  const visibleLabels = useMemo(
+    () =>
+      planBarLabels({
+        chartWidth: barsWidth,
+        labels: items.map((i) => i.label),
+        selectedIndex: focusedIdx >= 0 ? focusedIdx : null,
+      }),
+    [items, barsWidth, focusedIdx],
+  );
+  const barGap = barGapPx(barsWidth || 320, items.length);
+
   if (items.length === 0) return null;
 
   return (
@@ -1834,7 +1842,7 @@ export function DivergingVarianceChart({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.14, ease: CALM_EASE }}
-      className="surface-card space-y-4 p-5"
+      className="surface-card min-w-0 space-y-4 overflow-hidden p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -1866,7 +1874,7 @@ export function DivergingVarianceChart({
 
       <div className="relative h-[120px] pt-2">
         <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[var(--line-strong)]" />
-        <div className="relative flex h-full items-stretch gap-2 sm:gap-3">
+        <div ref={barsRef} style={{ columnGap: barGap }} className="relative flex h-full items-stretch">
           {items.map((it, idx) => {
             const pct = Math.max(8, Math.round((Math.abs(it.delta) / maxAbs) * 92));
             const isPos = it.delta >= 0;
@@ -1878,7 +1886,7 @@ export function DivergingVarianceChart({
                 onMouseEnter={() => setActiveId(it.payday.id)}
                 onClick={() => setActiveId(it.payday.id)}
                 aria-label={`${it.label}: ${isPos ? "+" : "-"}${formatMoney(Math.abs(it.delta), currency)} vs expected`}
-                className="group relative flex flex-1 flex-col items-center focus:outline-none"
+                className="group relative flex min-w-0 flex-1 flex-col items-center focus:outline-none"
               >
                 <div className="flex w-full flex-1 items-end justify-center pb-0.5">
                   {isPos && it.delta !== 0 && (
@@ -1902,8 +1910,8 @@ export function DivergingVarianceChart({
                     />
                   )}
                 </div>
-                <span className="tabular mt-1 whitespace-nowrap text-[9.5px] font-semibold text-[var(--ink-muted)]">
-                  {it.label.split(" ")[0]}
+                <span className="mt-1 block w-full">
+                  <BarLabel text={it.label} selected={isSel} visible={visibleLabels.has(idx)} />
                 </span>
               </button>
             );
@@ -2435,9 +2443,16 @@ export function PunctualityCard({
 
 export function IncomeHorizonCard({
   points,
+  allPoints,
+  year,
   currency,
 }: {
+  /** Paydays for Payday and Month views (the selected year when `year` is set). */
   points: PaydayChartPoint[];
+  /** Every closed payday; the Year view compares all years from these. Defaults to `points`. */
+  allPoints?: PaydayChartPoint[];
+  /** Selected year, highlighted by default in the Year view. */
+  year?: string | null;
   currency: string;
 }) {
   const [granularity, setGranularity] = useState<"payday" | "month" | "year">("month");
@@ -2445,7 +2460,7 @@ export function IncomeHorizonCard({
   const [barsRef, barsWidth] = useElementWidth();
 
   const buckets = useMemo(() => {
-    const valid = points.filter((p) => p.received > 0);
+    const valid = (granularity === "year" ? (allPoints ?? points) : points).filter((p) => p.received > 0);
     if (granularity === "payday") {
       const spansYears = new Set(valid.map((p) => p.payday.payDate.slice(0, 4))).size > 1;
       return [...valid].reverse().map((p) => ({
@@ -2487,12 +2502,11 @@ export function IncomeHorizonCard({
       }
     }
     return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
-  }, [points, granularity]);
+  }, [points, allPoints, granularity]);
 
-  const focusedIdx = Math.max(
-    0,
-    activeKey ? buckets.findIndex((b) => b.key === activeKey) : buckets.length - 1,
-  );
+  const activeIdx = activeKey ? buckets.findIndex((b) => b.key === activeKey) : -1;
+  const yearIdx = granularity === "year" && year ? buckets.findIndex((b) => b.key === year) : -1;
+  const focusedIdx = Math.max(0, activeIdx >= 0 ? activeIdx : yearIdx >= 0 ? yearIdx : buckets.length - 1);
   const sparse = granularity === "year" || buckets.length <= 6;
   const showValues = sparse;
   const visibleLabels = useMemo(
@@ -2766,9 +2780,12 @@ function BulletBar({
 export function ThirteenthMonthCard({
   details,
   currency,
+  showEstimate = true,
 }: {
   details: PaydayDetail[];
   currency: string;
+  /** Hide the next-installment estimate, e.g. when looking at a finished past year. */
+  showEstimate?: boolean;
 }) {
   const data = useMemo(() => {
     const slips = collectThirteenthSlips(details);
@@ -2810,10 +2827,10 @@ export function ThirteenthMonthCard({
       totalRouted,
       totalFree,
       routedPct,
-      nextSlot: plan.nextSlot,
-      estimate: plan.estimate,
+      nextSlot: showEstimate ? plan.nextSlot : null,
+      estimate: showEstimate ? plan.estimate : null,
     };
-  }, [details]);
+  }, [details, showEstimate]);
 
   if (!data) return null;
 

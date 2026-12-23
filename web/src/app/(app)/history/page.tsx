@@ -35,6 +35,17 @@ import {
   type PaydayChartPoint,
 } from "@/components/history-charts";
 import { is13thNote } from "@/lib/thirteenth";
+import { RightNowHeader, YearInReview } from "@/components/insights-year";
+import {
+  deriveInsightYears,
+  latestPaydays,
+  previousInsightYear,
+  priorYearPeriod,
+  resolveInsightYear,
+  scopePaydaysToYear,
+  summarizeYear,
+  summaryDeltas,
+} from "@/lib/insights-year";
 import {
   extractHistoryYears,
   filterPaydaysByYear,
@@ -130,6 +141,7 @@ export default function HistoryPage() {
   };
 
   const [insightGroup, setInsightGroup] = useState<"all" | "trends" | "spending" | "income" | "goals">("trends");
+  const [insightYearPick, setInsightYearPick] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -141,20 +153,24 @@ export default function HistoryPage() {
   const [editingIncome, setEditingIncome] = useState<PaydayIncome | null>(null);
 
   const fetchDetailsMap = useCallback(async (paydays: Payday[]) => {
-    const recent = paydays.slice(0, 120);
-    const entries = await Promise.all(
-      recent.map(async (p) => {
-        try {
-          const d = await api.get<PaydayDetail>(`/api/v1/paydays/${p.id}`);
-          return [p.id, d] as const;
-        } catch {
-          return null;
-        }
-      }),
-    );
+    // Insights can switch to any year, so load every closed payday (in small batches) instead of only the latest ones.
     const map: Record<number, PaydayDetail> = {};
-    for (const entry of entries) {
-      if (entry) map[entry[0]] = entry[1];
+    const BATCH = 24;
+    const all = paydays.slice(0, 600);
+    for (let i = 0; i < all.length; i += BATCH) {
+      const entries = await Promise.all(
+        all.slice(i, i + BATCH).map(async (p) => {
+          try {
+            const d = await api.get<PaydayDetail>(`/api/v1/paydays/${p.id}`);
+            return [p.id, d] as const;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const entry of entries) {
+        if (entry) map[entry[0]] = entry[1];
+      }
     }
     return map;
   }, []);
@@ -286,9 +302,34 @@ export default function HistoryPage() {
     [closedDetails],
   );
 
-  // Most charts look at the latest 24 paydays; the income chart keeps every payday so month/year totals stay complete.
-  const chartPoints = useMemo(() => buildPoints(closed.slice(0, 24)), [buildPoints, closed]);
+  // Historical cards follow the year pill; "Right now" cards always use the latest paydays; Income by Year keeps every payday.
+  const insightYears = useMemo(() => deriveInsightYears(closed), [closed]);
+  const insightYear = resolveInsightYear(insightYears, insightYearPick);
+  const prevInsightYear = previousInsightYear(insightYears, insightYear);
+  const yearClosed = useMemo(() => scopePaydaysToYear(closed, insightYear), [closed, insightYear]);
+  const chartPoints = useMemo(() => buildPoints(yearClosed), [buildPoints, yearClosed]);
+  const livePoints = useMemo(() => buildPoints(latestPaydays(closed, 24)), [buildPoints, closed]);
   const incomePoints = useMemo(() => buildPoints(closed), [buildPoints, closed]);
+
+  const detailsFor = useCallback(
+    (list: Payday[]) => list.map((p) => closedDetails[p.id]).filter((d): d is PaydayDetail => Boolean(d)),
+    [closedDetails],
+  );
+  const liveDetails = useMemo(() => detailsFor(latestPaydays(closed, 24)), [detailsFor, closed]);
+  const yearSummary = useMemo(() => summarizeYear(detailsFor(yearClosed)), [detailsFor, yearClosed]);
+  const yearDeltas = useMemo(() => {
+    const prior = priorYearPeriod(
+      yearClosed,
+      scopePaydaysToYear(closed, prevInsightYear),
+      insightYear !== null && insightYear === insightYears[0],
+    );
+    return summaryDeltas(
+      yearSummary,
+      prior.paydays.length > 0 ? summarizeYear(detailsFor(prior.paydays)) : null,
+      prevInsightYear,
+      prior.ytd,
+    );
+  }, [closed, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
 
   const routedPoints = useMemo(
     () => chartPoints.filter((pt) => pt.hasRouting),
@@ -351,6 +392,30 @@ export default function HistoryPage() {
   }
 
   const isLatestSelected = selected !== null && closed[0]?.id === selected.id;
+
+  // Current-state cards ignore the year pill: they always reflect today.
+  const hasRightNow =
+    livePoints.length > 0 ||
+    templates.some((t) => (t.installmentCount ?? 0) > 0 || (t.balanceSnapshot ?? 0) > 0);
+  const rightNowCards = (
+    <>
+      <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+        <CashFlowForecastCard
+          points={livePoints}
+          details={liveDetails}
+          templates={templates}
+          settings={settings}
+          currency={currency}
+        />
+        <UpcomingReliefCard templates={templates} currency={currency} />
+      </div>
+      <BalanceSnapshotsCard templates={templates} currency={currency} />
+      <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+        <PayoffTimelineCard templates={templates} currency={currency} />
+        <InstallmentProgressCard templates={templates} currency={currency} />
+      </div>
+    </>
+  );
 
   return (
     <div className="space-y-6">
@@ -461,7 +526,7 @@ export default function HistoryPage() {
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 className="space-y-5"
               >
-                {chartPoints.length === 0 &&
+                {closed.length === 0 &&
                 templates.every(
                   (t) =>
                     (t.installmentCount ?? 0) === 0 &&
@@ -517,6 +582,17 @@ export default function HistoryPage() {
                         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className="flex flex-col gap-5"
                       >
+                        {insightGroup !== "goals" && insightYear && (
+                          <YearInReview
+                            years={insightYears}
+                            year={insightYear}
+                            onSelect={setInsightYearPick}
+                            summary={yearSummary}
+                            deltas={yearDeltas}
+                            currency={currency}
+                          />
+                        )}
+
                         {(insightGroup === "all" || insightGroup === "trends") && (
                           <div className="grid empty:hidden min-w-0 gap-5 lg:grid-cols-[1.35fr_1fr] lg:has-[>:only-child]:grid-cols-1">
                             <PaydayTrendChart
@@ -529,37 +605,39 @@ export default function HistoryPage() {
                         )}
 
                         {insightGroup === "trends" && (
-                          <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
+                          <>
                             <MonthlyTotalsCard points={routedPoints} currency={currency} />
-                            <DivergingVarianceChart points={chartPoints} currency={currency} />
-                            <ExpectedVarianceCard points={chartPoints} currency={currency} />
-                          </div>
+                            <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
+                              <DivergingVarianceChart points={chartPoints} currency={currency} />
+                              <ExpectedVarianceCard points={chartPoints} currency={currency} />
+                            </div>
+                          </>
                         )}
 
                         {insightGroup === "all" && (
-                          <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+                          <>
                             <MonthlyTotalsCard points={routedPoints} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
-                          </div>
+                          </>
                         )}
 
                         {(insightGroup === "all" || insightGroup === "income") && (
                           <>
-                            <IncomeHorizonCard points={incomePoints} currency={currency} />
-                            <div
-                              className={
-                                insightGroup === "all"
-                                  ? "flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1"
-                                  : "grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]"
-                              }
-                            >
+                            <IncomeHorizonCard
+                              points={chartPoints}
+                              allPoints={incomePoints}
+                              year={insightYear}
+                              currency={currency}
+                            />
+                            <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                               <CutoffCompareCard points={routedPoints} currency={currency} />
                               <IncomeMixCard details={allocationDetails} currency={currency} />
-                              {insightGroup === "all" && (
-                                <UpcomingReliefCard templates={templates} currency={currency} />
-                              )}
                             </div>
-                            <ThirteenthMonthCard details={allocationDetails} currency={currency} />
+                            <ThirteenthMonthCard
+                              details={allocationDetails}
+                              currency={currency}
+                              showEstimate={insightYear === insightYears[0]}
+                            />
                             <PayslipBreakdownCard details={allocationDetails} currency={currency} />
                             <PunctualityCard details={allocationDetails} currency={currency} />
                             <SalaryHealthCard details={allocationDetails} currency={currency} />
@@ -573,7 +651,7 @@ export default function HistoryPage() {
                                 segments={allocationSegments}
                                 currency={currency}
                                 title="Where money went"
-                                subtitle={`Latest ${routedPoints.length} routed ${routedPoints.length === 1 ? "payday" : "paydays"}`}
+                                subtitle={`${insightYear ?? "Latest"} · ${routedPoints.length} routed ${routedPoints.length === 1 ? "payday" : "paydays"}`}
                               />
                               <DestinationRankingChart
                                 details={routedDetails}
@@ -600,41 +678,8 @@ export default function HistoryPage() {
                           </>
                         )}
 
-                        {insightGroup === "goals" && (
-                          <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
-                            <CashFlowForecastCard
-                              points={chartPoints}
-                              details={allocationDetails}
-                              templates={templates}
-                              settings={settings}
-                              currency={currency}
-                            />
-                            <UpcomingReliefCard templates={templates} currency={currency} />
-                          </div>
-                        )}
-
-                        {(insightGroup === "all" || insightGroup === "goals") && (
-                          <>
-                            <BalanceSnapshotsCard templates={templates} currency={currency} />
-                            <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
-                              <PayoffTimelineCard templates={templates} currency={currency} />
-                              <InstallmentProgressCard
-                                templates={templates}
-                                currency={currency}
-                              />
-                            </div>
-                          </>
-                        )}
-
-                        {insightGroup === "all" && (
-                          <CashFlowForecastCard
-                            points={chartPoints}
-                            details={allocationDetails}
-                            templates={templates}
-                            settings={settings}
-                            currency={currency}
-                          />
-                        )}
+                        {insightGroup === "all" && hasRightNow && <RightNowHeader />}
+                        {(insightGroup === "all" || insightGroup === "goals") && rightNowCards}
                       </motion.div>
                     </AnimatePresence>
                   </>
