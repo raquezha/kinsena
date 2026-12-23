@@ -3,6 +3,7 @@
 import { ChevronRight, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TobySprite } from "@/components/toby-sprite";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import {
@@ -608,9 +609,10 @@ export default function HistoryPage() {
               </h2>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {closed.length === 0 ? (
-                  <p className="px-5 py-8 text-center text-[14px] text-[var(--ink-muted)]">
-                    No finished paydays yet.
-                  </p>
+                  <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-7 text-center">
+                    <TobySprite mood="tilt" size={64} />
+                    <p className="text-[14px] text-[var(--ink-muted)]">No finished paydays yet.</p>
+                  </div>
                 ) : (
                   closed.map((p, idx) => {
                     const monthLabel = new Date(`${p.payDate.slice(0, 10)}T00:00:00`).toLocaleDateString(
@@ -691,9 +693,10 @@ export default function HistoryPage() {
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {activity.length === 0 ? (
-                  <p className="px-5 py-8 text-center text-[14px] text-[var(--ink-muted)]">
-                    No activity recorded yet.
-                  </p>
+                  <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-7 text-center">
+                    <TobySprite mood="look" size={64} />
+                    <p className="text-[14px] text-[var(--ink-muted)]">No activity recorded yet.</p>
+                  </div>
                 ) : (
                   <>
                     {(activityExpanded ? activity : activity.slice(0, 8)).map((ev) => (

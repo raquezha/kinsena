@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
+import { TobyCompanion } from "@/components/toby-companion";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
@@ -75,6 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+        <div data-toby-dock="rail" aria-hidden="true" className="h-[60px] w-full shrink-0" />
       </aside>
 
       {/* Desktop collapsible sidebar (>= 1024px) */}
@@ -144,6 +146,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+
+        <div
+          data-toby-dock="sidebar"
+          aria-hidden="true"
+          className={collapsed ? "h-[60px] w-full shrink-0" : "h-[84px] w-full shrink-0"}
+        />
 
         {collapsed && (
           <button
@@ -247,6 +255,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
+
+      <TobyCompanion collapsed={collapsed} />
     </div>
   );
 }

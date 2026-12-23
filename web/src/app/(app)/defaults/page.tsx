@@ -4,6 +4,7 @@ import * as Switch from "@radix-ui/react-switch";
 import { Plus, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { TobySprite } from "@/components/toby-sprite";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import { IconPicker } from "@/components/icon-picker";
@@ -539,9 +540,12 @@ export default function DefaultsPage() {
             {(addingDest || destinations.length === 0) && (
               <div className="space-y-2 rounded-[14px] bg-[var(--bg-subtle)]/70 p-3">
                 {destinations.length === 0 && !addingDest && (
-                  <p className="text-[12px] text-[var(--ink-muted)]">
-                    No destinations yet. Create one right here.
-                  </p>
+                  <div className="flex items-center gap-3 px-1 py-1">
+                    <TobySprite mood="tilt" size={56} />
+                    <p className="text-[12px] text-[var(--ink-muted)]">
+                      No destinations yet. Create one right here.
+                    </p>
+                  </div>
                 )}
                 <input
                   value={newDestName}
