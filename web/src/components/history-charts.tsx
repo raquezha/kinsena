@@ -1,9 +1,10 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
+import { buildLineGeometry, bulletScale } from "@/lib/chart-geometry";
 import { pickVisibleLabels, slotsPerLabelFor } from "@/lib/chart-labels";
 import {
   basicPerPayday,
@@ -35,6 +36,9 @@ export interface AllocationSegment {
   color: string;
   opacity?: number;
 }
+
+/** Height of the line chart's plot area; labels sit below it. */
+const PLOT_H = 160;
 
 const CALM_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -224,11 +228,6 @@ export function PaydayTrendChart({
       .filter((p) => p.received > 0);
   }, [points, excl13th, has13th]);
 
-  const maxVal = useMemo(() => {
-    const m = ordered.reduce((acc, p) => Math.max(acc, p.received, p.routed), 0);
-    return m > 0 ? m : 1;
-  }, [ordered]);
-
   const avgReceived = useMemo(() => {
     if (ordered.length === 0) return 0;
     return Math.round(ordered.reduce((s, p) => s + p.received, 0) / ordered.length);
@@ -252,9 +251,29 @@ export function PaydayTrendChart({
     return pickVisibleLabels(ordered.length, slots, selectedIdx >= 0 ? selectedIdx : null);
   }, [ordered, focused, barsWidth]);
 
+  const gradId = useId();
+  const chartW = barsWidth || 320;
+  const geometry = useMemo(
+    () =>
+      buildLineGeometry(
+        ordered.map((p) => p.received),
+        chartW,
+        PLOT_H,
+      ),
+    [ordered, chartW],
+  );
+  const linePath = useMemo(() => buildSmoothPath(geometry.points), [geometry]);
+  const areaPath = useMemo(() => {
+    const pts = geometry.points;
+    if (pts.length < 2) return "";
+    return `${buildSmoothPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${PLOT_H} L ${pts[0].x.toFixed(1)} ${PLOT_H} Z`;
+  }, [geometry]);
+  const focusedIdx = focused ? ordered.findIndex((p) => p.payday.id === focused.payday.id) : -1;
+  const focusedPt = focusedIdx >= 0 ? geometry.points[focusedIdx] : null;
+  const avgY = geometry.yOf(avgReceived);
+
   if (ordered.length === 0) return null;
 
-  const avgBottomPct = Math.min(92, Math.max(10, (avgReceived / maxVal) * 100));
 
   return (
     <motion.section
@@ -311,77 +330,108 @@ export function PaydayTrendChart({
       </div>
 
       <div className="relative pt-2">
-        <div ref={barsRef} className="relative flex h-[160px] items-end gap-1.5 sm:gap-4">
-          {ordered.length > 1 && (
-            <div
-              className="pointer-events-none absolute inset-x-0 z-0 border-t border-dashed border-[var(--line)]"
-              style={{ bottom: `calc(${avgBottomPct}% + 26px)` }}
-            />
-          )}
-
-          {ordered.map((point, idx) => {
-            const totalHeightPct = Math.max(12, Math.round((point.received / maxVal) * 100));
-            const routedSharePct =
-              point.received > 0
-                ? Math.min(100, Math.max(0, Math.round((point.routed / point.received) * 100)))
-                : 0;
-            const isSelected = focused?.payday.id === point.payday.id;
-
-            return (
-              <button
-                key={point.payday.id}
-                type="button"
-                onMouseEnter={() => setActiveId(point.payday.id)}
-                onFocus={() => setActiveId(point.payday.id)}
-                onClick={() => {
-                  setActiveId(point.payday.id);
-                  onSelect(point.payday);
-                }}
-                aria-label={`${point.payday.title}: received ${formatMoney(point.received, currency)}, routed ${formatMoney(point.routed, currency)}`}
-                className="group relative z-10 flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2.5 focus:outline-none"
-              >
-                <div className="flex w-full max-w-[44px] flex-1 items-end justify-center">
-                  <motion.div
-                    initial={{ scaleY: 0, opacity: 0.4 }}
-                    animate={{
-                      scaleY: 1,
-                      opacity: isSelected ? 1 : 0.62,
-                    }}
-                    transition={{
-                      scaleY: { duration: 0.52, delay: idx * 0.045, ease: CALM_EASE },
-                      opacity: { duration: 0.2 },
-                    }}
-                    style={{ height: `${totalHeightPct}%`, transformOrigin: "bottom" }}
-                    className="relative w-full overflow-hidden rounded-[12px] bg-[var(--bg-hover)] group-hover:opacity-95"
-                  >
-                    {routedSharePct > 0 && (
-                      <motion.div
-                        initial={{ scaleY: 0 }}
-                        animate={{ scaleY: 1 }}
-                        transition={{
-                          duration: 0.55,
-                          delay: 0.1 + idx * 0.045,
-                          ease: CALM_EASE,
-                        }}
-                        style={{ height: `${routedSharePct}%`, transformOrigin: "bottom" }}
-                        className="absolute inset-x-0 bottom-0 rounded-t-[6px] bg-[var(--accent)]"
-                      />
-                    )}
-                  </motion.div>
-                </div>
-                <BarLabel
-                  text={point.label}
-                  selected={isSelected}
-                  visible={visibleLabels.has(idx)}
+        <div ref={barsRef} className="relative h-[190px]">
+          <svg
+            aria-hidden="true"
+            width={chartW}
+            height={PLOT_H}
+            viewBox={`0 0 ${chartW} ${PLOT_H}`}
+            className="pointer-events-none absolute inset-x-0 top-0 z-0 overflow-visible"
+          >
+            <defs>
+              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {ordered.length > 1 && (
+              <line
+                x1={0}
+                x2={chartW}
+                y1={avgY}
+                y2={avgY}
+                stroke="var(--line-strong)"
+                strokeWidth={1}
+                strokeDasharray="4 4"
+              />
+            )}
+            {focusedPt && (
+              <line
+                x1={focusedPt.x}
+                x2={focusedPt.x}
+                y1={4}
+                y2={PLOT_H}
+                stroke="var(--line-strong)"
+                strokeWidth={1}
+              />
+            )}
+            {ordered.length > 1 && (
+              <>
+                <path d={areaPath} fill={`url(#${gradId})`} />
+                <motion.path
+                  d={linePath}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth={2.25}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  initial={{ pathLength: 0, opacity: 0.4 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{ duration: 0.7, ease: CALM_EASE }}
                 />
-              </button>
-            );
-          })}
+              </>
+            )}
+            {geometry.points.map((pt, idx) => {
+              const isSelected = focused?.payday.id === ordered[idx].payday.id;
+              return (
+                <g key={ordered[idx].payday.id}>
+                  {isSelected && (
+                    <circle cx={pt.x} cy={pt.y} r={9} fill="var(--accent)" fillOpacity={0.16} />
+                  )}
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isSelected ? 5 : 3.5}
+                    fill={isSelected ? "var(--accent)" : "var(--bg-surface)"}
+                    stroke="var(--accent)"
+                    strokeWidth={2}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          <div className="absolute inset-0 z-10 flex">
+            {ordered.map((point, idx) => {
+              const isSelected = focused?.payday.id === point.payday.id;
+              return (
+                <button
+                  key={point.payday.id}
+                  type="button"
+                  onMouseEnter={() => setActiveId(point.payday.id)}
+                  onFocus={() => setActiveId(point.payday.id)}
+                  onClick={() => {
+                    setActiveId(point.payday.id);
+                    onSelect(point.payday);
+                  }}
+                  aria-label={`${point.payday.title}: received ${formatMoney(point.received, currency)}, routed ${formatMoney(point.routed, currency)}`}
+                  className="group relative flex h-full min-w-0 flex-1 flex-col justify-end focus:outline-none focus-visible:bg-[var(--bg-subtle)]/60"
+                >
+                  <span style={{ height: PLOT_H }} className="block w-full" />
+                  <BarLabel
+                    text={point.label}
+                    selected={isSelected}
+                    visible={visibleLabels.has(idx)}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       <p className="text-[12px] text-[var(--ink-muted)]">
-        Tap any payday bar to open its full summary.
+        Tap any payday dot to open its full summary.
       </p>
     </motion.section>
   );
@@ -2678,6 +2728,68 @@ function thirteenthBasicChangeNote(est: ThirteenthEstimate, currency: string): s
   return `Basic pay ${to >= from ? "rose" : "dropped"} from ${compactMoney(from, currency)} to ${compactMoney(to, currency)} on ${formatShortDate(date)}; the estimate follows the new rate.`;
 }
 
+/** Stephen Few bullet graph: earned fill on a projected-gross track, with a target tick. */
+function BulletBar({
+  earned,
+  target,
+  prior,
+  logged,
+  total,
+  currency,
+}: {
+  earned: number;
+  target: number;
+  prior: number | null;
+  logged: number;
+  total: number;
+  currency: string;
+}) {
+  const scale = bulletScale(earned, target, prior);
+  const tick = (pct: number) => ({ left: `${Math.min(99.5, Math.max(0.5, pct))}%` });
+  return (
+    <div className="space-y-1.5 pt-1">
+      <div
+        role="img"
+        aria-label={`Earned ${formatMoney(earned, currency)} of a projected ${formatMoney(target, currency)} gross, ${logged} of ${total} paydays logged`}
+        className="relative h-3 w-full rounded-full bg-[var(--bg-hover)]"
+      >
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: `${scale.earnedPct}%` }}
+          transition={{ duration: 0.6, ease: CALM_EASE }}
+          className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]"
+        />
+        {scale.priorPct !== null && (
+          <span
+            aria-hidden="true"
+            style={tick(scale.priorPct)}
+            className="absolute -top-0.5 -bottom-0.5 w-px -translate-x-1/2 bg-[var(--ink-muted)] opacity-70"
+          />
+        )}
+        <span
+          aria-hidden="true"
+          style={tick(scale.targetPct)}
+          className="absolute -top-1 -bottom-1 w-[3px] -translate-x-1/2 rounded-full bg-[var(--ink)]"
+        />
+      </div>
+      <div className="tabular flex flex-wrap items-center justify-between gap-x-3 text-[11px] font-medium text-[var(--ink-muted)]">
+        <span>
+          Earned {compactMoney(earned, currency)} ({logged}/{total} paydays)
+        </span>
+        <span className="text-[var(--ink-secondary)]">
+          Target ~{compactMoney(target, currency)} gross
+        </span>
+      </div>
+      {scale.priorPct !== null && prior !== null && (
+        <p className="tabular flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+          <span aria-hidden="true" className="h-2.5 w-px bg-[var(--ink-muted)] opacity-70" />
+          Prior basic pace ~{compactMoney(prior, currency)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ThirteenthMonthCard({
   details,
   currency,
@@ -2842,6 +2954,20 @@ export function ThirteenthMonthCard({
             Est. {formatMoney(data.estimate.estGross, currency)} gross{" "}
             <span className="text-[12px] font-normal text-[var(--ink-muted)]">(at current basic)</span>
           </p>
+          <BulletBar
+            earned={data.estimate.earnedSoFar}
+            target={data.estimate.estGross}
+            prior={
+              data.estimate.basicChange
+                ? Math.round(
+                    (data.estimate.paydaysPerInstallment * data.estimate.basicChange.from) / 12,
+                  )
+                : null
+            }
+            logged={data.estimate.loggedPaydays}
+            total={data.estimate.paydaysPerInstallment}
+            currency={currency}
+          />
           <p className="tabular text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
             Basic pay actually earned in the period ÷ 12. {data.estimate.loggedPaydays} of{" "}
             {data.estimate.paydaysPerInstallment} paydays logged since your last installment; the
