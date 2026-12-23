@@ -1212,7 +1212,7 @@ export function UpcomingReliefCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
-      className="surface-card flex flex-col gap-4 p-5"
+      className="surface-card flex h-full flex-col gap-4 p-5"
     >
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
@@ -1316,11 +1316,13 @@ export function InstallmentProgressCard({
     () =>
       templates
         .filter((t) => !t.isArchived && t.isActive && (t.installmentCount ?? 0) > 0)
-        .sort((a, b) => {
-          const pa = a.installmentsCompleted / (a.installmentCount || 1);
-          const pb = b.installmentsCompleted / (b.installmentCount || 1);
-          return pb - pa;
-        }),
+        .map((t) => {
+          const remaining = Math.max(0, (t.installmentCount ?? 0) - t.installmentsCompleted);
+          // Same order as Payoff timeline, so rows line up across the Goals row.
+          return { t, monthsLeft: t.installmentPerPayday ? Math.ceil(remaining / 2) : remaining };
+        })
+        .sort((a, b) => a.monthsLeft - b.monthsLeft)
+        .map((x) => x.t),
     [templates],
   );
 
@@ -1331,18 +1333,18 @@ export function InstallmentProgressCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.24, ease: CALM_EASE }}
-      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
+      className="surface-card flex h-full min-w-0 flex-col gap-4 overflow-hidden p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[15px] font-semibold text-[var(--ink)]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
           Installment progress
         </p>
-        <p className="tabular text-[12px] text-[var(--ink-muted)]">
+        <p className="tabular text-[11px] text-[var(--ink-muted)]">
           {installments.length} active
         </p>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {installments.map((t, idx) => {
           const total = t.installmentCount ?? 1;
           const done = Math.min(total, t.installmentsCompleted);
@@ -1351,12 +1353,10 @@ export function InstallmentProgressCard({
           const remaining = t.defaultAmount !== null ? left * t.defaultAmount : null;
 
           return (
-            <div key={t.id} className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3 text-[13px]">
-                <span className="truncate font-medium text-[var(--ink)]">
-                  {t.name}
-                </span>
-                <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
+            <div key={t.id} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
+                <span className="truncate font-semibold text-[var(--ink)]">{t.name}</span>
+                <span className="tabular shrink-0 text-[11.5px] font-semibold text-[var(--ink-secondary)]">
                   {done} of {total} paid
                 </span>
               </div>
@@ -1373,7 +1373,7 @@ export function InstallmentProgressCard({
                   style={{ opacity: left === 0 ? 0.95 : 0.78 }}
                 />
               </div>
-              <div className="flex items-center justify-between text-[11.5px] text-[var(--ink-muted)]">
+              <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
                 <span className="tabular">{pct}% complete</span>
                 {remaining !== null && left > 0 ? (
                   <span className="tabular">{formatMoney(remaining, currency)} left</span>
@@ -2164,7 +2164,7 @@ export function CashFlowForecastCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.12, ease: CALM_EASE }}
-      className="surface-card space-y-4 p-5"
+      className="surface-card flex h-full flex-col gap-4 p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -2254,7 +2254,7 @@ export function CashFlowForecastCard({
       </div>
 
       {thirteenthMode !== "off" && (
-        <div className="border-t border-[var(--line)] pt-3 text-[11px] text-[var(--ink-muted)]">
+        <div className="mt-auto border-t border-[var(--line)] pt-3 text-[11px] text-[var(--ink-muted)]">
           {thirteenthMode === "auto" ? (
             forecast.nextSlot ? (
               <p className="tabular">
@@ -3453,7 +3453,7 @@ export function PayoffTimelineCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
-      className="surface-card space-y-4 p-5"
+      className="surface-card flex h-full flex-col gap-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
