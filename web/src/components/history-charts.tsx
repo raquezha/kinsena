@@ -164,7 +164,7 @@ export function PaydayTrendChart({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: CALM_EASE }}
-      className="surface-card space-y-5 p-6"
+      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
@@ -215,6 +215,9 @@ export function PaydayTrendChart({
                 ? Math.min(100, Math.max(0, Math.round((point.routed / point.received) * 100)))
                 : 0;
             const isSelected = focused?.payday.id === point.payday.id;
+            const labelStep = ordered.length <= 5 ? 1 : Math.ceil(ordered.length / 4);
+            const showLabel =
+              isSelected || idx === ordered.length - 1 || idx % labelStep === 0;
 
             return (
               <button
@@ -227,7 +230,7 @@ export function PaydayTrendChart({
                   onSelect(point.payday);
                 }}
                 aria-label={`${point.payday.title}: received ${formatMoney(point.received, currency)}, routed ${formatMoney(point.routed, currency)}`}
-                className="group relative z-10 flex h-full flex-1 flex-col items-center justify-end gap-2.5 focus:outline-none"
+                className="group relative z-10 flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2.5 focus:outline-none"
               >
                 <div className="flex w-full max-w-[44px] flex-1 items-end justify-center">
                   <motion.div
@@ -259,13 +262,13 @@ export function PaydayTrendChart({
                   </motion.div>
                 </div>
                 <span
-                  className={`tabular whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition-colors sm:px-2 sm:text-[10.5px] ${
+                  className={`tabular h-4 whitespace-nowrap rounded-full px-1 py-0.5 text-[10px] font-semibold transition-colors sm:px-2 sm:text-[10.5px] ${
                     isSelected
                       ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
                       : "text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)]"
                   }`}
                 >
-                  {point.label}
+                  {showLabel ? point.label : ""}
                 </span>
               </button>
             );
@@ -346,7 +349,7 @@ export function FreeRateChart({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.06, ease: CALM_EASE }}
-      className="surface-card flex flex-col justify-between space-y-4 p-6"
+      className="surface-card flex min-w-0 flex-col justify-between space-y-4 overflow-hidden p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -663,7 +666,7 @@ export function DestinationRankingChart({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
-      className="surface-card space-y-5 p-6"
+      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
     >
       <div className="flex items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -1047,7 +1050,7 @@ export function InstallmentProgressCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.24, ease: CALM_EASE }}
-      className="surface-card space-y-5 p-6"
+      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
     >
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[15px] font-semibold text-[var(--ink)]">
@@ -2047,59 +2050,83 @@ export function PunctualityCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: CALM_EASE }}
-      className="surface-card space-y-4 p-6"
+      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-            Punctuality · Late / Undertime
+            Punctuality
           </p>
-          <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
-            {stats.totalMinutes > 0 ? `${stats.totalMinutes} min` : "0 min"}
-          </p>
-          <p className="mt-1 text-[12px] text-[var(--ink-muted)]">
-            {allClean
-              ? `Zero deductions across ${stats.entries.length} ${stats.entries.length === 1 ? "slip" : "slips"}.`
-              : `${formatMoney(stats.totalAmount, currency)} deducted across ${stats.entries.length} ${stats.entries.length === 1 ? "slip" : "slips"}`}
-          </p>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              allClean || stats.streak > 0
+                ? "bg-[var(--positive-soft)] text-[var(--positive)]"
+                : "bg-[var(--pastel-butter)] text-[var(--pastel-butter-ink)]"
+            }`}
+          >
+            {stats.streak > 0 ? `${stats.streak} clean streak` : "Keep going"}
+          </span>
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-            allClean || stats.streak > 0
-              ? "bg-[var(--positive-soft)] text-[var(--positive)]"
-              : "bg-[var(--pastel-butter)] text-[var(--pastel-butter-ink)]"
-          }`}
-        >
-          {stats.streak > 0 ? `${stats.streak} clean streak` : "Keep going"}
-        </span>
+        <p className="font-display tabular text-[28px] font-bold leading-none text-[var(--ink)]">
+          {stats.totalMinutes > 0 ? `${stats.totalMinutes} min` : "0 min"}
+        </p>
+        <p className="text-[12px] text-[var(--ink-muted)]">
+          {allClean
+            ? `No late or undertime across ${stats.entries.length} ${stats.entries.length === 1 ? "slip" : "slips"}.`
+            : `${formatMoney(stats.totalAmount, currency)} late/undertime across ${stats.entries.length} ${stats.entries.length === 1 ? "slip" : "slips"}`}
+        </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        {stats.entries.map((entry) => {
-          const clean = entry.amount === 0 && entry.minutes === 0;
-          const selected = focused.key === entry.key;
-          return (
-            <button
-              key={entry.key}
-              type="button"
-              onMouseEnter={() => setActiveKey(entry.key)}
-              onFocus={() => setActiveKey(entry.key)}
-              onClick={() => setActiveKey(entry.key)}
-              aria-label={`${entry.label}: ${clean ? "On time" : `${entry.minutes} min, ${formatMoney(entry.amount, currency)}`}`}
-              className={`h-3 flex-1 min-w-[16px] max-w-[36px] rounded-full transition ${
-                clean ? "bg-[var(--positive-bar)]" : "bg-[var(--pastel-butter)] ring-1 ring-inset ring-[var(--pastel-butter-ink)]/20"
-              } ${selected ? "opacity-100 ring-2 ring-[var(--ink)]/30" : "opacity-65 hover:opacity-100"}`}
-            />
-          );
-        })}
-      </div>
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-1.5">
+          {stats.entries.map((entry) => {
+            const clean = entry.amount === 0 && entry.minutes === 0;
+            const selected = focused.key === entry.key;
+            return (
+              <button
+                key={entry.key}
+                type="button"
+                onMouseEnter={() => setActiveKey(entry.key)}
+                onFocus={() => setActiveKey(entry.key)}
+                onClick={() => setActiveKey(entry.key)}
+                aria-label={`${entry.label}: ${clean ? "On time" : `${entry.minutes} min, ${formatMoney(entry.amount, currency)}`}`}
+                className={`h-2.5 min-w-0 flex-1 rounded-full transition ${
+                  clean
+                    ? "bg-[var(--positive-bar)]"
+                    : "bg-[var(--danger)]"
+                } ${
+                  selected
+                    ? "opacity-100 ring-2 ring-[var(--ink)]/25 ring-offset-2 ring-offset-[var(--bg-surface)]"
+                    : clean
+                      ? "opacity-45 hover:opacity-80"
+                      : "opacity-75 hover:opacity-100"
+                }`}
+              />
+            );
+          })}
+        </div>
 
-      <p className="tabular text-[12px] text-[var(--ink-muted)]">
-        {focused.label}:{" "}
-        {focused.amount === 0 && focused.minutes === 0
-          ? "On time (0 min)"
-          : `${focused.minutes > 0 ? `${focused.minutes} min · ` : ""}${formatMoney(focused.amount, currency)} deducted`}
-      </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-muted)]">
+          <p className="tabular">
+            {focused.label}:{" "}
+            <span className="font-medium text-[var(--ink-secondary)]">
+              {focused.amount === 0 && focused.minutes === 0
+                ? "On time (0 min)"
+                : `${focused.minutes > 0 ? `${focused.minutes} min · ` : ""}${formatMoney(focused.amount, currency)}`}
+            </span>
+          </p>
+          <div className="flex items-center gap-3 text-[11px]">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)] opacity-60" />
+              On time
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[var(--danger)] opacity-80" />
+              Late
+            </span>
+          </div>
+        </div>
+      </div>
     </motion.section>
   );
 }
@@ -2164,7 +2191,7 @@ export function IncomeHorizonCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: CALM_EASE }}
-      className="surface-card space-y-5 p-6"
+      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -2227,7 +2254,7 @@ export function IncomeHorizonCard({
               onFocus={() => setActiveKey(bucket.key)}
               onClick={() => setActiveKey(bucket.key)}
               aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}`}
-              className="group flex h-full flex-1 flex-col items-center justify-end gap-2 focus:outline-none"
+              className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 focus:outline-none"
             >
               <div className="flex w-full max-w-[42px] flex-1 items-end justify-center">
                 <motion.div
@@ -2507,7 +2534,7 @@ export function PayslipBreakdownCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: CALM_EASE }}
-      className="surface-card space-y-5 p-6"
+      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
     >
       <div className="flex items-baseline justify-between gap-2">
         <div>

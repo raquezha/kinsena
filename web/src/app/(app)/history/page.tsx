@@ -452,7 +452,7 @@ export default function HistoryPage() {
                         className="space-y-5"
                       >
                         {(insightGroup === "all" || insightGroup === "trends") && (
-                          <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+                          <div className="grid min-w-0 gap-5 lg:grid-cols-[1.35fr_1fr]">
                             <PaydayTrendChart
                               points={chartPoints}
                               currency={currency}
@@ -464,7 +464,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "trends" && (
                           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
+                            <MonthlyTotalsCard points={routedPoints} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                             <ExpectedVarianceCard points={chartPoints} currency={currency} />
                           </div>
@@ -472,7 +472,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "all" && (
                           <div className="grid gap-5 md:grid-cols-2">
-                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
+                            <MonthlyTotalsCard points={routedPoints} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                           </div>
                         )}
@@ -588,7 +588,6 @@ export default function HistoryPage() {
                   </p>
                 ) : (
                   closed.map((p, idx) => {
-                    const monthKey = p.payDate.slice(0, 7);
                     const monthLabel = new Date(`${p.payDate.slice(0, 10)}T00:00:00`).toLocaleDateString(
                       undefined,
                       { month: "long", year: "numeric" },
@@ -600,26 +599,11 @@ export default function HistoryPage() {
                             { month: "long", year: "numeric" },
                           )
                         : null;
-                    const monthTotal =
-                      monthLabel !== prevLabel
-                        ? closed
-                            .filter((item) => item.payDate.slice(0, 7) === monthKey)
-                            .reduce(
-                              (sum, item) =>
-                                sum + effectivePaydayReceived(item, closedDetails[item.id]?.incomes),
-                              0,
-                            )
-                        : 0;
                     return (
                       <div key={p.id}>
                         {monthLabel !== prevLabel && (
-                          <div className="flex items-baseline justify-between gap-3 bg-[var(--bg-subtle)]/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                            <span>{monthLabel}</span>
-                            {monthTotal > 0 && (
-                              <span className="tabular font-semibold normal-case tracking-normal text-[var(--ink-secondary)]">
-                                {formatMoney(monthTotal, currency)}
-                              </span>
-                            )}
+                          <div className="bg-[var(--bg-subtle)]/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                            {monthLabel}
                           </div>
                         )}
                         <button
