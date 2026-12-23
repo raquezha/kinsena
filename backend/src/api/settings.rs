@@ -89,6 +89,25 @@ pub async fn add_holiday(
 
 #[utoipa::path(
 	get,
+	path = "/feed",
+	tag = "history",
+	security(("bearer_auth" = [])),
+	params(ActivityQuery),
+	responses((status = 200, description = "Newest-first activity log (blocker-safe alias for /activity)", body = [ActivityEvent]))
+)]
+pub async fn list_feed(
+	_auth: AuthSession,
+	State(state): State<AppState>,
+	Query(query): Query<ActivityQuery>,
+) -> Result<Json<Vec<ActivityEvent>>, AppError> {
+	Ok(Json(services::list_activity(
+		&state.db,
+		query.limit.unwrap_or(100),
+	)?))
+}
+
+#[utoipa::path(
+	get,
 	path = "/activity",
 	tag = "history",
 	security(("bearer_auth" = [])),
@@ -178,4 +197,5 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.routes(routes!(list_pay_overrides, set_pay_override))
 		.routes(routes!(delete_pay_override))
 		.routes(routes!(list_activity))
+		.routes(routes!(list_feed))
 }

@@ -119,7 +119,7 @@ export default function HistoryPage() {
     try {
       const [pRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
         api.get<Payday[]>("/api/v1/paydays?closed=true"),
-        api.get<ActivityEvent[]>("/api/v1/activity"),
+        api.get<ActivityEvent[]>("/api/v1/feed"),
         api.get<Settings>("/api/v1/settings"),
         api.get<Destination[]>("/api/v1/destinations"),
         api.get<TemplateItem[]>("/api/v1/defaults"),
@@ -160,7 +160,7 @@ export default function HistoryPage() {
     let alive = true;
     Promise.allSettled([
       api.get<Payday[]>("/api/v1/paydays?closed=true"),
-      api.get<ActivityEvent[]>("/api/v1/activity"),
+      api.get<ActivityEvent[]>("/api/v1/feed"),
       api.get<Settings>("/api/v1/settings"),
       api.get<Destination[]>("/api/v1/destinations"),
       api.get<TemplateItem[]>("/api/v1/defaults"),
@@ -491,7 +491,13 @@ export default function HistoryPage() {
                         {(insightGroup === "all" || insightGroup === "income") && (
                           <>
                             <IncomeHorizonCard points={chartPoints} currency={currency} />
-                            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                            <div
+                              className={
+                                insightGroup === "all"
+                                  ? "grid gap-5 md:grid-cols-2 lg:grid-cols-3"
+                                  : "grid gap-5 md:grid-cols-2"
+                              }
+                            >
                               <CutoffCompareCard points={routedPoints} currency={currency} />
                               <IncomeMixCard details={allocationDetails} currency={currency} />
                               {insightGroup === "all" && (

@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
 import type { Destination, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
 
@@ -268,7 +269,9 @@ export function PaydayTrendChart({
                       : "text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)]"
                   }`}
                 >
-                  {showLabel ? point.label : ""}
+                  <span className={showLabel ? "inline" : "hidden sm:inline"}>
+                    {point.label}
+                  </span>
                 </span>
               </button>
             );
@@ -659,89 +662,109 @@ export function DestinationRankingChart({
 
   if (allRows.length === 0) return null;
   const canExpand = allRows.length > 4;
-  const rows = expanded || !canExpand ? allRows : allRows.slice(0, 4);
+  const rows = allRows.slice(0, 4);
 
-  return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
-      className="surface-card min-w-0 space-y-5 overflow-hidden p-6"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <p className="text-[15px] font-semibold text-[var(--ink)]">
-            Top destinations
-          </p>
-          {canExpand && (
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              aria-expanded={expanded}
-              className="tabular rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-            >
-              {expanded ? `All ${allRows.length}` : `4 of ${allRows.length}`}
-            </button>
+  const renderRow = (
+    row: (typeof allRows)[number],
+    idx: number,
+    animate: boolean,
+  ) => (
+    <div key={`${row.name}-${idx}`} className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3 text-[13px]">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-[var(--ink)]">
+            {row.name}
+          </span>
+          {row.kind && (
+            <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
+              {row.kind}
+            </span>
           )}
         </div>
-        <p className="text-[12px] text-[var(--ink-muted)]">
-          Across {details.length} {details.length === 1 ? "payday" : "paydays"}
-        </p>
+        <div className="flex shrink-0 items-baseline gap-2">
+          <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
+            {row.sharePct}%
+          </span>
+          <span className="tabular font-semibold text-[var(--ink)]">
+            {formatMoney(row.amount, currency)}
+          </span>
+        </div>
       </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+        <motion.div
+          initial={animate ? { width: 0 } : false}
+          animate={{ width: `${row.barPct}%` }}
+          transition={{
+            duration: 0.58,
+            delay: animate ? 0.14 + idx * 0.055 : 0,
+            ease: CALM_EASE,
+          }}
+          className="h-full rounded-full"
+          style={{
+            backgroundColor: idx === 0 ? "var(--accent)" : "var(--positive-bar)",
+            opacity: idx === 0 ? 0.92 : Math.max(0.35, 0.8 - idx * 0.1),
+          }}
+        />
+      </div>
+    </div>
+  );
 
-      <div className="space-y-4">
-        {rows.map((row, idx) => (
-          <div key={`${row.name}-${idx}`} className="space-y-2">
-            <div className="flex items-baseline justify-between gap-3 text-[13px]">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-medium text-[var(--ink)]">
-                  {row.name}
-                </span>
-                {row.kind && (
-                  <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
-                    {row.kind}
-                  </span>
-                )}
-              </div>
-              <div className="flex shrink-0 items-baseline gap-2">
-                <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
-                  {row.sharePct}%
-                </span>
-                <span className="tabular font-semibold text-[var(--ink)]">
-                  {formatMoney(row.amount, currency)}
-                </span>
-              </div>
+  return (
+    <>
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
+        className="surface-card flex min-w-0 flex-col justify-between space-y-5 overflow-hidden p-6"
+      >
+        <div className="space-y-5">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <p className="text-[15px] font-semibold text-[var(--ink)]">
+                Top destinations
+              </p>
+              {canExpand && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  className="tabular rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                >
+                  4 of {allRows.length}
+                </button>
+              )}
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${row.barPct}%` }}
-                transition={{
-                  duration: 0.58,
-                  delay: 0.14 + idx * 0.055,
-                  ease: CALM_EASE,
-                }}
-                className="h-full rounded-full"
-                style={{
-                  backgroundColor: idx === 0 ? "var(--accent)" : "var(--positive-bar)",
-                  opacity: idx === 0 ? 0.92 : Math.max(0.35, 0.8 - idx * 0.1),
-                }}
-              />
-            </div>
+            <p className="text-[12px] text-[var(--ink-muted)]">
+              Across {details.length} {details.length === 1 ? "payday" : "paydays"}
+            </p>
           </div>
-        ))}
-      </div>
 
-      {canExpand && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="w-full rounded-full bg-[var(--bg-subtle)] py-2 text-[12px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-        >
-          {expanded ? "Show top 4" : `Show all ${allRows.length} destinations`}
-        </button>
-      )}
-    </motion.section>
+          <div className="space-y-4">
+            {rows.map((row, idx) => renderRow(row, idx, true))}
+          </div>
+        </div>
+
+        {canExpand && (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="w-full rounded-full bg-[var(--bg-subtle)] py-2 text-[12px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+          >
+            Show all {allRows.length} destinations
+          </button>
+        )}
+      </motion.section>
+
+      <ResponsiveSheet
+        open={expanded}
+        onOpenChange={setExpanded}
+        title="All destinations"
+        description={`${allRows.length} destinations across ${details.length} ${details.length === 1 ? "payday" : "paydays"}`}
+      >
+        <div className="space-y-4">
+          {allRows.map((row, idx) => renderRow(row, idx, false))}
+        </div>
+      </ResponsiveSheet>
+    </>
   );
 }
 
@@ -2275,7 +2298,9 @@ export function IncomeHorizonCard({
                   isSelected ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"
                 }`}
               >
-                {showLabel ? bucket.label : ""}
+                <span className={showLabel ? "inline" : "hidden sm:inline"}>
+                  {bucket.label}
+                </span>
               </span>
             </button>
           );
