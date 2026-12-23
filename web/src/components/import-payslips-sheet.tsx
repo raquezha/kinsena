@@ -1,5 +1,6 @@
 "use client";
 
+import { THIRTEENTH_LABEL, is13thNote } from "@/lib/thirteenth";
 import { ArrowRight, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
@@ -123,6 +124,16 @@ export function ImportPayslipsSheet({
   const [busy, setBusy] = useState(false);
 
   const parsedBulk = useMemo(() => parseBulkLines(bulkText), [bulkText]);
+  const chips = useMemo(
+    () =>
+      source === "OTHER" && is13thNote(note)
+        ? [
+            { label: THIRTEENTH_LABEL, kind: "EARNING" as PayslipLineKind },
+            ...QUICK_CHIPS.filter((c) => c.label !== "Basic Salary"),
+          ]
+        : QUICK_CHIPS,
+    [note, source],
+  );
 
   const breakdownTotals = useMemo(() => {
     let gross = 0;
@@ -390,7 +401,7 @@ export function ImportPayslipsSheet({
               {breakdownOpen && (
                 <div className="space-y-4 border-t border-[var(--line)] p-4">
                   <div className="flex flex-wrap gap-2">
-                    {QUICK_CHIPS.filter(
+                    {chips.filter(
                       (chip) =>
                         !draftLines.some(
                           (line) => line.label.trim().toLowerCase() === chip.label.toLowerCase(),

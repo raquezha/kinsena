@@ -4,6 +4,13 @@ import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
+import {
+  basicPerPayday,
+  collectThirteenthSlips,
+  is13thNote,
+  THIRTEENTH_LABEL,
+  thirteenthNetRatio,
+} from "@/lib/thirteenth";
 import type { Destination, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
 
 export interface PaydayChartPoint {
@@ -1781,7 +1788,9 @@ export function CashFlowForecastCard({
   settings: Settings | null;
   currency: string;
 }) {
-  const [thirteenthMode, setThirteenthMode] = useState<"off" | "full" | "half">("off");
+  const [thirteenthChoice, setThirteenthChoice] = useState<
+    "off" | "auto" | "full" | "half" | null
+  >(null);
 
   const forecast = useMemo(() => {
     // 1. Historical fallbacks for income and variable bills
@@ -1803,29 +1812,55 @@ export function CashFlowForecastCard({
     const monthlyIncome =
       (settings?.midMonthSalary ?? avgMid) + (settings?.monthEndSalary ?? avgEnd);
 
-    // Detect any already-received 13th month / mid-year bonus this year (avoid matching unrelated "Loan 1/2")
-    const currentYear = new Date().getFullYear();
-    const thirteenthPattern = /(13th|thirteenth)\b|mid[- ]?year\s*(bonus|13th)/i;
-    let alreadyLogged13th = 0;
-    for (const d of details) {
-      if (!d.payday.payDate.startsWith(`${currentYear}-`)) continue;
-      for (const inc of d.incomes) {
-        if (inc.source === "OTHER" && inc.note && thirteenthPattern.test(inc.note)) {
-          alreadyLogged13th += inc.amount;
+    // Learn the 13th month pattern from logged slips. Each installment equals the basic pay
+    // earned in its period divided by 12, which is one payday of basic pay for a half year.
+    const slips = collectThirteenthSlips(details);
+    const hasHistory = slips.length > 0;
+    const thirteenthMode = thirteenthChoice ?? (hasHistory ? "auto" : "off");
+    const netRatio = thirteenthNetRatio(slips);
+    const basic = basicPerPayday(details);
+    const estInstallment =
+      basic > 0 ? Math.round(basic * netRatio) : Math.round(monthlyIncome / 2);
+
+    const latestYear = slips.reduce((y, x) => Math.max(y, x.year), 0);
+    const slotMonths = new Set<number>();
+    for (const sl of slips) {
+      if (sl.year !== latestYear) continue;
+      slotMonths.add(sl.month);
+      if (sl.total === 2) slotMonths.add((sl.month + 6) % 12);
+    }
+    const loggedKeys = new Set(slips.map((sl) => `${sl.year}-${sl.month}`));
+    const loggedLatestYear = slips.filter((sl) => sl.year === latestYear).length;
+
+    const estFull13th = monthlyIncome;
+
+    const bonusFor = (year: number, monthIndex: number): number => {
+      if (thirteenthMode === "auto") {
+        return slotMonths.has(monthIndex) && !loggedKeys.has(`${year}-${monthIndex}`)
+          ? estInstallment
+          : 0;
+      }
+      if (thirteenthMode === "full") return monthIndex === 11 ? estFull13th : 0;
+      if (thirteenthMode === "half") {
+        return monthIndex === 11 || monthIndex === 4 ? Math.round(estFull13th / 2) : 0;
+      }
+      return 0;
+    };
+
+    let nextSlot: { label: string; amount: number } | null = null;
+    if (thirteenthMode === "auto") {
+      const base = new Date();
+      for (let i = 0; i <= 12 && !nextSlot; i++) {
+        const dt = new Date(base.getFullYear(), base.getMonth() + i, 1);
+        const amount = bonusFor(dt.getFullYear(), dt.getMonth());
+        if (amount > 0) {
+          nextSlot = {
+            label: dt.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+            amount,
+          };
         }
       }
     }
-
-    const estFull13th = monthlyIncome;
-    const estRemaining13th = Math.max(0, estFull13th - alreadyLogged13th);
-    const estDec13th =
-      thirteenthMode === "full"
-        ? estRemaining13th
-        : thirteenthMode === "half"
-          ? alreadyLogged13th > 0
-            ? estRemaining13th
-            : Math.round(estFull13th / 2)
-          : 0;
 
     const itemAvgs = new Map<string, number>();
     const itemCounts = new Map<string, number>();
@@ -1845,14 +1880,7 @@ export function CashFlowForecastCard({
       const monthIndex = dt.getMonth(); // 0 = Jan, 11 = Dec
       const label = dt.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
 
-      let bonus13th = 0;
-      if (thirteenthMode === "full" && monthIndex === 11) {
-        bonus13th = estRemaining13th;
-      } else if (thirteenthMode === "half" && monthIndex === 11) {
-        bonus13th = alreadyLogged13th > 0 ? estRemaining13th : Math.round(estFull13th / 2);
-      } else if (thirteenthMode === "half" && monthIndex === 4) {
-        bonus13th = Math.round(estFull13th / 2);
-      }
+      const bonus13th = bonusFor(dt.getFullYear(), monthIndex);
 
       const income = monthlyIncome + bonus13th;
       let bills = 0;
@@ -1889,18 +1917,23 @@ export function CashFlowForecastCard({
 
     const maxIncome = Math.max(...months.map((m) => Math.max(m.income, m.bills)), 1);
     const totalFree = months.reduce((s, m) => s + m.free, 0);
-    const decInWindow = months.some((m) => m.bonus13th > 0);
     return {
       months,
       maxIncome,
       totalFree,
       monthlyIncome,
-      alreadyLogged13th,
+      hasHistory,
+      thirteenthMode,
       estFull13th,
-      estDec13th,
-      decInWindow,
+      estInstallment,
+      basic,
+      netRatio,
+      nextSlot,
+      loggedLatestYear,
+      latestYear,
     };
-  }, [points, details, templates, settings, thirteenthMode]);
+  }, [points, details, templates, settings, thirteenthChoice]);
+  const thirteenthMode = forecast.thirteenthMode;
 
   if (forecast.monthlyIncome <= 0 && forecast.months.every((m) => m.bills === 0)) return null;
 
@@ -1927,18 +1960,22 @@ export function CashFlowForecastCard({
         </div>
 
         <div className="inline-flex items-center rounded-full bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
-          {(
-            [
-              { id: "off", label: "No 13th" },
-              { id: "half", label: "1/2" },
-              { id: "full", label: "Full" },
-            ] as const
+          {(forecast.hasHistory
+            ? ([
+                { id: "off", label: "No 13th" },
+                { id: "auto", label: "From my slips" },
+              ] as const)
+            : ([
+                { id: "off", label: "No 13th" },
+                { id: "half", label: "1/2" },
+                { id: "full", label: "Full" },
+              ] as const)
           ).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 aria-pressed={thirteenthMode === opt.id}
-                onClick={() => setThirteenthMode(opt.id)}
+                onClick={() => setThirteenthChoice(opt.id)}
                 className={`rounded-full px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   thirteenthMode === opt.id
                     ? "bg-[var(--accent)] text-[var(--accent-ink)]"
@@ -1996,19 +2033,32 @@ export function CashFlowForecastCard({
 
       {thirteenthMode !== "off" && (
         <div className="space-y-1 border-t border-[var(--line)] pt-3 text-[11px] text-[var(--ink-muted)]">
-          {!forecast.decInWindow && forecast.estDec13th > 0 && (
+          {thirteenthMode === "auto" ? (
+            <>
+              {forecast.nextSlot ? (
+                <p className="tabular">
+                  Next 13th month: {forecast.nextSlot.label},{" "}
+                  <strong className="font-semibold text-[var(--positive)]">
+                    +{compactMoney(forecast.nextSlot.amount, currency)}
+                  </strong>{" "}
+                  after tax.
+                </p>
+              ) : (
+                <p>No 13th month installment left in the next 12 months.</p>
+              )}
+              <p className="tabular">
+                {forecast.basic > 0
+                  ? `Each installment is basic pay earned in the period divided by 12, about one payday of basic (${compactMoney(forecast.basic, currency)}), minus ${Math.round((1 - forecast.netRatio) * 1000) / 10}% tax.`
+                  : "Estimated from half your monthly pay. Add Basic Salary to payslip breakdowns for a sharper number."}
+                {forecast.loggedLatestYear > 0 &&
+                  ` ${forecast.loggedLatestYear} logged in ${forecast.latestYear}.`}
+              </p>
+            </>
+          ) : (
             <p className="tabular">
-              Est. December 13th month:{" "}
-              <strong className="font-semibold text-[var(--positive)]">
-                +{compactMoney(forecast.estDec13th, currency)}
-              </strong>{" "}
-              ({thirteenthMode === "half" ? "1/2 split" : "full year"} based on{" "}
-              {compactMoney(forecast.estFull13th, currency)}/mo basic)
-            </p>
-          )}
-          {forecast.alreadyLogged13th > 0 && (
-            <p className="tabular">
-              Subtracted {compactMoney(forecast.alreadyLogged13th, currency)} already logged as 13th month this year.
+              Est. {thirteenthMode === "half" ? "1/2 split in May and December" : "December payout"}{" "}
+              based on {compactMoney(forecast.estFull13th, currency)}/mo. Log a 13th month slip to
+              learn your real schedule.
             </p>
           )}
         </div>
@@ -2528,8 +2578,17 @@ export function PayslipBreakdownCard({
         let slipSavings = 0;
         for (const line of lines) {
           if (line.amount <= 0) continue;
-          const key = `${line.kind}:${line.label.trim().toLowerCase()}`;
-          const prev = totals.get(key) ?? { label: line.label.trim(), amount: 0, kind: line.kind, minutes: 0 };
+          const rawLabel = line.label.trim();
+          // Older 13th month slips were logged under "Basic Salary"; keep them out of basic pay.
+          const label =
+            inc.source === "OTHER" &&
+            is13thNote(inc.note) &&
+            line.kind === "EARNING" &&
+            rawLabel.toLowerCase() === "basic salary"
+              ? THIRTEENTH_LABEL
+              : rawLabel;
+          const key = `${line.kind}:${label.toLowerCase()}`;
+          const prev = totals.get(key) ?? { label, amount: 0, kind: line.kind, minutes: 0 };
           prev.amount += line.amount;
           if (line.minutes && line.minutes > 0) prev.minutes += line.minutes;
           totals.set(key, prev);

@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
+import { THIRTEENTH_LABEL, is13thNote } from "@/lib/thirteenth";
 import type { PaydayDetail, PaydayIncome, PayslipLine, PayslipLineKind } from "@/lib/types";
 
 interface DraftLine {
@@ -55,9 +56,10 @@ export function PayslipBreakdownSheet({
         amount: (line.amount / 100).toFixed(2).replace(/\.00$/, ""),
         kind: line.kind,
         minutes: line.minutes ? String(line.minutes) : "",
-        isCustom: !QUICK_CHIPS.some(
-          (chip) => chip.label.toLowerCase() === line.label.trim().toLowerCase(),
-        ),
+        isCustom:
+          ![...QUICK_CHIPS.map((c) => c.label), THIRTEENTH_LABEL].some(
+            (label) => label.toLowerCase() === line.label.trim().toLowerCase(),
+          ),
       })),
     [income],
   );
@@ -84,6 +86,17 @@ export function PayslipBreakdownSheet({
       el.scrollIntoView({ block: "nearest" });
     }
   }, [draftLines]);
+
+  const chips = useMemo(
+    () =>
+      income?.source === "OTHER" && is13thNote(income?.note)
+        ? [
+            { label: THIRTEENTH_LABEL, kind: "EARNING" as PayslipLineKind },
+            ...QUICK_CHIPS.filter((c) => c.label !== "Basic Salary"),
+          ]
+        : QUICK_CHIPS,
+    [income?.note, income?.source],
+  );
 
   const totals = useMemo(() => {
     let gross = 0;
@@ -188,7 +201,7 @@ export function PayslipBreakdownSheet({
         </label>
 
         <div className="flex flex-wrap gap-2">
-          {QUICK_CHIPS.filter(
+          {chips.filter(
             (chip) =>
               !draftLines.some(
                 (line) => line.label.trim().toLowerCase() === chip.label.toLowerCase(),
