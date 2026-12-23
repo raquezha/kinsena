@@ -28,9 +28,11 @@ import {
   PunctualityCard,
   RecurringVsOneOffCard,
   SalaryHealthCard,
+  ThirteenthMonthCard,
   UpcomingReliefCard,
   type PaydayChartPoint,
 } from "@/components/history-charts";
+import { is13thNote } from "@/lib/thirteenth";
 import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
@@ -227,11 +229,16 @@ export default function HistoryPage() {
             .reduce((s, i) => s + i.chosenAmount, 0)
         : 0;
       const free = Math.max(0, received - routed);
+      const bonus13th = d
+        ? d.incomes
+            .filter((inc) => inc.source === "OTHER" && is13thNote(inc.note))
+            .reduce((s, inc) => s + inc.amount, 0)
+        : 0;
       const dt = new Date(`${p.payDate.slice(0, 10)}T00:00:00`);
       const label = Number.isNaN(dt.getTime())
         ? p.payDate.slice(5)
         : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      return { payday: p, received, routed, free, label, hasRouting };
+      return { payday: p, received, routed, free, bonus13th, label, hasRouting };
     });
   }, [closed, closedDetails]);
 
@@ -504,6 +511,7 @@ export default function HistoryPage() {
                                 <UpcomingReliefCard templates={templates} currency={currency} />
                               )}
                             </div>
+                            <ThirteenthMonthCard details={allocationDetails} currency={currency} />
                             <PayslipBreakdownCard details={allocationDetails} currency={currency} />
                             <PunctualityCard details={allocationDetails} currency={currency} />
                             <SalaryHealthCard details={allocationDetails} currency={currency} />

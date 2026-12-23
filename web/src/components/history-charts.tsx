@@ -6,6 +6,7 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
 import {
   basicPerPayday,
+  buildThirteenthSchedule,
   collectThirteenthSlips,
   is13thNote,
   THIRTEENTH_LABEL,
@@ -18,6 +19,7 @@ export interface PaydayChartPoint {
   received: number;
   routed: number;
   free: number;
+  bonus13th?: number;
   label: string;
   hasRouting?: boolean;
 }
@@ -152,8 +154,24 @@ export function PaydayTrendChart({
   onSelect: (payday: Payday) => void;
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [excl13th, setExcl13th] = useState(false);
 
-  const ordered = useMemo(() => [...points].reverse(), [points]);
+  const has13th = useMemo(
+    () => points.some((p) => (p.bonus13th ?? 0) > 0),
+    [points],
+  );
+
+  const ordered = useMemo(() => {
+    const base = [...points].reverse();
+    if (!excl13th || !has13th) return base;
+    return base
+      .map((p) => {
+        const received = Math.max(0, p.received - (p.bonus13th ?? 0));
+        const free = Math.max(0, received - p.routed);
+        return { ...p, received, free };
+      })
+      .filter((p) => p.received > 0);
+  }, [points, excl13th, has13th]);
 
   const maxVal = useMemo(() => {
     const m = ordered.reduce((acc, p) => Math.max(acc, p.received, p.routed), 0);
@@ -212,6 +230,20 @@ export function PaydayTrendChart({
                 <span className="w-3 border-t border-dashed border-[var(--line-strong)]" />
                 <span className="tabular">Avg {compactMoney(avgReceived, currency)}</span>
               </span>
+            )}
+            {has13th && (
+              <button
+                type="button"
+                aria-pressed={excl13th}
+                onClick={() => setExcl13th((v) => !v)}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                  excl13th
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Excl. 13th
+              </button>
             )}
           </div>
         )}
@@ -312,16 +344,28 @@ export function FreeRateChart({
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
+  const [excl13th, setExcl13th] = useState(false);
+
+  const has13th = useMemo(
+    () => points.some((p) => (p.bonus13th ?? 0) > 0),
+    [points],
+  );
 
   const ordered = useMemo(() => {
     return [...points]
       .reverse()
+      .map((p) => {
+        const received =
+          excl13th && has13th ? Math.max(0, p.received - (p.bonus13th ?? 0)) : p.received;
+        const free = excl13th && has13th ? Math.max(0, received - p.routed) : p.free;
+        return { ...p, received, free };
+      })
       .filter((p) => p.received > 0)
       .map((p) => ({
         ...p,
         rate: Math.round((p.free / p.received) * 1000) / 10,
       }));
-  }, [points]);
+  }, [points, excl13th, has13th]);
 
   const avgRate = useMemo(() => {
     if (ordered.length === 0) return 0;
@@ -380,10 +424,26 @@ export function FreeRateChart({
             {focused ? `${focused.rate}%` : "0%"}
           </p>
         </div>
-        <div className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-right">
-          <span className="tabular text-[11px] font-semibold text-[var(--ink-secondary)]">
-            Avg {avgRate}%
-          </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {has13th && (
+            <button
+              type="button"
+              aria-pressed={excl13th}
+              onClick={() => setExcl13th((v) => !v)}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                excl13th
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Excl. 13th
+            </button>
+          )}
+          <div className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-right">
+            <span className="tabular text-[11px] font-semibold text-[var(--ink-secondary)]">
+              Avg {avgRate}%
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1822,15 +1882,8 @@ export function CashFlowForecastCard({
     const estInstallment =
       basic > 0 ? Math.round(basic * netRatio) : Math.round(monthlyIncome / 2);
 
-    const latestYear = slips.reduce((y, x) => Math.max(y, x.year), 0);
-    const slotMonths = new Set<number>();
-    for (const sl of slips) {
-      if (sl.year !== latestYear) continue;
-      slotMonths.add(sl.month);
-      if (sl.total === 2) slotMonths.add((sl.month + 6) % 12);
-    }
-    const loggedKeys = new Set(slips.map((sl) => `${sl.year}-${sl.month}`));
-    const loggedLatestYear = slips.filter((sl) => sl.year === latestYear).length;
+    const { latestYear, slotMonths, loggedKeys, loggedLatestYear, nextSlot } =
+      buildThirteenthSchedule(slips, estInstallment);
 
     const estFull13th = monthlyIncome;
 
@@ -1846,21 +1899,6 @@ export function CashFlowForecastCard({
       }
       return 0;
     };
-
-    let nextSlot: { label: string; amount: number } | null = null;
-    if (thirteenthMode === "auto") {
-      const base = new Date();
-      for (let i = 0; i <= 12 && !nextSlot; i++) {
-        const dt = new Date(base.getFullYear(), base.getMonth() + i, 1);
-        const amount = bonusFor(dt.getFullYear(), dt.getMonth());
-        if (amount > 0) {
-          nextSlot = {
-            label: dt.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
-            amount,
-          };
-        }
-      }
-    }
 
     const itemAvgs = new Map<string, number>();
     const itemCounts = new Map<string, number>();
@@ -2231,14 +2269,19 @@ export function IncomeHorizonCard({
         key: `p:${p.payday.id}`,
         label: p.label,
         total: p.received,
+        bonus13th: p.bonus13th ?? 0,
       }));
     }
 
     const years = new Set(valid.map((p) => p.payday.payDate.slice(0, 4)));
     const multiYear = years.size > 1;
-    const map = new Map<string, { key: string; label: string; total: number }>();
+    const map = new Map<
+      string,
+      { key: string; label: string; total: number; bonus13th: number }
+    >();
     for (const p of valid) {
       const iso = p.payday.payDate.slice(0, 10);
+      const b13 = p.bonus13th ?? 0;
       if (granularity === "month") {
         const key = iso.slice(0, 7);
         const [y, m] = key.split("-").map(Number);
@@ -2248,13 +2291,15 @@ export function IncomeHorizonCard({
               ? new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "2-digit" })
               : new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" })
             : key;
-        const prev = map.get(key) ?? { key, label, total: 0 };
+        const prev = map.get(key) ?? { key, label, total: 0, bonus13th: 0 };
         prev.total += p.received;
+        prev.bonus13th += b13;
         map.set(key, prev);
       } else {
         const key = iso.slice(0, 4);
-        const prev = map.get(key) ?? { key, label: key, total: 0 };
+        const prev = map.get(key) ?? { key, label: key, total: 0, bonus13th: 0 };
         prev.total += p.received;
+        prev.bonus13th += b13;
         map.set(key, prev);
       }
     }
@@ -2281,9 +2326,16 @@ export function IncomeHorizonCard({
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
             Income by {granularity} · {focused.label}
           </p>
-          <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
-            {formatMoney(focused.total, currency)}
-          </p>
+          <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
+            <p className="font-display tabular text-[26px] font-bold leading-none text-[var(--ink)]">
+              {formatMoney(focused.total, currency)}
+            </p>
+            {focused.bonus13th > 0 && (
+              <span className="tabular rounded-full bg-[var(--positive-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--positive)]">
+                incl. +{compactMoney(focused.bonus13th, currency)} 13th
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="inline-flex rounded-full bg-[var(--bg-subtle)] p-1">
@@ -2348,10 +2400,22 @@ export function IncomeHorizonCard({
                     opacity: { duration: 0.18 },
                   }}
                   style={{ height: `${heightPct}%`, transformOrigin: "bottom" }}
-                  className={`w-full rounded-[10px] ${
-                    isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
-                  }`}
-                />
+                  className="flex w-full flex-col justify-end overflow-hidden rounded-[10px]"
+                >
+                  {bucket.bonus13th > 0 && (
+                    <div
+                      style={{
+                        height: `${Math.min(100, Math.max(8, Math.round((bucket.bonus13th / bucket.total) * 100)))}%`,
+                      }}
+                      className="w-full shrink-0 border-b border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-65"
+                    />
+                  )}
+                  <div
+                    className={`w-full flex-1 ${
+                      isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
+                    }`}
+                  />
+                </motion.div>
               </div>
               <span
                 className={`tabular h-3.5 whitespace-nowrap text-[10px] font-semibold ${
@@ -2371,6 +2435,167 @@ export function IncomeHorizonCard({
         Average {formatMoney(avgVal, currency)} per {granularity} across {buckets.length}{" "}
         {buckets.length === 1 ? granularity : `${granularity}s`}.
       </p>
+    </motion.section>
+  );
+}
+
+export function ThirteenthMonthCard({
+  details,
+  currency,
+}: {
+  details: PaydayDetail[];
+  currency: string;
+}) {
+  const data = useMemo(() => {
+    const slips = collectThirteenthSlips(details);
+    if (slips.length === 0) return null;
+
+    const netRatio = thirteenthNetRatio(slips);
+    const basic = basicPerPayday(details);
+    const estInstallment = basic > 0 ? Math.round(basic * netRatio) : 0;
+    const schedule = buildThirteenthSchedule(slips, estInstallment);
+    const yearSlips = slips.filter((s) => s.year === schedule.latestYear);
+
+    const totalGross = yearSlips.reduce((s, x) => s + x.gross, 0);
+    const totalTax = yearSlips.reduce((s, x) => s + x.tax, 0);
+    const totalNet = yearSlips.reduce((s, x) => s + x.net, 0);
+    const taxRatePct = totalGross > 0 ? Math.round((totalTax / totalGross) * 1000) / 10 : 0;
+
+    const avgGross = Math.round(totalGross / yearSlips.length);
+    const basicDiffPct =
+      basic > 0 ? Math.round(((avgGross - basic) / basic) * 1000) / 10 : null;
+    const matchesBasicCheck = basicDiffPct !== null && Math.abs(basicDiffPct) <= 2.5;
+
+    const totalRouted = yearSlips.reduce((s, x) => s + x.routedShare, 0);
+    const totalFree = yearSlips.reduce((s, x) => s + x.freeShare, 0);
+    const routedPct = totalNet > 0 ? Math.round((totalRouted / totalNet) * 100) : 0;
+
+    const expectedTotal = yearSlips.reduce((m, x) => Math.max(m, x.total ?? 0), 0);
+
+    return {
+      year: schedule.latestYear,
+      yearSlips,
+      expectedTotal,
+      totalGross,
+      totalTax,
+      totalNet,
+      taxRatePct,
+      basic,
+      avgGross,
+      basicDiffPct,
+      matchesBasicCheck,
+      totalRouted,
+      totalFree,
+      routedPct,
+      nextSlot: schedule.nextSlot,
+    };
+  }, [details]);
+
+  if (!data) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.08, ease: CALM_EASE }}
+      className="surface-card min-w-0 space-y-4 overflow-hidden p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            13th month pay · {data.year}
+          </p>
+          <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
+            {formatMoney(data.totalNet, currency)}
+          </p>
+          <p className="mt-1 text-[12px] text-[var(--ink-muted)]">
+            {data.yearSlips.length}
+            {data.expectedTotal > 0 ? ` of ${data.expectedTotal}` : ""} installments logged
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {data.matchesBasicCheck && (
+            <span className="rounded-full bg-[var(--positive-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--positive)]">
+              Matches basic ÷ 12
+            </span>
+          )}
+          {data.nextSlot && (
+            <span className="tabular rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)]">
+              Next: {data.nextSlot.label} · ~{compactMoney(data.nextSlot.amount, currency)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Installments list */}
+      <div className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-subtle)]/60 px-3.5">
+        {data.yearSlips.map((slip) => (
+          <div
+            key={`${slip.date}-${slip.note}`}
+            className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[12.5px]"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-[var(--ink)]">{slip.note}</p>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                {formatShortDate(slip.date)}
+                {slip.tax > 0 && ` · Tax ${compactMoney(slip.tax, currency)}`}
+                {slip.hasRouting
+                  ? ` · ${compactMoney(slip.routedShare, currency)} routed`
+                  : " · Income only"}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="tabular font-semibold text-[var(--ink)]">
+                {formatMoney(slip.net, currency)}
+              </p>
+              {slip.gross > slip.net && (
+                <p className="tabular text-[11px] text-[var(--ink-muted)]">
+                  Gross {compactMoney(slip.gross, currency)}
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Tax + Routing summary */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-[12px] bg-[var(--bg-subtle)]/60 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            Gross
+          </p>
+          <p className="tabular mt-0.5 text-[14px] font-semibold text-[var(--ink)]">
+            {formatMoney(data.totalGross, currency)}
+          </p>
+        </div>
+        <div className="rounded-[12px] bg-[var(--bg-subtle)]/60 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            Tax withheld ({data.taxRatePct}%)
+          </p>
+          <p className="tabular mt-0.5 text-[14px] font-semibold text-[var(--ink)]">
+            {formatMoney(data.totalTax, currency)}
+          </p>
+        </div>
+        <div className="rounded-[12px] bg-[var(--bg-subtle)]/60 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            Routed vs free
+          </p>
+          <p className="tabular mt-0.5 text-[14px] font-semibold text-[var(--ink)]">
+            {compactMoney(data.totalRouted, currency)} ({data.routedPct}%) ·{" "}
+            <span className="text-[var(--positive)]">{compactMoney(data.totalFree, currency)} free</span>
+          </p>
+        </div>
+      </div>
+
+      {data.basic > 0 && (
+        <p className="tabular text-[11.5px] text-[var(--ink-muted)]">
+          Avg installment gross {formatMoney(data.avgGross, currency)} vs median basic per payday{" "}
+          {formatMoney(data.basic, currency)}
+          {data.basicDiffPct !== null &&
+            ` (${data.basicDiffPct >= 0 ? "+" : ""}${data.basicDiffPct}%)`}.
+        </p>
+      )}
     </motion.section>
   );
 }
