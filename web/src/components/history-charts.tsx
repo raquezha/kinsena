@@ -70,27 +70,37 @@ export function buildAllocationSegments(
   details: PaydayDetail[],
   totalReceived: number,
   maxTop = 4,
+  destinations: Destination[] = [],
 ): AllocationSegment[] {
-  const totals = new Map<string, number>();
+  const destMap = new Map(destinations.map((d) => [d.id, d]));
+  const totals = new Map<string, { name: string; amount: number }>();
   let routedSum = 0;
 
   for (const detail of details) {
     for (const item of detail.items) {
       if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
-      const key = item.name.trim() || "Other";
-      totals.set(key, (totals.get(key) ?? 0) + item.chosenAmount);
+      const dest = item.destinationId ? destMap.get(item.destinationId) : undefined;
+      const trimmedName = item.name.trim() || "Other";
+      const key = dest ? `d:${dest.id}` : `n:${trimmedName.toLowerCase()}`;
+      const label = dest ? dest.name : trimmedName;
+      const prev = totals.get(key);
+      if (prev) {
+        prev.amount += item.chosenAmount;
+      } else {
+        totals.set(key, { name: label, amount: item.chosenAmount });
+      }
       routedSum += item.chosenAmount;
     }
   }
 
   const base = Math.max(totalReceived, routedSum, 1);
-  const sorted = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+  const sorted = Array.from(totals.values()).sort((a, b) => b.amount - a.amount);
 
   const segments: AllocationSegment[] = [];
   const top = sorted.slice(0, maxTop);
-  const rest = sorted.slice(maxTop).reduce((sum, [, v]) => sum + v, 0);
+  const rest = sorted.slice(maxTop).reduce((sum, entry) => sum + entry.amount, 0);
 
-  top.forEach(([name, amount], idx) => {
+  top.forEach(({ name, amount }, idx) => {
     const style = SEGMENT_STYLES[idx % SEGMENT_STYLES.length];
     segments.push({
       name,

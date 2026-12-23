@@ -446,14 +446,14 @@ export default function ActivePage() {
     <div className="space-y-5">
       {/* Top header row matching mintday */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 md:hidden">
+        <div className="flex shrink-0 items-center gap-2.5 md:hidden">
           <BrandLogo size={32} />
           <span className="font-display text-[19px] font-bold tracking-tight text-[var(--ink)]">
             kinsena
           </span>
         </div>
 
-        <div className="hidden min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-[var(--bg-subtle)] p-1 md:flex">
+        <div className="hidden min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-[var(--bg-subtle)] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex">
           {paydays.map((p) => {
             const active = p.id === selectedId;
             return (
@@ -479,21 +479,21 @@ export default function ActivePage() {
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setMoneyInOpen(true)}
-            className="hidden h-9 items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3.5 text-[13px] font-medium text-[var(--ink)] shadow-[var(--shadow-card)] sm:flex"
+            className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3.5 text-[13px] font-medium whitespace-nowrap text-[var(--ink)] shadow-[var(--shadow-card)] sm:flex"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
             Money in
           </button>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="hidden h-9 items-center gap-1.5 rounded-full bg-[var(--brand-mint)] px-4 text-[13px] font-semibold text-[var(--brand-accent-ink)] shadow-xs transition-transform hover:brightness-95 active:scale-95 sm:flex"
+            className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--brand-mint)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--brand-accent-ink)] shadow-xs transition-transform hover:brightness-95 active:scale-95 sm:flex"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
             Add item
           </button>
           <Link

@@ -255,14 +255,14 @@ export default function HistoryPage() {
 
   const allocationSegments = useMemo(() => {
     const received = routedPoints.reduce((s, pt) => s + pt.received, 0);
-    return buildAllocationSegments(routedDetails, received, 4);
-  }, [routedPoints, routedDetails]);
+    return buildAllocationSegments(routedDetails, received, 4, destinations);
+  }, [routedPoints, routedDetails, destinations]);
 
   const detailSegments = useMemo(() => {
     if (!detail) return [];
     const received = effectivePaydayReceived(detail.payday, detail.incomes);
-    return buildAllocationSegments([detail], received, 4);
-  }, [detail]);
+    return buildAllocationSegments([detail], received, 4, destinations);
+  }, [detail, destinations]);
 
   async function openDetail(payday: Payday) {
     setSelected(payday);
