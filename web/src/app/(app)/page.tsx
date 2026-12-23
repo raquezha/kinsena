@@ -785,9 +785,9 @@ export default function ActivePage() {
                           type="button"
                           onClick={() => setFinishOpen(true)}
                           disabled={busy}
-                          className="flex items-center gap-1.5 rounded-full bg-[var(--positive-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--positive)]"
+                          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--positive-soft)] px-3.5 text-[12.5px] font-semibold text-[var(--positive)] transition hover:opacity-90 disabled:opacity-50"
                         >
-                          <CheckCircle2 className="h-4 w-4" />
+                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.2} />
                           Finish payday
                         </button>
                       )}
