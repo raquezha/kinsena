@@ -1,5 +1,6 @@
 "use client";
 
+import { PAYSLIP_QUICK_CHIPS } from "@/lib/payslip-chips";
 import { THIRTEENTH_LABEL, is13thNote } from "@/lib/thirteenth";
 import { ArrowRight, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
@@ -33,17 +34,6 @@ interface DraftLine {
   minutes?: string;
   isCustom?: boolean;
 }
-
-const QUICK_CHIPS: Array<{ label: string; kind: PayslipLineKind }> = [
-  { label: "Basic Salary", kind: "EARNING" },
-  { label: "Additional Pay", kind: "EARNING" },
-  { label: "Withheld Tax", kind: "DEDUCTION" },
-  { label: "SSS", kind: "DEDUCTION" },
-  { label: "PhilHealth", kind: "DEDUCTION" },
-  { label: "HDMF", kind: "DEDUCTION" },
-  { label: "HDMF MP2", kind: "SAVINGS" },
-  { label: "Late/Undertime", kind: "DEDUCTION" },
-];
 
 function parseToCents(raw: string): number {
   const cleaned = raw.replace(/[₱$€£¥,\s]/g, "");
@@ -129,9 +119,9 @@ export function ImportPayslipsSheet({
       source === "OTHER" && is13thNote(note)
         ? [
             { label: THIRTEENTH_LABEL, kind: "EARNING" as PayslipLineKind },
-            ...QUICK_CHIPS.filter((c) => c.label !== "Basic Salary"),
+            ...PAYSLIP_QUICK_CHIPS.filter((c) => c.label !== "Basic Salary"),
           ]
-        : QUICK_CHIPS,
+        : PAYSLIP_QUICK_CHIPS,
     [note, source],
   );
 
