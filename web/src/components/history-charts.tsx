@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
 import { buildLineGeometry, bulletScale } from "@/lib/chart-geometry";
-import { pickVisibleLabels, slotsPerLabelFor } from "@/lib/chart-labels";
+import { barGapPx, planBarLabels } from "@/lib/chart-labels";
 import {
   basicPerPayday,
   buildThirteenthSchedule,
@@ -78,12 +78,6 @@ function BarLabel({
       )}
     </span>
   );
-}
-
-/** Approximate rendered width of the longest label, padding included. */
-function labelWidthPx(labels: string[]): number {
-  const longest = labels.reduce((m, l) => Math.max(m, l.length), 0);
-  return longest * 6 + 16 + 6;
 }
 
 // Calm tonal ramp derived from the active theme so charts feel peaceful on all 42 palettes.
@@ -241,12 +235,11 @@ export function PaydayTrendChart({
 
   const visibleLabels = useMemo(() => {
     const selectedIdx = focused ? ordered.findIndex((p) => p.payday.id === focused.payday.id) : -1;
-    const slots = slotsPerLabelFor(
-      barsWidth || 320,
-      ordered.length,
-      labelWidthPx(ordered.map((p) => p.label)),
-    );
-    return pickVisibleLabels(ordered.length, slots, selectedIdx >= 0 ? selectedIdx : null);
+    return planBarLabels({
+      chartWidth: barsWidth,
+      labels: ordered.map((p) => p.label),
+      selectedIndex: selectedIdx >= 0 ? selectedIdx : null,
+    });
   }, [ordered, focused, barsWidth]);
 
   const gradId = useId();
@@ -2453,9 +2446,10 @@ export function IncomeHorizonCard({
   const buckets = useMemo(() => {
     const valid = points.filter((p) => p.received > 0);
     if (granularity === "payday") {
+      const spansYears = new Set(valid.map((p) => p.payday.payDate.slice(0, 4))).size > 1;
       return [...valid].reverse().map((p) => ({
         key: `p:${p.payday.id}`,
-        label: p.label,
+        label: spansYears ? `${p.label} ’${p.payday.payDate.slice(2, 4)}` : p.label,
         total: p.received,
         bonus13th: p.bonus13th ?? 0,
       }));
@@ -2501,13 +2495,14 @@ export function IncomeHorizonCard({
   const horizontal = granularity !== "payday";
   const visibleLabels = useMemo(
     () =>
-      pickVisibleLabels(
-        buckets.length,
-        slotsPerLabelFor(barsWidth || 320, buckets.length, labelWidthPx(buckets.map((b) => b.label))),
-        focusedIdx,
-      ),
+      planBarLabels({
+        chartWidth: barsWidth,
+        labels: buckets.map((b) => b.label),
+        selectedIndex: focusedIdx,
+      }),
     [buckets, barsWidth, focusedIdx],
   );
+  const barGap = barGapPx(barsWidth || 320, buckets.length);
 
   if (buckets.length === 0) return null;
 
@@ -2647,7 +2642,11 @@ export function IncomeHorizonCard({
           })}
         </div>
       ) : (
-        <div ref={barsRef} className="flex h-[150px] items-end gap-1.5 pt-1 sm:gap-3">
+        <div
+          ref={barsRef}
+          style={{ columnGap: barGap }}
+          className="flex h-[150px] items-end pt-1"
+        >
           {buckets.map((bucket, idx) => {
             const heightPct = Math.max(12, Math.round((bucket.total / maxVal) * 100));
             const isSelected = focusedIdx === idx;

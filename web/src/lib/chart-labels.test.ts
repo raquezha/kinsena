@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pickVisibleLabels, slotsPerLabelFor } from "./chart-labels.ts";
+import {
+  barGapPx,
+  barWidthPx,
+  labelWidthPx,
+  pickVisibleLabels,
+  planBarLabels,
+  slotsPerLabelFor,
+} from "./chart-labels.ts";
 
 function spacingOk(set: Set<number>, gap: number): boolean {
   const sorted = [...set].sort((a, b) => a - b);
@@ -53,6 +60,113 @@ test("fractional or tiny gaps behave like one slot", () => {
 test("slotsPerLabelFor scales with chart width", () => {
   assert.equal(slotsPerLabelFor(0, 15, 50), 1);
   assert.equal(slotsPerLabelFor(300, 0, 50), 1);
-  assert.equal(slotsPerLabelFor(300, 15, 50), 3);
+  assert.equal(slotsPerLabelFor(300, 15, 42), 3);
   assert.equal(slotsPerLabelFor(900, 15, 50), 1);
+});
+
+test("slotsPerLabelFor keeps a minimum gap between labels", () => {
+  // 20px slots: a 50px label alone needs 3 slots; with the default 8px gap it needs 3, with 12px more it needs 4.
+  assert.equal(slotsPerLabelFor(300, 15, 50, 0), 3);
+  assert.equal(slotsPerLabelFor(300, 15, 50, 12), 4);
+  assert.equal(slotsPerLabelFor(300, 15, 50), 3);
+});
+
+test("pickVisibleLabels honours an allowed() veto", () => {
+  const picked = pickVisibleLabels(10, 2, 9, (i) => i < 8);
+  assert.ok(!picked.has(9) && !picked.has(8));
+  assert.ok(picked.has(7));
+});
+
+// ---- Pixel-level checks: simulate each printed label as a centred box and test the real gaps. ----
+
+const WIDTHS: Array<[string, number]> = [
+  ["desktop 1280", 744],
+  ["desktop 1024", 600],
+  ["tablet 820", 650],
+  ["tablet 720", 560],
+  ["mobile 390", 310],
+  ["mobile 360", 280],
+];
+
+function monthDay(i: number): string {
+  const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Math.floor(i / 2) % 12];
+  return `${m} ${i % 2 === 0 ? 15 : 30}`;
+}
+
+function labelsFor(count: number, withYear: boolean): string[] {
+  return Array.from({ length: count }, (_, i) => {
+    const base = monthDay(i);
+    return withYear ? `${base} ’${String(24 + Math.floor(i / 24)).padStart(2, "0")}` : base;
+  });
+}
+
+function boxes(picked: Set<number>, labels: string[], width: number) {
+  const slot = width / labels.length;
+  return [...picked]
+    .sort((a, b) => a - b)
+    .map((i) => {
+      const w = labelWidthPx([labels[i]]);
+      const c = slot * (i + 0.5);
+      return { i, left: c - w / 2, right: c + w / 2 };
+    });
+}
+
+for (const count of [6, 12, 24, 48, 72, 96]) {
+  for (const [name, width] of WIDTHS) {
+    for (const withYear of [false, true]) {
+      test(`${count} paydays at ${name} (${width}px chart${withYear ? ", multi-year labels" : ""}): labels never overlap or hang off the chart`, () => {
+        const labels = labelsFor(count, withYear);
+        for (const selected of [null, 0, Math.floor(count / 2), count - 1]) {
+          const picked = planBarLabels({ chartWidth: width, labels, selectedIndex: selected });
+          assert.ok(picked.size >= 1, "at least one label prints");
+          const bs = boxes(picked, labels, width);
+          for (let k = 1; k < bs.length; k++) {
+            assert.ok(
+              bs[k - 1].right + 4 <= bs[k].left,
+              `labels ${bs[k - 1].i} and ${bs[k].i} are ${(bs[k].left - bs[k - 1].right).toFixed(1)}px apart (selected=${selected})`,
+            );
+          }
+          for (const b of bs) {
+            if (picked.size > 1 || b.i !== count - 1) {
+              assert.ok(b.left >= -0.5 && b.right <= width + 0.5, `label ${b.i} stays inside the chart`);
+            }
+          }
+        }
+      });
+    }
+  }
+}
+
+test("24 paydays at tablet width print about a third of the labels", () => {
+  const picked = planBarLabels({ chartWidth: 650, labels: labelsFor(24, false), selectedIndex: 23 });
+  assert.ok(picked.size >= 5 && picked.size <= 10, `got ${picked.size}`);
+});
+
+test("6 paydays on desktop print every label", () => {
+  const picked = planBarLabels({ chartWidth: 744, labels: labelsFor(6, false), selectedIndex: null });
+  assert.equal(picked.size, 6);
+});
+
+test("an unmeasured chart (width 0) still thins labels instead of printing them all", () => {
+  const picked = planBarLabels({ chartWidth: 0, labels: labelsFor(24, false), selectedIndex: null });
+  assert.ok(picked.size < 12);
+});
+
+test("an empty chart has no labels", () => {
+  assert.equal(planBarLabels({ chartWidth: 600, labels: [], selectedIndex: null }).size, 0);
+});
+
+test("bar gap shrinks with density and bars always keep a positive width", () => {
+  for (const count of [2, 6, 24, 48, 72, 96]) {
+    for (const [, width] of WIDTHS) {
+      const gap = barGapPx(width, count);
+      const bar = barWidthPx(width, count);
+      assert.ok(gap >= 1 && gap <= 12, `gap ${gap}`);
+      assert.ok(bar >= 1.5, `${count} bars in ${width}px leave a ${bar.toFixed(2)}px bar`);
+      assert.ok(bar * count + gap * (count - 1) <= width + 0.5 || bar === 42, "bars and gaps fit the chart");
+    }
+  }
+  assert.ok(barGapPx(744, 24) > barGapPx(744, 72));
+  assert.equal(barGapPx(300, 1), 0);
+  assert.equal(barGapPx(0, 24), 0);
 });

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
+import { useTobyEnabled } from "@/lib/toby-pref";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import {
@@ -35,9 +36,9 @@ import {
 } from "@/components/history-charts";
 import { is13thNote } from "@/lib/thirteenth";
 import {
-  defaultOpenMonthKeys,
   extractHistoryYears,
-  groupPaydaysByMonth,
+  filterPaydaysByYear,
+  windowPaydays,
 } from "@/lib/history-groups";
 import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
@@ -104,38 +105,29 @@ export default function HistoryPage() {
   const [tab, setTab] = useState<"overview" | "insights">("overview");
 
   const [historyYear, setHistoryYear] = useState<string | "all" | null>(null);
-  const [monthOverrides, setMonthOverrides] = useState<Record<string, boolean>>({});
+  const [showAllPaydays, setShowAllPaydays] = useState(false);
+  const tobyOn = useTobyEnabled();
   const historyYears = useMemo(() => extractHistoryYears(closed), [closed]);
   const selectedHistoryYear: string | "all" =
     historyYear === "all" || (historyYear !== null && historyYears.includes(historyYear))
       ? historyYear
       : (historyYears[0] ?? "all");
-  const historyMonthGroups = useMemo(
-    () =>
-      groupPaydaysByMonth(closed, selectedHistoryYear, (p) =>
-        effectivePaydayReceived(p, closedDetails[p.id]?.incomes),
-      ),
-    [closed, selectedHistoryYear, closedDetails],
+  const historyFiltered = useMemo(
+    () => filterPaydaysByYear(closed, selectedHistoryYear),
+    [closed, selectedHistoryYear],
   );
-  const openMonthKeys = useMemo(() => {
-    const open = defaultOpenMonthKeys(historyMonthGroups);
-    for (const g of historyMonthGroups) {
-      const o = monthOverrides[g.key];
-      if (o === true) open.add(g.key);
-      if (o === false) open.delete(g.key);
-    }
-    return open;
-  }, [historyMonthGroups, monthOverrides]);
+  const historyWindow = useMemo(
+    () => windowPaydays(historyFiltered, showAllPaydays),
+    [historyFiltered, showAllPaydays],
+  );
   const latestClosedId = useMemo(
-    () => groupPaydaysByMonth(closed, "all")[0]?.items[0]?.id ?? null,
+    () => filterPaydaysByYear(closed, "all")[0]?.id ?? null,
     [closed],
   );
   const selectHistoryYear = (y: string | "all") => {
     setHistoryYear(y);
-    setMonthOverrides({});
+    setShowAllPaydays(false);
   };
-  const toggleMonth = (key: string) =>
-    setMonthOverrides((prev) => ({ ...prev, [key]: !openMonthKeys.has(key) }));
 
   const [insightGroup, setInsightGroup] = useState<"all" | "trends" | "spending" | "income" | "goals">("trends");
   const [loading, setLoading] = useState(true);
@@ -149,7 +141,7 @@ export default function HistoryPage() {
   const [editingIncome, setEditingIncome] = useState<PaydayIncome | null>(null);
 
   const fetchDetailsMap = useCallback(async (paydays: Payday[]) => {
-    const recent = paydays.slice(0, 36);
+    const recent = paydays.slice(0, 120);
     const entries = await Promise.all(
       recent.map(async (p) => {
         try {
@@ -268,8 +260,9 @@ export default function HistoryPage() {
     [closed, closedDetails],
   );
 
-  const chartPoints = useMemo<PaydayChartPoint[]>(() => {
-    return closed.slice(0, 24).map((p) => {
+  const buildPoints = useCallback(
+    (list: Payday[]): PaydayChartPoint[] =>
+      list.map((p) => {
       const d = closedDetails[p.id];
       const received = effectivePaydayReceived(p, d?.incomes);
       const hasRouting = d ? d.items.length > 0 : false;
@@ -289,8 +282,13 @@ export default function HistoryPage() {
         ? p.payDate.slice(5)
         : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
       return { payday: p, received, routed, free, bonus13th, label, hasRouting };
-    });
-  }, [closed, closedDetails]);
+      }),
+    [closedDetails],
+  );
+
+  // Most charts look at the latest 24 paydays; the income chart keeps every payday so month/year totals stay complete.
+  const chartPoints = useMemo(() => buildPoints(closed.slice(0, 24)), [buildPoints, closed]);
+  const incomePoints = useMemo(() => buildPoints(closed), [buildPoints, closed]);
 
   const routedPoints = useMemo(
     () => chartPoints.filter((pt) => pt.hasRouting),
@@ -547,7 +545,7 @@ export default function HistoryPage() {
 
                         {(insightGroup === "all" || insightGroup === "income") && (
                           <>
-                            <IncomeHorizonCard points={chartPoints} currency={currency} />
+                            <IncomeHorizonCard points={incomePoints} currency={currency} />
                             <div
                               className={
                                 insightGroup === "all"
@@ -682,97 +680,72 @@ export default function HistoryPage() {
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {closed.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-7 text-center">
-                    <TobySprite mood="tilt" size={64} />
+                  <div
+                    className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-7" : "py-7"}`}
+                  >
+                    {tobyOn && <TobySprite mood="tilt" size={64} />}
                     <p className="text-[14px] text-[var(--ink-muted)]">No finished paydays yet.</p>
                   </div>
                 ) : (
-                  historyMonthGroups.map((group) => {
-                    const isOpen = openMonthKeys.has(group.key);
-                    const panelId = "history-month-" + group.key;
-                    return (
-                      <div key={group.key}>
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          aria-controls={panelId}
-                          onClick={() => toggleMonth(group.key)}
-                          className="flex w-full items-center justify-between gap-3 bg-[var(--bg-subtle)]/70 px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                        >
-                          <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                            {group.label}
+                  <>
+                    {historyWindow.items.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => void openDetail(p)}
+                        className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[var(--bg-hover)]"
+                      >
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-2 truncate text-[14px] font-semibold text-[var(--ink)]">
+                            <span className="truncate">{p.title}</span>
+                            {p.id === latestClosedId && (
+                              <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+                                Latest
+                              </span>
+                            )}
+                            {closedDetails[p.id] && closedDetails[p.id].items.length === 0 && (
+                              <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+                                Income only
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[12px] text-[var(--ink-muted)]">
+                            Paid {formatShortDate(p.payDate)}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
+                            {(() => {
+                              const rec = effectivePaydayReceived(p, closedDetails[p.id]?.incomes);
+                              return p.receivedAmount !== null || rec > 0
+                                ? formatMoney(rec, currency)
+                                : "None";
+                            })()}
                           </span>
-                          <span className="flex shrink-0 items-center gap-2">
-                            <span className="tabular text-[11.5px] font-medium text-[var(--ink-muted)]">
-                              {group.count} {group.count === 1 ? "payday" : "paydays"} ·{" "}
-                              {formatMoney(group.total, currency)}
-                            </span>
-                            <ChevronDown
-                              aria-hidden="true"
-                              className={
-                                "h-3.5 w-3.5 text-[var(--ink-muted)] transition-transform duration-200 " +
-                                (isOpen ? "rotate-180" : "")
-                              }
-                            />
-                          </span>
-                        </button>
-                        <AnimatePresence initial={false}>
-                          {isOpen && (
-                            <motion.div
-                              id={panelId}
-                              key="panel"
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: "auto", opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                              className="overflow-hidden"
-                            >
-                              <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
-                                {group.items.map((p) => (
-                                  <button
-                                    key={p.id}
-                                    type="button"
-                                    onClick={() => void openDetail(p)}
-                                    className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[var(--bg-hover)]"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="flex items-center gap-2 truncate text-[14px] font-semibold text-[var(--ink)]">
-                                        <span className="truncate">{p.title}</span>
-                                        {p.id === latestClosedId && (
-                                          <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
-                                            Latest
-                                          </span>
-                                        )}
-                                        {closedDetails[p.id] && closedDetails[p.id].items.length === 0 && (
-                                          <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
-                                            Income only
-                                          </span>
-                                        )}
-                                      </p>
-                                      <p className="text-[12px] text-[var(--ink-muted)]">
-                                        Paid {formatShortDate(p.payDate)}
-                                      </p>
-                                    </div>
-                                    <div className="flex shrink-0 items-center gap-2">
-                                      <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
-                                        {(() => {
-                                          const rec = effectivePaydayReceived(p, closedDetails[p.id]?.incomes);
-                                          return p.receivedAmount !== null || rec > 0
-                                            ? formatMoney(rec, currency)
-                                            : "None";
-                                        })()}
-                                      </span>
-                                      <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
-                                    </div>
-                                  </button>
-                                ))}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    );
-                  })
+                          <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                        </div>
+                      </button>
+                    ))}
+                    {historyWindow.canToggle && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPaydays((v) => !v)}
+                        aria-expanded={showAllPaydays}
+                        className="flex w-full items-center justify-center gap-1.5 bg-[var(--bg-subtle)]/50 px-4 py-3 text-[12.5px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                      >
+                        {showAllPaydays
+                          ? "Show less"
+                          : `Show all ${historyWindow.total} paydays`}
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={
+                            "h-3.5 w-3.5 transition-transform duration-200 " +
+                            (showAllPaydays ? "rotate-180" : "")
+                          }
+                        />
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </section>
@@ -795,8 +768,10 @@ export default function HistoryPage() {
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {activity.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-7 text-center">
-                    <TobySprite mood="look" size={64} />
+                  <div
+                    className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-7" : "py-7"}`}
+                  >
+                    {tobyOn && <TobySprite mood="look" size={64} />}
                     <p className="text-[14px] text-[var(--ink-muted)]">No activity recorded yet.</p>
                   </div>
                 ) : (

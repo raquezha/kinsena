@@ -13,6 +13,7 @@ import {
 import { motion } from "motion/react";
 import Link from "next/link";
 import { TobyCompanion } from "@/components/toby-companion";
+import { useTobyEnabled } from "@/lib/toby-pref";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
@@ -34,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  const tobyOn = useTobyEnabled();
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -76,7 +78,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div data-toby-dock="rail" aria-hidden="true" className="h-[60px] w-full shrink-0" />
+        {tobyOn && (
+          <div data-toby-dock="rail" aria-hidden="true" className="h-[60px] w-full shrink-0" />
+        )}
       </aside>
 
       {/* Desktop collapsible sidebar (>= 1024px) */}
@@ -147,11 +151,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div
-          data-toby-dock="sidebar"
-          aria-hidden="true"
-          className={collapsed ? "h-[60px] w-full shrink-0" : "h-[84px] w-full shrink-0"}
-        />
+        {tobyOn && (
+          <div
+            data-toby-dock="sidebar"
+            aria-hidden="true"
+            className={collapsed ? "h-[60px] w-full shrink-0" : "h-[84px] w-full shrink-0"}
+          />
+        )}
 
         {collapsed && (
           <button
@@ -256,7 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
 
-      <TobyCompanion collapsed={collapsed} />
+      {tobyOn && <TobyCompanion collapsed={collapsed} />}
     </div>
   );
 }

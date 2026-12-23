@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
+import { useTobyEnabled } from "@/lib/toby-pref";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import { IconPicker } from "@/components/icon-picker";
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils";
 const FUND_OPTIONS: FundFrom[] = ["BEFORE_DUE", "MID_MONTH", "MONTH_END", "EVERY"];
 
 export default function DefaultsPage() {
+  const tobyOn = useTobyEnabled();
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [currency, setCurrency] = useState("PHP");
@@ -541,7 +543,7 @@ export default function DefaultsPage() {
               <div className="space-y-2 rounded-[14px] bg-[var(--bg-subtle)]/70 p-3">
                 {destinations.length === 0 && !addingDest && (
                   <div className="flex items-center gap-3 px-1 py-1">
-                    <TobySprite mood="tilt" size={56} />
+                    {tobyOn && <TobySprite mood="tilt" size={56} />}
                     <p className="text-[12px] text-[var(--ink-muted)]">
                       No destinations yet. Create one right here.
                     </p>

@@ -1,26 +1,12 @@
-/** Grouping helpers for the Finished paydays list on History → Overview. */
+/** List helpers for the Finished paydays list on History → Overview (year pills + a short flat list). */
 
 export type HistoryGroupInput = {
   id: number;
   payDate: string;
 };
 
-export type PaydayMonthGroup<T extends HistoryGroupInput> = {
-  /** "YYYY-MM" */
-  key: string;
-  /** e.g. "December 2026" */
-  label: string;
-  year: string;
-  count: number;
-  /** Sum of received amounts for the month, in cents. */
-  total: number;
-  items: T[];
-};
-
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
+/** How many paydays the list shows before "Show all". */
+export const HISTORY_INITIAL_COUNT = 6;
 
 function dateKey(p: HistoryGroupInput): string {
   return p.payDate.slice(0, 10);
@@ -44,42 +30,35 @@ export function extractHistoryYears(paydays: readonly HistoryGroupInput[]): stri
   return [...years].sort((a, b) => b.localeCompare(a));
 }
 
-/**
- * Group paydays into months, newest month first, optionally limited to one year ("all" = every year).
- * `amountOf` supplies each payday's received amount so totals match the rows.
- */
-export function groupPaydaysByMonth<T extends HistoryGroupInput>(
+/** Paydays for one year ("all" = every year), newest first. */
+export function filterPaydaysByYear<T extends HistoryGroupInput>(
   paydays: readonly T[],
   year: string | "all" = "all",
-  amountOf: (p: T) => number = () => 0,
-): PaydayMonthGroup<T>[] {
-  const groups: PaydayMonthGroup<T>[] = [];
-  const byKey = new Map<string, PaydayMonthGroup<T>>();
-  for (const p of sortNewestFirst(paydays)) {
-    const y = p.payDate.slice(0, 4);
-    if (year !== "all" && y !== year) continue;
-    const key = p.payDate.slice(0, 7);
-    let g = byKey.get(key);
-    if (!g) {
-      const m = Number(p.payDate.slice(5, 7));
-      const label = m >= 1 && m <= 12 ? `${MONTHS[m - 1]} ${y}` : key;
-      g = { key, label, year: y, count: 0, total: 0, items: [] };
-      byKey.set(key, g);
-      groups.push(g);
-    }
-    g.items.push(p);
-    g.count += 1;
-    const amt = amountOf(p);
-    if (Number.isFinite(amt)) g.total += amt;
-  }
-  return groups;
+): T[] {
+  const sorted = sortNewestFirst(paydays);
+  return year === "all" ? sorted : sorted.filter((p) => p.payDate.slice(0, 4) === year);
 }
 
-/** Keys of the newest `count` month groups, which start expanded. */
-export function defaultOpenMonthKeys(
-  groups: readonly { key: string }[],
-  count = 2,
-): Set<string> {
-  const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
-  return new Set(groups.slice(0, n).map((g) => g.key));
+export type PaydayWindow<T> = {
+  /** Rows to render, newest first. */
+  items: T[];
+  /** Size of the whole filtered list. */
+  total: number;
+  /** How many rows "Show all" would reveal. */
+  hidden: number;
+  /** True when there are more rows than the initial window, so the toggle should render. */
+  canToggle: boolean;
+};
+
+/** The latest `limit` paydays, or the full list when `expanded`. Expects the list newest first. */
+export function windowPaydays<T>(
+  sortedPaydays: readonly T[],
+  expanded: boolean,
+  limit = HISTORY_INITIAL_COUNT,
+): PaydayWindow<T> {
+  const n = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : HISTORY_INITIAL_COUNT;
+  const total = sortedPaydays.length;
+  const canToggle = total > n;
+  const items = canToggle && !expanded ? sortedPaydays.slice(0, n) : [...sortedPaydays];
+  return { items, total, hidden: canToggle ? total - n : 0, canToggle };
 }

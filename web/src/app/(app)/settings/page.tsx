@@ -19,6 +19,7 @@ import { usePalette } from "@/components/palette-provider";
 import { Select } from "@/components/ui-select";
 import { api, formatShortDate } from "@/lib/api";
 import { PALETTES } from "@/lib/palettes";
+import { setTobyPref, useTobyEnabled } from "@/lib/toby-pref";
 import type { Destination, Holiday, PayRule, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,7 @@ export default function SettingsPage() {
     () => true,
     () => false,
   );
+  const tobyOn = useTobyEnabled();
   const [tab, setTab] = useState<SettingsTab>(readInitialTab);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -285,6 +287,23 @@ export default function SettingsPage() {
                   })}
                 </div>
               )}
+            </div>
+
+            <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
+              <div>
+                <p className="text-[14px] font-semibold text-[var(--ink)]">Toby companion</p>
+                <p className="text-[12px] text-[var(--ink-muted)]">
+                  Show Toby in the sidebar and empty states
+                </p>
+              </div>
+              <Switch.Root
+                checked={mounted && tobyOn}
+                onCheckedChange={setTobyPref}
+                aria-label="Toby companion"
+                className="h-6 w-10 shrink-0 rounded-full bg-[var(--bg-hover)] p-0.5 transition-colors data-[state=checked]:bg-[var(--ink)]"
+              >
+                <Switch.Thumb className="block h-5 w-5 rounded-full bg-[var(--bg-surface)] shadow-sm transition-transform data-[state=checked]:translate-x-4" />
+              </Switch.Root>
             </div>
 
             <section className="space-y-2.5">

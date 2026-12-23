@@ -2,10 +2,13 @@
 
 import { motion } from "motion/react";
 import { TobySprite } from "@/components/toby-sprite";
+import { useTobyEnabled } from "@/lib/toby-pref";
 
 const CALM_EASE = [0.22, 1, 0.36, 1] as const;
 
 export function EmptyRoutedArt({ done = true }: { done?: boolean }) {
+  const tobyOn = useTobyEnabled();
+  if (!tobyOn) return null;
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.92, y: 6 }}
