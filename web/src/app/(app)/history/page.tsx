@@ -553,7 +553,7 @@ export default function HistoryPage() {
                         )}
 
                         {insightGroup === "goals" && (
-                          <div className="grid gap-5 md:grid-cols-2">
+                          <div className="grid items-start gap-5 md:grid-cols-2">
                             <CashFlowForecastCard
                               points={chartPoints}
                               details={allocationDetails}
@@ -568,7 +568,7 @@ export default function HistoryPage() {
                         {(insightGroup === "all" || insightGroup === "goals") && (
                           <>
                             <BalanceSnapshotsCard templates={templates} currency={currency} />
-                            <div className="grid gap-5 lg:grid-cols-2">
+                            <div className="grid items-start gap-5 lg:grid-cols-2">
                               <PayoffTimelineCard templates={templates} currency={currency} />
                               <InstallmentProgressCard
                                 templates={templates}
