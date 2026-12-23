@@ -46,12 +46,42 @@ function expectedMin(t: TemplateItem, p: Payday): number | null {
   return t.minimumAmount;
 }
 
+function daysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate();
+}
+
+function addMonths(year: number, month: number, delta: number): [number, number] {
+  const idx = year * 12 + (month - 1) + delta;
+  return [Math.floor(idx / 12), ((idx % 12) + 12) % 12 + 1];
+}
+
+function isoDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function fundPaydayIso(dueYear: number, dueMonth: number, dueDay: number): string {
+  const clamped = Math.min(Math.max(1, dueDay), daysInMonth(dueYear, dueMonth));
+  const endDay = Math.min(30, daysInMonth(dueYear, dueMonth));
+  if (clamped >= endDay) return isoDate(dueYear, dueMonth, endDay);
+  if (clamped >= 15) return isoDate(dueYear, dueMonth, 15);
+  const [py, pm] = addMonths(dueYear, dueMonth, -1);
+  return isoDate(py, pm, Math.min(30, daysInMonth(py, pm)));
+}
+
 function fitsPayday(t: TemplateItem, p: Payday): boolean {
   if (p.cadence === "OTHER") return false;
   if (t.fundFrom === "EVERY") return true;
   if (t.fundFrom === "MID_MONTH") return p.cadence === "MID_MONTH";
   if (t.fundFrom === "MONTH_END") return p.cadence === "MONTH_END";
-  return true;
+  if (t.dueDay === null) return true;
+  const sched = p.scheduledDate.slice(0, 10);
+  const [sy, sm] = sched.split("-").map(Number);
+  if (!sy || !sm) return false;
+  for (const offset of [-1, 0, 1]) {
+    const [cy, cm] = addMonths(sy, sm, offset);
+    if (fundPaydayIso(cy, cm, t.dueDay) === sched) return true;
+  }
+  return false;
 }
 
 function isRouted(item: RouteItem): boolean {

@@ -14,18 +14,27 @@ interface ResponsiveSheetProps {
   footer?: ReactNode;
 }
 
-function useIsDesktop(): boolean {
-  const [desktop, setDesktop] = useState(false);
+function useViewportMode(): "mobile" | "tablet" | "desktop" {
+  const [mode, setMode] = useState<"mobile" | "tablet" | "desktop">("mobile");
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1100px)");
-    const update = () => setDesktop(mq.matches);
+    const mqDesktop = window.matchMedia("(min-width: 1100px)");
+    const mqTablet = window.matchMedia("(min-width: 768px)");
+    const update = () => {
+      if (mqDesktop.matches) setMode("desktop");
+      else if (mqTablet.matches) setMode("tablet");
+      else setMode("mobile");
+    };
     update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
+    mqDesktop.addEventListener("change", update);
+    mqTablet.addEventListener("change", update);
+    return () => {
+      mqDesktop.removeEventListener("change", update);
+      mqTablet.removeEventListener("change", update);
+    };
   }, []);
 
-  return desktop;
+  return mode;
 }
 
 export function ResponsiveSheet({
@@ -36,14 +45,18 @@ export function ResponsiveSheet({
   children,
   footer,
 }: ResponsiveSheetProps) {
-  const desktop = useIsDesktop();
+  const mode = useViewportMode();
 
-  if (desktop) {
+  if (mode === "desktop" || mode === "tablet") {
+    const contentClass =
+      mode === "desktop"
+        ? "surface-popover fixed inset-y-3 right-3 z-50 flex w-[420px] max-w-[calc(100vw-24px)] flex-col overflow-hidden outline-none"
+        : "surface-popover fixed top-1/2 left-1/2 z-50 flex max-h-[86dvh] w-[520px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden outline-none";
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]" />
-          <Dialog.Content className="surface-popover fixed inset-y-3 right-3 z-50 flex w-[420px] max-w-[calc(100vw-24px)] flex-col overflow-hidden outline-none">
+          <Dialog.Content className={contentClass}>
             <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 pt-5 pb-4">
               <div className="min-w-0">
                 <Dialog.Title className="text-[17px] font-semibold text-[var(--ink)]">

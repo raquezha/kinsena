@@ -130,13 +130,15 @@ export default function HistoryPage() {
         const map = await fetchDetailsMap(pRes.value);
         setClosedDetails(map);
       } else {
-        failed.push("paydays");
+        const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
+        failed.push(`paydays (${msg})`);
       }
       if (aRes.status === "fulfilled") {
         setActivityTotal(aRes.value.length);
         setActivity(aRes.value.slice(0, 40));
       } else {
-        failed.push("activity");
+        const msg = aRes.reason instanceof Error ? aRes.reason.message : "unknown error";
+        failed.push(`activity (${msg})`);
       }
       if (sRes.status === "fulfilled") {
         setCurrency(sRes.value.currency);
@@ -146,7 +148,7 @@ export default function HistoryPage() {
       if (tRes.status === "fulfilled") setTemplates(tRes.value);
       setLoadError(
         failed.length > 0
-          ? `Could not load ${failed.join(" and ")}. Pull to refresh or check your connection.`
+          ? `Could not load ${failed.join(" and ")}.`
           : null,
       );
     } finally {
@@ -171,13 +173,15 @@ export default function HistoryPage() {
           const map = await fetchDetailsMap(pRes.value);
           if (alive) setClosedDetails(map);
         } else {
-          failed.push("paydays");
+          const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
+          failed.push(`paydays (${msg})`);
         }
         if (aRes.status === "fulfilled") {
           setActivityTotal(aRes.value.length);
           setActivity(aRes.value.slice(0, 40));
         } else {
-          failed.push("activity");
+          const msg = aRes.reason instanceof Error ? aRes.reason.message : "unknown error";
+          failed.push(`activity (${msg})`);
         }
         if (sRes.status === "fulfilled") {
           setCurrency(sRes.value.currency);
@@ -187,7 +191,7 @@ export default function HistoryPage() {
         if (tRes.status === "fulfilled") setTemplates(tRes.value);
         setLoadError(
           failed.length > 0
-            ? `Could not load ${failed.join(" and ")}. Pull to refresh or check your connection.`
+            ? `Could not load ${failed.join(" and ")}.`
             : null,
         );
       })
@@ -354,8 +358,15 @@ export default function HistoryPage() {
       ) : (
         <>
           {loadError && (
-            <div className="rounded-[16px] bg-[var(--danger-soft)] px-4 py-3 text-[13px] font-medium text-[var(--danger)]">
-              {loadError}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-[var(--danger-soft)] px-4 py-3 text-[13px] font-medium text-[var(--danger)]">
+              <span className="min-w-0 break-words">{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="shrink-0 rounded-full bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-semibold text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--bg-hover)]"
+              >
+                Retry
+              </button>
             </div>
           )}
           <div className="surface-card grid grid-cols-2 divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
