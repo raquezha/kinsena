@@ -11,7 +11,7 @@ import {
 } from "./toby-sprite.ts";
 
 const EXPECTED: Record<TobyMood, [number, number]> = {
-  sleep: [0, 7],
+  sleep: [0, 6], // frame 6 (sitting) is excluded from the lying-down loop
   "walk-right": [1, 8],
   "walk-left": [2, 8],
   wave: [3, 4],

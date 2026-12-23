@@ -18,7 +18,7 @@ export function EmptyRoutedArt({ done = true }: { done?: boolean }) {
       aria-hidden="true"
     >
       <span className="absolute bottom-0 left-1/2 h-[12px] w-[104px] -translate-x-1/2 rounded-[50%] bg-[var(--bg-subtle)]" />
-      <TobySprite mood={done ? "sleep" : "tilt"} size={104} className="relative" />
+      <TobySprite mood={done ? "sleep" : "tilt"} size={104} cycles={1} restFrame={0} className="relative" />
     </motion.div>
   );
 }

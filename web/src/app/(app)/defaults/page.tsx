@@ -543,7 +543,7 @@ export default function DefaultsPage() {
               <div className="space-y-2 rounded-[14px] bg-[var(--bg-subtle)]/70 p-3">
                 {destinations.length === 0 && !addingDest && (
                   <div className="flex items-center gap-3 px-1 py-1">
-                    {tobyOn && <TobySprite mood="tilt" size={56} />}
+                    {tobyOn && <TobySprite mood="tilt" size={56} cycles={1} restFrame={0} />}
                     <p className="text-[12px] text-[var(--ink-muted)]">
                       No destinations yet. Create one right here.
                     </p>

@@ -683,7 +683,7 @@ export default function HistoryPage() {
                   <div
                     className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-7" : "py-7"}`}
                   >
-                    {tobyOn && <TobySprite mood="tilt" size={64} />}
+                    {tobyOn && <TobySprite mood="tilt" size={64} cycles={1} restFrame={0} />}
                     <p className="text-[14px] text-[var(--ink-muted)]">No finished paydays yet.</p>
                   </div>
                 ) : (
@@ -771,7 +771,7 @@ export default function HistoryPage() {
                   <div
                     className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-7" : "py-7"}`}
                   >
-                    {tobyOn && <TobySprite mood="look" size={64} />}
+                    {tobyOn && <TobySprite mood="look" size={64} cycles={1} restFrame={0} />}
                     <p className="text-[14px] text-[var(--ink-muted)]">No activity recorded yet.</p>
                   </div>
                 ) : (

@@ -1,8 +1,15 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
-import { TobySprite, type TobyMood } from "@/components/toby-sprite";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { TobySprite, usePrefersReducedMotion } from "@/components/toby-sprite";
+import {
+  TOBY_INITIAL,
+  tobyIdleDelayMs,
+  tobyPickIdle,
+  tobyReduce,
+} from "@/lib/toby-behavior";
+import { TOBY_REST } from "@/lib/toby-sprite";
 
 const POS_KEY = "kinsena.toby.pos";
 const DRAG_THRESHOLD = 5;
@@ -67,21 +74,33 @@ export function TobyCompanion({
     typeof window === "undefined" ? null : readSavedPos(),
   );
   const [dock, setDock] = useState<Dock | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [reaction, setReaction] = useState<TobyMood | null>(null);
+  const [state, dispatch] = useReducer(tobyReduce, TOBY_INITIAL);
+  const reduced = usePrefersReducedMotion();
   const [bubble, setBubble] = useState<{ text: string; thinking: boolean } | null>(null);
   const [quipIdx, setQuipIdx] = useState(0);
   const drag = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
   const timers = useRef<number[]>([]);
 
+  // Bubble timers: cancelled on every new click/drag/dock so they never stack, and on unmount.
+  const clearTimers = useCallback(() => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  }, []);
   const later = (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
   };
 
+  useEffect(() => clearTimers, [clearTimers]);
+
+  // Calm idle: while lying still, wait 20-35s, then play ONE brief beat. The effect cleanup
+  // cancels the pending timer whenever the phase changes or Toby unmounts.
   useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((t) => window.clearTimeout(t));
-  }, []);
+    if (state.phase !== "resting" || reduced) return;
+    const id = window.setTimeout(() => dispatch({ type: "idle", anim: tobyPickIdle() }), tobyIdleDelayMs());
+    return () => window.clearTimeout(id);
+  }, [state.phase, state.epoch, reduced]);
+
+  const settle = useCallback(() => dispatch({ type: "done" }), []);
 
   // Track the visible dock slot in the sidebar (expanded, collapsed, or tablet rail).
   const measureDock = useCallback(() => {
@@ -126,9 +145,9 @@ export function TobyCompanion({
     try {
       window.localStorage.removeItem(POS_KEY);
     } catch {}
-    setReaction("tilt");
-    later(() => setReaction(null), 1400);
-  }, []);
+    clearTimers();
+    dispatch({ type: "dockHome" });
+  }, [clearTimers]);
 
   const talk = () => {
     if (onOpenChat) {
@@ -137,11 +156,11 @@ export function TobyCompanion({
     }
     const text = QUIPS[quipIdx % QUIPS.length];
     setQuipIdx((i) => i + 1);
-    setReaction("tap");
+    clearTimers();
+    dispatch({ type: "click" });
     setBubble({ text: "", thinking: true });
     later(() => setBubble({ text, thinking: false }), 650);
-    later(() => setBubble(null), 650 + 3000);
-    later(() => setReaction(null), 1600);
+    later(() => setBubble(null), 650 + 2400);
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -158,7 +177,8 @@ export function TobyCompanion({
     if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     if (!d.moved) {
       d.moved = true;
-      setDragging(true);
+      clearTimers();
+      dispatch({ type: "dragStart" });
       setBubble(null);
     }
     setPos(clampPos({ x: d.ox + dx, y: d.oy + dy }, FLOAT_SIZE));
@@ -175,21 +195,21 @@ export function TobyCompanion({
       talk();
       return;
     }
-    setDragging(false);
     const next = clampPos({ x: d.ox + (e.clientX - d.sx), y: d.oy + (e.clientY - d.sy) }, FLOAT_SIZE);
     setPos(next);
     try {
       window.localStorage.setItem(POS_KEY, JSON.stringify(next));
     } catch {}
-    setReaction("wave");
+    clearTimers();
+    dispatch({ type: "drop" });
     setBubble({ text: "meow", thinking: false });
-    later(() => setBubble(null), 2600);
-    later(() => setReaction(null), 1800);
+    later(() => setBubble(null), 2200);
   };
 
   if (!mounted || !desktop || !at) return null;
 
-  const mood: TobyMood = dragging ? "hop" : (reaction ?? (floating ? "ears" : "sleep"));
+  const dragging = state.phase === "dragging";
+  const anim = state.anim;
   const shownBubble =
     speech === undefined ? bubble : speech === null ? null : { text: speech, thinking: false };
   const bubbleBelow = at.y < 64;
@@ -200,6 +220,7 @@ export function TobyCompanion({
       className="group fixed z-[35] touch-none select-none"
       style={{ left: at.x, top: at.y, cursor: dragging ? "grabbing" : "grab" }}
       data-toby-companion={floating ? "floating" : "docked"}
+      data-toby-state={state.phase}
     >
       <div
         role="button"
@@ -209,8 +230,8 @@ export function TobyCompanion({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
+          if (drag.current?.moved) dispatch({ type: "drop" });
           drag.current = null;
-          setDragging(false);
         }}
         onDoubleClick={floating ? dockHome : undefined}
         onKeyDown={(e) => {
@@ -225,7 +246,19 @@ export function TobyCompanion({
           dragging ? "drop-shadow-[0_10px_14px_rgba(0,0,0,0.22)]" : ""
         }`}
       >
-        <TobySprite mood={mood} size={size} fps={dragging ? 9 : 6} />
+        {anim ? (
+          <TobySprite
+            key={state.epoch}
+            mood={anim.mood}
+            size={size}
+            fps={anim.fps}
+            cycles={anim.cycles}
+            restFrame={0}
+            onComplete={settle}
+          />
+        ) : (
+          <TobySprite mood={TOBY_REST.mood} size={size} staticFrame={TOBY_REST.frame} />
+        )}
       </div>
 
       {floating && !dragging && (
