@@ -2766,10 +2766,7 @@ function BulletBar({
         <span className="text-[var(--ink-secondary)]">{summary}</span>
       </div>
       {scale.priorPct !== null && prior !== null && priorNote && (
-        <p className="tabular flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-          <span aria-hidden="true" className="h-2.5 w-px bg-[var(--ink-muted)] opacity-70" />
-          {priorNote}
-        </p>
+        <p className="tabular text-[11px] text-[var(--ink-muted)]">{priorNote}</p>
       )}
     </div>
   );
@@ -2968,7 +2965,7 @@ export function ThirteenthMonthCard({
                       (data.estimate.paydaysPerInstallment * data.estimate.basicChange.from) / 12,
                     ),
                     currency,
-                  )} (${data.estimate.basicChange.to >= data.estimate.basicChange.from ? "raised" : "dropped"} to ${compactMoney(data.estimate.basicChange.to, currency)} ${formatShortDate(data.estimate.basicChange.date)})`
+                  )} · ${compactMoney(data.estimate.basicChange.to, currency)} since ${formatShortDate(data.estimate.basicChange.date)}`
                 : null
             }
             currency={currency}
