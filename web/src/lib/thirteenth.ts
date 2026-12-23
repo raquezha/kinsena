@@ -1,5 +1,15 @@
 import { effectivePaydayReceived } from "@/lib/api";
 import type { PaydayDetail, PaydayIncome } from "@/lib/types";
+import type { ThirteenthSlip } from "@/lib/thirteenth-forecast";
+
+export {
+  buildThirteenthSchedule,
+  collectBasicRows,
+  estimateNextThirteenth,
+  planNextThirteenth,
+  TAX_FREE_BONUS_CEILING,
+} from "@/lib/thirteenth-forecast";
+export type { ThirteenthEstimate, ThirteenthSlip } from "@/lib/thirteenth-forecast";
 
 export const THIRTEENTH_LABEL = "13th Month Pay";
 
@@ -20,21 +30,6 @@ export function parseInstallment(
   const total = Number(m[2]);
   if (!index || !total || index > total || total > 4) return null;
   return { index, total };
-}
-
-export interface ThirteenthSlip {
-  date: string;
-  year: number;
-  month: number; // 0 based
-  note: string;
-  net: number;
-  gross: number;
-  tax: number;
-  index: number | null;
-  total: number | null;
-  hasRouting: boolean;
-  routedShare: number;
-  freeShare: number;
 }
 
 export function collectThirteenthSlips(details: PaydayDetail[]): ThirteenthSlip[] {
@@ -122,43 +117,4 @@ export function thirteenthNetRatio(slips: ThirteenthSlip[]): number {
   const net = usable.reduce((s, x) => s + x.net, 0);
   const gross = usable.reduce((s, x) => s + x.gross, 0);
   return gross > 0 ? net / gross : 0.89;
-}
-
-export function buildThirteenthSchedule(
-  slips: ThirteenthSlip[],
-  estInstallment: number,
-): {
-  latestYear: number;
-  slotMonths: Set<number>;
-  loggedKeys: Set<string>;
-  loggedLatestYear: number;
-  nextSlot: { label: string; amount: number } | null;
-} {
-  const latestYear = slips.reduce((y, x) => Math.max(y, x.year), 0);
-  const slotMonths = new Set<number>();
-  for (const sl of slips) {
-    if (sl.year !== latestYear) continue;
-    slotMonths.add(sl.month);
-    if (sl.total === 2) slotMonths.add((sl.month + 6) % 12);
-  }
-  const loggedKeys = new Set(slips.map((sl) => `${sl.year}-${sl.month}`));
-  const loggedLatestYear = slips.filter((sl) => sl.year === latestYear).length;
-
-  let nextSlot: { label: string; amount: number } | null = null;
-  if (slips.length > 0 && estInstallment > 0) {
-    const base = new Date();
-    for (let i = 0; i <= 12 && !nextSlot; i++) {
-      const dt = new Date(base.getFullYear(), base.getMonth() + i, 1);
-      const y = dt.getFullYear();
-      const m = dt.getMonth();
-      if (slotMonths.has(m) && !loggedKeys.has(`${y}-${m}`)) {
-        nextSlot = {
-          label: dt.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
-          amount: estInstallment,
-        };
-      }
-    }
-  }
-
-  return { latestYear, slotMonths, loggedKeys, loggedLatestYear, nextSlot };
 }

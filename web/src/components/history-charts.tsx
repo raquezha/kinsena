@@ -1,16 +1,20 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { formatMoney, formatShortDate } from "@/lib/api";
+import { pickVisibleLabels, slotsPerLabelFor } from "@/lib/chart-labels";
 import {
   basicPerPayday,
   buildThirteenthSchedule,
+  collectBasicRows,
   collectThirteenthSlips,
   is13thNote,
+  planNextThirteenth,
+  TAX_FREE_BONUS_CEILING,
   THIRTEENTH_LABEL,
-  thirteenthNetRatio,
+  type ThirteenthEstimate,
 } from "@/lib/thirteenth";
 import type { Destination, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
 
@@ -33,6 +37,52 @@ export interface AllocationSegment {
 }
 
 const CALM_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+/** Width of a chart's bar row, so x-axis labels can be thinned to what actually fits. */
+function useElementWidth() {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return [setEl, width] as const;
+}
+
+/** Label printed under a bar. Absolutely centred so a wide label never pushes its neighbours. */
+function BarLabel({
+  text,
+  selected,
+  visible,
+}: {
+  text: string;
+  selected: boolean;
+  visible: boolean;
+}) {
+  return (
+    <span aria-hidden="true" className="relative block h-4 w-full">
+      {visible && (
+        <span
+          className={`tabular absolute top-0 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] leading-3 font-semibold transition-colors sm:text-[10.5px] ${
+            selected
+              ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
+              : "text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)]"
+          }`}
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Approximate rendered width of the longest label, padding included. */
+function labelWidthPx(labels: string[]): number {
+  const longest = labels.reduce((m, l) => Math.max(m, l.length), 0);
+  return longest * 6 + 16 + 6;
+}
 
 // Calm tonal ramp derived from the active theme so charts feel peaceful on all 42 palettes.
 const SEGMENT_STYLES: Array<{ color: string; opacity: number }> = [
@@ -155,6 +205,7 @@ export function PaydayTrendChart({
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [excl13th, setExcl13th] = useState(false);
+  const [barsRef, barsWidth] = useElementWidth();
 
   const has13th = useMemo(
     () => points.some((p) => (p.bonus13th ?? 0) > 0),
@@ -190,6 +241,16 @@ export function PaydayTrendChart({
     }
     return ordered[ordered.length - 1];
   }, [ordered, activeId]);
+
+  const visibleLabels = useMemo(() => {
+    const selectedIdx = focused ? ordered.findIndex((p) => p.payday.id === focused.payday.id) : -1;
+    const slots = slotsPerLabelFor(
+      barsWidth || 320,
+      ordered.length,
+      labelWidthPx(ordered.map((p) => p.label)),
+    );
+    return pickVisibleLabels(ordered.length, slots, selectedIdx >= 0 ? selectedIdx : null);
+  }, [ordered, focused, barsWidth]);
 
   if (ordered.length === 0) return null;
 
@@ -250,7 +311,7 @@ export function PaydayTrendChart({
       </div>
 
       <div className="relative pt-2">
-        <div className="relative flex h-[160px] items-end gap-1.5 sm:gap-4">
+        <div ref={barsRef} className="relative flex h-[160px] items-end gap-1.5 sm:gap-4">
           {ordered.length > 1 && (
             <div
               className="pointer-events-none absolute inset-x-0 z-0 border-t border-dashed border-[var(--line)]"
@@ -265,9 +326,6 @@ export function PaydayTrendChart({
                 ? Math.min(100, Math.max(0, Math.round((point.routed / point.received) * 100)))
                 : 0;
             const isSelected = focused?.payday.id === point.payday.id;
-            const labelStep = ordered.length <= 5 ? 1 : Math.ceil(ordered.length / 4);
-            const showLabel =
-              isSelected || idx === ordered.length - 1 || idx % labelStep === 0;
 
             return (
               <button
@@ -311,17 +369,11 @@ export function PaydayTrendChart({
                     )}
                   </motion.div>
                 </div>
-                <span
-                  className={`tabular h-4 whitespace-nowrap rounded-full px-1 py-0.5 text-[10px] font-semibold transition-colors sm:px-2 sm:text-[10.5px] ${
-                    isSelected
-                      ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
-                      : "text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)]"
-                  }`}
-                >
-                  <span className={showLabel ? "inline" : "hidden sm:inline"}>
-                    {point.label}
-                  </span>
-                </span>
+                <BarLabel
+                  text={point.label}
+                  selected={isSelected}
+                  visible={visibleLabels.has(idx)}
+                />
               </button>
             );
           })}
@@ -1046,7 +1098,8 @@ export function UpcomingReliefCard({
   templates: TemplateItem[];
   currency: string;
 }) {
-  const soonest = useMemo(() => {
+  const relief = useMemo(() => {
+    const now = new Date();
     const active = templates
       .filter(
         (t) =>
@@ -1065,23 +1118,53 @@ export function UpcomingReliefCard({
               ? t.defaultAmount * 2
               : t.defaultAmount
             : null;
-        return { template: t, total, done, left, monthly };
+        const monthsLeft = t.installmentPerPayday ? Math.ceil(left / 2) : left;
+        const lastPayment = new Date(now.getFullYear(), now.getMonth() + monthsLeft, 1);
+        return {
+          template: t,
+          total,
+          done,
+          left,
+          monthly,
+          monthsLeft,
+          lastPaymentLabel: lastPayment.toLocaleDateString("en-US", {
+            month: "short",
+            year: "numeric",
+          }),
+          remaining: t.defaultAmount !== null ? left * t.defaultAmount : null,
+          freeFromLabel: new Date(now.getFullYear(), now.getMonth() + monthsLeft + 1, 1).toLocaleDateString(
+            "en-US",
+            { month: "long", year: "numeric" },
+          ),
+        };
       })
       .sort((a, b) => a.left - b.left);
-    return active[0] ?? null;
+    const soonest = active[0] ?? null;
+    return { soonest, others: active.slice(1, 4), extra: Math.max(0, active.length - 4) };
   }, [templates]);
 
+  const { soonest, others, extra } = relief;
   if (!soonest) return null;
 
   const pipCount = Math.min(12, soonest.total);
   const filledPips = Math.round((soonest.done / soonest.total) * pipCount);
+  const facts: Array<{ label: string; value: string }> = [
+    { label: "Last payment", value: soonest.lastPaymentLabel },
+    {
+      label: "Payments left",
+      value: `${soonest.left} ${soonest.left === 1 ? "payment" : "payments"}`,
+    },
+    ...(soonest.remaining !== null
+      ? [{ label: "Remaining balance", value: formatMoney(soonest.remaining, currency) }]
+      : []),
+  ];
 
   return (
     <motion.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay: 0.18, ease: CALM_EASE }}
-      className="surface-card flex flex-col justify-between space-y-4 p-5"
+      className="surface-card flex flex-col gap-4 p-5"
     >
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
@@ -1097,7 +1180,57 @@ export function UpcomingReliefCard({
         </p>
       </div>
 
-      <div className="space-y-2">
+      <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-subtle)]/60 px-3.5 text-[12.5px]">
+        {facts.map((f) => (
+          <div key={f.label} className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="text-[var(--ink-muted)]">{f.label}</dt>
+            <dd className="tabular font-semibold text-[var(--ink)]">{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {soonest.monthly !== null && (
+        <div className="rounded-[14px] bg-[var(--positive-soft)] px-3.5 py-3">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--positive)]">
+            Free from {soonest.freeFromLabel}
+          </p>
+          <p className="tabular mt-0.5 text-[14px] font-semibold text-[var(--ink)]">
+            +{compactMoney(soonest.monthly, currency)}/mo
+            <span className="font-normal text-[var(--ink-secondary)]">
+              {" "}
+              · {compactMoney(soonest.monthly * 12, currency)} a year
+            </span>
+          </p>
+        </div>
+      )}
+
+      {others.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Also ending
+          </p>
+          <ul className="space-y-1.5 text-[12.5px]">
+            {others.map((o) => (
+              <li key={o.template.id} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate text-[var(--ink-secondary)]">{o.template.name}</span>
+                <span className="tabular shrink-0 text-[11.5px] text-[var(--ink-muted)]">
+                  {o.lastPaymentLabel}
+                  {o.monthly !== null && (
+                    <span className="ml-2 font-semibold text-[var(--positive)]">
+                      +{compactMoney(o.monthly, currency)}/mo
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {extra > 0 && (
+            <p className="text-[11px] text-[var(--ink-muted)]">+{extra} more in Payoff timeline</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-auto space-y-2 pt-1">
         <div className="flex items-center gap-1" aria-hidden="true">
           {Array.from({ length: pipCount }).map((_, idx) => (
             <motion.span
@@ -1877,13 +2010,17 @@ export function CashFlowForecastCard({
     const slips = collectThirteenthSlips(details);
     const hasHistory = slips.length > 0;
     const thirteenthMode = thirteenthChoice ?? (hasHistory ? "auto" : "off");
-    const netRatio = thirteenthNetRatio(slips);
-    const basic = basicPerPayday(details);
-    const estInstallment =
-      basic > 0 ? Math.round(basic * netRatio) : Math.round(monthlyIncome / 2);
-
-    const { latestYear, slotMonths, loggedKeys, loggedLatestYear, nextSlot } =
-      buildThirteenthSchedule(slips, estInstallment);
+    const plan = planNextThirteenth(slips, collectBasicRows(details));
+    const estimate = plan.estimate;
+    // Free cash is net, so the forecast uses the estimated net installment when it is knowable.
+    const estInstallment = estimate
+      ? (estimate.estNet ?? estimate.estGross)
+      : Math.round(monthlyIncome / 2);
+    const schedule = estimate ? plan.schedule : buildThirteenthSchedule(slips, estInstallment);
+    const { latestYear, slotMonths, loggedKeys, loggedLatestYear } = schedule;
+    const nextSlot = schedule.nextSlot
+      ? { ...schedule.nextSlot, amount: estInstallment }
+      : null;
 
     const estFull13th = monthlyIncome;
 
@@ -1964,8 +2101,7 @@ export function CashFlowForecastCard({
       thirteenthMode,
       estFull13th,
       estInstallment,
-      basic,
-      netRatio,
+      estimate,
       nextSlot,
       loggedLatestYear,
       latestYear,
@@ -2079,18 +2215,21 @@ export function CashFlowForecastCard({
                   <strong className="font-semibold text-[var(--positive)]">
                     +{compactMoney(forecast.nextSlot.amount, currency)}
                   </strong>{" "}
-                  after tax.
+                  {forecast.estimate?.netBasis === "tax-free" ? "est. (tax-free)" : "est. after tax"}.
                 </p>
               ) : (
                 <p>No 13th month installment left in the next 12 months.</p>
               )}
               <p className="tabular">
-                {forecast.basic > 0
-                  ? `Each installment is basic pay earned in the period divided by 12, about one payday of basic (${compactMoney(forecast.basic, currency)}), minus ${Math.round((1 - forecast.netRatio) * 1000) / 10}% tax.`
+                {forecast.estimate
+                  ? `Basic pay earned in the period ÷ 12: about ${compactMoney(forecast.estimate.estGross, currency)} gross at your latest basic (${compactMoney(forecast.estimate.latestBasic, currency)} a payday). ${thirteenthNetNote(forecast.estimate, currency)}`
                   : "Estimated from half your monthly pay. Add Basic Salary to payslip breakdowns for a sharper number."}
                 {forecast.loggedLatestYear > 0 &&
                   ` ${forecast.loggedLatestYear} logged in ${forecast.latestYear}.`}
               </p>
+              {forecast.estimate && thirteenthBasicChangeNote(forecast.estimate, currency) && (
+                <p className="tabular">{thirteenthBasicChangeNote(forecast.estimate, currency)}</p>
+              )}
             </>
           ) : (
             <p className="tabular">
@@ -2261,6 +2400,7 @@ export function IncomeHorizonCard({
 }) {
   const [granularity, setGranularity] = useState<"payday" | "month" | "year">("month");
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [barsRef, barsWidth] = useElementWidth();
 
   const buckets = useMemo(() => {
     const valid = points.filter((p) => p.received > 0);
@@ -2288,7 +2428,7 @@ export function IncomeHorizonCard({
         const label =
           y && m
             ? multiYear
-              ? new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+              ? `${new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" })} ’${String(y).slice(-2)}`
               : new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" })
             : key;
         const prev = map.get(key) ?? { key, label, total: 0, bonus13th: 0 };
@@ -2306,13 +2446,27 @@ export function IncomeHorizonCard({
     return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
   }, [points, granularity]);
 
+  const focusedIdx = Math.max(
+    0,
+    activeKey ? buckets.findIndex((b) => b.key === activeKey) : buckets.length - 1,
+  );
+  const horizontal = granularity !== "payday";
+  const visibleLabels = useMemo(
+    () =>
+      pickVisibleLabels(
+        buckets.length,
+        slotsPerLabelFor(barsWidth || 320, buckets.length, labelWidthPx(buckets.map((b) => b.label))),
+        focusedIdx,
+      ),
+    [buckets, barsWidth, focusedIdx],
+  );
+
   if (buckets.length === 0) return null;
 
   const maxVal = buckets.reduce((m, b) => Math.max(m, b.total), 1);
   const avgVal = Math.round(buckets.reduce((s, b) => s + b.total, 0) / buckets.length);
-  const focused =
-    (activeKey ? buckets.find((b) => b.key === activeKey) : undefined) ??
-    buckets[buckets.length - 1];
+  const focused = buckets[focusedIdx] ?? buckets[buckets.length - 1];
+  const anyBonus = buckets.some((b) => b.bonus13th > 0);
 
   return (
     <motion.section
@@ -2374,62 +2528,130 @@ export function IncomeHorizonCard({
         </div>
       </div>
 
-      <div className="flex h-[140px] items-end gap-1.5 pt-1 sm:gap-3">
-        {buckets.map((bucket, idx) => {
-          const heightPct = Math.max(12, Math.round((bucket.total / maxVal) * 100));
-          const isSelected = focused.key === bucket.key;
-          const labelStep = buckets.length <= 6 ? 1 : Math.ceil(buckets.length / 5);
-          const showLabel =
-            isSelected || idx === buckets.length - 1 || idx % labelStep === 0;
-          return (
-            <button
-              key={bucket.key}
-              type="button"
-              onMouseEnter={() => setActiveKey(bucket.key)}
-              onFocus={() => setActiveKey(bucket.key)}
-              onClick={() => setActiveKey(bucket.key)}
-              aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}`}
-              className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 focus:outline-none"
-            >
-              <div className="flex w-full max-w-[42px] flex-1 items-end justify-center">
-                <motion.div
-                  initial={{ scaleY: 0, opacity: 0.4 }}
-                  animate={{ scaleY: 1, opacity: isSelected ? 1 : 0.48 }}
-                  transition={{
-                    scaleY: { duration: 0.45, delay: idx * 0.03, ease: CALM_EASE },
-                    opacity: { duration: 0.18 },
-                  }}
-                  style={{ height: `${heightPct}%`, transformOrigin: "bottom" }}
-                  className="flex w-full flex-col justify-end overflow-hidden rounded-[10px]"
-                >
-                  {bucket.bonus13th > 0 && (
-                    <div
-                      style={{
-                        height: `${Math.min(100, Math.max(8, Math.round((bucket.bonus13th / bucket.total) * 100)))}%`,
-                      }}
-                      className="w-full shrink-0 border-b border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-65"
-                    />
-                  )}
-                  <div
-                    className={`w-full flex-1 ${
-                      isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
-                    }`}
-                  />
-                </motion.div>
-              </div>
-              <span
-                className={`tabular h-3.5 whitespace-nowrap text-[10px] font-semibold ${
-                  isSelected ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"
+      {horizontal ? (
+        <div role="list" aria-label={`Income by ${granularity}`} className="space-y-1.5">
+          {buckets.map((bucket, idx) => {
+            const isSelected = focusedIdx === idx;
+            const widthPct = Math.max(4, Math.round((bucket.total / maxVal) * 100));
+            const bonusPct =
+              bucket.bonus13th > 0
+                ? Math.min(100, Math.max(6, Math.round((bucket.bonus13th / bucket.total) * 100)))
+                : 0;
+            return (
+              <button
+                key={bucket.key}
+                type="button"
+                role="listitem"
+                onMouseEnter={() => setActiveKey(bucket.key)}
+                onFocus={() => setActiveKey(bucket.key)}
+                onClick={() => setActiveKey(bucket.key)}
+                aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}${
+                  bucket.bonus13th > 0 ? `, includes ${formatMoney(bucket.bonus13th, currency)} 13th month pay` : ""
+                }`}
+                className={`group grid h-11 w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] px-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] ${
+                  isSelected ? "bg-[var(--bg-subtle)]" : "hover:bg-[var(--bg-subtle)]/60"
                 }`}
               >
-                <span className={showLabel ? "inline" : "hidden sm:inline"}>
+                <span
+                  className={`tabular truncate text-[12px] font-semibold ${
+                    isSelected ? "text-[var(--ink)]" : "text-[var(--ink-secondary)]"
+                  }`}
+                >
                   {bucket.label}
                 </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span className="relative block h-3.5 min-w-0">
+                  <motion.span
+                    initial={{ width: 0 }}
+                    animate={{ width: `${widthPct}%` }}
+                    transition={{ width: { duration: 0.5, delay: idx * 0.04, ease: CALM_EASE } }}
+                    className="absolute inset-y-0 left-0 flex overflow-hidden rounded-full"
+                  >
+                    <span
+                      style={{ opacity: isSelected ? 1 : 0.55 }}
+                      className={`h-full flex-1 transition-opacity ${
+                        isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)]"
+                      }`}
+                    />
+                    {bonusPct > 0 && (
+                      <span
+                        style={{ width: `${bonusPct}%` }}
+                        className="h-full shrink-0 border-l-2 border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-90"
+                      />
+                    )}
+                  </motion.span>
+                </span>
+                <span className="flex min-w-[5.5rem] flex-col items-end leading-tight">
+                  <span
+                    className={`tabular text-[12.5px] font-semibold ${
+                      isSelected ? "text-[var(--ink)]" : "text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    {formatMoney(bucket.total, currency)}
+                  </span>
+                  {bucket.bonus13th > 0 && (
+                    <span className="tabular text-[10px] font-semibold text-[var(--positive)]">
+                      incl. {compactMoney(bucket.bonus13th, currency)} 13th
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div ref={barsRef} className="flex h-[150px] items-end gap-1.5 pt-1 sm:gap-3">
+          {buckets.map((bucket, idx) => {
+            const heightPct = Math.max(12, Math.round((bucket.total / maxVal) * 100));
+            const isSelected = focusedIdx === idx;
+            return (
+              <button
+                key={bucket.key}
+                type="button"
+                onMouseEnter={() => setActiveKey(bucket.key)}
+                onFocus={() => setActiveKey(bucket.key)}
+                onClick={() => setActiveKey(bucket.key)}
+                aria-label={`${bucket.label}: ${formatMoney(bucket.total, currency)}`}
+                className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2.5 focus:outline-none"
+              >
+                <div className="flex w-full max-w-[42px] flex-1 items-end justify-center">
+                  <motion.div
+                    initial={{ scaleY: 0, opacity: 0.4 }}
+                    animate={{ scaleY: 1, opacity: isSelected ? 1 : 0.48 }}
+                    transition={{
+                      scaleY: { duration: 0.45, delay: idx * 0.03, ease: CALM_EASE },
+                      opacity: { duration: 0.18 },
+                    }}
+                    style={{ height: `${heightPct}%`, transformOrigin: "bottom" }}
+                    className="flex w-full flex-col justify-end overflow-hidden rounded-[10px]"
+                  >
+                    {bucket.bonus13th > 0 && (
+                      <div
+                        style={{
+                          height: `${Math.min(100, Math.max(8, Math.round((bucket.bonus13th / bucket.total) * 100)))}%`,
+                        }}
+                        className="w-full shrink-0 border-b border-[var(--bg-surface)] bg-[var(--brand-mint)] opacity-65"
+                      />
+                    )}
+                    <div
+                      className={`w-full flex-1 ${
+                        isSelected ? "bg-[var(--accent)]" : "bg-[var(--positive-bar)] group-hover:opacity-80"
+                      }`}
+                    />
+                  </motion.div>
+                </div>
+                <BarLabel text={bucket.label} selected={isSelected} visible={visibleLabels.has(idx)} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {anyBonus && (
+        <p className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--brand-mint)]" aria-hidden="true" />
+          13th month pay
+        </p>
+      )}
 
       <p className="text-[12px] text-[var(--ink-muted)]">
         Average {formatMoney(avgVal, currency)} per {granularity} across {buckets.length}{" "}
@@ -2437,6 +2659,23 @@ export function IncomeHorizonCard({
       </p>
     </motion.section>
   );
+}
+
+/** Plain-language note on how the net figure was reached; never presented as a promise. */
+function thirteenthNetNote(est: ThirteenthEstimate, currency: string): string {
+  if (est.netBasis === "last-slip-rate" && est.estNet !== null) {
+    return `Est. net ${compactMoney(est.estNet, currency)} at your last slip's ${Math.round(est.taxRate * 1000) / 10}% tax.`;
+  }
+  if (est.netBasis === "tax-free") {
+    return `Tax-free while 13th month and other bonuses stay within ${compactMoney(TAX_FREE_BONUS_CEILING, currency)} a year.`;
+  }
+  return `${compactMoney(est.taxableExcess, currency)} would be over the ${compactMoney(TAX_FREE_BONUS_CEILING, currency)} tax-free ceiling and is taxable, so net may be lower.`;
+}
+
+function thirteenthBasicChangeNote(est: ThirteenthEstimate, currency: string): string | null {
+  if (!est.basicChange) return null;
+  const { from, to, date } = est.basicChange;
+  return `Basic pay ${to >= from ? "rose" : "dropped"} from ${compactMoney(from, currency)} to ${compactMoney(to, currency)} on ${formatShortDate(date)}; the estimate follows the new rate.`;
 }
 
 export function ThirteenthMonthCard({
@@ -2450,10 +2689,9 @@ export function ThirteenthMonthCard({
     const slips = collectThirteenthSlips(details);
     if (slips.length === 0) return null;
 
-    const netRatio = thirteenthNetRatio(slips);
     const basic = basicPerPayday(details);
-    const estInstallment = basic > 0 ? Math.round(basic * netRatio) : 0;
-    const schedule = buildThirteenthSchedule(slips, estInstallment);
+    const plan = planNextThirteenth(slips, collectBasicRows(details));
+    const schedule = plan.schedule;
     const yearSlips = slips.filter((s) => s.year === schedule.latestYear);
 
     const totalGross = yearSlips.reduce((s, x) => s + x.gross, 0);
@@ -2487,7 +2725,8 @@ export function ThirteenthMonthCard({
       totalRouted,
       totalFree,
       routedPct,
-      nextSlot: schedule.nextSlot,
+      nextSlot: plan.nextSlot,
+      estimate: plan.estimate,
     };
   }, [details]);
 
@@ -2522,7 +2761,7 @@ export function ThirteenthMonthCard({
           )}
           {data.nextSlot && (
             <span className="tabular rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)]">
-              Next: {data.nextSlot.label} · ~{compactMoney(data.nextSlot.amount, currency)}
+              Est. {data.nextSlot.label} · ~{compactMoney(data.nextSlot.amount, currency)} gross
             </span>
           )}
         </div>
@@ -2587,6 +2826,35 @@ export function ThirteenthMonthCard({
           </p>
         </div>
       </div>
+
+      {data.estimate && data.nextSlot && (
+        <div className="space-y-1.5 rounded-[12px] bg-[var(--bg-subtle)]/60 px-3.5 py-3">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            Next installment · {data.nextSlot.label}
+          </p>
+          <p className="tabular text-[14px] font-semibold text-[var(--ink)]">
+            {data.estimate.loggedPaydays > 0 && (
+              <>
+                Earned {formatMoney(data.estimate.earnedSoFar, currency)}
+                <span className="font-normal text-[var(--ink-muted)]"> · </span>
+              </>
+            )}
+            Est. {formatMoney(data.estimate.estGross, currency)} gross{" "}
+            <span className="text-[12px] font-normal text-[var(--ink-muted)]">(at current basic)</span>
+          </p>
+          <p className="tabular text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
+            Basic pay actually earned in the period ÷ 12. {data.estimate.loggedPaydays} of{" "}
+            {data.estimate.paydaysPerInstallment} paydays logged since your last installment; the
+            other {data.estimate.remainingPaydays} use your latest basic of{" "}
+            {formatMoney(data.estimate.latestBasic, currency)}. {thirteenthNetNote(data.estimate, currency)}
+          </p>
+          {thirteenthBasicChangeNote(data.estimate, currency) && (
+            <p className="tabular text-[11.5px] text-[var(--ink-muted)]">
+              {thirteenthBasicChangeNote(data.estimate, currency)}
+            </p>
+          )}
+        </div>
+      )}
 
       {data.basic > 0 && (
         <p className="tabular text-[11.5px] text-[var(--ink-muted)]">

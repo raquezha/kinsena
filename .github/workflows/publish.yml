@@ -41,6 +41,7 @@ jobs:
           echo "value=$version" >> "$GITHUB_OUTPUT"
       - run: npm --prefix web ci
       - run: cd web && npx tsc --noEmit
+      - run: npm --prefix web run test:unit
       - run: npm --prefix web run lint
       - run: npm --prefix web run build:export
       - run: cd backend && cargo clippy --all-targets -- -D warnings && cargo test && cargo build

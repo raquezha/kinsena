@@ -38,3 +38,10 @@ Condensed durable behavior. Prefer these over session notes.
 - Logged actions only: decide, skip, add item, remove item, finish, toggle done.
 - Quiet actions (receive, reorder, approve, restore/reopen, notes, template archive) emit nothing.
 - The header Refresh button appears only on the Active (home) screen; other pages rely on pull-to-refresh and navigation.
+
+## Insights charts
+
+- X-axis labels are thinned to what fits (`web/src/lib/chart-labels.ts`); every bar stays tappable, the selected bar always keeps its label, and labels never overlap.
+- Income by Month and Year use one horizontal row per bucket (stacked regular + 13th month); Payday keeps vertical bars.
+- 13th month estimate (`web/src/lib/thirteenth-forecast.ts`, PD 851 / DOLE Labor Advisory 21 s. 2026): installment = basic pay actually earned in the period ÷ 12. Logged paydays since the last installment count at basic minus late/undertime/absences; the remaining paydays use the latest payslip's basic, so a raise moves the estimate on the next slip. The headline is gross; net uses the last slip's withholding rate, or is tax-free while 13th month and other bonuses stay within ₱90,000 a year (TRAIN Law, RA 10963). Copy always says "Est." and "at current basic".
+- Run `npm --prefix web run test:unit` for the pure chart and 13th month logic (also runs in CI).
