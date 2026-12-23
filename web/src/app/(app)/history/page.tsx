@@ -468,10 +468,10 @@ export default function HistoryPage() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                        className="space-y-5"
+                        className="flex flex-col gap-5"
                       >
                         {(insightGroup === "all" || insightGroup === "trends") && (
-                          <div className="grid min-w-0 gap-5 lg:grid-cols-[1.35fr_1fr] lg:has-[>:only-child]:grid-cols-1">
+                          <div className="grid empty:hidden min-w-0 gap-5 lg:grid-cols-[1.35fr_1fr] lg:has-[>:only-child]:grid-cols-1">
                             <PaydayTrendChart
                               points={chartPoints}
                               currency={currency}
@@ -482,7 +482,7 @@ export default function HistoryPage() {
                         )}
 
                         {insightGroup === "trends" && (
-                          <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+                          <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
                             <MonthlyTotalsCard points={routedPoints} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                             <ExpectedVarianceCard points={chartPoints} currency={currency} />
@@ -490,7 +490,7 @@ export default function HistoryPage() {
                         )}
 
                         {insightGroup === "all" && (
-                          <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+                          <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                             <MonthlyTotalsCard points={routedPoints} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                           </div>
@@ -502,8 +502,8 @@ export default function HistoryPage() {
                             <div
                               className={
                                 insightGroup === "all"
-                                  ? "grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]"
-                                  : "grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]"
+                                  ? "flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1"
+                                  : "grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]"
                               }
                             >
                               <CutoffCompareCard points={routedPoints} currency={currency} />
@@ -521,7 +521,7 @@ export default function HistoryPage() {
 
                         {(insightGroup === "all" || insightGroup === "spending") && (
                           <>
-                            <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+                            <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                               <AllocationChart
                                 segments={allocationSegments}
                                 currency={currency}
@@ -535,7 +535,7 @@ export default function HistoryPage() {
                               />
                             </div>
                             <BillVolatilityChart details={routedDetails} currency={currency} />
-                            <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+                            <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
                               <AccountsVsBillersCard
                                 details={routedDetails}
                                 destinations={destinations}
@@ -554,7 +554,7 @@ export default function HistoryPage() {
                         )}
 
                         {insightGroup === "goals" && (
-                          <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+                          <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                             <CashFlowForecastCard
                               points={chartPoints}
                               details={allocationDetails}
@@ -569,7 +569,7 @@ export default function HistoryPage() {
                         {(insightGroup === "all" || insightGroup === "goals") && (
                           <>
                             <BalanceSnapshotsCard templates={templates} currency={currency} />
-                            <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+                            <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                               <PayoffTimelineCard templates={templates} currency={currency} />
                               <InstallmentProgressCard
                                 templates={templates}
