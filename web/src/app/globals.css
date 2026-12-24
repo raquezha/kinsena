@@ -285,3 +285,42 @@
 [role="dialog"][aria-hidden="true"] {
   visibility: hidden;
 }
+
+/* Top safe-area inset. Phones only; tablets and desktop keep their own top padding.
+   Android reports 0 here, so only notched / Dynamic Island iPhones gain space. */
+:root {
+  --safe-top: 0px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* iOS 26 and later draw a progressive blur over the top of an installed Home Screen
+   app, at rest, which softens the header row. WebKit skips that blur when the box it
+   finds just under the top edge is position: fixed, nearly full width, and has a
+   background. This strip stands in for that box: it paints nothing because its
+   background is clipped to text it does not contain, and it ignores taps.
+   -webkit-touch-callout only exists on iOS/iPadOS, so other platforms never show it. */
+.ios-edge-strip {
+  display: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) and (display-mode: standalone),
+    (max-width: 767px) and (display-mode: fullscreen) {
+    .ios-edge-strip {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 25;
+      height: max(env(safe-area-inset-top, 0px), 11px);
+      background: var(--bg-canvas);
+      -webkit-background-clip: text;
+      background-clip: text;
+      pointer-events: none;
+    }
+  }
+}

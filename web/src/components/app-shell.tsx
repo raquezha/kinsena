@@ -42,6 +42,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+      {/* iOS 26+ installed apps blur the top edge unless a fixed box with a background sits there (see globals.css) */}
+      <div className="ios-edge-strip" aria-hidden="true" />
       {/* Tablet icon rail (768px to 1023px) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[74px] flex-col items-center border-r border-[var(--line)] bg-[var(--bg-surface)] py-5 md:flex lg:hidden">
         <Link
@@ -178,7 +180,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           collapsed ? "lg:pl-[74px]" : "lg:pl-[238px]",
         )}
       >
-        <main className="mx-auto w-full max-w-[840px] px-4 pt-5 pb-28 sm:px-6 md:pt-8 md:pb-12">
+        <main className="mx-auto w-full max-w-[840px] px-4 pt-[calc(1.25rem+var(--safe-top))] pb-28 sm:px-6 md:pt-8 md:pb-12">
           <PullToRefresh />
           {children}
         </main>

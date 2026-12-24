@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { isIOSDevice } from "@/lib/ios-device";
 
 const THRESHOLD = 58;
 const MAX_PULL = 86;
@@ -10,6 +11,7 @@ const MAX_PULL = 86;
 export function PullToRefresh() {
   const router = useRouter();
   const startY = useRef<number | null>(null);
+  const startX = useRef(0);
   const pulling = useRef(false);
   const pullRef = useRef(0);
   const refreshingRef = useRef(false);
@@ -23,6 +25,8 @@ export function PullToRefresh() {
   };
 
   useEffect(() => {
+    const ios = isIOSDevice(navigator);
+
     const onTouchStart = (e: TouchEvent) => {
       if (refreshingRef.current || window.scrollY > 0) return;
       const target = e.target as HTMLElement | null;
@@ -30,6 +34,7 @@ export function PullToRefresh() {
         return;
       }
       startY.current = e.touches[0]?.clientY ?? null;
+      startX.current = e.touches[0]?.clientX ?? 0;
       pulling.current = false;
     };
 
@@ -42,7 +47,9 @@ export function PullToRefresh() {
         updatePull(0);
         return;
       }
-      const dy = (e.touches[0]?.clientY ?? 0) - startY.current;
+      const touch = e.touches[0];
+      const dy = (touch?.clientY ?? 0) - startY.current;
+      const dx = (touch?.clientX ?? 0) - startX.current;
       if (dy <= 0) {
         if (pulling.current) {
           pulling.current = false;
@@ -51,6 +58,14 @@ export function PullToRefresh() {
         }
         return;
       }
+      // iOS: a sideways swipe (payday pills, palette rows) is not a pull.
+      if (ios && !pulling.current && Math.abs(dx) > dy) {
+        startY.current = null;
+        return;
+      }
+      // iOS rubber-bands the whole page when a drag starts at the top, which drags the
+      // fixed indicator along and can cancel the touch. Holding the drag keeps it still.
+      if (ios && e.cancelable) e.preventDefault();
       pulling.current = true;
       setIsDragging(true);
       updatePull(Math.min(MAX_PULL, dy * 0.48));
@@ -63,9 +78,9 @@ export function PullToRefresh() {
       updatePull(0);
     };
 
-    const onTouchEnd = () => {
+    const finish = (allowTrigger: boolean) => {
       if (startY.current === null) return;
-      const triggered = pulling.current && pullRef.current >= THRESHOLD;
+      const triggered = allowTrigger && pulling.current && pullRef.current >= THRESHOLD;
       startY.current = null;
       pulling.current = false;
       setIsDragging(false);
@@ -85,15 +100,20 @@ export function PullToRefresh() {
       }
     };
 
+    const onTouchEnd = () => finish(true);
+    // iOS can end a top-edge drag with touchcancel instead of touchend; still honour a
+    // pull that already passed the threshold.
+    const onTouchCancel = () => (ios ? finish(true) : reset());
+
     window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: !ios });
     window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", reset, { passive: true });
+    window.addEventListener("touchcancel", onTouchCancel, { passive: true });
     return () => {
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", reset);
+      window.removeEventListener("touchcancel", onTouchCancel);
     };
   }, [router]);
 
@@ -105,9 +125,10 @@ export function PullToRefresh() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center md:hidden"
+      data-pull-indicator=""
+      className="pointer-events-none fixed inset-x-0 top-[var(--safe-top)] z-40 flex justify-center md:hidden"
       style={{
-        transform: `translateY(${Math.max(0, pull - 28)}px)`,
+        transform: "translateY(" + Math.max(0, pull - 28) + "px)",
         opacity: Math.min(1, pull / 32),
         transition: isDragging ? "none" : "transform 220ms ease, opacity 220ms ease",
       }}
@@ -117,7 +138,7 @@ export function PullToRefresh() {
           className={refreshing ? "h-4 w-4 animate-spin text-[var(--positive)]" : "h-4 w-4"}
           strokeWidth={2.1}
           style={{
-            transform: refreshing ? undefined : `rotate(${rotate}deg)`,
+            transform: refreshing ? undefined : "rotate(" + rotate + "deg)",
             color: ready ? "var(--positive)" : undefined,
           }}
         />
