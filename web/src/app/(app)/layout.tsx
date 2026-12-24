@@ -37,5 +37,28 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  return <AppShell>{role === "demo" && <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-sm" role="status">Demo account · Fictional data. <button className="underline" onClick={() => { if (window.confirm("Reset this demo session?")) void api.post("/api/v1/auth/demo/reset").then(() => window.location.reload()); }}>Reset demo</button></div>}{children}</AppShell>;
+  return (
+    <AppShell>
+      {role === "demo" && (
+        <div
+          role="status"
+          className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-[var(--bg-subtle)] px-4 py-2 text-sm text-[var(--ink)]"
+        >
+          <span>Demo account · Fictional data</span>
+          <button
+            type="button"
+            className="min-h-11 shrink-0 font-medium underline underline-offset-2"
+            onClick={() => {
+              if (window.confirm("Reset this demo session?")) {
+                void api.post("/api/v1/auth/demo/reset").then(() => window.location.reload());
+              }
+            }}
+          >
+            Reset demo
+          </button>
+        </div>
+      )}
+      {children}
+    </AppShell>
+  );
 }
