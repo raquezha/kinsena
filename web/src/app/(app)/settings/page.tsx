@@ -332,7 +332,7 @@ export default function SettingsPage() {
                     <PaletteIcon
                       name={activePalette.icon}
                       color={activePalette.accent}
-                      className="h-[18px] w-[18px]"
+                      className="h-6 w-6"
                     />
                   </span>
                   <span className="min-w-0">
@@ -803,7 +803,7 @@ export default function SettingsPage() {
                 <PaletteIcon
                   name={p.icon}
                   color={p.accent}
-                  className="h-4 w-4 sm:h-[18px] sm:w-[18px]"
+                  className="h-[22px] w-[22px] sm:h-6 sm:w-6"
                 />
               </button>
             );
