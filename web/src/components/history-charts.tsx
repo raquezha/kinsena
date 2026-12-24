@@ -440,6 +440,7 @@ export function FreeRateChart({
   const [activeId, setActiveId] = useState<number | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const [excl13th, setExcl13th] = useState(false);
+  const [plotRef, plotWidth] = useElementWidth();
 
   const has13th = useMemo(
     () => points.some((p) => (p.bonus13th ?? 0) > 0),
@@ -481,7 +482,8 @@ export function FreeRateChart({
 
   if (ordered.length === 0) return null;
 
-  const w = 320;
+  // Match the viewBox to the rendered width so the line spans the full card on tablet and wide phones.
+  const w = plotWidth > 0 ? Math.round(plotWidth) : 320;
   const h = 128;
   const padX = 14;
   const padY = 18;
@@ -542,7 +544,7 @@ export function FreeRateChart({
         </div>
       </div>
 
-      <div className="w-full py-1">
+      <div ref={plotRef} className="w-full py-1">
         <svg
           viewBox={`0 0 ${w} ${h}`}
           className="h-[128px] w-full touch-none select-none overflow-visible"
