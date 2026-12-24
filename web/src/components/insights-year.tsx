@@ -57,7 +57,7 @@ function Stat({
   );
 }
 
-/** Year pills and the compact year-in-review strip shown above the historical Insights cards. */
+/** Year pills: with the year-in-review summary strip on All, or alone as a compact bar on Trends, Spending and Income. */
 export function YearInReview({
   years,
   year,
@@ -65,6 +65,7 @@ export function YearInReview({
   summary,
   deltas,
   currency,
+  showSummary = true,
 }: {
   years: string[];
   year: string;
@@ -72,7 +73,32 @@ export function YearInReview({
   summary: YearSummary;
   deltas: YearSummaryDeltas;
   currency: string;
+  showSummary?: boolean;
 }) {
+  if (!showSummary) {
+    if (years.length < 2) return null;
+    return (
+      <div
+        role="group"
+        aria-label="Filter insights by year"
+        data-year-pills=""
+        data-year-pills-only={year}
+        className="flex min-h-7 max-w-full flex-wrap items-center justify-end gap-1 px-1"
+      >
+        {years.map((y) => (
+          <button
+            key={y}
+            type="button"
+            aria-pressed={y === year}
+            onClick={() => onSelect(y)}
+            className={cnYear(y === year)}
+          >
+            {y}
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
     <section className="space-y-3" data-year-review={year}>
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">

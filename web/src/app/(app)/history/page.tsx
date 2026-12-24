@@ -590,6 +590,7 @@ export default function HistoryPage() {
                             summary={yearSummary}
                             deltas={yearDeltas}
                             currency={currency}
+                            showSummary={insightGroup === "all"}
                           />
                         )}
 
