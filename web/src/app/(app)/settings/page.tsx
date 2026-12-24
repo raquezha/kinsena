@@ -1,7 +1,7 @@
 "use client";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Check, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { PaletteIcon } from "@/components/palette-icon";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { usePalette } from "@/components/palette-provider";
 import { Select } from "@/components/ui-select";
 import { api, formatShortDate } from "@/lib/api";
@@ -54,6 +55,7 @@ export default function SettingsPage() {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [destFilter, setDestFilter] = useState<"ALL" | "ACCOUNT" | "BILLER">("ALL");
   const [toast, setToast] = useState<string | null>(null);
+  const [paletteSheetOpen, setPaletteSheetOpen] = useState(false);
 
   const [holidayDate, setHolidayDate] = useState("");
   const [holidayName, setHolidayName] = useState("");
@@ -307,85 +309,59 @@ export default function SettingsPage() {
             </div>
 
             <section className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 px-1">
-                <h2 className="text-[15px] font-bold text-[var(--ink)]">
-                  Color palette{" "}
-                  <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
-                    {PALETTES.length}
-                  </span>
-                </h2>
-                <span className="text-[12px] font-medium text-[var(--ink-muted)]">
-                  Updates live
+              <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
+                Color palette{" "}
+                <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
+                  {PALETTES.length}
                 </span>
-              </div>
-
-              <div className="surface-card space-y-5 p-5">
-                <div className="flex items-center justify-between gap-3 rounded-[16px] bg-[var(--bg-subtle)]/70 p-3.5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] shadow-xs"
-                      style={{ background: activePalette.hero }}
-                      aria-hidden="true"
-                    >
-                      <PaletteIcon
-                        name={activePalette.icon}
-                        color={activePalette.accent}
-                        className="h-5 w-5"
-                      />
+              </h2>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={paletteSheetOpen}
+                aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
+                onClick={() => setPaletteSheetOpen(true)}
+                className="surface-card flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] shadow-xs"
+                    style={{ background: activePalette.hero }}
+                    aria-hidden="true"
+                  >
+                    <PaletteIcon
+                      name={activePalette.icon}
+                      color={activePalette.accent}
+                      className="h-[18px] w-[18px]"
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] font-bold text-[var(--ink)]">
+                      {activePalette.personality}
                     </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] font-bold text-[var(--ink)]">
-                        {activePalette.personality}
-                      </p>
-                      <p className="truncate text-[12px] text-[var(--ink-muted)]">
-                        {activePalette.name}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+                    <span className="block truncate text-[12px] text-[var(--ink-muted)]">
+                      {activePalette.name}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="flex items-center gap-1.5" aria-hidden="true">
                     <span
-                      className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10"
+                      className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
                       style={{ background: activePalette.hero }}
                     />
                     <span
-                      className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10"
+                      className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
                       style={{ background: activePalette.accent }}
                     />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-6 gap-2.5 sm:grid-cols-7 sm:gap-3">
-                  {PALETTES.map((p) => {
-                    const selected = paletteId === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        title={`${p.personality} (${p.name})`}
-                        aria-label={`${p.personality}, ${p.name}`}
-                        aria-pressed={selected}
-                        onClick={() => {
-                          setPaletteId(p.id);
-                          notify(`Switched to ${p.personality}`);
-                        }}
-                        style={{ background: p.hero }}
-                        className={cn(
-                          "group relative flex aspect-square items-center justify-center rounded-[14px] transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]",
-                          selected
-                            ? "scale-[1.05] ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg-surface)]"
-                            : "ring-1 ring-inset ring-black/10 dark:ring-white/10",
-                        )}
-                      >
-                        <PaletteIcon
-                          name={p.icon}
-                          color={p.accent}
-                          className="h-4 w-4 sm:h-[18px] sm:w-[18px]"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                  </span>
+                  <ChevronRight
+                    className="h-4 w-4 text-[var(--ink-muted)]"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
             </section>
           </motion.div>
         )}
@@ -791,6 +767,49 @@ export default function SettingsPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ResponsiveSheet
+        open={paletteSheetOpen}
+        onOpenChange={setPaletteSheetOpen}
+        title="Color palette"
+        description={`${activePalette.personality} · ${activePalette.name}`}
+      >
+        <div
+          role="group"
+          aria-label="Color palettes"
+          className="grid grid-cols-6 gap-2.5 p-1 sm:grid-cols-7 sm:gap-3"
+        >
+          {PALETTES.map((p) => {
+            const selected = paletteId === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                title={`${p.personality} (${p.name})`}
+                aria-label={`${p.personality}, ${p.name}`}
+                aria-pressed={selected}
+                onClick={() => {
+                  setPaletteId(p.id);
+                  notify(`Switched to ${p.personality}`);
+                }}
+                style={{ background: p.hero }}
+                className={cn(
+                  "group relative flex aspect-square items-center justify-center rounded-[14px] transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]",
+                  selected
+                    ? "scale-[1.05] ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg-surface)]"
+                    : "ring-1 ring-inset ring-black/10 dark:ring-white/10",
+                )}
+              >
+                <PaletteIcon
+                  name={p.icon}
+                  color={p.accent}
+                  className="h-4 w-4 sm:h-[18px] sm:w-[18px]"
+                />
+              </button>
+            );
+          })}
+        </div>
+      </ResponsiveSheet>
 
       {/* Always-visible session footer */}
       <div className="surface-card overflow-hidden">
