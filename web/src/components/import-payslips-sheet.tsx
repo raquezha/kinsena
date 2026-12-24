@@ -1,7 +1,7 @@
 "use client";
 
-import { PAYSLIP_QUICK_CHIPS } from "@/lib/payslip-chips";
-import { THIRTEENTH_LABEL, is13thNote } from "@/lib/thirteenth";
+import { payslipQuickChips } from "@/lib/payslip-chips";
+import { is13thNote } from "@/lib/thirteenth";
 import { ArrowRight, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
@@ -116,12 +116,7 @@ export function ImportPayslipsSheet({
   const parsedBulk = useMemo(() => parseBulkLines(bulkText), [bulkText]);
   const chips = useMemo(
     () =>
-      source === "OTHER" && is13thNote(note)
-        ? [
-            { label: THIRTEENTH_LABEL, kind: "EARNING" as PayslipLineKind },
-            ...PAYSLIP_QUICK_CHIPS.filter((c) => c.label !== "Basic Salary"),
-          ]
-        : PAYSLIP_QUICK_CHIPS,
+      payslipQuickChips(source === "OTHER" && is13thNote(note)),
     [note, source],
   );
 

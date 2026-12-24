@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PAYSLIP_QUICK_CHIPS, isPresetPayslipLabel } from "./payslip-chips.ts";
+import { PAYSLIP_QUICK_CHIPS, isPresetPayslipLabel, payslipQuickChips } from "./payslip-chips.ts";
 import { collectBasicRows } from "./thirteenth-forecast.ts";
 import type { PaydayDetail } from "./types.ts";
 
@@ -63,4 +63,61 @@ test("adjustments and allowances never count as basic pay for the 13th month", (
   assert.equal(rows.length, 1);
   assert.equal(rows[0].basic, 26_100 * P);
   assert.equal(rows[0].earned, 26_100 * P);
+});
+
+test("13th Month Pay pill is offered on regular slips after the other earnings", () => {
+  const labels = payslipQuickChips(false).map((c) => c.label);
+  assert.deepEqual(labels, [
+    "Basic Salary",
+    "Additional Pay",
+    "Tax Refund",
+    "Meal Allowance",
+    "Communication Allowance",
+    "Holiday Pay",
+    "Reimbursement",
+    "13th Month Pay",
+    "Withheld Tax",
+    "SSS",
+    "PhilHealth",
+    "HDMF",
+    "HDMF MP2",
+    "Late/Undertime",
+  ]);
+  assert.equal(payslipQuickChips(false).find((c) => c.label === "13th Month Pay")?.kind, "EARNING");
+});
+
+test("13th month slips lead with 13th Month Pay once, in place of Basic Salary", () => {
+  const labels = payslipQuickChips(true).map((c) => c.label);
+  assert.equal(labels[0], "13th Month Pay");
+  assert.equal(labels.filter((l) => l === "13th Month Pay").length, 1);
+  assert.ok(!labels.includes("Basic Salary"));
+});
+
+test("13th Month Pay counts as a preset label", () => {
+  assert.equal(isPresetPayslipLabel("13th Month Pay"), true);
+});
+
+test("a 13th Month Pay line on a salary slip does not change the basic pay used for the 13th month", () => {
+  const P = 100;
+  const detail = {
+    payday: { id: 1, isClosed: true, payDate: "2026-12-15" },
+    items: [],
+    incomes: [
+      {
+        id: 1,
+        paydayId: 1,
+        amount: 30_000 * P,
+        source: "SALARY",
+        note: null,
+        receivedAt: "2026-12-15",
+        breakdown: [
+          { label: "Basic Salary", kind: "EARNING", amount: 26_100 * P },
+          { label: "13th Month Pay", kind: "EARNING", amount: 5_000 * P },
+        ],
+      },
+    ],
+  } as unknown as PaydayDetail;
+  const rows = collectBasicRows([detail]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].basic, 26_100 * P);
 });

@@ -5,7 +5,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
-import { PAYSLIP_QUICK_CHIPS, isPresetPayslipLabel } from "@/lib/payslip-chips";
+import { payslipQuickChips, isPresetPayslipLabel } from "@/lib/payslip-chips";
 import { THIRTEENTH_LABEL, is13thNote } from "@/lib/thirteenth";
 import type { PaydayDetail, PaydayIncome, PayslipLine, PayslipLineKind } from "@/lib/types";
 
@@ -77,12 +77,7 @@ export function PayslipBreakdownSheet({
 
   const chips = useMemo(
     () =>
-      income?.source === "OTHER" && is13thNote(income?.note)
-        ? [
-            { label: THIRTEENTH_LABEL, kind: "EARNING" as PayslipLineKind },
-            ...PAYSLIP_QUICK_CHIPS.filter((c) => c.label !== "Basic Salary"),
-          ]
-        : PAYSLIP_QUICK_CHIPS,
+      payslipQuickChips(income?.source === "OTHER" && is13thNote(income?.note)),
     [income?.note, income?.source],
   );
 

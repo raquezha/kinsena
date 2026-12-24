@@ -271,3 +271,9 @@
   border-radius: var(--radius-card);
 }
 
+/* A sheet opened on top of another sheet marks the one underneath aria-hidden.
+   Both sit at the same z-index, so the lower sheet would otherwise stay fully
+   visible around the upper one (double rounded edges, content peeking out). */
+[role="dialog"][aria-hidden="true"] {
+  visibility: hidden;
+}
