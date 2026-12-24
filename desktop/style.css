@@ -1,0 +1,8 @@
+body{background:#f6f8f1;color:#11251e;font:16px system-ui;margin:0}
+main{margin:36px 42px}h1{display:flex;align-items:center;gap:14px;letter-spacing:-1px;margin-bottom:32px}
+label{font-weight:600}input,button{font:inherit;border:0;border-radius:14px;padding:13px 16px}
+input,form button{box-sizing:border-box;width:100%;margin-top:10px}
+input{border:1px solid #d6dacf}button{background:#142920;color:white;font-weight:600;cursor:pointer}
+button:hover{color:#bce598}footer{border-top:1px solid #d9dfd4;padding-top:18px;font-size:14px;color:#596961}
+footer button{background:none;color:#183d2c;padding:12px 24px 12px 0}footer button:hover{color:#41723d;text-decoration:underline}
+[role=alert]{color:#a43224;min-height:40px;font-size:14px;margin-top:6px}
