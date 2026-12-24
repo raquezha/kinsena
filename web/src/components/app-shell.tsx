@@ -14,6 +14,7 @@ import {
 import { motion } from "motion/react";
 import Link from "next/link";
 import { TobyCompanion } from "@/components/toby-companion";
+import { useSpendingPreference } from "@/lib/spending-pref";
 import { useTobyEnabled } from "@/lib/toby-pref";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -35,7 +36,9 @@ const RIGHT_MOBILE = [NAV_ITEMS[3], NAV_ITEMS[5]]; // Defaults, Settings
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const onSpending = pathname.replace(/\/+$/, "") === "/spending";
+  const { enabled } = useSpendingPreference();
+  const visible = (item: (typeof NAV_ITEMS)[number]) => enabled || item.href !== "/spending";
+  const onSpending = enabled && pathname.replace(/\/+$/, "") === "/spending";
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const tobyOn = useTobyEnabled();
@@ -57,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <BrandLogo size={38} />
         </Link>
         <nav className="flex flex-1 flex-col items-center gap-1.5" aria-label="Primary">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             return (
               <Link
@@ -122,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex flex-1 flex-col gap-1" aria-label="Primary">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             return (
               <Link
@@ -200,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Mobile navigation"
         className="surface-dock fixed inset-x-4 bottom-[max(18px,calc(env(safe-area-inset-bottom)+10px))] z-30 mx-auto flex h-[58px] max-w-[380px] items-center justify-between gap-1 px-2 md:hidden"
       >
-        {LEFT_MOBILE.map(({ href, label, icon: Icon }) => {
+        {LEFT_MOBILE.filter(visible).map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
           return (
             <Link

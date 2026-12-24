@@ -263,7 +263,7 @@ export function ImportPayslipsSheet({
         }
       }}
       title="Add past payslips"
-      description="Income only history entries. Spending and savings rate charts stay untouched."
+      description="Adds income to History."
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-1.5 rounded-full bg-[var(--bg-subtle)] p-1">

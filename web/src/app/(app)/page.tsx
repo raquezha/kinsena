@@ -17,6 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, Reorder, motion, useDragControls } from "motion/react";
+import { dashboardClass, dashboardSkeleton, summaryClass } from "@/lib/dashboard";
+import { useSpendingPreference } from "@/lib/spending-pref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { budgetEnd, cents } from "@/lib/spending";
@@ -45,6 +47,7 @@ import { cn } from "@/lib/utils";
 
 export default function ActivePage() {
   const router = useRouter();
+  const { enabled: spendingOn } = useSpendingPreference();
   const [draft, setDraft] = useState<{
     paydayId: number; startDate: string; endDate: string; amount: string;
   } | null>(null);
@@ -462,7 +465,7 @@ export default function ActivePage() {
 
   async function saveSpendingPlan(event: FormEvent) {
     event.preventDefault();
-    if (!draft || draft.paydayId !== detail?.payday.id || !validAllocation || savingBudget) return;
+    if (!spendingOn || !draft || draft.paydayId !== detail?.payday.id || !validAllocation || savingBudget) return;
     setSavingBudget(true);
     setBudgetError("");
     try {
@@ -488,21 +491,10 @@ export default function ActivePage() {
   };
   const freeParts = splitMoney(Math.abs(freeAfterPlanned));
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="h-9 w-44 animate-pulse rounded-full bg-[var(--bg-subtle)]" />
-        <div className="h-44 animate-pulse rounded-[24px] bg-[var(--pastel-mint)]/50" />
-        <div className="grid grid-cols-2 gap-3">
-          <div className="h-32 animate-pulse rounded-[24px] bg-[var(--pastel-sky)]/50" />
-          <div className="h-32 animate-pulse rounded-[24px] bg-[var(--pastel-peach)]/50" />
-        </div>
-      </div>
-    );
-  }
+  if (loading) return dashboardSkeleton;
 
   return (
-    <div className="space-y-5">
+    <div className={dashboardClass}>
       {/* Top header row matching mintday */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-2.5 md:hidden">
@@ -578,7 +570,7 @@ export default function ActivePage() {
         <>
           {/* Mobile payday switcher lives outside the card so nav and status stay separate */}
           <div className="flex items-center justify-between gap-2 md:hidden">
-            <div className="surface-card inline-flex items-center gap-1 rounded-full p-1">
+            <div className="surface-card inline-flex min-w-0 items-center gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none]">
               {paydays.map((p) => {
                 const active = p.id === selectedId;
                 return (
@@ -616,7 +608,7 @@ export default function ActivePage() {
           </div>
 
           {/* Self-explanatory calm hero: every label matches one segment of the bar */}
-          <section className="surface-card p-5 sm:p-6">
+          <section className={summaryClass}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
@@ -665,7 +657,7 @@ export default function ActivePage() {
                 title="Edit payday note or expected amount"
                 className="-mr-2 -mt-1 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-right text-[12px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
-                <span>Arrives {formatShortDate(detail.payday.payDate)}</span>
+                <span>{formatShortDate(detail.payday.payDate)}</span>
                 <Pencil className="h-3 w-3 opacity-70" />
               </button>
             </div>
@@ -743,44 +735,24 @@ export default function ActivePage() {
                     </div>
                   </div>
 
-                  {detail.spendingBudgetId ? (
-                    <Link href={`/spending/?budget=${detail.spendingBudgetId}`}
-                      className="flex min-h-11 items-center justify-between rounded-2xl bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
-                      View spending budget <ArrowRight className="size-4" />
-                    </Link>
-                  ) : freeAfterPlanned > 0 && !hideMoney && (
-                    <button type="button" onClick={() => planSpending(detail.payday)}
-                      className="flex min-h-11 w-full items-center justify-between rounded-2xl bg-[var(--pastel-mint)] px-4 text-sm font-semibold text-[var(--pastel-mint-ink)]">
-                      Plan daily spending <ArrowRight className="size-4" />
+                  {detail.payday.note && <p className="truncate text-xs text-[var(--ink-muted)]">{detail.payday.note}</p>}
+                  <div className="flex gap-2 empty:hidden">
+                    <button type="button" onClick={() => setMoneyInOpen(true)}
+                      className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold sm:hidden">
+                      <Plus className="size-4" /> Money in
                     </button>
-                  )}
-
-                  {detail.payday.note ? (
-                    <div className="space-y-2 pt-1">
-                      <span className="block truncate text-[11.5px] text-[var(--ink-muted)]">
-                        {detail.payday.note}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setMoneyInOpen(true)}
-                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:hidden"
-                      >
-                        <Plus className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={2.5} />
-                        <span>Add money received</span>
+                    {spendingOn && (detail.spendingBudgetId ? (
+                      <Link href={`/spending/?budget=${detail.spendingBudgetId}`} aria-label="View spending budget"
+                        className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold">
+                        Spending <ArrowRight className="size-4" />
+                      </Link>
+                    ) : freeAfterPlanned > 0 && !hideMoney && (
+                      <button type="button" onClick={() => planSpending(detail.payday)} aria-label="Plan daily spending"
+                        className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--pastel-mint)] text-[13px] font-semibold text-[var(--pastel-mint-ink)]">
+                        Set budget <ArrowRight className="size-4" />
                       </button>
-                    </div>
-                  ) : (
-                    <div className="pt-1 sm:hidden">
-                      <button
-                        type="button"
-                        onClick={() => setMoneyInOpen(true)}
-                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                      >
-                        <Plus className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={2.5} />
-                        <span>Add money received</span>
-                      </button>
-                    </div>
-                  )}
+                    ))}
+                  </div>
                 </div>
               );
             })()}
@@ -1266,12 +1238,12 @@ export default function ActivePage() {
         </form>
       </ResponsiveSheet>
 
-      {draft && detail?.payday.id === draft.paydayId && (
+      {spendingOn && draft && detail?.payday.id === draft.paydayId && (
         <ResponsiveSheet
           open
           onOpenChange={open => { if (!open && !savingBudget) setDraft(null); }}
-          title="Plan daily spending"
-          description={`${detail.payday.title} · ${masked(freeAfterPlanned)} left after bills`}
+          title="Set budget"
+          description={`${masked(freeAfterPlanned)} left after bills`}
         >
           <form onSubmit={saveSpendingPlan} className="space-y-4">
             <Field label="Spending budget">
@@ -1280,7 +1252,7 @@ export default function ActivePage() {
             </Field>
             {validAllocation ? (
               <div className="flex items-center justify-between rounded-2xl bg-[var(--pastel-mint)] px-4 py-3 text-sm text-[var(--pastel-mint-ink)]">
-                <span>Left as a buffer</span>
+                <span>Buffer</span>
                 <strong>{masked(freeAfterPlanned - allocation)}</strong>
               </div>
             ) : <p className="text-sm text-[var(--danger)]">Enter a positive amount up to {masked(freeAfterPlanned)}.</p>}
@@ -1294,13 +1266,10 @@ export default function ActivePage() {
                 </Field>
               ))}
             </div>
-            <p className="text-sm text-[var(--ink-muted)]">
-              Expenses and refunds in these dates count toward your budget. Paying bills or editing this payday won’t change it.
-            </p>
             {budgetError && <p role="alert" className="text-sm text-[var(--danger)]">{budgetError}</p>}
-            <button type="submit" disabled={savingBudget || !validAllocation}
+            <button type="submit" aria-label="Create spending budget" disabled={savingBudget || !validAllocation}
               className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50">
-              {savingBudget ? "Saving…" : "Create spending budget"} <ArrowRight className="size-4" />
+              {savingBudget ? "Saving…" : "Create budget"} <ArrowRight className="size-4" />
             </button>
           </form>
         </ResponsiveSheet>
@@ -1668,10 +1637,10 @@ function DraggableItemRow({
             {item.name}
           </p>
           <div className="mt-0.5 flex items-center gap-2">
-            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)]">
+            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)] empty:hidden">
               {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
                 .filter(Boolean)
-                .join(" · ") || "Tap to route"}
+                .join(" · ")}
             </p>
             <span className="lg:hidden">
               <StatusPill item={item} hideWhenOpen />
@@ -1741,10 +1710,10 @@ function ItemRow({
             {item.name}
           </p>
           <div className="mt-0.5 flex items-center gap-2">
-            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)]">
+            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)] empty:hidden">
               {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
                 .filter(Boolean)
-                .join(" · ") || "Tap to route"}
+                .join(" · ")}
             </p>
             <span className="lg:hidden">
               <StatusPill item={item} hideWhenOpen />

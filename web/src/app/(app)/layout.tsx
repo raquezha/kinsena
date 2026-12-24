@@ -1,20 +1,33 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { SpendingPreference } from "@/lib/spending-pref";
+import { dashboardSkeleton } from "@/lib/dashboard";
+import type { Settings } from "@/lib/types";
 import { ApiError, api } from "@/lib/api";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const [enabled, setEnabled] = useState(false);
   const [checked, setChecked] = useState(false);
   const [role, setRole] = useState("");
 
   useEffect(() => {
     let active = true;
-    api
-      .get<{ role: string }>("/api/v1/auth/session")
-      .then((session) => {
+    let latest = 0;
+    const refresh = async () => {
+      const request = ++latest;
+      const prefs = await api.get<Settings>("/api/v1/settings");
+      if (active && request === latest) setEnabled(prefs.spendingEnabled);
+    };
+    const sync = () => { void refresh().catch(() => {}); };
+    window.addEventListener("focus", sync);
+    window.addEventListener("kinsena:workspace-changed", sync);
+    Promise.all([api.get<{ role: string }>("/api/v1/auth/session"), refresh().catch(() => {})])
+      .then(([session]) => {
         if (active) { setRole(session.role); setChecked(true); }
       })
       .catch((err) => {
@@ -26,39 +39,43 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       });
     return () => {
       active = false;
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("kinsena:workspace-changed", sync);
     };
   }, [router]);
 
-  if (!checked) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--line-strong)] border-t-[var(--ink)]" />
-      </div>
-    );
-  }
+  const blocked = checked && !enabled && pathname.replace(/\/+$/, "") === "/spending";
+  useEffect(() => {
+    if (blocked) router.replace("/");
+  }, [blocked, router]);
+
+  if (!checked || blocked) return <main className="mx-auto max-w-[840px] p-5">{dashboardSkeleton}</main>;
 
   return (
-    <AppShell>
-      {role === "demo" && (
-        <div
-          role="status"
-          className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-[var(--bg-subtle)] px-4 py-2 text-sm text-[var(--ink)]"
-        >
-          <span>Demo account · Fictional data</span>
-          <button
-            type="button"
-            className="min-h-11 shrink-0 font-medium underline underline-offset-2"
-            onClick={() => {
-              if (window.confirm("Reset this demo session?")) {
-                void api.post("/api/v1/auth/demo/reset").then(() => window.location.reload());
-              }
-            }}
+    <SpendingPreference.Provider value={{ enabled, setEnabled }}>
+      <AppShell>
+        {role === "demo" && (
+          <div
+            role="status"
+            className="mb-2 flex items-center justify-between px-1 text-xs text-[var(--ink-muted)]"
           >
-            Reset demo
-          </button>
-        </div>
-      )}
-      {children}
-    </AppShell>
+            <span>Demo · Sample data</span>
+            <button
+              type="button"
+              aria-label="Reset demo"
+              className="min-h-11 min-w-11 shrink-0 font-medium underline underline-offset-2"
+              onClick={() => {
+                if (window.confirm("Reset this demo session?")) {
+                  void api.post("/api/v1/auth/demo/reset").then(() => window.location.reload());
+                }
+              }}
+            >
+              Reset
+            </button>
+          </div>
+        )}
+        {children}
+      </AppShell>
+    </SpendingPreference.Provider>
   );
 }

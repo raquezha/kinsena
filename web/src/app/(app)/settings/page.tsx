@@ -21,6 +21,7 @@ import { usePalette } from "@/components/palette-provider";
 import { Select } from "@/components/ui-select";
 import { api, formatShortDate } from "@/lib/api";
 import { PALETTES } from "@/lib/palettes";
+import { useSpendingPreference } from "@/lib/spending-pref";
 import { setTobyPref, useTobyEnabled } from "@/lib/toby-pref";
 import type { Destination, Holiday, PayRule, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -48,6 +49,8 @@ export default function SettingsPage() {
     () => true,
     () => false,
   );
+  const { enabled, setEnabled } = useSpendingPreference();
+  const [savingPref, setSavingPref] = useState(false);
   const tobyOn = useTobyEnabled();
   const [tab, setTab] = useState<SettingsTab>(readInitialTab);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -208,9 +211,6 @@ export default function SettingsPage() {
           <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
             Settings
           </h1>
-          <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
-            Appearance, pay schedule, and destinations.
-          </p>
         </div>
 
         <div className="surface-card flex w-full rounded-full p-1 sm:inline-flex sm:w-auto">
@@ -256,9 +256,6 @@ export default function SettingsPage() {
             <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
               <div>
                 <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
-                <p className="text-[12px] text-[var(--ink-muted)]">
-                  Light, dark, or match your device
-                </p>
               </div>
               {mounted && (
                 <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
@@ -292,21 +289,30 @@ export default function SettingsPage() {
               )}
             </div>
 
-            <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
-              <div>
-                <p className="text-[14px] font-semibold text-[var(--ink)]">Toby companion</p>
-                <p className="text-[12px] text-[var(--ink-muted)]">
-                  Show Toby in the sidebar and empty states
-                </p>
-              </div>
-              <Switch.Root
-                checked={mounted && tobyOn}
-                onCheckedChange={setTobyPref}
-                aria-label="Toby companion"
-                className="h-6 w-10 shrink-0 rounded-full bg-[var(--bg-hover)] p-0.5 transition-colors data-[state=checked]:bg-[var(--ink)]"
-              >
-                <Switch.Thumb className="block h-5 w-5 rounded-full bg-[var(--bg-surface)] shadow-sm transition-transform data-[state=checked]:translate-x-4" />
-              </Switch.Root>
+            <div className="surface-card divide-y divide-[var(--line)] px-5">
+              {[
+                { label: "Spending", on: enabled, disabled: savingPref, change: async (value: boolean) => {
+                  setSavingPref(true);
+                  try {
+                    const updated = await api.patch<Settings>("/api/v1/settings", { spendingEnabled: value });
+                    setEnabled(updated.spendingEnabled);
+                    setSettings(updated);
+                  } catch {
+                    notify("Couldn’t save Spending preference.");
+                  } finally {
+                    setSavingPref(false);
+                  }
+                } },
+                { label: "Toby companion", on: mounted && tobyOn, disabled: false, change: setTobyPref },
+              ].map(({ label, on, disabled, change }) => (
+                <div key={label} className="flex min-h-14 items-center justify-between gap-4">
+                  <span className="text-sm font-semibold">{label}</span>
+                  <Switch.Root checked={on} disabled={disabled} onCheckedChange={change} aria-label={label}
+                    className="relative h-6 w-10 shrink-0 rounded-full bg-[var(--bg-hover)] p-0.5 transition-colors after:absolute after:-inset-2.5 data-[state=checked]:bg-[var(--ink)]">
+                    <Switch.Thumb className="block h-5 w-5 rounded-full bg-[var(--bg-surface)] shadow-sm transition-transform data-[state=checked]:translate-x-4" />
+                  </Switch.Root>
+                </div>
+              ))}
             </div>
 
             <section className="space-y-2.5">

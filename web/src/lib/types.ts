@@ -15,6 +15,7 @@ export interface PayRule {
 }
 
 export interface Settings {
+  spendingEnabled: boolean;
   currency: string;
   midMonthSalary: number | null;
   monthEndSalary: number | null;

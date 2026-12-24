@@ -10,6 +10,26 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
+/// All spending routes share the same workspace gate, including direct API calls.
+pub struct SpendingSession {
+	db: crate::db::Db,
+}
+
+impl axum::extract::FromRequestParts<AppState> for SpendingSession {
+	type Rejection = AppError;
+
+	async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &AppState) -> Result<Self, AppError> {
+		let auth = AuthSession::from_request_parts(parts, state).await?;
+		if !crate::services::get_settings(&auth.db)?.spending_enabled {
+			return Err(AppError {
+				status: StatusCode::FORBIDDEN,
+				message: "Spending is off".into(),
+			});
+		}
+		Ok(Self { db: auth.db })
+	}
+}
+
 const MAX_AMOUNT: i64 = 1_000_000_000_000;
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -110,7 +130,7 @@ fn entry_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
 
 #[utoipa::path(get, path="/spending/budgets", tag="spending", security(("bearer_auth"=[])),
 responses((status=200, description="Spending budgets", body=[Budget])))]
-pub async fn budgets(auth: AuthSession) -> Result<Json<Vec<Budget>>, AppError> {
+pub async fn budgets(auth: SpendingSession) -> Result<Json<Vec<Budget>>, AppError> {
 	let data = auth.db.with_conn(|conn| {
         let mut stmt = conn.prepare("SELECT b.id,b.name,b.amount,b.start_date,b.end_date,COALESCE(SUM(CASE e.kind WHEN 'EXPENSE' THEN e.amount WHEN 'REFUND' THEN -e.amount ELSE 0 END),0),p.title FROM spending_budgets b LEFT JOIN paydays p ON p.id=b.payday_id LEFT JOIN spending_entries e ON e.occurred_on BETWEEN b.start_date AND b.end_date GROUP BY b.id ORDER BY b.start_date DESC,b.id DESC").map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| Ok(Budget { id:r.get(0)?, name:r.get(1)?, amount:r.get(2)?, start_date:r.get(3)?, end_date:r.get(4)?, net_spent:r.get(5)?, payday_title:r.get(6)? })).map_err(|e| e.to_string())?;
@@ -121,7 +141,7 @@ pub async fn budgets(auth: AuthSession) -> Result<Json<Vec<Budget>>, AppError> {
 #[utoipa::path(post, path="/spending/budgets", tag="spending", security(("bearer_auth"=[])), request_body=BudgetInput,
 responses((status=201, description="Budget created")))]
 pub async fn create_budget(
-	auth: AuthSession,
+	auth: SpendingSession,
 	Json(input): Json<BudgetInput>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
 	validate_budget(&input)?;
@@ -170,7 +190,7 @@ pub async fn create_budget(
 #[utoipa::path(put, path="/spending/budgets/{id}", tag="spending", security(("bearer_auth"=[])),
 params(("id"=i64,Path,description="Budget ID")), request_body=BudgetInput, responses((status=204,description="Budget updated")))]
 pub async fn update_budget(
-	auth: AuthSession,
+	auth: SpendingSession,
 	Path(id): Path<i64>,
 	Json(input): Json<BudgetInput>,
 ) -> Result<StatusCode, AppError> {
@@ -189,7 +209,7 @@ pub async fn update_budget(
 }
 #[utoipa::path(delete, path="/spending/budgets/{id}", tag="spending", security(("bearer_auth"=[])),
 params(("id"=i64,Path,description="Budget ID")), responses((status=204,description="Budget deleted; entries remain")))]
-pub async fn delete_budget(auth: AuthSession, Path(id): Path<i64>) -> Result<StatusCode, AppError> {
+pub async fn delete_budget(auth: SpendingSession, Path(id): Path<i64>) -> Result<StatusCode, AppError> {
 	let n = auth
 		.db
 		.with_conn(|c| {
@@ -204,7 +224,7 @@ pub async fn delete_budget(auth: AuthSession, Path(id): Path<i64>) -> Result<Sta
 }
 #[utoipa::path(get, path="/spending/entries", tag="spending", security(("bearer_auth"=[])),
 responses((status=200,description="Expenses and refunds",body=[Entry])))]
-pub async fn entries(auth: AuthSession) -> Result<Json<Vec<Entry>>, AppError> {
+pub async fn entries(auth: SpendingSession) -> Result<Json<Vec<Entry>>, AppError> {
 	let data=auth.db.with_conn(|c| {
         let mut stmt=c.prepare("SELECT id,kind,amount,category,merchant,payment_method,note,occurred_on,created_at FROM spending_entries ORDER BY occurred_on DESC,id DESC").map_err(|e|e.to_string())?;
         let rows=stmt.query_map([],entry_row).map_err(|e|e.to_string())?;
@@ -215,7 +235,7 @@ pub async fn entries(auth: AuthSession) -> Result<Json<Vec<Entry>>, AppError> {
 #[utoipa::path(post, path="/spending/entries", tag="spending", security(("bearer_auth"=[])), request_body=EntryInput,
 responses((status=201,description="Entry created",body=Entry)))]
 pub async fn create_entry(
-	auth: AuthSession,
+	auth: SpendingSession,
 	Json(input): Json<EntryInput>,
 ) -> Result<(StatusCode, Json<Entry>), AppError> {
 	validate_entry(&input)?;
@@ -228,7 +248,7 @@ pub async fn create_entry(
 #[utoipa::path(put, path="/spending/entries/{id}", tag="spending", security(("bearer_auth"=[])),
 params(("id"=i64,Path,description="Entry ID")), request_body=EntryInput, responses((status=200,description="Entry updated",body=Entry)))]
 pub async fn update_entry(
-	auth: AuthSession,
+	auth: SpendingSession,
 	Path(id): Path<i64>,
 	Json(input): Json<EntryInput>,
 ) -> Result<Json<Entry>, AppError> {
@@ -242,7 +262,7 @@ pub async fn update_entry(
 }
 #[utoipa::path(delete, path="/spending/entries/{id}", tag="spending", security(("bearer_auth"=[])),
 params(("id"=i64,Path,description="Entry ID")), responses((status=204,description="Entry deleted")))]
-pub async fn delete_entry(auth: AuthSession, Path(id): Path<i64>) -> Result<StatusCode, AppError> {
+pub async fn delete_entry(auth: SpendingSession, Path(id): Path<i64>) -> Result<StatusCode, AppError> {
 	let n = auth
 		.db
 		.with_conn(|c| {

@@ -58,6 +58,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0010_budget_payday",
 		run: migrate_0010_budget_payday,
 	},
+	Migration {
+		id: 11,
+		name: "0011_spending_preference",
+		run: |conn| ensure_column(conn, "settings", "spending_enabled", "INTEGER NOT NULL DEFAULT 1"),
+	},
 ];
 
 fn migrate_0010_budget_payday(conn: &Connection) -> Result<(), String> {

@@ -192,7 +192,7 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 
 		let summary = compute_summary(&incomes, &items);
 		let spending_budget_id = conn.query_row(
-			"SELECT id FROM spending_budgets WHERE payday_id = ?1", [payday_id], |r| r.get(0),
+			"SELECT id FROM spending_budgets WHERE payday_id = ?1 AND (SELECT spending_enabled FROM settings WHERE id = 1)", [payday_id], |r| r.get(0),
 		).optional().map_err(|e| e.to_string())?;
 		Ok(PaydayDetail {
 			spending_budget_id,
@@ -1186,7 +1186,7 @@ pub fn create_destination(db: &Db, input: CreateDestinationInput) -> Result<Dest
 pub fn get_settings(db: &Db) -> Result<Settings, AppError> {
     db.with_conn(|conn| {
         conn.query_row(
-			"SELECT currency, mid_month_salary, month_end_salary, pay_rule FROM settings WHERE id = 1",
+			"SELECT currency, mid_month_salary, month_end_salary, pay_rule, spending_enabled FROM settings WHERE id = 1",
 			[],
 			|r| {
 				let currency: String = r.get(0)?;
@@ -1199,6 +1199,7 @@ pub fn get_settings(db: &Db) -> Result<Settings, AppError> {
 					.map(|pr| pr.normalized())
 					.unwrap_or_default();
 				Ok(Settings {
+					spending_enabled: r.get(4)?,
 					currency,
 					mid_month_salary: mid,
 					month_end_salary: end,
@@ -1234,8 +1235,8 @@ pub fn update_settings(db: &Db, input: UpdateSettingsInput) -> Result<Settings, 
     let rule_json = serde_json::to_string(&rule).map_err(map_err)?;
     db.with_conn(|conn| {
 		conn.execute(
-			"UPDATE settings SET currency = ?1, mid_month_salary = ?2, month_end_salary = ?3, pay_rule = ?4 WHERE id = 1",
-			params![currency, mid, end, rule_json],
+			"UPDATE settings SET currency = ?1, mid_month_salary = ?2, month_end_salary = ?3, pay_rule = ?4, spending_enabled = COALESCE(?5, spending_enabled) WHERE id = 1",
+			params![currency, mid, end, rule_json, input.spending_enabled],
 		)
 		.map_err(|e| e.to_string())?;
 		if pay_rule_changed {

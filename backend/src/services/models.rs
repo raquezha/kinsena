@@ -127,6 +127,7 @@ pub struct PaydayDetail {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
+	pub spending_enabled: bool,
 	pub currency: String,
 	pub mid_month_salary: Option<i64>,
 	pub month_end_salary: Option<i64>,
@@ -247,6 +248,7 @@ pub struct CreateDestinationInput {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSettingsInput {
+	pub spending_enabled: Option<bool>,
 	pub currency: Option<String>,
 	pub mid_month_salary: Option<String>,
 	pub month_end_salary: Option<String>,

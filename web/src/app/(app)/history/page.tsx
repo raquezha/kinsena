@@ -541,7 +541,7 @@ export default function HistoryPage() {
                       {(
                         [
                           { id: "trends", label: "Trends" },
-                          { id: "spending", label: "Spending" },
+                          { id: "spending", label: "Bills" },
                           { id: "income", label: "Income" },
                           { id: "goals", label: "Goals" },
                           { id: "all", label: "All" },

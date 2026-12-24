@@ -43,7 +43,10 @@ export function useLiveSync(
     const es = new EventSource(`/api/v1/sync/events?client=${encodeURIComponent(clientId)}`, {
       withCredentials: true,
     });
-    const handler = () => cbRef.current();
+    const handler = () => {
+      window.dispatchEvent(new Event("kinsena:workspace-changed"));
+      cbRef.current();
+    };
     es.addEventListener("changed", handler);
     es.onopen = () => statusRef.current?.("online");
     es.onerror = () => statusRef.current?.("offline");

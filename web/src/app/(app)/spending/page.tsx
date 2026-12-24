@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Plus, Pencil, Trash2, Wallet } from "lucide-react";
-import { api, formatMoney } from "@/lib/api";
+import { Plus, Pencil, ChevronRight } from "lucide-react";
+import { api, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
-
+import { dashboardClass, dashboardSkeleton, summaryClass } from "@/lib/dashboard";
 import { cents } from "@/lib/spending";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
@@ -34,6 +34,7 @@ function daysRemaining(end: string): number {
 }
 
 export default function SpendingPage() {
+  const [byCategory, setByCategory] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<number | "all" | null>(null);
@@ -93,11 +94,11 @@ export default function SpendingPage() {
   const days = current ? daysRemaining(current.endDate) : 0;
   const hasStarted = current ? current.startDate <= localDate() : false;
   const inputClass = "mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[15px] text-[var(--ink)]";
-  const secondary = "rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
-  const primary = "rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50";
+  const secondary = "min-h-11 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
+  const primary = "min-h-11 rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50";
 
   function addEntry() { setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError(""); }
-  function editEntry(e: Entry) { setEntryId(e.id); setEntry({ kind: e.kind, amount: amountText(e.amount), category: e.category, merchant: e.merchant, paymentMethod: e.paymentMethod, note: e.note, occurredOn: e.occurredOn }); setEntryOpen(true); setBudgetOpen(false); setError(""); }
+  function editEntry(e: Entry) { window.scrollTo(0, 0); setEntryId(e.id); setEntry({ kind: e.kind, amount: amountText(e.amount), category: e.category, merchant: e.merchant, paymentMethod: e.paymentMethod, note: e.note, occurredOn: e.occurredOn }); setEntryOpen(true); setBudgetOpen(false); setError(""); }
   function editBudget(b?: Budget) {
     setBudgetId(b?.id ?? null);
     setBudget(b ? { name: b.name, amount: amountText(b.amount), startDate: b.startDate, endDate: b.endDate } : defaultBudget());
@@ -129,57 +130,74 @@ export default function SpendingPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save budget."); }
     finally { setSaving(false); }
   }
-  async function removeEntry(e: Entry) {
+  async function removeEntry(id: number) {
     if (!window.confirm("Delete this entry?")) return;
     setError("");
-    try { await api.del(`/api/v1/spending/entries/${e.id}`); await load(); }
+    try { await api.del(`/api/v1/spending/entries/${id}`); setEntryOpen(false); await load(); }
     catch { setError("Could not delete entry."); }
   }
   async function removeBudget(b: Budget) {
     if (!window.confirm("Delete this budget? Your spending entries will be kept.")) return;
     setError("");
-    try { await api.del(`/api/v1/spending/budgets/${b.id}`); await load(); }
+    try { await api.del(`/api/v1/spending/budgets/${b.id}`); setBudgetOpen(false); await load(); }
     catch { setError("Could not delete budget."); }
   }
 
+  if (loading) return dashboardSkeleton;
+
   return (
-    <div className="mx-auto max-w-[840px] space-y-5 pb-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-[32px] font-bold tracking-tight">Spending</h1><p className="text-sm text-[var(--ink-muted)]">Track what you spend between paydays.</p></div>
-        <button className={primary} onClick={addEntry}><Plus className="mr-1 inline h-4 w-4" /> Add expense</button>
+    <div className={dashboardClass}>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="font-display text-[22px] font-bold tracking-tight">Spending</h1>
+        <button className={primary} onClick={addEntry}>
+          <Plus className="mr-1 inline size-4" />Add expense
+        </button>
       </div>
       {error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{error}</p>}
-      {loading ? <p className="text-sm text-[var(--ink-muted)]">Loading spending…</p> : <>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[180px] flex-1 text-sm font-medium">Period
-            <select className={inputClass} value={selected ?? "all"} onChange={e => setSelected(e.target.value === "all" ? "all" : Number(e.target.value))}>
-              {budgets.map(b => <option key={b.id} value={b.id}>{b.name} · {b.startDate} – {b.endDate}</option>)}
-              <option value="all">All entries</option>
-            </select>
-          </label>
-          <button className={secondary} onClick={() => editBudget()}>+ Budget</button>
-        </div>
+      <div className="flex items-center gap-2">
+        {budgets.length > 0 && (
+          <select aria-label="Period" className="surface-card h-11 min-w-0 flex-1 rounded-full px-3 text-sm font-semibold max-[380px]:text-[13px]"
+            value={selected ?? "all"} onChange={e => setSelected(e.target.value === "all" ? "all" : Number(e.target.value))}>
+            {budgets.map(b => (
+              <option key={b.id} value={b.id}>{formatShortDate(b.startDate)} – {formatShortDate(b.endDate)}{b.endDate.slice(0,4) !== localDate().slice(0,4) ? " " + b.endDate.slice(0,4) : ""}</option>
+            ))}
+            <option value="all">All entries</option>
+          </select>
+        )}
+        <button className={secondary} onClick={() => editBudget()} aria-label="Create budget">
+          <Plus className="inline size-4" /><span className={budgets.length ? "max-[380px]:sr-only" : ""}> Budget</span>
+        </button>
+      </div>
 
-        {current ? <section className="surface-card space-y-4 p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><p className="text-xs text-[var(--ink-muted)]">{current.startDate} – {current.endDate}</p><p className="mt-1 text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">{remaining < 0 ? "Over budget" : "Remaining budget"}</p>
-              <p className="tabular mt-1 text-3xl font-bold tracking-tight">{formatMoney(Math.abs(remaining), currency)}</p>
-              <p className="mt-1 text-sm text-[var(--ink-muted)]">{formatMoney(current.netSpent, currency)} spent of {formatMoney(current.amount, currency)}</p>
-            </div>
-            <div className="flex gap-2"><button className={secondary} onClick={() => editBudget(current)}>Edit</button><button className={secondary} onClick={() => void removeBudget(current)}>Delete</button></div>
+      {current && !budgetOpen && !entryOpen && (
+        <section className={summaryClass}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+              {remaining < 0 ? "Over budget" : "Budget left"}
+            </h2>
+            <button aria-label="Edit budget" className="-my-3 flex min-h-11 min-w-11 items-center justify-end gap-1 text-xs text-[var(--ink-muted)]" onClick={() => editBudget(current)}>
+              <span className="max-w-[38vw] truncate sm:max-w-60">{current.name}</span><Pencil className="size-3.5" />
+            </button>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]"><div className="h-full rounded-full bg-[var(--brand-mint)]" style={{ width: `${current.amount ? Math.min(100, Math.max(0, current.netSpent / current.amount * 100)) : 0}%` }} /></div>
-          <p className="text-sm text-[var(--ink-muted)]">{!hasStarted ? "This budget has not started yet." : days ? `${formatMoney(Math.floor(Math.max(0, remaining) / days), currency)} per day · ${days} days left including today` : "This budget period has ended."}</p>
-          {current.paydayTitle && (
-            <p className="rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 text-sm">
-              <strong>From {current.paydayTitle}</strong> · Paying a reserved bill leaves this budget unchanged.
-            </p>
-          )}
-          <p className="text-xs text-[var(--ink-muted)]">Based on entries dated in this period. This is a budget, not an account balance.</p>
-        </section> : <section className="surface-card flex flex-wrap items-center justify-between gap-4 p-5"><div><h2 className="font-semibold">Plan a spending period</h2><p className="text-sm text-[var(--ink-muted)]">Set an optional budget or start logging expenses.</p></div><button className={secondary} onClick={() => editBudget()}>Create budget</button></section>}
+          <p className="font-display tabular mt-1 break-words text-[clamp(26px,9vw,44px)] leading-tight font-bold tracking-tight">{formatMoney(Math.abs(remaining), currency)}</p>
+          <p className="tabular mt-1 text-xs text-[var(--ink-muted)]">{formatMoney(current.netSpent, currency)} spent of {formatMoney(current.amount, currency)}</p>
+          <div className="my-4 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+            <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${current.amount ? Math.min(100, Math.max(0, current.netSpent / current.amount * 100)) : 0}%` }} />
+          </div>
+          <div className="flex flex-wrap justify-between gap-1 text-sm">
+            {!hasStarted ? "Upcoming" : days === 0 ? "Ended" : <>
+              <strong className="tabular">{formatMoney(Math.floor(Math.max(0, remaining) / days), currency)} / day</strong>
+              <span className="text-[var(--ink-muted)]">{days} {days === 1 ? "day" : "days"} left</span>
+            </>}
+          </div>
+        </section>
+      )}
 
         {budgetOpen && <form onSubmit={saveBudget} className="surface-card space-y-3 p-5">
           <h2 className="text-lg font-semibold">{budgetId === null ? "Create budget" : "Edit budget"}</h2>
+          {current && current.id === budgetId && current.paydayTitle && (
+            <p className="text-xs text-[var(--ink-muted)]">From {current.paydayTitle}</p>
+          )}
           <label className="block text-sm">Name<input required maxLength={80} className={inputClass} value={budget.name} onChange={e => setBudget({ ...budget, name: e.target.value })} /></label>
           <label className="block text-sm">Budget amount<input required inputMode="decimal" className={inputClass} placeholder="12000.00" value={budget.amount} onChange={e => setBudget({ ...budget, amount: e.target.value })} /></label>
           <div className="grid grid-cols-2 gap-3">
@@ -187,6 +205,7 @@ export default function SpendingPage() {
             <label className="block min-w-0 text-sm">End<input required type="date" className={inputClass} value={budget.endDate} onChange={e => setBudget({ ...budget, endDate: e.target.value })} /></label>
           </div>
           <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save budget"}</button><button type="button" className={secondary} onClick={() => setBudgetOpen(false)}>Cancel</button></div>
+          {current && current.id === budgetId && <button type="button" className="min-h-11 text-sm font-semibold text-[var(--danger)]" disabled={saving} onClick={() => void removeBudget(current)}>Delete budget</button>}
         </form>}
 
         {entryOpen && <form onSubmit={saveEntry} className="surface-card space-y-3 p-5">
@@ -202,26 +221,53 @@ export default function SpendingPage() {
             <label className="block text-sm">Payment method<input maxLength={100} className={inputClass} value={entry.paymentMethod} onChange={e => setEntry({ ...entry, paymentMethod: e.target.value })} /></label>
             <label className="block text-sm">Note<input maxLength={500} className={inputClass} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} /></label>
           </div></details>
-          <p className="text-xs text-[var(--ink-muted)]">Refunds reduce spending for the date you enter.</p>
           <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save entry"}</button><button type="button" className={secondary} onClick={() => setEntryOpen(false)}>Cancel</button></div>
+          {entryId !== null && (
+            <button type="button" disabled={saving} className="min-h-11 text-sm font-semibold text-[var(--danger)]"
+              onClick={() => void removeEntry(entryId)}>Delete entry</button>
+          )}
         </form>}
 
-        {visible.length > 0 && <section className="surface-card space-y-3 p-5">
-          <h2 className="font-semibold">By category</h2>
-          {categoriesTotal.map(([name, total]) => <div key={name} className="flex justify-between gap-3 text-sm"><span>{name}</span><span className="tabular font-semibold">{formatMoney(total, currency)}</span></div>)}
-        </section>}
-        <section className="surface-card p-5">
-          <div className="mb-2 flex items-center gap-2"><Wallet className="h-4 w-4" /><h2 className="font-semibold">Entries</h2></div>
-          {visible.length === 0 ? <p className="py-4 text-sm text-[var(--ink-muted)]">No entries in this view yet.</p> : <ul>
-            {visible.map(e => <li key={e.id} className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] py-3">
-              <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{e.merchant || e.category}</p><p className="text-xs text-[var(--ink-muted)]">{e.category} · {e.occurredOn}{e.paymentMethod ? ` · ${e.paymentMethod}` : ""}{e.kind === "REFUND" ? " · Refund" : ""}</p>{e.note && <p className="break-words text-xs text-[var(--ink-muted)]">{e.note}</p>}</div>
-              <span className="tabular text-sm font-semibold">{e.kind === "REFUND" ? "+" : "−"}{formatMoney(e.amount, currency)}</span>
-              <button aria-label={`Edit ${e.merchant || e.category}`} className="rounded-full p-2" onClick={() => editEntry(e)}><Pencil className="h-4 w-4" /></button>
-              <button aria-label={`Delete ${e.merchant || e.category}`} className="rounded-full p-2 text-[var(--danger)]" onClick={() => void removeEntry(e)}><Trash2 className="h-4 w-4" /></button>
-            </li>)}
+      <section className="space-y-2">
+        <div className="flex items-center gap-1" role="group" aria-label="View">
+          {["Entries", "Categories"].map((label, index) => (
+            <button key={label} aria-pressed={byCategory === (index === 1)}
+              className="min-h-11 rounded-full px-4 text-sm font-semibold text-[var(--ink-muted)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)]"
+              onClick={() => setByCategory(index === 1)}>{label}</button>
+          ))}
+        </div>
+        <div className="surface-card px-4 sm:px-5">
+          {visible.length === 0 ? <p className="py-5 text-sm text-[var(--ink-muted)]">No entries yet</p> : byCategory ? (
+            <dl className="divide-y divide-[var(--line)]">
+              {categoriesTotal.map(([name, total]) => (
+                <div key={name} className="flex justify-between gap-3 py-4 text-sm">
+                  <dt className="break-all">{name}</dt><dd className="tabular font-semibold">{formatMoney(total, currency)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <ul className="divide-y divide-[var(--line)]">
+            {visible.map(e => (
+              <li key={e.id}>
+                <button type="button" onClick={() => editEntry(e)}
+                  className="flex min-h-16 w-full items-center gap-3 py-3 text-left">
+                  <span className="sr-only">Edit </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    <span className="block text-[15px] font-semibold">{e.merchant || e.category}</span>
+                    <span className="block text-xs text-[var(--ink-muted)]">
+                      {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
+                    </span>
+                    {e.note && <span className="block text-xs text-[var(--ink-muted)]">{e.note}</span>}
+                  </span>
+                  <span className="tabular text-[15px] font-semibold">
+                    {e.kind === "REFUND" ? "+" : "−"}{formatMoney(e.amount, currency)}
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />
+                </button>
+              </li>
+            ))}
           </ul>}
-        </section>
-      </>}
+        </div>
+      </section>
     </div>
   );
 }

@@ -313,6 +313,22 @@ async fn a_payday_seeds_one_independent_budget_without_booking_a_payment() {
 	assert_eq!(status, StatusCode::CREATED);
 	let (_, detail) = call(&app, "GET", &path, auth, None).await;
 	assert_eq!(detail["spendingBudgetId"], saved["id"]);
+
+	let settings = "/api/v1/settings";
+	let (_, off) = call(&app, "PATCH", settings, auth, Some(json!({"spendingEnabled":false}))).await;
+	assert_eq!(off["spendingEnabled"], false);
+	call(&app, "PATCH", settings, auth, Some(json!({"currency":"PHP"}))).await;
+	for path in [budgets, entries] {
+		assert_eq!(call(&app, "GET", path, auth, None).await.0, StatusCode::FORBIDDEN);
+	}
+	assert_eq!(create(budget.clone()).await.0, StatusCode::FORBIDDEN);
+	assert_eq!(call(&app, "DELETE", &format!("{budgets}/{}", saved["id"]), auth, None).await.0, StatusCode::FORBIDDEN);
+	let (status, hidden) = call(&app, "GET", &path, auth, None).await;
+	assert_eq!(status, StatusCode::OK);
+	assert!(hidden["spendingBudgetId"].is_null());
+	call(&app, "PATCH", settings, auth, Some(json!({"spendingEnabled":true}))).await;
+	let (_, restored) = call(&app, "GET", &path, auth, None).await;
+	assert_eq!(restored["spendingBudgetId"], saved["id"]);
 	assert_eq!(detail["summary"]["moneyIn"], 2500000);
 	budget["startDate"] = json!("2026-08-01");
 	budget["endDate"] = json!("2026-08-15");
