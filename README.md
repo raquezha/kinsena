@@ -155,3 +155,16 @@ In a static export, Settings → Updates compares the open app with the server's
 For the owner, Check for updates also queries GitHub's public latest release
 API without credentials or a referrer. Server installation stays with the host
 administrator. A failed check leaves the current app running.
+
+### Offline recovery
+
+Use a trusted snapshot from deploy/backup.sh and keep its matching
+`.db.workspaces` directory beside it. Pause writes during a planned backup
+because SQLite snapshots are consistent per database, taken in sequence.
+Run `python3 deploy/restore.py backups/kinsena-TIMESTAMP.db recovered` with a
+new destination. This requires the multi-user schema. It checks database
+integrity and foreign keys, restores initialized private workspaces and
+discards sessions. Demo sessions are temporary. Keep the owner passphrase
+file separately. Test the matching server version against the recovered
+directory offline before switching. Stop the server and retain the previous
+data directory and binary together for rollback. Never mix snapshots.
