@@ -147,3 +147,11 @@ I build Android apps for a living and wrote Kinsena as a personal, AI assisted p
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Checking for updates
+
+In a static export, Settings → Updates compares the open app with the server's
+`/build.json`. Reloading requires confirmation and discards unsaved edits.
+For the owner, Check for updates also queries GitHub's public latest release
+API without credentials or a referrer. Server installation stays with the host
+administrator. A failed check leaves the current app running.

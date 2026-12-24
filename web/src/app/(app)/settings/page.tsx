@@ -1,5 +1,6 @@
 "use client";
 
+import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
@@ -57,6 +58,11 @@ export default function SettingsPage() {
   const tobyOn = useTobyEnabled();
   const [tab, setTab] = useState<SettingsTab>(readInitialTab);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [owner, setOwner] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [webChanged, setWebChanged] = useState<boolean | null>();
+  const [release, setRelease] = useState<Awaited<ReturnType<typeof serverUpdate>>>();
+  const [checkedAt, setCheckedAt] = useState("");
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
@@ -111,7 +117,9 @@ export default function SettingsPage() {
       api.get<Holiday[]>("/api/v1/holidays"),
       api.get<Destination[]>("/api/v1/destinations"),
       api.get<{ version?: string }>("/api/v1/health").catch(() => null),
-    ]).then(([s, h, d, health]) => {
+      api.get<{ role: string }>("/api/v1/auth/session").catch(() => null),
+    ]).then(([s, h, d, health, session]) => {
+      if (alive) setOwner(session?.role === "owner");
       if (!alive) return;
       setSettings(s);
       setHolidays(h);
@@ -122,6 +130,19 @@ export default function SettingsPage() {
       alive = false;
     };
   }, []);
+
+  async function checkUpdates() {
+    setChecking(true);
+    const [changed, latest] = await Promise.all([
+      webUpdate().catch(() => null),
+      owner ? serverUpdate().catch(() => null) : undefined,
+    ]);
+    setWebChanged(changed);
+    setRelease(latest);
+    if (latest) setAppVersion(latest.installed);
+    setCheckedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    setChecking(false);
+  }
 
   async function saveDestination(id: number) {
     if (!editDestName.trim()) return;
@@ -812,6 +833,38 @@ export default function SettingsPage() {
         </div>
       </ResponsiveSheet>
 
+      <section aria-label="Updates" className="surface-card space-y-3 p-5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Updates</h2>
+            <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
+          </div>
+          <button type="button" disabled={checking} onClick={checkUpdates}
+            className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
+            {checking ? "Checking…" : "Check for updates"}
+          </button>
+        </div>
+        <div role="status" className="space-y-2 text-sm">
+          {webChanged === true && (
+            <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-[var(--bg-canvas)]"
+              onClick={() => { if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) window.location.reload(); }}>
+              Reload updated app
+            </button>
+          )}
+          {webChanged === false && <p>Web app is current</p>}
+          {webChanged === null && <p>Web check unavailable</p>}
+          {owner && release === null && <p>Release check unavailable</p>}
+          {owner && release && (release.order > 0 ? (
+            <a className="block underline" href={releases + "/tag/" + release.tag} target="_blank" rel="noreferrer">
+              Server {release.tag} available · Release notes
+            </a>
+          ) : <p>{release.order === 0 ? "Server is current" : "Server is ahead of the latest release"}</p>)}
+        </div>
+        <p className="text-xs text-[var(--ink-muted)]">
+          {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
+        </p>
+      </section>
+
       <UserManagement />
 
       {/* Always-visible session footer */}
@@ -825,12 +878,6 @@ export default function SettingsPage() {
           Log out
         </button>
       </div>
-
-      {appVersion && (
-        <p className="tabular pb-2 text-center text-[12px] text-[var(--ink-muted)]">
-          Kinsena v{appVersion}
-        </p>
-      )}
 
       {toast && (
         <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-semibold text-[var(--bg-canvas)] shadow-[var(--shadow-popover)] md:bottom-6">

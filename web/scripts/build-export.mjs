@@ -19,6 +19,7 @@ function moveDir(src, dest) {
   }
 }
 
+const build = crypto.randomUUID();
 const hadApi = fs.existsSync(apiDir);
 if (hadApi) {
   fs.rmSync(stashDir, { recursive: true, force: true });
@@ -29,8 +30,9 @@ try {
   execSync("next build", {
     cwd: root,
     stdio: "inherit",
-    env: { ...process.env, KINSENA_EXPORT: "1" },
+    env: { ...process.env, KINSENA_EXPORT: "1", NEXT_PUBLIC_KINSENA_BUILD: build },
   });
+  fs.writeFileSync(path.join(root, "out", "build.json"), JSON.stringify({ build }));
 } finally {
   if (hadApi && fs.existsSync(stashDir)) {
     fs.rmSync(apiDir, { recursive: true, force: true });
