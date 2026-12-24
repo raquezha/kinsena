@@ -1886,9 +1886,10 @@ export function DivergingVarianceChart({
                 key={it.payday.id}
                 type="button"
                 onMouseEnter={() => setActiveId(it.payday.id)}
+                onFocus={() => setActiveId(it.payday.id)}
                 onClick={() => setActiveId(it.payday.id)}
                 aria-label={`${it.label}: ${isPos ? "+" : "-"}${formatMoney(Math.abs(it.delta), currency)} vs expected`}
-                className="group relative flex min-w-0 flex-1 flex-col items-center focus:outline-none"
+                className="group relative flex min-w-0 flex-1 flex-col items-center rounded-[8px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <div className="flex w-full flex-1 items-end justify-center pb-0.5">
                   {isPos && it.delta !== 0 && (

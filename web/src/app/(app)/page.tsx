@@ -586,7 +586,7 @@ export default function ActivePage() {
                   )}
                   <span className="text-[38px] sm:text-[44px]">{freeParts.whole}</span>
                   {freeParts.cents && (
-                    <span className="text-[19px] font-semibold text-[var(--ink-muted)] opacity-55 sm:text-[22px]">
+                    <span className="text-[19px] font-semibold text-[var(--ink-muted)] sm:text-[22px]">
                       {freeParts.cents}
                     </span>
                   )}
@@ -872,7 +872,7 @@ export default function ActivePage() {
                         {visibleDone.length}
                       </span>
                     </h2>
-                    <div className="surface-card divide-y divide-[var(--line)] overflow-hidden opacity-85">
+                    <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                       {visibleDone.map((item) => {
                         const dName = item.destinationId ? destMap.get(item.destinationId) : undefined;
                         const brand =
@@ -933,7 +933,7 @@ export default function ActivePage() {
               type="button"
               onClick={() => void deleteItem(editingItem)}
               disabled={busy}
-              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--danger-soft)] text-[13px] font-semibold text-[var(--danger)]"
+              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--danger-soft)] text-[13px] font-semibold text-[#b91c1c] dark:text-[var(--danger)]"
             >
               <Trash2 className="h-4 w-4" />
               Remove item
@@ -950,7 +950,7 @@ export default function ActivePage() {
               className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)]"
             >
               <span>Route full ({masked(editingItem.fullAmount)})</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </span>
             </button>
@@ -1013,11 +1013,15 @@ export default function ActivePage() {
                 void decide(editingItem, "CUSTOM", customAmount);
               }}
             >
-              <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <label
+                htmlFor="custom-amount-input"
+                className="block text-[13px] font-medium text-[var(--ink-secondary)]"
+              >
                 Custom amount
               </label>
               <div className="flex gap-2">
                 <input
+                  id="custom-amount-input"
                   inputMode="decimal"
                   value={customAmount}
                   onChange={(e) => setCustomAmount(e.target.value)}
@@ -1026,7 +1030,7 @@ export default function ActivePage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-11 rounded-full bg-[var(--pastel-mint)] px-5 text-[13px] font-semibold text-[#11221b]"
+                  className="h-11 rounded-full bg-[var(--pastel-mint)] px-5 text-[13px] font-semibold text-[var(--pastel-mint-ink)]"
                 >
                   Apply
                 </button>
@@ -1185,7 +1189,7 @@ export default function ActivePage() {
             className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)]"
           >
             <span>Save item</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </span>
           </button>
@@ -1245,7 +1249,7 @@ export default function ActivePage() {
             className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)]"
           >
             <span>Add money in</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </span>
           </button>
@@ -1323,7 +1327,7 @@ export default function ActivePage() {
             className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
           >
             <span>Confirm and finish</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
               <Check className="h-4 w-4" strokeWidth={2.5} />
             </span>
           </button>
@@ -1415,7 +1419,7 @@ export default function ActivePage() {
             className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
           >
             <span>Create payday</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </span>
           </button>
@@ -1621,7 +1625,7 @@ function ItemRow({
           <p
             className={cn(
               "truncate text-[15px] font-semibold leading-snug text-[var(--ink)]",
-              item.isDone && "line-through opacity-55",
+              item.isDone && "text-[var(--ink-muted)] line-through",
             )}
           >
             {item.name}

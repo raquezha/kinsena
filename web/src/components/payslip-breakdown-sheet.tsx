@@ -57,6 +57,22 @@ export function PayslipBreakdownSheet({
   const [nextId, setNextId] = useState(initialLines.length + 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Reset the draft whenever a different slip is opened (replaces remounting
+  // via key, which skipped the sheet close and dropped focus to <body>).
+  const incomeKey = income?.id ?? null;
+  const [loadedIncomeKey, setLoadedIncomeKey] = useState(incomeKey);
+  if (incomeKey !== loadedIncomeKey) {
+    setLoadedIncomeKey(incomeKey);
+    if (income) {
+      setDraftLines(initialLines);
+      setPayDate(income.receivedAt ?? "");
+      setSyncNet(false);
+      setNextId(initialLines.length + 1);
+      setBusy(false);
+      setError(null);
+    }
+  }
   const pendingFocusRef = useRef<{ id: number; field: "label" | "amount" } | null>(null);
   const labelRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const amountRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -320,7 +336,7 @@ export function PayslipBreakdownSheet({
           className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
         >
           <span>{busy ? "Saving..." : "Save breakdown"}</span>
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
             <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
           </span>
         </button>

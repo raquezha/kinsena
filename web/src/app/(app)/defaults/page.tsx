@@ -527,6 +527,7 @@ export default function DefaultsPage() {
             </div>
             {destinations.length > 0 && !addingDest && (
               <Select
+                aria-label="Destination"
                 value={destId}
                 onChange={(e) => setDestId(e.target.value)}
                 className="text-[15px]"
@@ -558,6 +559,7 @@ export default function DefaultsPage() {
                 <div className="flex items-center gap-2">
                   <div className="flex-1">
                     <Select
+                      aria-label="Destination kind"
                       value={newDestKind}
                       onChange={(e) => setNewDestKind(e.target.value as "ACCOUNT" | "BILLER")}
                       className="h-10 text-[13px]"

@@ -9,7 +9,7 @@
   --bg-hover: #e5e9de;
   --ink: #11221b;
   --ink-secondary: #3e5248;
-  --ink-muted: #66786f;
+  --ink-muted: #5b6c64;
   --line: rgba(17, 34, 27, 0.08);
   --line-strong: rgba(17, 34, 27, 0.16);
   --accent: #11221b;
@@ -233,6 +233,14 @@
   color: var(--pastel-mint-ink);
   border-radius: var(--radius-card);
   box-shadow: inset 0 0 0 1px rgba(17, 34, 27, 0.06);
+}
+
+/* Dark palettes with lighter subtle surfaces: lift muted ink to keep >= 4.5:1 */
+.dark[data-palette="nord"],
+.dark[data-palette="gruvbox"],
+.dark[data-palette="dracula"],
+.dark[data-palette="catppuccin"] {
+  --ink-muted: #a6b2ab;
 }
 
 .dark .hero-forest {

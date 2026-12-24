@@ -407,6 +407,7 @@ export default function SettingsPage() {
                 </p>
               </div>
               <Select
+                aria-label="Currency"
                 value={settings?.currency ?? "PHP"}
                 onChange={(e) => void changeCurrency(e.target.value)}
                 wrapperClassName="w-28 shrink-0"
@@ -665,6 +666,7 @@ export default function SettingsPage() {
                   className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none sm:flex-1"
                 />
                 <Select
+                  aria-label="Destination kind"
                   value={destKind}
                   onChange={(e) => setDestKind(e.target.value as "ACCOUNT" | "BILLER")}
                   wrapperClassName="w-full sm:w-36"
@@ -737,7 +739,7 @@ export default function SettingsPage() {
                           type="button"
                           aria-label="Save destination"
                           onClick={() => void saveDestination(d.id)}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]"
                         >
                           <Check className="h-4 w-4" />
                         </button>

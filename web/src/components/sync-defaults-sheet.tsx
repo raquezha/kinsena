@@ -273,7 +273,7 @@ export function SyncDefaultsButton({
               className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-60"
             >
               <span>{applying ? "Applying..." : `Apply ${rows.length} change${rows.length === 1 ? "" : "s"}`}</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[#11221b]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </span>
             </button>

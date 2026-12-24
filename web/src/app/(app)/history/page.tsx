@@ -879,7 +879,7 @@ export default function HistoryPage() {
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-[16px] bg-[var(--pastel-mint)] px-4 py-3 text-[var(--pastel-mint-ink)]">
-                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                <p className="text-[11px] font-semibold uppercase tracking-wide">
                   Money in
                 </p>
                 <p className="tabular mt-0.5 text-[18px] font-bold">
@@ -1025,7 +1025,6 @@ export default function HistoryPage() {
       />
 
       <PayslipBreakdownSheet
-        key={editingIncome?.id ?? "none"}
         income={editingIncome}
         paydayId={selected?.id ?? null}
         currency={currency}

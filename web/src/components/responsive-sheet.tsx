@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Drawer } from "vaul";
 
 interface ResponsiveSheetProps {
@@ -14,6 +14,21 @@ interface ResponsiveSheetProps {
   footer?: ReactNode;
 }
 
+// Last element that received focus anywhere in the app. Used as a fallback
+// opener when a sheet opens after focus already fell back to <body>.
+let lastFocusedElement: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target !== document.body) {
+        lastFocusedElement = target;
+      }
+    },
+    true,
+  );
+}
 function useViewportMode(): "mobile" | "tablet" | "desktop" {
   const [mode, setMode] = useState<"mobile" | "tablet" | "desktop">("mobile");
 
@@ -46,6 +61,36 @@ export function ResponsiveSheet({
   footer,
 }: ResponsiveSheetProps) {
   const mode = useViewportMode();
+  // Sheets are opened from state (no Dialog.Trigger), so remember the opener
+  // ourselves and hand focus back to it when the sheet closes. Some sheets are
+  // keyed and mount already open (or unmount on close), so capture the opener
+  // during the render that opens the sheet, before focus moves into it.
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const [wasOpen, setWasOpen] = useState(false);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && typeof document !== "undefined") {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body) {
+        setOpener(active);
+      } else {
+        // Focus may already have dropped to <body> (e.g. the sheet underneath
+        // was hidden); fall back to the last element that had focus.
+        const last = lastFocusedElement;
+        if (last?.isConnected) setOpener(last);
+      }
+    }
+  }
+
+  const restoreFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    if (!opener || !opener.isConnected) return;
+    // Let a sheet underneath (stacked sheets) become visible again first.
+    requestAnimationFrame(() => {
+      if (opener.isConnected) opener.focus({ preventScroll: true });
+    });
+  }, [opener]);
 
   if (mode === "desktop" || mode === "tablet") {
     const contentClass =
@@ -56,7 +101,7 @@ export function ResponsiveSheet({
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]" />
-          <Dialog.Content className={contentClass}>
+          <Dialog.Content className={contentClass} onCloseAutoFocus={restoreFocus}>
             <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 pt-5 pb-4">
               <div className="min-w-0">
                 <Dialog.Title className="text-[17px] font-semibold text-[var(--ink)]">
@@ -75,7 +120,7 @@ export function ResponsiveSheet({
                 <X className="h-4 w-4" strokeWidth={2} />
               </Dialog.Close>
             </div>
-            <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5">{children}</div>
             {footer && (
               <div className="border-t border-[var(--line)] bg-[var(--bg-surface)] px-6 py-4">
                 {footer}
@@ -91,7 +136,7 @@ export function ResponsiveSheet({
     <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
-        <Drawer.Content className="surface-popover fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-b-none rounded-t-[24px] outline-none">
+        <Drawer.Content onCloseAutoFocus={restoreFocus} className="surface-popover fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-b-none rounded-t-[24px] outline-none">
           <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-[var(--line-strong)]" />
           <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 pt-3 pb-3.5">
             <div className="min-w-0">
@@ -111,7 +156,7 @@ export function ResponsiveSheet({
               <X className="h-4 w-4" strokeWidth={2} />
             </Drawer.Close>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
           {footer && (
             <div className="border-t border-[var(--line)] bg-[var(--bg-surface)] px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
               {footer}
