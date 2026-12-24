@@ -897,3 +897,70 @@ async fn per_payday_installment_steps_on_both_paydays_and_skips_split() {
         17
     );
 }
+
+#[tokio::test]
+async fn retries_do_not_repeat_installments_or_override_an_undo() {
+    let (_dir, app, token) = setup_authed_app().await;
+    let auth = Some(token.as_str());
+    let (status, _) = json_req(
+        &app, "POST", "/api/v1/defaults", auth,
+        Some(r#"{"name":"Phone","defaultAmount":"1000","fundFrom":"BEFORE_DUE","installmentCount":3}"#),
+    ).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, payday) = json_req(
+        &app,
+        "POST",
+        "/api/v1/paydays",
+        auth,
+        Some(r#"{"title":"Dec 15","cadence":"MID_MONTH","scheduledDate":"2026-12-15"}"#),
+    )
+    .await;
+    let path = format!("/api/v1/paydays/{}", payday["id"]);
+    let (_, detail) = json_req(&app, "POST", &format!("{path}/sync-defaults"), auth, None).await;
+    let item = &detail["items"][0];
+    let done = format!("/api/v1/items/{}/done", item["id"]);
+    let confirm = r#"{"isDone":true,"expectedRevision":0}"#;
+    let undo = r#"{"isDone":false,"expectedRevision":1}"#;
+    assert_eq!(item["revision"], 0);
+    for (body, expected, revision) in [
+        (confirm, true, 1),
+        (confirm, true, 1),
+        (undo, false, 2),
+        (undo, false, 2),
+    ] {
+        let (status, current) = json_req(&app, "PUT", &done, auth, Some(body)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(current["isDone"], expected);
+        assert_eq!(current["revision"], revision);
+        assert_eq!(current["decision"], "FULL");
+        let (_, defaults) = json_req(&app, "GET", "/api/v1/defaults", auth, None).await;
+        assert_eq!(defaults[0]["installmentsCompleted"], i32::from(expected));
+    }
+
+    let (status, _) = json_req(&app, "PUT", &done, auth, Some(confirm)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, detail) = json_req(&app, "GET", &path, auth, None).await;
+    assert_eq!(detail["summary"]["routed"], 0);
+    let (_, activity) = json_req(&app, "GET", "/api/v1/activity", auth, None).await;
+    let events = activity.as_array().unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| e["action"] == "toggle done")
+            .count(),
+        2
+    );
+    assert_eq!(events.iter().filter(|e| e["action"] == "decide").count(), 1);
+
+    let fresh = r#"{"isDone":true,"expectedRevision":2}"#;
+    let (status, paid) = json_req(&app, "PUT", &done, auth, Some(fresh)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(paid["revision"], 3);
+    assert_eq!(paid["isDone"], true);
+    let (status, _) = json_req(&app, "PUT", &done, auth, Some(undo)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = json_req(&app, "POST", &format!("{path}/finish"), auth, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = json_req(&app, "PUT", &done, auth, Some(fresh)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

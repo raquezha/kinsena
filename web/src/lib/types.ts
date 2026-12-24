@@ -96,6 +96,7 @@ export interface RouteItem {
   decisionReason: string | null;
   dueDate: string | null;
   isDone: boolean;
+  revision: number;
   sortOrder: number;
   templateId: number | null;
   icon: string | null;

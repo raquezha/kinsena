@@ -1,9 +1,9 @@
 use crate::auth::AuthSession;
 use crate::error::AppError;
 use crate::services;
-use crate::services::models::{DecideItemInput, RouteItem, UpdateRouteItemInput};
+use crate::services::models::{DecideItemInput, RouteItem, SetDoneInput, UpdateRouteItemInput};
 use crate::state::AppState;
-use axum::extract::{Path};
+use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::Json;
 use utoipa_axum::router::OpenApiRouter;
@@ -26,6 +26,27 @@ pub async fn decide_item(
 	Ok(Json(services::decide_route_item(&auth.db, id, input)?))
 }
 
+#[utoipa::path(
+	put,
+	path = "/items/{id}/done",
+	tag = "items",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Route item ID")),
+	request_body = SetDoneInput,
+	responses(
+		(status = 200, description = "Current item, including a repeated confirmation", body = RouteItem),
+		(status = 409, description = "Item changed. Refresh before confirming again.")
+	)
+)]
+pub async fn set_done(
+	auth: AuthSession,
+	Path(id): Path<i64>,
+	Json(input): Json<SetDoneInput>,
+) -> Result<Json<RouteItem>, AppError> {
+	Ok(Json(services::set_item_done(&auth.db, id, input)?))
+}
+
+/// Legacy toggle for existing clients. Use PUT /items/{id}/done for retry safety.
 #[utoipa::path(
 	post,
 	path = "/items/{id}/toggle-done",
@@ -77,6 +98,7 @@ pub async fn delete_item(
 pub fn router() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(decide_item))
+		.routes(routes!(set_done))
 		.routes(routes!(toggle_done))
 		.routes(routes!(update_item, delete_item))
 }

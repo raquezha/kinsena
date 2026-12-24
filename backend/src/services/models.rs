@@ -96,6 +96,7 @@ pub struct RouteItem {
 	pub decision_reason: Option<String>,
 	pub due_date: Option<String>,
 	pub is_done: bool,
+	pub revision: i64,
 	pub sort_order: i64,
 	pub template_id: Option<i64>,
 	pub icon: Option<String>,
@@ -193,6 +194,13 @@ pub struct CreateRouteItemInput {
 	pub destination_id: Option<i64>,
 	pub due_date: Option<String>,
 	pub icon: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetDoneInput {
+	pub is_done: bool,
+	pub expected_revision: i64,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

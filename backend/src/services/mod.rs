@@ -60,6 +60,11 @@ fn ensure_payday_is_open(conn: &Connection, payday_id: i64) -> Result<(), String
 	}
 }
 
+const ITEM_BY_ID: &str = "SELECT id, payday_id, destination_id, name, full_amount,
+    full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason,
+    due_date, is_done, sort_order, template_id, icon, revision
+    FROM route_items WHERE id = ?1";
+
 fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
     Ok(RouteItem {
         id: row.get(0)?,
@@ -77,6 +82,7 @@ fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
         sort_order: row.get(12)?,
         template_id: row.get(13)?,
         icon: row.get(14)?,
+        revision: row.get(15)?,
     })
 }
 
@@ -172,7 +178,7 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 
 		let mut item_stmt = conn
 			.prepare(
-				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon
+				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon, revision
 				 FROM route_items
 				 WHERE payday_id = ?1
 				 ORDER BY CASE WHEN decision = 'SKIPPED' THEN 2 WHEN is_done = 1 THEN 1 ELSE 0 END ASC, sort_order ASC, id ASC",
@@ -499,11 +505,7 @@ pub fn add_route_item(
 		})?;
 
     db.with_conn(|conn| {
-		conn.query_row(
-			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-			[id],
-			row_to_item,
-		)
+		conn.query_row(ITEM_BY_ID, [id], row_to_item)
 		.map_err(|e| e.to_string())
 	})
 	.map_err(map_err)
@@ -536,11 +538,7 @@ pub fn decide_route_item(
     db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let item = tx
-			.query_row(
-				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-				[item_id],
-				row_to_item,
-			)
+			.query_row(ITEM_BY_ID, [item_id], row_to_item)
 			.optional()
 			.map_err(|e| e.to_string())?
 			.ok_or_else(|| "NOT_FOUND".to_string())?;
@@ -665,25 +663,27 @@ pub fn decide_route_item(
 	})?;
 
     db.with_conn(|conn| {
-		conn.query_row(
-			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-			[item_id],
-			row_to_item,
-		)
+		conn.query_row(ITEM_BY_ID, [item_id], row_to_item)
 		.map_err(|e| e.to_string())
 	})
 	.map_err(map_err)
 }
 
 pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
+    change_item_done(db, item_id, None)
+}
+
+pub fn set_item_done(db: &Db, item_id: i64, input: SetDoneInput) -> Result<RouteItem, AppError> {
+    change_item_done(db, item_id, Some(input))
+}
+
+fn change_item_done(db: &Db, item_id: i64, input: Option<SetDoneInput>) -> Result<RouteItem, AppError> {
     db.with_conn(|conn| {
-		let tx = conn.transaction().map_err(|e| e.to_string())?;
+		let tx = conn
+			.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+			.map_err(|e| e.to_string())?;
 		let item = tx
-			.query_row(
-				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-				[item_id],
-				row_to_item,
-			)
+			.query_row(ITEM_BY_ID, [item_id], row_to_item)
 			.optional()
 			.map_err(|e| e.to_string())?
 			.ok_or_else(|| "NOT_FOUND".to_string())?;
@@ -702,7 +702,12 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 			None
 		};
 
-		let next_done = !item.is_done;
+		let next_done = match input {
+			Some(request) if request.is_done == item.is_done => return Ok(item),
+			Some(request) if request.expected_revision != item.revision => return Err("STALE".into()),
+			Some(request) => request.is_done,
+			None => !item.is_done,
+		};
 		if next_done && item.decision == Decision::Pending {
 			tx.execute(
 				"UPDATE route_items SET decision = 'FULL', chosen_amount = full_amount, is_done = 1 WHERE id = ?1",
@@ -767,28 +772,25 @@ pub fn toggle_item_done(db: &Db, item_id: i64) -> Result<RouteItem, AppError> {
 			},
 		)
 		.map_err(|e| e.to_string())?;
+		let updated = tx.query_row(ITEM_BY_ID, [item_id], row_to_item)
+		.map_err(|e| e.to_string())?;
 		tx.commit().map_err(|e| e.to_string())?;
-		Ok(())
+		Ok(updated)
 	})
 	.map_err(|e| {
 		if e == "NOT_FOUND" {
 			AppError::not_found("Route item not found")
+		} else if e == "STALE" {
+			AppError {
+				status: axum::http::StatusCode::CONFLICT,
+				message: "Item changed. Refresh before confirming again.".into(),
+			}
 		} else if e == "CLOSED" {
 			AppError::bad_request("This payday is finished")
 		} else {
 			AppError::internal(e)
 		}
-	})?;
-
-    db.with_conn(|conn| {
-		conn.query_row(
-			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-			[item_id],
-			row_to_item,
-		)
-		.map_err(|e| e.to_string())
 	})
-	.map_err(map_err)
 }
 
 pub fn reorder_items(db: &Db, payday_id: i64, item_ids: &[i64]) -> Result<(), AppError> {
@@ -1749,11 +1751,7 @@ pub fn update_route_item(
 ) -> Result<RouteItem, AppError> {
     let cur = db
 		.with_conn(|conn| {
-			conn.query_row(
-				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-				[item_id],
-				row_to_item,
-			)
+			conn.query_row(ITEM_BY_ID, [item_id], row_to_item)
 			.optional()
 			.map_err(|e| e.to_string())
 		})
@@ -1828,11 +1826,7 @@ pub fn update_route_item(
 	.map_err(map_err)?;
 
     db.with_conn(|conn| {
-		conn.query_row(
-			"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon FROM route_items WHERE id = ?1",
-			[item_id],
-			row_to_item,
-		)
+		conn.query_row(ITEM_BY_ID, [item_id], row_to_item)
 		.map_err(|e| e.to_string())
 	})
 	.map_err(map_err)

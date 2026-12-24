@@ -27,7 +27,7 @@ import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
-import { api, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import { fireConfetti } from "@/lib/confetti";
 import type {
   Destination,
@@ -193,13 +193,32 @@ export default function ActivePage() {
     setDetail(d);
   }
 
+  const pendingConfirmations = useRef(new Set<number>());
+
   async function toggleDone(item: RouteItem) {
+    const pending = pendingConfirmations.current;
+    if (pending.has(item.id)) return;
+    pending.add(item.id);
     try {
-      await api.post(`/api/v1/items/${item.id}/toggle-done`);
+      let message: string;
+      try {
+        await api.put(`/api/v1/items/${item.id}/done`, {
+          isDone: !item.isDone,
+          expectedRevision: item.revision,
+        });
+        message = item.isDone ? `Unmarked ${item.name}` : `Routed ${item.name}`;
+      } catch (error) {
+        message = error instanceof ApiError && error.status === 409
+          ? `${item.name} changed. Review its current status.`
+          : `Couldn't confirm ${item.name}. Check its status before retrying.`;
+      }
+      // A lost response can still mean the server committed the change.
       await loadAll(selectedId);
-      showToast(item.isDone ? `Unmarked ${item.name}` : `Routed ${item.name}`);
+      showToast(message);
     } catch {
-      showToast(`Couldn't save ${item.name}. Try again.`);
+      showToast("Couldn't refresh. Check the checklist before retrying.");
+    } finally {
+      pending.delete(item.id);
     }
   }
 

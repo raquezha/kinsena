@@ -48,7 +48,26 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0008_spending",
 		run: migrate_0008_spending,
 	},
+	Migration {
+		id: 9,
+		name: "0009_route_item_revision",
+		run: migrate_0009_route_item_revision,
+	},
 ];
+
+fn migrate_0009_route_item_revision(conn: &Connection) -> Result<(), String> {
+	ensure_column(conn, "route_items", "revision", "INTEGER NOT NULL DEFAULT 0")?;
+	// Cover legacy toggles, edits and moves between paydays too. Reordering is independent.
+	conn.execute_batch(
+		"CREATE TRIGGER IF NOT EXISTS route_item_revision
+		 AFTER UPDATE OF is_done, payday_id, decision, chosen_amount, full_amount,
+		                 minimum_amount, destination_id, name, due_date ON route_items
+		 BEGIN
+		     UPDATE route_items SET revision = OLD.revision + 1 WHERE id = NEW.id;
+		 END;",
+	)
+	.map_err(|e| e.to_string())
+}
 
 pub fn run_all(conn: &Connection) -> Result<(), String> {
 	conn.execute_batch(

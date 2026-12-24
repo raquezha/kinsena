@@ -7,6 +7,8 @@ Condensed durable behavior. Prefer these over session notes.
 - Manual `sortOrder` ranks open items (lower = higher priority).
 - Auto-plan salary cuts keep higher-rank items after due-after-next hard skips; due date is not the cut key among opens.
 - Drag the grip to reorder open items only; done/skipped rows are not reorder targets.
+- Confirm or undo routing with `PUT /api/v1/items/{id}/done`. Send the desired `isDone` and the item's last seen `revision` as `expectedRevision`. Retry with the same payload. A matching state on an open payday returns the item without changing installments or recording activity.
+- If the state differs and the revision is stale, refresh on HTTP 409 and let the user decide again. Never automatically replay with a newer revision. The legacy `POST /toggle-done` action flips state on each call and is unsafe to retry.
 
 ## Money in
 
