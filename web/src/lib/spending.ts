@@ -12,3 +12,45 @@ export function budgetEnd(start: string, payDates: string[]) {
   end.setUTCDate(end.getUTCDate() + (next ? -1 : 14));
   return end.toISOString().slice(0, 10);
 }
+
+// Demo only. One small labelled vocabulary per category, scored by token overlap.
+const examples = {
+  Food: "lunch coffee kape dinner breakfast merienda almusal pagkain jollibee",
+  Groceries: "groceries palengke grocery supermarket gulay bigas",
+  Transport: "grab jeep jeepney angkas taxi bus pamasahe train gas",
+  Shopping: "keyboard damit shoes sapatos shirt lazada shopee",
+  Health: "gamot pharmacy medicine hospital checkup",
+  Entertainment: "movie cinema sine concert",
+};
+
+function suggestCategory(label: string) {
+  const words = new Set(label.toLowerCase().split(/\s+/));
+  let best = 0, category = "Other";
+  for (const [name, sample] of Object.entries(examples)) {
+    const score = sample.split(" ").filter(word => words.has(word)).length;
+    if (score > best) { best = score; category = name; }
+    else if (score === best) category = "Other";
+  }
+  return category;
+}
+
+export function previewExpenses(text: string) {
+  const shared = /\s+lahat\s+(gcash|cash|maya)$/i;
+  const method = text.trim().match(shared)?.[1];
+  const parts = text.trim().replace(shared, "").split(",");
+  if (parts.length > 5 || text.length > 250) return null;
+  const drafts = [];
+  for (const part of parts) {
+    const match = /^₱?(\d+(?:\.\d{1,2})?)\s+([\p{L}][\p{L} '-]{0,79})$/u.exec(part.trim());
+    if (!match) return null;
+    const amount = cents(match[1]);
+    if (!amount) return null;
+    const label = match[2];
+    const payment = /\s+(gcash|cash|maya)$/i;
+    const own = label.match(payment)?.[1];
+    const merchant = label.replace(payment, "").trim();
+    if ((own && method) || /\b(lahat|gcash|cash|maya|refund)\b/i.test(merchant)) return null;
+    drafts.push({ amount, merchant, category: suggestCategory(merchant), paymentMethod: own ?? method ?? "" });
+  }
+  return drafts;
+}

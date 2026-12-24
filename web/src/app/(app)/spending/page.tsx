@@ -5,7 +5,7 @@ import { Plus, Pencil, ChevronRight } from "lucide-react";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryClass } from "@/lib/dashboard";
-import { cents } from "@/lib/spending";
+import { cents, previewExpenses } from "@/lib/spending";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
 type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string };
@@ -34,6 +34,10 @@ function daysRemaining(end: string): number {
 }
 
 export default function SpendingPage() {
+  const [demo, setDemo] = useState(false);
+  const [phrase, setPhrase] = useState("");
+  const [reviewing, setReviewing] = useState<number | null>(null);
+  const drafts = demo ? previewExpenses(phrase) : null;
   const [byCategory, setByCategory] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -63,6 +67,9 @@ export default function SpendingPage() {
 
   useEffect(() => {
     let active = true;
+    api.get<{ role: string }>("/api/v1/auth/session")
+      .then(session => { if (active) setDemo(session.role === "demo"); })
+      .catch(() => {});
     Promise.all([
       api.get<Budget[]>("/api/v1/spending/budgets"), api.get<Entry[]>("/api/v1/spending/entries"),
       api.get<{ currency: string }>("/api/v1/settings"),
@@ -78,7 +85,7 @@ export default function SpendingPage() {
   }, []);
   useLiveSync(() => { void load().catch(() => setError("Could not refresh spending.")); });
   useEffect(() => {
-    function open() { setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError(""); }
+    function open() { setReviewing(null); setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError(""); }
     window.addEventListener("kinsena:add-expense", open);
     return () => window.removeEventListener("kinsena:add-expense", open);
   }, []);
@@ -91,15 +98,17 @@ export default function SpendingPage() {
     return [...totals.entries()].sort((a, b) => b[1] - a[1]);
   }, [visible]);
   const remaining = current ? current.amount - current.netSpent : 0;
+  const projected = remaining - (drafts?.reduce((sum, d) => sum + d.amount, 0) ?? 0);
   const days = current ? daysRemaining(current.endDate) : 0;
   const hasStarted = current ? current.startDate <= localDate() : false;
   const inputClass = "mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[15px] text-[var(--ink)]";
   const secondary = "min-h-11 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
   const primary = "min-h-11 rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50";
 
-  function addEntry() { setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError(""); }
+  function addEntry() { setReviewing(null); setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError(""); }
   function editEntry(e: Entry) { window.scrollTo(0, 0); setEntryId(e.id); setEntry({ kind: e.kind, amount: amountText(e.amount), category: e.category, merchant: e.merchant, paymentMethod: e.paymentMethod, note: e.note, occurredOn: e.occurredOn }); setEntryOpen(true); setBudgetOpen(false); setError(""); }
   function editBudget(b?: Budget) {
+    setReviewing(null);
     setBudgetId(b?.id ?? null);
     setBudget(b ? { name: b.name, amount: amountText(b.amount), startDate: b.startDate, endDate: b.endDate } : defaultBudget());
     setBudgetOpen(true); setEntryOpen(false); setError("");
@@ -112,6 +121,11 @@ export default function SpendingPage() {
     try {
       if (entryId === null) await api.post("/api/v1/spending/entries", { ...entry, amount });
       else await api.put(`/api/v1/spending/entries/${entryId}`, { ...entry, amount });
+      if (reviewing !== null && drafts && entryId === null) {
+        setPhrase(drafts.filter((_, i) => i !== reviewing)
+          .map(d => [amountText(d.amount), d.merchant, d.paymentMethod].join(" ").trim()).join(", "));
+        setReviewing(null);
+      }
       setEntryOpen(false); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save entry."); }
     finally { setSaving(false); }
@@ -193,6 +207,36 @@ export default function SpendingPage() {
         </section>
       )}
 
+      {demo && !budgetOpen && !entryOpen && (
+        <details className="surface-card p-4 text-sm" open={Boolean(phrase)}>
+          <summary className="cursor-pointer font-semibold">Try a purchase</summary>
+          <label className="mt-3 block">Amount and item
+            <textarea rows={2} maxLength={250} className={inputClass} value={phrase}
+              placeholder="250 lunch, 180 coffee, 300 Grab lahat GCash"
+              onChange={e => setPhrase(e.target.value)} />
+          </label>
+          {phrase && !drafts && <p role="status">Try “180 kape” or up to five items separated by commas.</p>}
+          {drafts && current && hasStarted && days > 0 && (
+            <p role="status" className="my-2 font-semibold tabular">
+              {projected < 0 ? formatMoney(-projected, currency) + " over budget"
+                : formatMoney(projected, currency) + " left · " + formatMoney(Math.floor(projected / days), currency) + " / day"}
+            </p>
+          )}
+          {drafts?.map((d, i) => (
+            <button key={i} className="flex min-h-12 w-full items-center justify-between gap-3 border-t border-[var(--line)] text-left"
+              onClick={() => {
+                addEntry(); setReviewing(i);
+                setEntry({ ...defaultEntry(), ...d, amount: amountText(d.amount) });
+              }}>
+              <span className="min-w-0 break-words">{d.merchant} · {formatMoney(d.amount, currency)}
+                <span className="block text-xs text-[var(--ink-muted)]">{[d.category, d.paymentMethod].filter(Boolean).join(" · ")}</span>
+              </span>
+              <span className="font-semibold">Review</span>
+            </button>
+          ))}
+        </details>
+      )}
+
         {budgetOpen && <form onSubmit={saveBudget} className="surface-card space-y-3 p-5">
           <h2 className="text-lg font-semibold">{budgetId === null ? "Create budget" : "Edit budget"}</h2>
           {current && current.id === budgetId && current.paydayTitle && (
@@ -221,7 +265,7 @@ export default function SpendingPage() {
             <label className="block text-sm">Payment method<input maxLength={100} className={inputClass} value={entry.paymentMethod} onChange={e => setEntry({ ...entry, paymentMethod: e.target.value })} /></label>
             <label className="block text-sm">Note<input maxLength={500} className={inputClass} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} /></label>
           </div></details>
-          <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save entry"}</button><button type="button" className={secondary} onClick={() => setEntryOpen(false)}>Cancel</button></div>
+          <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save entry"}</button><button type="button" className={secondary} onClick={() => { setEntryOpen(false); setReviewing(null); }}>Cancel</button></div>
           {entryId !== null && (
             <button type="button" disabled={saving} className="min-h-11 text-sm font-semibold text-[var(--danger)]"
               onClick={() => void removeEntry(entryId)}>Delete entry</button>
