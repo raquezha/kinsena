@@ -422,7 +422,7 @@ fn seed_demo(db: &Db) -> Result<(), String> {
         let id = conn.last_insert_rowid();
         conn.execute("INSERT INTO payday_incomes (payday_id, amount, source, received_at, created_at) VALUES (?1, 5000000, 'SALARY', ?2, ?3)", rusqlite::params![id, day, now_ms()]).map_err(|e| e.to_string())?;
         let end = (today + chrono::Duration::days(15)).format("%Y-%m-%d").to_string();
-        conn.execute("INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at) VALUES ('Everyday spending', 1200000, ?1, ?2, ?3)", rusqlite::params![day, end, now_ms()]).map_err(|e| e.to_string())?;
+        conn.execute("INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at, payday_id) VALUES ('Everyday spending', 1200000, ?1, ?2, ?3, ?4)", rusqlite::params![day, end, now_ms(), id]).map_err(|e| e.to_string())?;
         for (category, merchant, amount) in [("Food", "Coffee", 18000), ("Transport", "Grab", 32000), ("Groceries", "Market", 125000)] {
             conn.execute("INSERT INTO spending_entries (kind, amount, category, merchant, occurred_on, created_at) VALUES ('EXPENSE', ?1, ?2, ?3, ?4, ?5)", rusqlite::params![amount, category, merchant, day, now_ms()]).map_err(|e| e.to_string())?;
         }

@@ -117,6 +117,7 @@ pub struct PaydaySummary {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PaydayDetail {
+	pub spending_budget_id: Option<i64>,
 	pub payday: Payday,
 	pub incomes: Vec<PaydayIncome>,
 	pub items: Vec<RouteItem>,

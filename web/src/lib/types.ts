@@ -113,6 +113,7 @@ export interface PaydaySummary {
 }
 
 export interface PaydayDetail {
+  spendingBudgetId: number | null;
   payday: Payday;
   items: RouteItem[];
   incomes: PaydayIncome[];

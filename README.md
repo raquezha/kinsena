@@ -64,6 +64,10 @@ Once it starts, open:
 
 ## Spending
 
+On an open payday with money left after bills, choose **Plan daily spending** to turn part of that amount into a budget. The form shows the buffer you leave unassigned. It suggests the payday through the day before the next open pay date, or 15 days if no later date is available. You can adjust both dates before saving.
+
+Each payday can start one budget. **View spending budget** opens it in Spending. Creating a budget makes no transfer or expense. The server checks the available amount when you create it. Later edits, bill confirmations, closing and reopening the payday leave the budget unchanged. Adjust it separately in Spending if plans change.
+
 Open Spending to record expenses and refunds, with an optional merchant, payment method and note. Create an optional spending budget for a date range to see how much remains, category totals and a suggested daily amount. Budget periods cannot overlap. Entries can be recorded without a budget or payday, and deleting a budget keeps its entries.
 
 Totals use entries dated within the period. A refund reduces spending for its entered date. These amounts describe the recorded spending budget, not an account balance. Payday allocations and bill checkmarks do not automatically create expenses. The demo account includes fictional spending and a budget.

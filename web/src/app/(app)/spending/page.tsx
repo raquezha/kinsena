@@ -5,21 +5,17 @@ import { Plus, Pencil, Trash2, Wallet } from "lucide-react";
 import { api, formatMoney } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 
-type Budget = { id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
+import { cents } from "@/lib/spending";
+
+type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
 type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
-type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent"> & { amount: string };
+type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
 const categories = ["Food", "Groceries", "Transport", "Shopping", "Entertainment", "Health", "Home", "Other"];
 
 function localDate() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-function cents(value: string): number | null {
-  const match = /^(\d{1,10})(?:\.(\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const amount = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  return Number.isSafeInteger(amount) && amount <= 1_000_000_000_000 ? amount : null;
 }
 function amountText(amount: number) { return (amount / 100).toFixed(2); }
 function defaultEntry(): EntryForm {
@@ -72,7 +68,9 @@ export default function SpendingPage() {
     ]).then(([nextBudgets, nextEntries, settings]) => {
       if (!active) return;
       setBudgets(nextBudgets); setEntries(nextEntries); setCurrency(settings.currency);
-      setSelected(nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
+      const requested = Number(new URLSearchParams(window.location.search).get("budget"));
+      const linked = nextBudgets.find(b => b.id === requested);
+      setSelected(linked?.id ?? nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
     }).catch(() => { if (active) setError("Could not load spending. Try refreshing."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -172,6 +170,11 @@ export default function SpendingPage() {
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]"><div className="h-full rounded-full bg-[var(--brand-mint)]" style={{ width: `${current.amount ? Math.min(100, Math.max(0, current.netSpent / current.amount * 100)) : 0}%` }} /></div>
           <p className="text-sm text-[var(--ink-muted)]">{!hasStarted ? "This budget has not started yet." : days ? `${formatMoney(Math.floor(Math.max(0, remaining) / days), currency)} per day · ${days} days left including today` : "This budget period has ended."}</p>
+          {current.paydayTitle && (
+            <p className="rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 text-sm">
+              <strong>From {current.paydayTitle}</strong> · Paying a reserved bill leaves this budget unchanged.
+            </p>
+          )}
           <p className="text-xs text-[var(--ink-muted)]">Based on entries dated in this period. This is a budget, not an account balance.</p>
         </section> : <section className="surface-card flex flex-wrap items-center justify-between gap-4 p-5"><div><h2 className="font-semibold">Plan a spending period</h2><p className="text-sm text-[var(--ink-muted)]">Set an optional budget or start logging expenses.</p></div><button className={secondary} onClick={() => editBudget()}>Create budget</button></section>}
 

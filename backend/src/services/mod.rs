@@ -191,7 +191,11 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 			.map_err(|e| e.to_string())?;
 
 		let summary = compute_summary(&incomes, &items);
+		let spending_budget_id = conn.query_row(
+			"SELECT id FROM spending_budgets WHERE payday_id = ?1", [payday_id], |r| r.get(0),
+		).optional().map_err(|e| e.to_string())?;
 		Ok(PaydayDetail {
+			spending_budget_id,
 			payday,
 			incomes,
 			items,

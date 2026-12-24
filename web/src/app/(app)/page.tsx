@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { AnimatePresence, Reorder, motion, useDragControls } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { budgetEnd, cents } from "@/lib/spending";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { BrandMark } from "@/components/brand-mark";
@@ -42,6 +44,12 @@ import { useLiveSync } from "@/lib/use-live-sync";
 import { cn } from "@/lib/utils";
 
 export default function ActivePage() {
+  const router = useRouter();
+  const [draft, setDraft] = useState<{
+    paydayId: number; startDate: string; endDate: string; amount: string;
+  } | null>(null);
+  const [budgetError, setBudgetError] = useState("");
+  const [savingBudget, setSavingBudget] = useState(false);
   const [paydays, setPaydays] = useState<Payday[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<PaydayDetail | null>(null);
@@ -439,6 +447,37 @@ export default function ActivePage() {
   const planned = routed + remainingToRoute;
   const freeAfterPlanned = moneyIn - planned;
 
+  const allocation = draft ? cents(draft.amount) : null;
+  const validAllocation = allocation !== null && allocation > 0 && allocation <= freeAfterPlanned;
+
+  function planSpending(payday: Payday) {
+    setBudgetError("");
+    setDraft({
+      paydayId: payday.id,
+      startDate: payday.payDate,
+      endDate: budgetEnd(payday.payDate, paydays.map(p => p.payDate)),
+      amount: formatCentsInput(freeAfterPlanned),
+    });
+  }
+
+  async function saveSpendingPlan(event: FormEvent) {
+    event.preventDefault();
+    if (!draft || draft.paydayId !== detail?.payday.id || !validAllocation || savingBudget) return;
+    setSavingBudget(true);
+    setBudgetError("");
+    try {
+      const created = await api.post<{ id: number }>("/api/v1/spending/budgets", {
+        ...draft, name: "Everyday spending", amount: allocation,
+      });
+      setDraft(null);
+      router.push(`/spending/?budget=${created.id}`);
+    } catch (error) {
+      setBudgetError(error instanceof ApiError ? error.message : "Could not confirm the budget. Refresh before retrying.");
+    } finally {
+      setSavingBudget(false);
+    }
+  }
+
   const masked = (value: number) => (hideMoney ? "••••••" : formatMoney(value, currency));
   const splitMoney = (value: number) => {
     if (hideMoney) return { symbol: "", whole: "••••••", cents: "" };
@@ -703,6 +742,18 @@ export default function ActivePage() {
                       </p>
                     </div>
                   </div>
+
+                  {detail.spendingBudgetId ? (
+                    <Link href={`/spending/?budget=${detail.spendingBudgetId}`}
+                      className="flex min-h-11 items-center justify-between rounded-2xl bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
+                      View spending budget <ArrowRight className="size-4" />
+                    </Link>
+                  ) : freeAfterPlanned > 0 && !hideMoney && (
+                    <button type="button" onClick={() => planSpending(detail.payday)}
+                      className="flex min-h-11 w-full items-center justify-between rounded-2xl bg-[var(--pastel-mint)] px-4 text-sm font-semibold text-[var(--pastel-mint-ink)]">
+                      Plan daily spending <ArrowRight className="size-4" />
+                    </button>
+                  )}
 
                   {detail.payday.note ? (
                     <div className="space-y-2 pt-1">
@@ -1214,6 +1265,46 @@ export default function ActivePage() {
           </button>
         </form>
       </ResponsiveSheet>
+
+      {draft && detail?.payday.id === draft.paydayId && (
+        <ResponsiveSheet
+          open
+          onOpenChange={open => { if (!open && !savingBudget) setDraft(null); }}
+          title="Plan daily spending"
+          description={`${detail.payday.title} · ${masked(freeAfterPlanned)} left after bills`}
+        >
+          <form onSubmit={saveSpendingPlan} className="space-y-4">
+            <Field label="Spending budget">
+              <ScalingMoneyInput required currency={currency} value={draft.amount}
+                onChange={amount => setDraft({ ...draft, amount })} />
+            </Field>
+            {validAllocation ? (
+              <div className="flex items-center justify-between rounded-2xl bg-[var(--pastel-mint)] px-4 py-3 text-sm text-[var(--pastel-mint-ink)]">
+                <span>Left as a buffer</span>
+                <strong>{masked(freeAfterPlanned - allocation)}</strong>
+              </div>
+            ) : <p className="text-sm text-[var(--danger)]">Enter a positive amount up to {masked(freeAfterPlanned)}.</p>}
+            <div className="grid grid-cols-2 gap-3">
+              {(["startDate", "endDate"] as const).map(key => (
+                <Field key={key} label={key === "startDate" ? "Start" : "End"}>
+                  <input required type="date" value={draft[key]}
+                    min={key === "endDate" ? draft.startDate : undefined}
+                    onChange={event => setDraft({ ...draft, [key]: event.target.value })}
+                    className="h-11 w-full min-w-0 rounded-xl bg-[var(--bg-subtle)] px-2 text-sm" />
+                </Field>
+              ))}
+            </div>
+            <p className="text-sm text-[var(--ink-muted)]">
+              Expenses and refunds in these dates count toward your budget. Paying bills or editing this payday won’t change it.
+            </p>
+            {budgetError && <p role="alert" className="text-sm text-[var(--danger)]">{budgetError}</p>}
+            <button type="submit" disabled={savingBudget || !validAllocation}
+              className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50">
+              {savingBudget ? "Saving…" : "Create spending budget"} <ArrowRight className="size-4" />
+            </button>
+          </form>
+        </ResponsiveSheet>
+      )}
 
       {/* Add Money In Sheet */}
       <ResponsiveSheet

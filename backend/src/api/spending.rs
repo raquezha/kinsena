@@ -15,6 +15,8 @@ const MAX_AMOUNT: i64 = 1_000_000_000_000;
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BudgetInput {
+	/// Optional origin on creation. Editing the budget preserves the original link.
+	payday_id: Option<i64>,
 	name: String,
 	amount: i64,
 	start_date: String,
@@ -23,6 +25,7 @@ pub struct BudgetInput {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Budget {
+	payday_title: Option<String>,
 	id: i64,
 	name: String,
 	amount: i64,
@@ -109,8 +112,8 @@ fn entry_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
 responses((status=200, description="Spending budgets", body=[Budget])))]
 pub async fn budgets(auth: AuthSession) -> Result<Json<Vec<Budget>>, AppError> {
 	let data = auth.db.with_conn(|conn| {
-        let mut stmt = conn.prepare("SELECT b.id,b.name,b.amount,b.start_date,b.end_date,COALESCE(SUM(CASE e.kind WHEN 'EXPENSE' THEN e.amount WHEN 'REFUND' THEN -e.amount ELSE 0 END),0) FROM spending_budgets b LEFT JOIN spending_entries e ON e.occurred_on BETWEEN b.start_date AND b.end_date GROUP BY b.id ORDER BY b.start_date DESC,b.id DESC").map_err(|e| e.to_string())?;
-        let rows = stmt.query_map([], |r| Ok(Budget { id:r.get(0)?, name:r.get(1)?, amount:r.get(2)?, start_date:r.get(3)?, end_date:r.get(4)?, net_spent:r.get(5)? })).map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare("SELECT b.id,b.name,b.amount,b.start_date,b.end_date,COALESCE(SUM(CASE e.kind WHEN 'EXPENSE' THEN e.amount WHEN 'REFUND' THEN -e.amount ELSE 0 END),0),p.title FROM spending_budgets b LEFT JOIN paydays p ON p.id=b.payday_id LEFT JOIN spending_entries e ON e.occurred_on BETWEEN b.start_date AND b.end_date GROUP BY b.id ORDER BY b.start_date DESC,b.id DESC").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| Ok(Budget { id:r.get(0)?, name:r.get(1)?, amount:r.get(2)?, start_date:r.get(3)?, end_date:r.get(4)?, net_spent:r.get(5)?, payday_title:r.get(6)? })).map_err(|e| e.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())
     }).map_err(AppError::internal)?;
 	Ok(Json(data))
@@ -123,12 +126,45 @@ pub async fn create_budget(
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
 	validate_budget(&input)?;
 	let id = auth.db.with_conn(|conn| {
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
-        let overlap: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM spending_budgets WHERE start_date <= ?1 AND end_date >= ?2)", params![input.end_date,input.start_date], |r| r.get(0)).map_err(|e| e.to_string())?;
-        if overlap { return Err("OVERLAP".into()); }
-        tx.execute("INSERT INTO spending_budgets (name,amount,start_date,end_date,created_at) VALUES (?1,?2,?3,?4,?5)", params![input.name.trim(),input.amount,input.start_date,input.end_date,now_ms()]).map_err(|e| e.to_string())?;
-        let id=tx.last_insert_rowid(); tx.commit().map_err(|e| e.to_string())?; Ok(id)
-    }).map_err(|e| if e=="OVERLAP" { AppError::bad_request("Budget periods cannot overlap") } else { AppError::internal(e) })?;
+		let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+			.map_err(|e| e.to_string())?;
+		if let Some(payday) = input.payday_id {
+			// Pending bills reserve their full amount. Routing a bill never reserves it twice.
+			let available: Option<i64> = tx.query_row(
+				"SELECT COALESCE((SELECT SUM(amount) FROM payday_incomes WHERE payday_id=p.id),0)
+				 - COALESCE((SELECT SUM(CASE decision WHEN 'PENDING' THEN full_amount ELSE chosen_amount END)
+				 FROM route_items WHERE payday_id=p.id AND decision != 'SKIPPED'),0)
+				 FROM paydays p WHERE p.id=?1 AND is_closed=0",
+				[payday], |r| r.get(0),
+			).optional().map_err(|e| e.to_string())?;
+			let Some(available) = available else { return Err("PAYDAY".into()); };
+			if input.amount <= 0 || input.amount > available { return Err("AMOUNT".into()); }
+			let linked: bool = tx.query_row(
+				"SELECT EXISTS(SELECT 1 FROM spending_budgets WHERE payday_id=?1)",
+				[payday], |r| r.get(0),
+			).map_err(|e| e.to_string())?;
+			if linked { return Err("LINKED".into()); }
+		}
+		let overlap: bool = tx.query_row(
+			"SELECT EXISTS(SELECT 1 FROM spending_budgets WHERE start_date <= ?1 AND end_date >= ?2)",
+			params![input.end_date,input.start_date], |r| r.get(0),
+		).map_err(|e| e.to_string())?;
+		if overlap { return Err("OVERLAP".into()); }
+		tx.execute(
+			"INSERT INTO spending_budgets (name,amount,start_date,end_date,created_at,payday_id)
+			 VALUES (?1,?2,?3,?4,?5,?6)",
+			params![input.name.trim(),input.amount,input.start_date,input.end_date,now_ms(),input.payday_id],
+		).map_err(|e| e.to_string())?;
+		let id = tx.last_insert_rowid();
+		tx.commit().map_err(|e| e.to_string())?;
+		Ok(id)
+	}).map_err(|e| match e.as_str() {
+		"PAYDAY" => AppError::bad_request("Select an open payday."),
+		"AMOUNT" => AppError::bad_request("Check the amount left after bills and try again."),
+		"LINKED" => AppError::bad_request("This payday already has a budget. Refresh to view it."),
+		"OVERLAP" => AppError::bad_request("These dates overlap another budget. Adjust the dates or review Spending."),
+		_ => AppError::internal(e),
+	})?;
 	Ok((StatusCode::CREATED, Json(serde_json::json!({"id":id}))))
 }
 #[utoipa::path(put, path="/spending/budgets/{id}", tag="spending", security(("bearer_auth"=[])),

@@ -45,8 +45,7 @@ async fn call(
 fn entry(kind: &str, amount: i64, date: &str) -> Value {
 	json!({"kind":kind,"amount":amount,"category":"Food","merchant":"Cafe","paymentMethod":"","note":"","occurredOn":date})
 }
-#[tokio::test]
-async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
+fn setup() -> (TempDir, axum::Router) {
 	let dir = TempDir::new().unwrap();
 	let password = dir.path().join("password");
 	std::fs::write(&password, "correct-horse-battery-staple").unwrap();
@@ -57,7 +56,12 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 		password_file: password,
 		static_dir: None,
 	};
-	let app = build_app(init_state(&cfg).unwrap(), None);
+	(dir, build_app(init_state(&cfg).unwrap(), None))
+}
+
+#[tokio::test]
+async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
+	let (_dir, app) = setup();
 	assert_eq!(
 		call(&app, "GET", "/api/v1/spending/entries", None, None)
 			.await
@@ -257,4 +261,95 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 		.0,
 		StatusCode::NO_CONTENT
 	);
+}
+
+#[tokio::test]
+async fn a_payday_seeds_one_independent_budget_without_booking_a_payment() {
+	let (_dir, app) = setup();
+	let (_, login) = call(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let auth = login["token"].as_str();
+	let (_, payday) = call(
+		&app,
+		"POST",
+		"/api/v1/paydays",
+		auth,
+		Some(json!({"title":"July","scheduledDate":"2026-07-15","cadence":"MID_MONTH"})),
+	)
+	.await;
+	let path = format!("/api/v1/paydays/{}", payday["id"]);
+	let (_, item) = call(
+		&app,
+		"POST",
+		&format!("{path}/items"),
+		auth,
+		Some(json!({"name":"Rent","fullAmount":"12000"})),
+	)
+	.await;
+	let budgets = "/api/v1/spending/budgets";
+	let entries = "/api/v1/spending/entries";
+	let mut budget = json!({"paydayId":payday["id"],"name":"Daily","amount":1200000,
+		"startDate":"2026-07-15","endDate":"2026-07-30"});
+	let create = |body| call(&app, "POST", budgets, auth, Some(body));
+	assert_eq!(create(budget.clone()).await.0, StatusCode::BAD_REQUEST);
+	call(
+		&app,
+		"POST",
+		&format!("{path}/incomes"),
+		auth,
+		Some(json!({"source":"SALARY","amount":"25000"})),
+	)
+	.await;
+	let mut too_much = budget.clone();
+	too_much["amount"] = json!(1300001);
+	assert_eq!(create(too_much).await.0, StatusCode::BAD_REQUEST);
+	let (status, saved) = create(budget.clone()).await;
+	assert_eq!(status, StatusCode::CREATED);
+	let (_, detail) = call(&app, "GET", &path, auth, None).await;
+	assert_eq!(detail["spendingBudgetId"], saved["id"]);
+	assert_eq!(detail["summary"]["moneyIn"], 2500000);
+	budget["startDate"] = json!("2026-08-01");
+	budget["endDate"] = json!("2026-08-15");
+	assert_eq!(create(budget).await.0, StatusCode::BAD_REQUEST);
+
+	let done = format!("/api/v1/items/{}/done", item["id"]);
+	for (revision, paid) in [(0, true), (0, true), (1, false), (2, true)] {
+		assert_eq!(
+			call(
+				&app,
+				"PUT",
+				&done,
+				auth,
+				Some(json!({"isDone":paid,"expectedRevision":revision}))
+			)
+			.await
+			.0,
+			StatusCode::OK
+		);
+	}
+	assert_eq!(call(&app, "GET", entries, auth, None).await.1, json!([]));
+	assert_eq!(
+		call(&app, "POST", &format!("{path}/finish"), auth, None)
+			.await
+			.0,
+		StatusCode::OK
+	);
+	call(
+		&app,
+		"POST",
+		entries,
+		auth,
+		Some(entry("EXPENSE", 18000, "2026-07-19")),
+	)
+	.await;
+	let (_, list) = call(&app, "GET", budgets, auth, None).await;
+	assert_eq!(list[0]["paydayTitle"], "July");
+	assert_eq!(list[0]["amount"], 1200000);
+	assert_eq!(list[0]["netSpent"], 18000);
 }

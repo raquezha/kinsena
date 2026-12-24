@@ -53,7 +53,20 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0009_route_item_revision",
 		run: migrate_0009_route_item_revision,
 	},
+	Migration {
+		id: 10,
+		name: "0010_budget_payday",
+		run: migrate_0010_budget_payday,
+	},
 ];
+
+fn migrate_0010_budget_payday(conn: &Connection) -> Result<(), String> {
+	ensure_column(conn, "spending_budgets", "payday_id", "INTEGER REFERENCES paydays(id) ON DELETE SET NULL")?;
+	conn.execute_batch(
+		"CREATE UNIQUE INDEX IF NOT EXISTS budget_per_payday ON spending_budgets(payday_id)
+		 WHERE payday_id IS NOT NULL;",
+	).map_err(|e| e.to_string())
+}
 
 fn migrate_0009_route_item_revision(conn: &Connection) -> Result<(), String> {
 	ensure_column(conn, "route_items", "revision", "INTEGER NOT NULL DEFAULT 0")?;
