@@ -8,14 +8,26 @@ Short durable UI rules for Kinsena across `web/` and all 42 light and dark palet
 2. **Hierarchy before decoration.** One dominant number or chart per section. No concentric rings, dot grids, or decorative wallpaper on main app screens.
 3. **Typography is the primary tool.** Use Bricolage for headings and display numbers, Inter for UI copy, and `tabular-nums` for every money value and percentage. Keep route rows consistent (`15px` title, `12px` subtitle, `15px` tabular amount).
 4. **Spacing communicates relationships.** Group related controls tightly, keep generous outer breathing room (`p-5 sm:p-6`, `gap-3`), and give every interactive control at least a `44 x 44px` hit area on mobile (`h-11 w-11` wrapper on compact rings).
-5. **Color carries meaning.** Use the active theme's tonal ramp (`--accent`, `--positive-bar`, `--ink-muted`) for charts and monochrome `--tile-bg` / `--tile-fg` for icon tiles. Reserve semantic hues strictly for status pills (`● Paid`, `● Overdue`, `● Min`, `● Custom`, `● Ready`, `● Skipped`).
+5. **Reserve emphasis for action.** Only open bills with valid dates due today or earlier get a warning. Use text as well as color. The checklist section and checkmark convey completion. Minimum and custom decisions use ordinary text.
 6. **Every border needs a reason.** Stick to two calm surface layers: solid tinted `--bg-canvas` behind `--bg-surface` cards with `1px` hairline dividers (`--line`). Avoid nested card inside card inside pill boxes.
-7. **Motion serves a purpose.** Use `motion` for state changes only: spring updates on the 3-part paycheck bar and chart bars, `layoutId` sliding tab pill, and gentle `AnimatePresence` crossfades between `Overview` and `Insights`.
-8. **Let the product speak.** Desktop uses aligned columns (`ITEM`, `STATUS`, `AMOUNT`); mobile and tablet use clean cards that avoid unnecessary truncation.
-9. **Write like a human.** Plain labels that explain the math (`Left after bills`, `Paid / Unpaid / Free`, `+ Add money received`, `Arrives Dec 29`).
+7. **Motion serves a purpose.** Use a 120 ms fade for a new panel, 160 ms for selection changes and 200 ms for balance bars. Keep navigation available immediately. Respect reduced motion and avoid celebratory effects.
+8. **Let the product speak.** Align item names and amounts. Keep warning text readable on narrow screens. Remove columns that would repeat the section heading.
+9. **Use short labels.** Prefer “Left after bills”, “Money in” and “Set budget”.
 10. **Remove anything that doesn't help.** No duplicate primary buttons on the same viewport (for example, hide the hero `+ Add money received` button on `sm:` and up where the top bar already shows `+ Money in`).
 
 ## Contrast & theme parity
 
-- All 42 palettes must pass WCAG contrast checks in both light and dark modes for text, buttons, hero surfaces, status pills, and icon tiles.
+- All 42 palettes must pass WCAG contrast checks in both light and dark modes for text, buttons, hero surfaces, due-date warnings, and icon tiles.
 - Prefer calm, slightly desaturated canvases in light mode and elevated charcoal surfaces (never pure `#000000`) in dark mode.
+
+## Navigation
+
+- Keep the mobile add action centered with two labeled destinations on each side. It opens an expense in Spending and an item elsewhere.
+- With Spending on, keep Payday, Spending and History one tap away. More opens Defaults, Calendar and Settings. With Spending off, show Payday, History, Defaults and Settings. Calendar remains in the Payday header.
+- Announce the current page, keep keyboard order aligned with the visual order, and preserve direct navigation on tablet and desktop.
+
+## References
+
+- [USWDS tags](https://designsystem.digital.gov/components/tag/) explains why repeated tags dilute important information.
+- [Android navigation bars](https://developer.android.com/develop/ui/compose/components/navigation-bar) recommends three to five peer destinations.
+- [WCAG animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) covers disabling nonessential motion.

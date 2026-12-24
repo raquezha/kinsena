@@ -1,5 +1,7 @@
 "use client";
 
+import { useMotionTiming } from "@/lib/use-motion-timing";
+
 import {
   ArrowRight,
   Calendar,
@@ -32,7 +34,7 @@ import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
-import { fireConfetti } from "@/lib/confetti";
+import { dueAttention, localDay } from "@/lib/due-attention";
 import type {
   Destination,
   Payday,
@@ -46,7 +48,25 @@ import { useLiveSync } from "@/lib/use-live-sync";
 import { cn } from "@/lib/utils";
 
 export default function ActivePage() {
+  const timing = useMotionTiming();
   const router = useRouter();
+  const [today, setToday] = useState(() => localDay(new Date()));
+  useEffect(() => {
+    let timer: number;
+    function refreshDay() {
+      window.clearTimeout(timer);
+      const now = new Date();
+      setToday(localDay(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = window.setTimeout(refreshDay, midnight.getTime() - now.getTime());
+    }
+    refreshDay();
+    window.addEventListener("focus", refreshDay);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refreshDay);
+    };
+  }, []);
   const { enabled: spendingOn } = useSpendingPreference();
   const [draft, setDraft] = useState<{
     paydayId: number; startDate: string; endDate: string; amount: string;
@@ -191,6 +211,19 @@ export default function ActivePage() {
     [detail?.items, destinations],
   );
   const brandIcons = useBrandIcons(brandNames);
+
+  useEffect(() => {
+    // Next commits the new address after rendering the destination.
+    if (loading) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("add") !== "1") return;
+    const frame = window.requestAnimationFrame(() => {
+      url.searchParams.delete("add");
+      window.history.replaceState(null, "", url);
+      setAddOpen(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading]);
 
   useEffect(() => {
     const onQuickAdd = () => setAddOpen(true);
@@ -430,7 +463,6 @@ export default function ActivePage() {
     try {
       await api.post(`/api/v1/paydays/${selectedId}/finish`);
       setFinishOpen(false);
-      fireConfetti();
       await loadAll(null);
       showToast(`Finished ${detail.payday.title}`);
     } finally {
@@ -511,6 +543,7 @@ export default function ActivePage() {
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => void selectPayday(p.id)}
                 className={cn(
                   "relative shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
@@ -521,7 +554,7 @@ export default function ActivePage() {
                   <motion.span
                     layoutId="payday-pill"
                     className="surface-card absolute inset-0 rounded-full"
-                    transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                    transition={timing.selection}
                   />
                 )}
                 <span className="relative z-10">{p.title.replace(/\s+payday$/i, "")}</span>
@@ -577,9 +610,10 @@ export default function ActivePage() {
                   <button
                     key={p.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => void selectPayday(p.id)}
                     className={cn(
-                      "rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
+                      "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors max-[375px]:px-2",
                       active
                         ? "bg-[var(--accent)] text-[var(--accent-ink)]"
                         : "text-[var(--ink-secondary)] hover:text-[var(--ink)]",
@@ -600,7 +634,7 @@ export default function ActivePage() {
                 }}
                 aria-label="New off-cycle payday"
                 title="Add off-cycle payday"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
               </button>
@@ -609,7 +643,7 @@ export default function ActivePage() {
 
           {/* Self-explanatory calm hero: every label matches one segment of the bar */}
           <section className={summaryClass}>
-            <div className="flex items-start justify-between gap-3">
+            <div className="relative">
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
@@ -641,7 +675,7 @@ export default function ActivePage() {
                     </span>
                   )}
                 </p>
-                <p className="tabular mt-1.5 truncate text-[12px] text-[var(--ink-muted)]">
+                <p className="tabular mt-1.5 text-[12px] text-[var(--ink-muted)]">
                   {masked(moneyIn)} in · {masked(routed + remainingToRoute)} bills
                 </p>
               </div>
@@ -655,7 +689,7 @@ export default function ActivePage() {
                 }}
                 aria-label="Edit payday details"
                 title="Edit payday note or expected amount"
-                className="-mr-2 -mt-1 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-right text-[12px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="absolute -right-2 -top-2 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-right text-[12px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <span>{formatShortDate(detail.payday.payDate)}</span>
                 <Pencil className="h-3 w-3 opacity-70" />
@@ -683,7 +717,7 @@ export default function ActivePage() {
                       <motion.div
                         initial={false}
                         animate={{ width: `${Math.max(4, paidPct)}%` }}
-                        transition={{ type: "spring", stiffness: 240, damping: 28 }}
+                        transition={timing.progress}
                         className="h-full rounded-full bg-[var(--accent)]"
                       />
                     )}
@@ -691,7 +725,7 @@ export default function ActivePage() {
                       <motion.div
                         initial={false}
                         animate={{ width: `${Math.max(4, unpaidPct)}%` }}
-                        transition={{ type: "spring", stiffness: 240, damping: 28 }}
+                        transition={timing.progress}
                         className="h-full rounded-full bg-[var(--positive-bar)] opacity-55"
                       />
                     )}
@@ -699,7 +733,7 @@ export default function ActivePage() {
                       <motion.div
                         initial={false}
                         animate={{ width: `${Math.max(4, freePct)}%` }}
-                        transition={{ type: "spring", stiffness: 240, damping: 28 }}
+                        transition={timing.progress}
                         className="h-full rounded-full bg-[var(--bg-hover)]"
                       />
                     )}
@@ -840,7 +874,6 @@ export default function ActivePage() {
                   {visibleOpen.length > 0 && (
                     <div className="hidden items-center gap-3 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)] lg:flex">
                       <span className="flex-1 pl-[24px]">Item</span>
-                      <span className="w-[78px] text-center">Status</span>
                       <span className="w-[96px] text-right">Amount</span>
                       <span className="w-[36px]" />
                     </div>
@@ -865,11 +898,7 @@ export default function ActivePage() {
                               ? "Everything is routed"
                               : "Nothing to route yet"}
                           </p>
-                          <p className="mt-1 max-w-[280px] text-[13px] text-[var(--ink-muted)]">
-                            {doneItems.length > 0
-                              ? "All items for this payday are marked done."
-                              : "Add a bill or sync your defaults to get started."}
-                          </p>
+                          {doneItems.length === 0 && <p className="mt-1 text-sm text-[var(--ink-muted)]">Add a bill or sync your defaults.</p>}
                         </>
                       )}
                     </div>
@@ -888,6 +917,7 @@ export default function ActivePage() {
                           <DraggableItemRow
                             key={item.id}
                             item={item}
+                            today={today}
                             showGrip={!q && openItems.length > 1}
                             brand={brand}
                             destName={dName}
@@ -1509,10 +1539,12 @@ export default function ActivePage() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.96 }}
-            className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-semibold text-[var(--bg-canvas)] shadow-[var(--shadow-popover)] md:bottom-6"
+            role="status"
+            transition={timing.fade}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed bottom-24 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-[var(--ink)] px-4 py-2 text-[13px] font-semibold text-[var(--bg-canvas)] shadow-[var(--shadow-popover)] md:bottom-6"
           >
             {toast}
           </motion.div>
@@ -1533,59 +1565,15 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function StatusPill({ item, hideWhenOpen = false }: { item: RouteItem; hideWhenOpen?: boolean }) {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const isOverdue =
-    !item.isDone && item.decision !== "SKIPPED" && item.dueDate !== null && item.dueDate < today;
-
-  let label = "Open";
-  let classes = "bg-[var(--bg-subtle)] text-[var(--ink-secondary)]";
-  let dot = "bg-[var(--ink-muted)]";
-
-  if (item.decision === "SKIPPED") {
-    label = "Skipped";
-    classes = "bg-[var(--bg-subtle)] text-[var(--ink-muted)]";
-    dot = "bg-[var(--ink-muted)]/60";
-  } else if (item.isDone) {
-    label = "Paid";
-    classes = "bg-[var(--positive-soft)] text-[var(--positive)]";
-    dot = "bg-[var(--positive-bar)]";
-  } else if (isOverdue) {
-    label = "Overdue";
-    classes = "bg-[var(--danger-soft)] text-[var(--danger)]";
-    dot = "bg-[var(--danger)]";
-  } else if (item.decision === "MINIMUM") {
-    label = "Min";
-    classes = "bg-[var(--warning-soft)] text-[var(--warning)]";
-    dot = "bg-[var(--warning)]";
-  } else if (item.decision === "CUSTOM") {
-    label = "Custom";
-    classes = "bg-[var(--warning-soft)] text-[var(--warning)]";
-    dot = "bg-[var(--warning)]";
-  } else if (item.decision === "FULL") {
-    label = "Ready";
-    classes = "bg-[var(--pastel-sky)] text-[var(--pastel-sky-ink)]";
-    dot = "bg-[var(--pastel-sky-ink)]/70";
-  } else if (hideWhenOpen) {
-    return null;
-  }
-
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
-        classes,
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden="true" />
-      {label}
-    </span>
-  );
+function itemDetails(item: RouteItem, destination?: string, showDue = true) {
+  const choice = item.decision === "MINIMUM" ? "Minimum" : item.decision === "CUSTOM" ? "Custom" : null;
+  return [choice, showDue && item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null, destination]
+    .filter(Boolean).join(" · ");
 }
 
 function DraggableItemRow({
   item,
+  today,
   showGrip,
   brand,
   destName,
@@ -1595,6 +1583,7 @@ function DraggableItemRow({
   onDragEnd,
 }: {
   item: RouteItem;
+  today: string;
   showGrip: boolean;
   brand?: ResolvedBrandIcon;
   destName?: string;
@@ -1604,6 +1593,7 @@ function DraggableItemRow({
   onDragEnd: () => void;
 }) {
   const controls = useDragControls();
+  const attention = dueAttention(item, today);
   return (
     <Reorder.Item
       value={item}
@@ -1636,19 +1626,14 @@ function DraggableItemRow({
           <p className="truncate text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {item.name}
           </p>
-          <div className="mt-0.5 flex items-center gap-2">
-            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)] empty:hidden">
-              {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            <span className="lg:hidden">
-              <StatusPill item={item} hideWhenOpen />
+          {attention && (
+            <span className={cn("mt-0.5 block text-xs font-semibold", attention === "Past due" ? "text-[var(--danger)]" : "text-[var(--warning)]")}>
+              {attention}
             </span>
-          </div>
-        </div>
-        <div className="hidden w-[78px] shrink-0 justify-center lg:flex">
-          <StatusPill item={item} />
+          )}
+          <p className="truncate text-xs text-[var(--ink-muted)] empty:hidden">
+            {itemDetails(item, destName, !attention)}
+          </p>
         </div>
         <span className="tabular shrink-0 text-[15px] font-bold tracking-tight text-[var(--ink)] lg:w-[96px] lg:text-right">
           {amountLabel}
@@ -1660,7 +1645,7 @@ function DraggableItemRow({
         aria-label={`Mark ${item.name} routed`}
         className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-all group-hover:border-[var(--positive-bar)] group-active:scale-90" />
+        <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-colors group-hover:border-[var(--positive-bar)]" />
       </button>
     </Reorder.Item>
   );
@@ -1682,12 +1667,7 @@ function ItemRow({
   onOpen: () => void;
 }) {
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.18 }}
+    <div
       className="flex items-center gap-2 px-3.5 py-3 transition-colors sm:gap-3 sm:px-4 sm:py-3.5"
     >
       <button
@@ -1709,19 +1689,9 @@ function ItemRow({
           >
             {item.name}
           </p>
-          <div className="mt-0.5 flex items-center gap-2">
-            <p className="truncate text-[12px] leading-snug text-[var(--ink-muted)] empty:hidden">
-              {[destName, item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            <span className="lg:hidden">
-              <StatusPill item={item} hideWhenOpen />
-            </span>
-          </div>
-        </div>
-        <div className="hidden w-[78px] shrink-0 justify-center lg:flex">
-          <StatusPill item={item} />
+          <p className="truncate text-xs text-[var(--ink-muted)] empty:hidden">
+            {itemDetails(item, destName)}
+          </p>
         </div>
         <span
           className={cn(
@@ -1741,7 +1711,7 @@ function ItemRow({
       >
         <span
           className={cn(
-            "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-all group-active:scale-90",
+            "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-colors",
             item.isDone
               ? "border-[var(--positive-bar)] bg-[var(--positive-bar)] text-white"
               : "border-[var(--line-strong)] bg-transparent group-hover:border-[var(--positive-bar)]",
@@ -1750,6 +1720,6 @@ function ItemRow({
           {item.isDone && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
         </span>
       </button>
-    </motion.div>
+    </div>
   );
 }

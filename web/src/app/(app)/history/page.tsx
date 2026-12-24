@@ -1,5 +1,7 @@
 "use client";
 
+import { useMotionTiming } from "@/lib/use-motion-timing";
+
 import { ChevronDown, ChevronRight, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -104,6 +106,7 @@ function cnYear(active: boolean): string {
 }
 
 export default function HistoryPage() {
+  const timing = useMotionTiming();
   const [closed, setClosed] = useState<Payday[]>([]);
   const [closedDetails, setClosedDetails] = useState<Record<number, PaydayDetail>>({});
   const [destinations, setDestinations] = useState<Destination[]>([]);
@@ -461,7 +464,7 @@ export default function HistoryPage() {
                 {active && (
                   <motion.span
                     layoutId="history-tab-pill"
-                    transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                    transition={timing.selection}
                     className="absolute inset-0 rounded-full bg-[var(--accent)]"
                   />
                 )}
@@ -516,14 +519,11 @@ export default function HistoryPage() {
             </div>
           </div>
 
-          <AnimatePresence mode="wait">
+          <AnimatePresence initial={false}>
             {tab === "insights" ? (
               <motion.div
                 key="insights"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                 className="space-y-5"
               >
                 {closed.length === 0 &&
@@ -563,7 +563,7 @@ export default function HistoryPage() {
                             {active && (
                               <motion.span
                                 layoutId="insight-group-pill"
-                                transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                                transition={timing.selection}
                                 className="absolute inset-0 rounded-full bg-[var(--accent)]"
                               />
                             )}
@@ -573,13 +573,10 @@ export default function HistoryPage() {
                       })}
                     </div>
 
-                    <AnimatePresence mode="wait">
+                    <AnimatePresence initial={false}>
                       <motion.div
                         key={insightGroup}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                         className="flex flex-col gap-5"
                       >
                         {insightGroup !== "goals" && insightYear && (
@@ -689,10 +686,7 @@ export default function HistoryPage() {
             ) : (
               <motion.div
                 key="overview"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                 className="space-y-6"
               >
                 <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">

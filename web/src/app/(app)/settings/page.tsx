@@ -1,5 +1,7 @@
 "use client";
 
+import { useMotionTiming } from "@/lib/use-motion-timing";
+
 import * as Switch from "@radix-ui/react-switch";
 import { Check, ChevronRight, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -41,6 +43,7 @@ function readInitialTab(): SettingsTab {
 }
 
 export default function SettingsPage() {
+  const timing = useMotionTiming();
   const { theme, setTheme } = useTheme();
   const { paletteId, setPaletteId } = usePalette();
   const router = useRouter();
@@ -232,7 +235,7 @@ export default function SettingsPage() {
                 {active && (
                   <motion.span
                     layoutId="settings-tab-pill"
-                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    transition={timing.selection}
                     className="absolute inset-0 rounded-full bg-[var(--accent)]"
                   />
                 )}
@@ -243,14 +246,11 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false}>
         {tab === "appearance" && (
           <motion.div
             key="appearance"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
             className="space-y-6"
           >
             <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
@@ -278,7 +278,7 @@ export default function SettingsPage() {
                           <motion.span
                             layoutId="theme-pill"
                             className="surface-card absolute inset-0 rounded-full"
-                            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                            transition={timing.selection}
                           />
                         )}
                         <Icon className="relative z-10 h-4 w-4" strokeWidth={1.9} />
@@ -376,10 +376,7 @@ export default function SettingsPage() {
         {tab === "pay-rule" && (
           <motion.div
             key="pay-rule"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
             className="space-y-6"
           >
             <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
@@ -633,10 +630,7 @@ export default function SettingsPage() {
         {tab === "destinations" && (
           <motion.div
             key="destinations"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
             className="space-y-4"
           >
             <div className="surface-card space-y-5 p-5">
