@@ -33,6 +33,16 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0005_template_items_installment_per_payday",
 		run: migrate_0005_installment_per_payday,
 	},
+	Migration {
+		id: 6,
+		name: "0006_account_foundation",
+		run: migrate_0006_account_foundation,
+	},
+	Migration {
+		id: 7,
+		name: "0007_session_identity",
+		run: migrate_0007_session_identity,
+	},
 ];
 
 pub fn run_all(conn: &Connection) -> Result<(), String> {
@@ -417,4 +427,33 @@ fn migrate_0005_installment_per_payday(conn: &Connection) -> Result<(), String> 
 		"INTEGER NOT NULL DEFAULT 0",
 	)?;
 	Ok(())
+}
+
+// Account records remain inactive until authenticated requests are scoped to
+// their own workspace. Existing financial tables and sessions are untouched.
+fn migrate_0006_account_foundation(conn: &Connection) -> Result<(), String> {
+	conn.execute_batch(
+		"
+		CREATE TABLE IF NOT EXISTS users (
+			id INTEGER PRIMARY KEY NOT NULL,
+			username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+			password_hash TEXT NOT NULL,
+			role TEXT NOT NULL CHECK (role IN ('owner', 'user', 'demo')),
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+			workspace_initialized INTEGER NOT NULL DEFAULT 0 CHECK (workspace_initialized IN (0, 1)),
+			created_at INTEGER NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS users_single_owner_idx
+			ON users(role) WHERE role = 'owner';
+		",
+	)
+	.map_err(|e| format!("Failed account foundation migration: {e}"))
+}
+
+
+// Legacy sessions belong to the original owner, represented by NULL. Account
+// sessions always reference an explicitly provisioned user.
+fn migrate_0007_session_identity(conn: &Connection) -> Result<(), String> {
+    ensure_column(conn, "sessions", "user_id", "INTEGER REFERENCES users(id)")?;
+    Ok(())
 }

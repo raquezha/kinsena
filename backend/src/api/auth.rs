@@ -14,6 +14,7 @@ use utoipa_axum::routes;
 #[derive(Deserialize, ToSchema)]
 pub struct LoginRequest {
 	pub passphrase: String,
+	pub username: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -26,6 +27,7 @@ pub struct LoginResponse {
 #[derive(Serialize, ToSchema)]
 pub struct SessionResponse {
 	pub authenticated: bool,
+	pub role: String,
 }
 
 #[utoipa::path(
@@ -50,7 +52,7 @@ pub async fn login(
 	let payload: LoginRequest =
 		serde_json::from_slice(&bytes).map_err(|_| AppError::bad_request("Invalid JSON"))?;
 
-	let token = state.auth.login(&payload.passphrase)?;
+	let token = state.auth.login_user(payload.username.as_deref(), &payload.passphrase)?;
 	let max_age = SESSION_TTL_MS / 1000;
 	let secure = if needs_secure_cookie(&parts) {
 		"; Secure"
@@ -123,10 +125,18 @@ pub async fn logout(
 		(status = 401, description = "Missing or expired session")
 	)
 )]
-pub async fn session(_auth: AuthSession) -> Json<SessionResponse> {
+pub async fn session(auth: AuthSession) -> Json<SessionResponse> {
 	Json(SessionResponse {
 		authenticated: true,
+		role: auth.role,
 	})
+}
+
+
+#[utoipa::path(post, path = "/auth/demo/reset", tag = "auth", security(("bearer_auth" = [])), responses((status = 204, description = "Demo data restored")))]
+pub async fn reset_demo(auth: AuthSession, State(state): State<AppState>) -> Result<StatusCode, AppError> {
+    state.auth.reset_demo(&auth.token)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -134,4 +144,5 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.routes(routes!(login))
 		.routes(routes!(logout))
 		.routes(routes!(session))
+        .routes(routes!(reset_demo))
 }

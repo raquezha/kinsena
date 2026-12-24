@@ -27,11 +27,12 @@ pub async fn events(
 	Query(query): Query<SyncQuery>,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<Event, Infallible>>> {
 	let client = query.client.unwrap_or_default();
+	let workspace = auth.workspace.clone();
 	let changes = BroadcastStream::new(state.sync_events.subscribe()).filter_map(move |message| {
 		match message {
-			Ok(origin) if client.is_empty() || origin != client => Some(Some(Event::default().event("changed").data("1"))),
+			Ok((scope, origin)) if scope == workspace && (client.is_empty() || origin != client) => Some(Some(Event::default().event("changed").data("1"))),
 			Ok(_) => None,
-			Err(BroadcastStreamRecvError::Lagged(_)) => Some(Some(Event::default().event("changed").data("1"))),
+			Err(BroadcastStreamRecvError::Lagged(_)) => None,
 		}
 	});
 	let checks = IntervalStream::new(tokio::time::interval(std::time::Duration::from_secs(15)))

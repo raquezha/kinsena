@@ -6,7 +6,7 @@ use crate::services::models::{
 	UpdateSettingsInput,
 };
 use crate::state::AppState;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
@@ -32,10 +32,9 @@ pub struct HolidayQuery {
 	responses((status = 200, description = "Current settings", body = Settings))
 )]
 pub async fn get_settings(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 ) -> Result<Json<Settings>, AppError> {
-	Ok(Json(services::get_settings(&state.db)?))
+	Ok(Json(services::get_settings(&auth.db)?))
 }
 
 #[utoipa::path(
@@ -47,11 +46,10 @@ pub async fn get_settings(
 	responses((status = 200, description = "Updated settings", body = Settings))
 )]
 pub async fn update_settings(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Json(input): Json<UpdateSettingsInput>,
 ) -> Result<Json<Settings>, AppError> {
-	Ok(Json(services::update_settings(&state.db, input)?))
+	Ok(Json(services::update_settings(&auth.db, input)?))
 }
 
 #[utoipa::path(
@@ -63,11 +61,10 @@ pub async fn update_settings(
 	responses((status = 200, description = "List holidays", body = [Holiday]))
 )]
 pub async fn list_holidays(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Query(query): Query<HolidayQuery>,
 ) -> Result<Json<Vec<Holiday>>, AppError> {
-	Ok(Json(services::list_holidays_for_year(&state.db, query.year)?))
+	Ok(Json(services::list_holidays_for_year(&auth.db, query.year)?))
 }
 
 #[utoipa::path(
@@ -79,11 +76,10 @@ pub async fn list_holidays(
 	responses((status = 201, description = "Added holiday", body = Holiday))
 )]
 pub async fn add_holiday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Json(input): Json<CreateHolidayInput>,
 ) -> Result<(StatusCode, Json<Holiday>), AppError> {
-	let created = services::add_holiday(&state.db, input)?;
+	let created = services::add_holiday(&auth.db, input)?;
 	Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -96,12 +92,11 @@ pub async fn add_holiday(
 	responses((status = 200, description = "Newest-first activity log (blocker-safe alias for /activity)", body = [ActivityEvent]))
 )]
 pub async fn list_feed(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Query(query): Query<ActivityQuery>,
 ) -> Result<Json<Vec<ActivityEvent>>, AppError> {
 	Ok(Json(services::list_activity(
-		&state.db,
+		&auth.db,
 		query.limit.unwrap_or(100),
 	)?))
 }
@@ -115,12 +110,11 @@ pub async fn list_feed(
 	responses((status = 200, description = "Newest-first activity log", body = [ActivityEvent]))
 )]
 pub async fn list_activity(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Query(query): Query<ActivityQuery>,
 ) -> Result<Json<Vec<ActivityEvent>>, AppError> {
 	Ok(Json(services::list_activity(
-		&state.db,
+		&auth.db,
 		query.limit.unwrap_or(100),
 	)?))
 }
@@ -134,11 +128,10 @@ pub async fn list_activity(
 	responses((status = 204, description = "Deleted holiday"))
 )]
 pub async fn delete_holiday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
-	services::remove_holiday(&state.db, id)?;
+	services::remove_holiday(&auth.db, id)?;
 	Ok(StatusCode::NO_CONTENT)
 }
 
@@ -150,10 +143,9 @@ pub async fn delete_holiday(
 	responses((status = 200, description = "List pay-date overrides", body = [PayDateOverride]))
 )]
 pub async fn list_pay_overrides(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 ) -> Result<Json<Vec<PayDateOverride>>, AppError> {
-	Ok(Json(services::list_pay_overrides(&state.db)?))
+	Ok(Json(services::list_pay_overrides(&auth.db)?))
 }
 
 #[utoipa::path(
@@ -165,11 +157,10 @@ pub async fn list_pay_overrides(
 	responses((status = 200, description = "Set pay-date override", body = PayDateOverride))
 )]
 pub async fn set_pay_override(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Json(input): Json<SetPayOverrideInput>,
 ) -> Result<Json<PayDateOverride>, AppError> {
-	Ok(Json(services::set_pay_override(&state.db, input)?))
+	Ok(Json(services::set_pay_override(&auth.db, input)?))
 }
 
 #[utoipa::path(
@@ -181,11 +172,10 @@ pub async fn set_pay_override(
 	responses((status = 204, description = "Cleared pay-date override"))
 )]
 pub async fn delete_pay_override(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(scheduled_date): Path<String>,
 ) -> Result<StatusCode, AppError> {
-	services::clear_pay_override(&state.db, &scheduled_date)?;
+	services::clear_pay_override(&auth.db, &scheduled_date)?;
 	Ok(StatusCode::NO_CONTENT)
 }
 

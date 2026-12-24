@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod api;
 pub mod auth;
 pub mod config;
@@ -74,9 +75,13 @@ async fn sync_notifier(State(state): State<AppState>, req: Request<Body>, next: 
 		.and_then(|value| value.to_str().ok())
 		.unwrap_or("")
 		.to_string();
-	let response = next.run(req).await;
-	if should_notify && response.status().is_success() {
-		let _ = state.sync_events.send(client);
+	let (parts, body) = req.into_parts();
+	let workspace = auth::extract_token_from_parts(&parts, state.auth.cookie_name())
+		.and_then(|token| state.auth.workspace(&token).ok().map(|(_, key, _)| key));
+	let response = next.run(Request::from_parts(parts, body)).await;
+	if should_notify && response.status().is_success()
+		&& let Some(workspace) = workspace {
+		let _ = state.sync_events.send((workspace, client));
 	}
 	response
 }
@@ -143,7 +148,7 @@ pub fn build_app(state: AppState, static_dir: Option<&str>) -> Router {
 
 pub fn init_state(config: &config::Config) -> Result<AppState, String> {
 	let db = Db::open(&config.db_path)?;
-	let auth = AuthService::from_password_file(&config.password_file, db.clone())?;
+	let auth = AuthService::from_password_file(&config.password_file, db.clone(), config.db_path.with_extension("workspaces"))?;
 	let (sync_events, _) = tokio::sync::broadcast::channel(32);
 	Ok(AppState { db, auth, sync_events })
 }

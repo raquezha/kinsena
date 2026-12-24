@@ -8,13 +8,14 @@ import { ApiError, api } from "@/lib/api";
 export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [checked, setChecked] = useState(false);
+  const [role, setRole] = useState("");
 
   useEffect(() => {
     let active = true;
     api
-      .get("/api/v1/auth/session")
-      .then(() => {
-        if (active) setChecked(true);
+      .get<{ role: string }>("/api/v1/auth/session")
+      .then((session) => {
+        if (active) { setRole(session.role); setChecked(true); }
       })
       .catch((err) => {
         if (active && err instanceof ApiError && err.status === 401) {
@@ -36,5 +37,5 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  return <AppShell>{children}</AppShell>;
+  return <AppShell>{role === "demo" && <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-sm" role="status">Demo account · Fictional data. <button className="underline" onClick={() => { if (window.confirm("Reset this demo session?")) void api.post("/api/v1/auth/demo/reset").then(() => window.location.reload()); }}>Reset demo</button></div>}{children}</AppShell>;
 }

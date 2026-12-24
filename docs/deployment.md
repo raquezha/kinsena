@@ -2,7 +2,7 @@
 
 ## Back up your database first
 
-Always copy `data/kinsena.db` before upgrading to a new major release:
+For a single-owner installation, stop the server and copy `data/kinsena.db` before upgrading. For installations with additional users, back up the whole data directory as described below:
 
 ```bash
 cp data/kinsena.db "data/kinsena-$(date +%Y%m%d).db.bak"
@@ -26,7 +26,9 @@ systemctl --user enable --now kinsena-update.timer kinsena-backup.timer
 systemctl --user start kinsena-update.service kinsena-backup.service
 ```
 
-The backup script uses SQLite's online `.backup` plus `PRAGMA quick_check` and keeps the 14 most recent snapshots.
+The backup script uses SQLite's online `.backup` plus `PRAGMA quick_check` and keeps the 14 most recent snapshots. It also backs up each private user's database into the matching `.db.workspaces` directory. Back up and restore the primary database and its corresponding workspace directory together. Stop Kinsena while taking a fully consistent backup across users, since online snapshots are taken one database at a time. Demo data is temporary and is not backed up.
+
+For manual backups with multiple users, stop the server and copy the whole data directory, including `kinsena.db`, any SQLite WAL files and `kinsena.workspaces/`. To restore, stop the server and replace both the primary database and workspace directory from the same backup. Store backups securely.
 
 ## Option B: Standalone Binary + Static SPA over SSH
 

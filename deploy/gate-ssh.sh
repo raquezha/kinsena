@@ -19,8 +19,22 @@ case "$cmd" in
 			p="$b.pending"
 			sqlite3 -readonly data/kinsena.db ".backup '$p'"
 			[[ "$(sqlite3 "$p" 'PRAGMA quick_check;')" == "ok" ]]
+			if [[ -d data/kinsena.workspaces ]]; then
+				wp="$b.workspaces.pending"
+				mkdir "$wp"
+				for source in data/kinsena.workspaces/*.db; do
+					[[ -f "$source" ]] || continue
+					target="$wp/$(basename "$source")"
+					sqlite3 -readonly "$source" ".backup '$target'"
+					[[ "$(sqlite3 "$target" 'PRAGMA quick_check;')" == "ok" ]]
+				done
+				mv "$wp" "$b.workspaces"
+			fi
 			mv "$p" "$b"
-			ls -1t backups/kinsena-*.db 2>/dev/null | tail -n +15 | xargs -r rm -f
+			ls -1t backups/kinsena-*.db 2>/dev/null | tail -n +15 | while IFS= read -r old; do
+            rm -rf -- "${old}.workspaces"
+            rm -f -- "$old"
+        done
 		fi
 		;;
 	update\ *)

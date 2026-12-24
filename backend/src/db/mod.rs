@@ -33,6 +33,14 @@ impl Db {
 		})
 	}
 
+	pub fn in_memory() -> Result<Self, String> {
+		let conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+		conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
+			.map_err(|e| e.to_string())?;
+		migrations::run_all(&conn)?;
+		Ok(Self { conn: Arc::new(Mutex::new(conn)) })
+	}
+
 	pub fn with_conn<T>(&self, f: impl FnOnce(&mut Connection) -> Result<T, String>) -> Result<T, String> {
 		let mut guard = self
 			.conn

@@ -14,6 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { UserManagement } from "@/components/user-management";
 import { PaletteIcon } from "@/components/palette-icon";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { usePalette } from "@/components/palette-provider";
@@ -810,6 +811,8 @@ export default function SettingsPage() {
           })}
         </div>
       </ResponsiveSheet>
+
+      <UserManagement />
 
       {/* Always-visible session footer */}
       <div className="surface-card overflow-hidden">

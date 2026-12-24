@@ -6,7 +6,7 @@ use crate::services::models::{
 	ReorderItemsInput, RouteItem, UpdateIncomeBreakdownInput, UpdatePaydayInput,
 };
 use crate::state::AppState;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
@@ -28,11 +28,10 @@ pub struct ListPaydaysQuery {
 	responses((status = 200, description = "List paydays", body = [Payday]))
 )]
 pub async fn list_paydays(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Query(query): Query<ListPaydaysQuery>,
 ) -> Result<Json<Vec<Payday>>, AppError> {
-	Ok(Json(services::list_paydays(&state.db, query.closed)?))
+	Ok(Json(services::list_paydays(&auth.db, query.closed)?))
 }
 
 #[utoipa::path(
@@ -44,11 +43,10 @@ pub async fn list_paydays(
 	responses((status = 201, description = "Created payday", body = Payday))
 )]
 pub async fn create_payday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Json(input): Json<CreatePaydayInput>,
 ) -> Result<(StatusCode, Json<Payday>), AppError> {
-	let created = services::create_payday(&state.db, input)?;
+	let created = services::create_payday(&auth.db, input)?;
 	Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -64,11 +62,10 @@ pub async fn create_payday(
 	)
 )]
 pub async fn get_payday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 ) -> Result<Json<PaydayDetail>, AppError> {
-	Ok(Json(services::get_payday_detail(&state.db, id)?))
+	Ok(Json(services::get_payday_detail(&auth.db, id)?))
 }
 
 #[utoipa::path(
@@ -81,12 +78,11 @@ pub async fn get_payday(
 	responses((status = 201, description = "Recorded money in", body = PaydayDetail))
 )]
 pub async fn add_income(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 	Json(input): Json<AddIncomeInput>,
 ) -> Result<(StatusCode, Json<PaydayDetail>), AppError> {
-	let detail = services::add_income(&state.db, id, input)?;
+	let detail = services::add_income(&auth.db, id, input)?;
 	Ok((StatusCode::CREATED, Json(detail)))
 }
 
@@ -100,12 +96,11 @@ pub async fn add_income(
 	responses((status = 201, description = "Added checklist item", body = RouteItem))
 )]
 pub async fn add_item(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 	Json(input): Json<CreateRouteItemInput>,
 ) -> Result<(StatusCode, Json<RouteItem>), AppError> {
-	let item = services::add_route_item(&state.db, id, input)?;
+	let item = services::add_route_item(&auth.db, id, input)?;
 	Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -119,12 +114,11 @@ pub async fn add_item(
 	responses((status = 204, description = "Reordered open items"))
 )]
 pub async fn reorder_items(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 	Json(input): Json<ReorderItemsInput>,
 ) -> Result<StatusCode, AppError> {
-	services::reorder_items(&state.db, id, &input.item_ids)?;
+	services::reorder_items(&auth.db, id, &input.item_ids)?;
 	Ok(StatusCode::NO_CONTENT)
 }
 
@@ -137,11 +131,10 @@ pub async fn reorder_items(
 	responses((status = 200, description = "Synced active defaults to payday", body = PaydayDetail))
 )]
 pub async fn sync_defaults(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 ) -> Result<Json<PaydayDetail>, AppError> {
-	Ok(Json(services::sync_defaults_to_payday(&state.db, id)?))
+	Ok(Json(services::sync_defaults_to_payday(&auth.db, id)?))
 }
 
 #[utoipa::path(
@@ -153,11 +146,10 @@ pub async fn sync_defaults(
 	responses((status = 200, description = "Finished payday", body = Payday))
 )]
 pub async fn finish_payday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 ) -> Result<Json<Payday>, AppError> {
-	Ok(Json(services::finish_payday(&state.db, id)?))
+	Ok(Json(services::finish_payday(&auth.db, id)?))
 }
 
 #[utoipa::path(
@@ -170,12 +162,11 @@ pub async fn finish_payday(
 	responses((status = 200, description = "Updated payday", body = Payday))
 )]
 pub async fn update_payday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 	Json(input): Json<UpdatePaydayInput>,
 ) -> Result<Json<Payday>, AppError> {
-	Ok(Json(services::update_payday(&state.db, id, input)?))
+	Ok(Json(services::update_payday(&auth.db, id, input)?))
 }
 
 #[utoipa::path(
@@ -186,13 +177,12 @@ pub async fn update_payday(
 	responses((status = 200, description = "Ensure next 2 scheduled paydays exist", body = [Payday]))
 )]
 pub async fn ensure_upcoming(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 ) -> Result<Json<Vec<Payday>>, AppError> {
 	use crate::ports::{Clock, SystemClock};
 	let clock = SystemClock::from_env();
 	Ok(Json(services::ensure_upcoming_paydays(
-		&state.db,
+		&auth.db,
 		&clock.today_iso(),
 	)?))
 }
@@ -206,11 +196,10 @@ pub async fn ensure_upcoming(
 	responses((status = 200, description = "Reopened payday", body = Payday))
 )]
 pub async fn reopen_payday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 ) -> Result<Json<Payday>, AppError> {
-	Ok(Json(services::reopen_payday(&state.db, id)?))
+	Ok(Json(services::reopen_payday(&auth.db, id)?))
 }
 
 #[utoipa::path(
@@ -222,11 +211,10 @@ pub async fn reopen_payday(
 	responses((status = 204, description = "Deleted custom payday"))
 )]
 pub async fn delete_payday(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
-	services::delete_payday(&state.db, id)?;
+	services::delete_payday(&auth.db, id)?;
 	Ok(StatusCode::NO_CONTENT)
 }
 
@@ -243,13 +231,12 @@ pub async fn delete_payday(
 	responses((status = 200, description = "Updated payslip breakdown", body = PaydayDetail))
 )]
 pub async fn update_income_breakdown(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path((id, income_id)): Path<(i64, i64)>,
 	Json(input): Json<UpdateIncomeBreakdownInput>,
 ) -> Result<Json<PaydayDetail>, AppError> {
 	Ok(Json(services::update_income_breakdown(
-		&state.db, id, income_id, input,
+		&auth.db, id, income_id, input,
 	)?))
 }
 
@@ -265,11 +252,10 @@ pub async fn update_income_breakdown(
 	responses((status = 200, description = "Removed income entry", body = PaydayDetail))
 )]
 pub async fn remove_income(
-	_auth: AuthSession,
-	State(state): State<AppState>,
+	auth: AuthSession,
 	Path((id, income_id)): Path<(i64, i64)>,
 ) -> Result<Json<PaydayDetail>, AppError> {
-	Ok(Json(services::remove_income(&state.db, id, income_id)?))
+	Ok(Json(services::remove_income(&auth.db, id, income_id)?))
 }
 
 pub fn router() -> OpenApiRouter<AppState> {

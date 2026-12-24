@@ -9,6 +9,7 @@ import { ApiError, api } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [username, setUsername] = useState("owner");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await api.post("/api/v1/auth/login", { passphrase: password });
+      await api.post("/api/v1/auth/login", { username, passphrase: password });
       router.replace("/");
     } catch (err) {
       setError(
@@ -50,6 +51,10 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">Username</span>
+            <input type="text" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none" />
+          </label>
           <label className="block">
             <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
               Passphrase

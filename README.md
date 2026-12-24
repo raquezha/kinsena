@@ -60,7 +60,15 @@ Once it starts, open:
 - Store money as integer centavos and enter inline sums like `10,538.91 + 3403`.
 - Switch between 42 light and dark color palettes, with theme matched icon tiles and server resolved brand marks (`POST /api/v1/icons/resolve`).
 - Sync open tabs and devices in real time over Server Sent Events (`/api/v1/sync/events`), pull to refresh on mobile, and install as a PWA on iOS, Android, and desktop.
-- Run everything from a single Rust binary backed by SQLite, passphrase auth, HTTP only sessions, and idempotent migrations that repair missing columns on startup.
+- Run everything from a single Rust binary backed by SQLite, owner passphrase and user logins, HTTP only sessions, and idempotent migrations that repair missing columns on startup.
+
+## User accounts and demo
+
+Sign in as `owner` with the configured passphrase. Existing installations keep their existing owner data and passphrase. In Settings → Users, the owner can create private users and demo users, reset their passwords, or disable their access. There is no public registration. User passwords require at least 16 characters.
+
+Private users have independent financial data. Each demo sign-in starts a separate temporary session with fictional data. Demo changes are discarded when the session ends or the server restarts, and the demo banner offers a reset. Demo users cannot manage accounts.
+
+Private user databases live next to the main database in `kinsena.workspaces/`. Include this directory when backing up or moving your installation. See [Deployment](docs/deployment.md) for backup and restore details.
 
 ## Configuration
 

@@ -13,7 +13,7 @@ fn fresh_and_reopened_db_migrations_are_idempotent() {
 			let count: i64 = conn
 				.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;
-			assert_eq!(count, 5);
+			assert_eq!(count, 7);
 			let currency: String = conn
 				.query_row("SELECT currency FROM settings WHERE id = 1", [], |r| {
 					r.get(0)
@@ -31,7 +31,7 @@ fn fresh_and_reopened_db_migrations_are_idempotent() {
 		let count: i64 = conn
 			.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
 			.map_err(|e| e.to_string())?;
-		assert_eq!(count, 5);
+		assert_eq!(count, 7);
 		Ok(())
 	})
 	.unwrap();
@@ -224,4 +224,29 @@ fn repairs_drifted_db_even_when_all_migration_ids_are_recorded() {
 		Ok(())
 	})
 	.unwrap();
+}
+
+#[test]
+fn account_foundation_preserves_existing_records_and_enforces_unique_owner() {
+	let dir = TempDir::new().unwrap();
+	let path = dir.path().join("existing.db");
+	let db = Db::open(&path).unwrap();
+	db.with_conn(|conn| {
+		conn.execute("INSERT INTO destinations (name, kind, created_at) VALUES ('Private account', 'ACCOUNT', 1)", [])
+			.map_err(|e| e.to_string())?;
+		conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('owner', 'example-hash', 'owner', 1)", [])
+			.map_err(|e| e.to_string())?;
+		assert!(conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('OWNER', 'example-hash', 'user', 1)", []).is_err());
+		assert!(conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('other', 'example-hash', 'owner', 1)", []).is_err());
+		Ok(())
+	}).unwrap();
+	drop(db);
+	let db = Db::open(&path).unwrap();
+	db.with_conn(|conn| {
+		let name: String = conn.query_row("SELECT name FROM destinations", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+		assert_eq!(name, "Private account");
+		let count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+		assert_eq!(count, 1);
+		Ok(())
+	}).unwrap();
 }
