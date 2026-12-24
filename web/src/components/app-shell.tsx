@@ -9,6 +9,7 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
+  Wallet,
 } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
@@ -22,17 +23,19 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/", label: "Active", icon: CheckSquare },
+  { href: "/spending", label: "Spending", icon: Wallet },
   { href: "/history", label: "History", icon: Clock },
   { href: "/defaults", label: "Defaults", icon: Bookmark },
   { href: "/calendar", label: "Calendar", icon: Calendar },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
-const LEFT_MOBILE = NAV_ITEMS.slice(0, 2); // Active, History
-const RIGHT_MOBILE = [NAV_ITEMS[2], NAV_ITEMS[4]]; // Defaults, Settings
+const LEFT_MOBILE = NAV_ITEMS.slice(0, 3); // Active, Spending, History
+const RIGHT_MOBILE = [NAV_ITEMS[3], NAV_ITEMS[5]]; // Defaults, Settings
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const onSpending = pathname.replace(/\/+$/, "") === "/spending";
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const tobyOn = useTobyEnabled();
@@ -224,10 +227,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <button
           type="button"
-          aria-label="Quick add item"
-          title="Add item"
+          aria-label={onSpending ? "Add expense" : "Quick add item"}
+          title={onSpending ? "Add expense" : "Add item"}
           onClick={() => {
-            if (pathname === "/") {
+            if (onSpending) {
+              window.dispatchEvent(new CustomEvent("kinsena:add-expense"));
+            } else if (pathname === "/") {
               window.dispatchEvent(new CustomEvent("kinsena:quick-add"));
             } else {
               router.push("/?add=1");

@@ -43,6 +43,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0007_session_identity",
 		run: migrate_0007_session_identity,
 	},
+	Migration {
+		id: 8,
+		name: "0008_spending",
+		run: migrate_0008_spending,
+	},
 ];
 
 pub fn run_all(conn: &Connection) -> Result<(), String> {
@@ -456,4 +461,30 @@ fn migrate_0006_account_foundation(conn: &Connection) -> Result<(), String> {
 fn migrate_0007_session_identity(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "sessions", "user_id", "INTEGER REFERENCES users(id)")?;
     Ok(())
+}
+
+fn migrate_0008_spending(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch("
+        CREATE TABLE IF NOT EXISTS spending_budgets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            amount INTEGER NOT NULL CHECK (amount >= 0),
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            CHECK (start_date <= end_date)
+        );
+        CREATE TABLE IF NOT EXISTS spending_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK (kind IN ('EXPENSE','REFUND')),
+            amount INTEGER NOT NULL CHECK (amount > 0),
+            category TEXT NOT NULL,
+            merchant TEXT NOT NULL DEFAULT '',
+            payment_method TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            occurred_on TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS spending_entries_date_idx ON spending_entries(occurred_on);
+    ").map_err(|e| format!("Failed spending migration: {e}"))
 }

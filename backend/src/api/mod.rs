@@ -5,6 +5,7 @@ pub mod items;
 pub mod paydays;
 pub mod settings;
 pub mod sync;
+pub mod spending;
 pub mod users;
 
 use crate::state::AppState;
@@ -45,5 +46,6 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.merge(icons::router())
 		.merge(settings::router())
 		.merge(sync::router())
+		.merge(spending::router())
 		.merge(users::router())
 }

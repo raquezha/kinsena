@@ -62,6 +62,12 @@ Once it starts, open:
 - Sync open tabs and devices in real time over Server Sent Events (`/api/v1/sync/events`), pull to refresh on mobile, and install as a PWA on iOS, Android, and desktop.
 - Run everything from a single Rust binary backed by SQLite, owner passphrase and user logins, HTTP only sessions, and idempotent migrations that repair missing columns on startup.
 
+## Spending
+
+Open Spending to record expenses and refunds, with an optional merchant, payment method and note. Create an optional spending budget for a date range to see how much remains, category totals and a suggested daily amount. Budget periods cannot overlap. Entries can be recorded without a budget or payday, and deleting a budget keeps its entries.
+
+Totals use entries dated within the period. A refund reduces spending for its entered date. These amounts describe the recorded spending budget, not an account balance. Payday allocations and bill checkmarks do not automatically create expenses. The demo account includes fictional spending and a budget.
+
 ## User accounts and demo
 
 Sign in as `owner` with the configured passphrase. Existing installations keep their existing owner data and passphrase. In Settings → Users, the owner can create private users and demo users, reset their passwords, or disable their access. There is no public registration. User passwords require at least 16 characters.
