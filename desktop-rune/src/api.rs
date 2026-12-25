@@ -308,19 +308,60 @@ pub fn create_expense(
     Ok(())
 }
 
+/// Returns today's UTC date formatted as `YYYY-MM-DD` without extra crates.
+pub fn today_iso() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Strictly parses a positive currency string into integer centavos.
+/// Rejects negative values, multiple decimal points, and overflow.
 pub fn parse_cents(raw: &str) -> Option<i64> {
-    let cleaned: String = raw
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('-') {
+        return None;
+    }
+    let cleaned: String = trimmed
         .chars()
         .filter(|c| c.is_ascii_digit() || *c == '.')
         .collect();
-    if cleaned.is_empty() {
+    if cleaned.is_empty() || cleaned.chars().filter(|c| *c == '.').count() > 1 {
         return None;
     }
-    let val: f64 = cleaned.parse().ok()?;
-    if !val.is_finite() || val <= 0.0 {
+    let (whole_s, frac_s) = match cleaned.split_once('.') {
+        Some((w, f)) => (w, f),
+        None => (cleaned.as_str(), ""),
+    };
+    if frac_s.len() > 2 || (whole_s.is_empty() && frac_s.is_empty()) {
         return None;
     }
-    Some((val * 100.0).round() as i64)
+    let whole: i64 = if whole_s.is_empty() {
+        0
+    } else {
+        whole_s.parse().ok()?
+    };
+    let frac: i64 = match frac_s.len() {
+        0 => 0,
+        1 => frac_s.parse::<i64>().ok()?.checked_mul(10)?,
+        2 => frac_s.parse().ok()?,
+        _ => return None,
+    };
+    let total = whole.checked_mul(100)?.checked_add(frac)?;
+    if total <= 0 { None } else { Some(total) }
 }
 
 #[cfg(test)]
@@ -356,7 +397,11 @@ mod tests {
     fn parses_money_into_integer_centavos() {
         assert_eq!(parse_cents("180"), Some(18_000));
         assert_eq!(parse_cents("₱1,250.50"), Some(125_050));
+        assert_eq!(parse_cents("12.5"), Some(1_250));
         assert_eq!(parse_cents("0"), None);
+        assert_eq!(parse_cents("-50"), None);
+        assert_eq!(parse_cents("12.345"), None);
+        assert_eq!(parse_cents("1.2.3"), None);
         assert_eq!(parse_cents(""), None);
     }
 }

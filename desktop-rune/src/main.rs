@@ -563,10 +563,11 @@ impl State {
         self.exp_amount_input = TextEdit::new("");
         self.exp_name_input = TextEdit::new("");
         let cat = category.to_string();
+        let date = api::today_iso();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
-            let res = api::create_expense(&origin, &token, cents, &cat, &display_name, "2026-12-25")
+            let res = api::create_expense(&origin, &token, cents, &cat, &display_name, &date)
                 .and_then(|()| api::fetch_workspace(&origin, &token));
             let event = match res {
                 Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
