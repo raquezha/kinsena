@@ -998,12 +998,10 @@ export default function ActivePage() {
               type="button"
               disabled={busy}
               onClick={() => void decide(editingItem, "FULL")}
-              className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)]"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
             >
               <span>Route full ({masked(editingItem.fullAmount)})</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
-                <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
-              </span>
+              <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </button>
 
             {(() => {
@@ -1237,12 +1235,10 @@ export default function ActivePage() {
           <button
             type="submit"
             disabled={busy}
-            className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Save item</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
-              <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
-            </span>
+            <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </form>
       </ResponsiveSheet>
@@ -1277,8 +1273,9 @@ export default function ActivePage() {
             </div>
             {budgetError && <p role="alert" className="text-sm text-[var(--danger)]">{budgetError}</p>}
             <button type="submit" aria-label="Create spending budget" disabled={savingBudget || !validAllocation}
-              className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50">
-              {savingBudget ? "Saving…" : "Create budget"} <ArrowRight className="size-4" />
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50">
+              <span>{savingBudget ? "Saving…" : "Create budget"}</span>
+              <ArrowRight className="size-4" />
             </button>
           </form>
         </ResponsiveSheet>
@@ -1334,12 +1331,10 @@ export default function ActivePage() {
           <button
             type="submit"
             disabled={busy}
-            className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Add money in</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
-              <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
-            </span>
+            <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </form>
         {(detail?.incomes.length ?? 0) > 0 && (
@@ -1412,12 +1407,10 @@ export default function ActivePage() {
             type="button"
             disabled={busy}
             onClick={() => void finishPayday()}
-            className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Confirm and finish</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
-              <Check className="h-4 w-4" strokeWidth={2.5} />
-            </span>
+            <Check className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>
       </ResponsiveSheet>
@@ -1504,12 +1497,10 @@ export default function ActivePage() {
           <button
             type="submit"
             disabled={busy}
-            className="flex h-12 w-full items-center justify-between rounded-full bg-[var(--ink)] pr-2 pl-5 text-[14px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Create payday</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]">
-              <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
-            </span>
+            <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </form>
       </ResponsiveSheet>
