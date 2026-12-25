@@ -88,7 +88,7 @@ export function UserManagement() {
         <label className="block text-sm">Password<input className={field} required minLength={16} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" /></label>
         <label className="block text-sm">Account type<select className={field} value={role} onChange={e => setRole(e.target.value)}><option value="user">Private user</option><option value="demo">Demo</option></select></label>
         <p className="text-xs text-[var(--ink-muted)]">Demo users start with fictional data in a separate session. Changes disappear when they sign out.</p>
-        <button disabled={busy} className="rounded-full bg-[var(--ink)] px-4 py-2 text-sm font-semibold text-[var(--bg-canvas)]">{busy ? "Creating…" : "Create user"}</button>
+        <button disabled={busy} className="min-h-11 rounded-full bg-[var(--ink)] px-5 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50">{busy ? "Creating…" : "Create user"}</button>
       </form>
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
     </section>

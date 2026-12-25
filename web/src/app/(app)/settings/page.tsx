@@ -609,7 +609,7 @@ export default function SettingsPage() {
                     />
                     <button
                       type="submit"
-                      className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)]"
+                      className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
                     >
                       <Plus className="h-4 w-4" strokeWidth={2.2} />
                       Add
@@ -675,7 +675,7 @@ export default function SettingsPage() {
                 </Select>
                 <button
                   type="submit"
-                  className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)]"
+                  className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
                 >
                   <Plus className="h-4 w-4" strokeWidth={2.2} />
                   Add
@@ -846,7 +846,7 @@ export default function SettingsPage() {
         </div>
         <div role="status" className="space-y-2 text-sm">
           {webChanged === true && (
-            <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-[var(--bg-canvas)]"
+            <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
               onClick={() => { if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) window.location.reload(); }}>
               Reload updated app
             </button>

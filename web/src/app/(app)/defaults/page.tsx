@@ -372,7 +372,7 @@ export default function DefaultsPage() {
               type="submit"
               form="template-form"
               disabled={busy}
-              className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
             >
               {editing ? "Save changes" : "Add default"}
             </button>
@@ -583,7 +583,7 @@ export default function DefaultsPage() {
                         setCreatingDest(false);
                       }
                     }}
-                    className="h-10 shrink-0 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-45"
+                    className="h-10 shrink-0 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-45"
                   >
                     {creatingDest ? "Adding..." : "Add"}
                   </button>

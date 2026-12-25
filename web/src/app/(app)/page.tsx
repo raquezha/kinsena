@@ -1161,7 +1161,7 @@ export default function ActivePage() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="h-10 w-full rounded-full bg-[var(--accent)] text-[13px] font-semibold text-[var(--accent-ink)]"
+                    className="h-10 w-full rounded-full bg-[var(--accent)] text-[13px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
                   >
                     Save details
                   </button>
@@ -1443,7 +1443,7 @@ export default function ActivePage() {
           <button
             type="submit"
             disabled={busy}
-            className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             Save payday
           </button>

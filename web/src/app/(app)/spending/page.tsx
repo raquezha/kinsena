@@ -118,7 +118,7 @@ export default function SpendingPage() {
     ? remaining - previewAmount : null;
   const inputClass = "mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[15px] text-[var(--ink)]";
   const secondary = "min-h-11 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
-  const primary = "min-h-11 rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50";
+  const primary = "min-h-11 rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] focus-visible:outline-none disabled:opacity-50";
 
   function closeBudget() {
     setError("");
@@ -276,7 +276,7 @@ export default function SpendingPage() {
                 type="submit"
                 form="budget-form"
                 disabled={saving}
-                className="min-h-12 flex-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-60"
+                className="min-h-12 flex-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-60"
               >
                 {saving ? "Saving…" : "Save budget"}
               </button>
@@ -367,7 +367,7 @@ export default function SpendingPage() {
                 <button type="button" className={secondary + " flex-1"} onClick={() => { setQuick(false); requestAnimationFrame(() => amountRef.current?.focus()); }}>Manual entry</button>
               ) : (
                 <button type="submit" form="expense-form" disabled={saving}
-                  className="min-h-12 flex-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-60">
+                  className="min-h-12 flex-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-60">
                   {saving ? "Saving…" : entryId !== null ? "Save changes" : entry.kind === "REFUND" ? "Save refund" : "Save expense"}
                 </button>
               )}
