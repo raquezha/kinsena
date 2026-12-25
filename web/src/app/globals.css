@@ -137,7 +137,7 @@
   }
 
   @media (max-width: 639px) {
-    input,
+    input:not(.expense-amount),
     select,
     textarea {
       font-size: 16px !important;
@@ -344,5 +344,54 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+  .expense-row {
+    @apply flex min-h-14 items-center gap-3 text-sm font-semibold;
+  }
+
+  .expense-row > svg:first-child {
+    @apply size-5;
+  }
+
+  .expense-row > svg {
+    @apply shrink-0 text-[var(--ink-muted)];
+    stroke-width: 1.75;
+  }
+
+  .expense-row :is(input, select) {
+    @apply min-h-11 min-w-0 flex-1 rounded-lg bg-transparent px-1 text-right text-base font-normal text-[var(--ink)];
+    text-align-last: right;
+  }
+
+  .expense-row input[type="date"] {
+    margin-inline-start: auto;
+    flex: 0 1 9rem;
+  }
+
+  .expense-row input::placeholder {
+    color: var(--ink-muted);
+  }
+
+  .expense-row select option {
+    background: var(--bg-surface);
+  }
+}
+
+.expense-amount {
+  font-size: clamp(2rem, 9vw, 2.75rem);
+  line-height: 1.15;
+}
+
+#expense-form :focus-visible:not([type="radio"]) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  #expense-form input[type="radio"]:checked + span {
+    outline: 2px solid Highlight;
   }
 }

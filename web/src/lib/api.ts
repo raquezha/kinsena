@@ -56,8 +56,12 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   CAD: "C$",
 };
 
+export function currencySymbol(currency: string) {
+  return CURRENCY_SYMBOLS[currency] ?? `${currency} `;
+}
+
 export function formatMoney(cents: number, currency = "PHP"): string {
-  const sym = CURRENCY_SYMBOLS[currency] ?? `${currency} `;
+  const sym = currencySymbol(currency);
   const sign = cents < 0 ? "-" : "";
   const abs = Math.abs(cents) / 100;
   return `${sign}${sym}${abs.toLocaleString("en-US", {

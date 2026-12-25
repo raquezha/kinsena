@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Plus, Pencil, ChevronDown, ChevronRight } from "lucide-react";
-import { api, formatMoney, formatShortDate } from "@/lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft, ShoppingCart,
+  Utensils, Car, ShoppingBag, Film, HeartPulse, House, Tag, CalendarDays, Store, Wallet,
+  CreditCard, NotebookPen, Trash2, ListPlus, type LucideIcon } from "lucide-react";
+import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
 import { cents, previewExpenses } from "@/lib/spending";
@@ -11,7 +14,20 @@ type Budget = { paydayTitle: string | null; id: number; name: string; amount: nu
 type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
-const categories = ["Food", "Groceries", "Transport", "Shopping", "Entertainment", "Health", "Home", "Other"];
+const icons = new Map<string, LucideIcon>([
+  ["Food", Utensils], ["Groceries", ShoppingCart], ["Transport", Car], ["Shopping", ShoppingBag],
+  ["Entertainment", Film], ["Health", HeartPulse], ["Home", House], ["Other", Tag],
+]);
+const categories = Array.from(icons.keys());
+
+function categoryGlyph(name: string) {
+  const Icon = icons.get(name) ?? Tag;
+  return <Icon aria-hidden className="size-[18px]" strokeWidth={1.75} />;
+}
+
+function categoryTile(name: string) {
+  return <span className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-[var(--tile-bg)] text-[var(--ink-muted)]">{categoryGlyph(name)}</span>;
+}
 
 function localDate() {
   const now = new Date();
@@ -35,6 +51,9 @@ function daysRemaining(end: string): number {
 
 export default function SpendingPage() {
   const [demo, setDemo] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const [invalidAmount, setInvalidAmount] = useState(false);
+  const [custom, setCustom] = useState(false);
   const [quick, setQuick] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [reviewing, setReviewing] = useState<number | null>(null);
@@ -86,6 +105,7 @@ export default function SpendingPage() {
   }, []);
   useLiveSync(() => { void load().catch(() => setError("Could not refresh spending.")); });
   const addEntry = useCallback(() => {
+    setInvalidAmount(false); setCustom(false);
     setQuick(false); setPhrase(""); setReviewing(null);
     setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError("");
   }, []);
@@ -113,7 +133,17 @@ export default function SpendingPage() {
   const secondary = "min-h-11 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
   const primary = "min-h-11 rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50";
 
-  function editEntry(e: Entry) { setQuick(false); setReviewing(null); window.scrollTo(0, 0); setEntryId(e.id); setEntry({ kind: e.kind, amount: amountText(e.amount), category: e.category, merchant: e.merchant, paymentMethod: e.paymentMethod, note: e.note, occurredOn: e.occurredOn }); setEntryOpen(true); setBudgetOpen(false); setError(""); }
+  function closeEntry() {
+    setQuick(false); setReviewing(null); setInvalidAmount(false); setError("");
+    setPhrase(""); setEntryOpen(false);
+  }
+  function editEntry(e: Entry) {
+    setCustom(!icons.has(e.category)); setInvalidAmount(false);
+    setQuick(false); setReviewing(null); setEntryId(e.id);
+    const { kind, amount, category, merchant, paymentMethod, note, occurredOn } = e;
+    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn });
+    setEntryOpen(true); setBudgetOpen(false); setError("");
+  }
   function editBudget(b?: Budget) {
     setReviewing(null);
     setBudgetId(b?.id ?? null);
@@ -124,7 +154,11 @@ export default function SpendingPage() {
     event.preventDefault();
     if (quick || saving) return;
     const amount = cents(entry.amount);
-    if (amount === null || amount === 0) { setError("Enter an amount greater than zero with up to two decimal places."); return; }
+    if (!amount) {
+      setInvalidAmount(true);
+      amountRef.current?.focus();
+      return;
+    }
     setSaving(true); setError("");
     try {
       if (entryId === null) await api.post("/api/v1/spending/entries", { ...entry, amount });
@@ -134,6 +168,7 @@ export default function SpendingPage() {
       if (pending.length) {
         setPhrase(pending.map(d => [amountText(d.amount), d.merchant, d.paymentMethod].join(" ").trim()).join(", "));
         setEntry(defaultEntry());
+        setCustom(false);
         setQuick(true);
       } else {
         setEntryOpen(false);
@@ -159,9 +194,10 @@ export default function SpendingPage() {
   }
   async function removeEntry(id: number) {
     if (!window.confirm("Delete this entry?")) return;
-    setError("");
+    setSaving(true); setError("");
     try { await api.del(`/api/v1/spending/entries/${id}`); setEntryOpen(false); await load(); }
     catch { setError("Could not delete entry."); }
+    finally { setSaving(false); }
   }
   async function removeBudget(b: Budget) {
     if (!window.confirm("Delete this budget? Your spending entries will be kept.")) return;
@@ -176,11 +212,11 @@ export default function SpendingPage() {
     <div className={dashboardClass}>
       <div className="flex items-center justify-between gap-2">
         <h1 className="page-title">Spending</h1>
-        {!entryOpen && <button className={primary + " inline-flex shrink-0 items-center gap-1 max-[360px]:px-3"} onClick={addEntry}>
+        <button className={primary + " inline-flex shrink-0 items-center gap-1 max-[360px]:px-3"} onClick={addEntry}>
           <Plus className="size-4" />Add expense
-        </button>}
+        </button>
       </div>
-      {error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{error}</p>}
+      {!entryOpen && error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{error}</p>}
       <div className="flex items-center gap-3">
         {budgets.length > 0 && (
           <div className="relative min-w-0 flex-1">
@@ -199,7 +235,7 @@ export default function SpendingPage() {
         </button>
       </div>
 
-      {current && !budgetOpen && !entryOpen && (
+      {current && !budgetOpen && (
         <section className={summaryClass}>
           <div className="flex items-center justify-between gap-2">
             <h2 className={summaryLabelClass}>
@@ -238,75 +274,141 @@ export default function SpendingPage() {
           {current && current.id === budgetId && <button type="button" className="min-h-11 text-sm font-semibold text-[var(--danger)]" disabled={saving} onClick={() => void removeBudget(current)}>Delete budget</button>}
         </form>}
 
-        {entryOpen && <form onSubmit={saveEntry} className="surface-card space-y-3 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[18px] font-bold tracking-tight">{entryId === null ? "Add expense" : "Edit entry"}</h2>
-            {demo && entryId === null && reviewing === null && entry.kind === "EXPENSE" && (
-              <button type="button" disabled={saving} className="min-h-11 text-sm font-semibold text-[var(--ink-muted)]"
-                onClick={() => { setQuick(!quick); setError(""); }}>
-                {quick ? "Manual entry" : "Quick entry"}
-              </button>
-            )}
-          </div>
-          {quick ? <>
-            <label className="block text-sm">Amount and item
-              <textarea autoFocus rows={2} maxLength={250} className={inputClass + " block resize-none leading-6"} value={phrase}
-                placeholder="250 lunch, 180 coffee, 300 Grab lahat GCash"
-                onChange={e => { setPhrase(e.target.value); setReviewing(null); }} />
-            </label>
-            {phrase && !drafts && <p role="status" className="text-sm">Try “180 kape” or up to five items separated by commas.</p>}
-          </> : (
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm">Type<select className={inputClass} value={entry.kind} onChange={e => setEntry({ ...entry, kind: e.target.value as EntryForm["kind"] })}><option value="EXPENSE">Expense</option><option value="REFUND">Refund</option></select></label>
-              <label className="block text-sm">Amount<input autoFocus required inputMode="decimal" className={inputClass} placeholder="0.00" value={entry.amount} onChange={e => setEntry({ ...entry, amount: e.target.value })} /></label>
+      <ResponsiveSheet
+        open={entryOpen}
+        focusOnMobile
+        onOpenChange={open => { if (!open && !saving) closeEntry(); }}
+        title={entryId !== null ? "Edit entry" : quick ? "Quick entry" : entry.kind === "REFUND" ? "Add refund" : "Add expense"}
+        footer={
+          <div className="space-y-2">
+            {error && <p role="alert" className="text-sm font-medium text-[var(--danger)]">{error}</p>}
+            <div className="flex items-center gap-3">
+              <button type="button" disabled={saving} className="min-h-12 rounded-full px-3 text-sm font-semibold hover:bg-[var(--bg-hover)]"
+                onClick={() => {
+                  if (reviewing === null) return closeEntry();
+                  setReviewing(null); setCustom(false); setQuick(true); setEntry(defaultEntry()); setError(""); setInvalidAmount(false);
+                }}>{reviewing === null ? "Cancel" : "Back"}</button>
+              {quick ? (
+                <button type="button" className={secondary + " flex-1"} onClick={() => { setQuick(false); requestAnimationFrame(() => amountRef.current?.focus()); }}>Manual entry</button>
+              ) : (
+                <button type="submit" form="expense-form" disabled={saving}
+                  className="min-h-12 flex-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-60">
+                  {saving ? "Saving…" : entryId !== null ? "Save changes" : entry.kind === "REFUND" ? "Save refund" : "Save expense"}
+                </button>
+              )}
             </div>
-          )}
-          {projected !== null && (
-            <p role="status" className="tabular text-sm font-semibold">
-              {projected < 0 ? formatMoney(-projected, currency) + " over budget"
-                : formatMoney(projected, currency) + " left · " + formatMoney(Math.floor(projected / days), currency) + " / day"}
-            </p>
-          )}
+          </div>
+        }
+      >
+        <form id="expense-form" onSubmit={saveEntry} className="space-y-4">
           {quick ? (
-            <div className="text-sm">
+            <label className="block text-sm font-semibold">Amount and item
+              <textarea autoFocus name="purchases" rows={3} maxLength={250} className={inputClass + " mt-2 block border border-[var(--ink-muted)] font-normal placeholder:text-[var(--ink-muted)]"}
+                value={phrase} placeholder="250 lunch, 180 coffee, 300 Grab lahat GCash"
+                onChange={e => setPhrase(e.target.value)} />
+            </label>
+          ) : (
+            <>
+              <fieldset className="flex min-w-0 rounded-full bg-[var(--bg-subtle)] p-1">
+                <legend className="sr-only">Type</legend>
+                {(["EXPENSE", "REFUND"] as const).map(kind => (
+                  <label key={kind} className="flex-1 cursor-pointer">
+                    <input type="radio" name="kind" value={kind} checked={entry.kind === kind} className="peer sr-only"
+                      onChange={() => setEntry({ ...entry, kind })} />
+                    <span className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-transparent text-sm font-semibold text-[var(--ink-secondary)] peer-checked:border-[var(--ink-muted)] peer-checked:bg-[var(--bg-surface)] peer-checked:text-[var(--ink)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 forced-colors:peer-checked:border-current">
+                      {kind === "EXPENSE" ? <ArrowUpRight aria-hidden className="size-4" /> : <ArrowDownLeft aria-hidden className="size-4" />}
+                      {kind === "EXPENSE" ? "Expense" : "Refund"}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="block">
+                <span className="text-sm font-semibold">Amount</span>
+                <span className="mt-1 flex items-baseline gap-2 border-b border-[var(--ink-muted)] pb-2 focus-within:border-[var(--ink)]">
+                  <span aria-hidden className="font-display text-2xl font-semibold text-[var(--ink-muted)]">{currencySymbol(currency)}</span>
+                  <span className="sr-only"> in {currency}</span>
+                  <input name="amount" ref={amountRef} required inputMode="decimal" placeholder="0.00"
+                    aria-invalid={invalidAmount} aria-describedby={invalidAmount ? "amount-error" : undefined}
+                    className="expense-amount font-display tabular min-w-0 flex-1 rounded-lg bg-transparent font-bold tracking-tight placeholder:text-[var(--ink-muted)]"
+                    value={entry.amount} onChange={e => { setInvalidAmount(false); setEntry({ ...entry, amount: e.target.value }); }} />
+                </span>
+              </label>
+              {invalidAmount && <p id="amount-error" className="text-sm font-medium text-[var(--danger)]">Enter a positive amount with up to two decimal places.</p>}
+            </>
+          )}
+          <p role="status" className="tabular text-sm font-semibold empty:hidden">
+            {quick && phrase && !drafts ? "Try “180 kape” or up to five items separated by commas." :
+              projected !== null && (projected < 0 ? formatMoney(-projected, currency) + " over budget"
+                : formatMoney(projected, currency) + " left · " + formatMoney(Math.floor(projected / days), currency) + " / day")}
+          </p>
+          {quick ? (
+            <div className="divide-y divide-[var(--line)] text-sm">
               {drafts?.map((d, i) => (
-                <button type="button" key={i} className="flex min-h-16 w-full items-center justify-between gap-4 py-3 border-t border-[var(--line)] text-left"
+                <button type="button" key={i} className="flex min-h-16 w-full items-center gap-3 py-3 text-left"
                   onClick={() => {
-                    setQuick(false); setReviewing(i); setError("");
+                    setQuick(false); setReviewing(i); setError(""); setCustom(false);
                     setEntry({ ...defaultEntry(), ...d, amount: amountText(d.amount) });
+                    requestAnimationFrame(() => amountRef.current?.focus());
                   }}>
-                  <span className="min-w-0 break-words"><span className="entry-name">{d.merchant}</span> · <span className="entry-amount">{formatMoney(d.amount, currency)}</span>
+                  {categoryTile(d.category)}
+                  <span className="min-w-0 flex-1 break-words"><span className="entry-name">{d.merchant}</span> · <span className="entry-amount">{formatMoney(d.amount, currency)}</span>
                     <span className="mt-1 block text-xs text-[var(--ink-muted)]">{[d.category, d.paymentMethod].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="font-semibold">Review</span>
                 </button>
               ))}
             </div>
-          ) : <>
-            <label className="block text-sm">Category<input required maxLength={50} list="spending-categories" className={inputClass} value={entry.category} onChange={e => setEntry({ ...entry, category: e.target.value })} /><datalist id="spending-categories">{categories.map(c => <option key={c} value={c} />)}</datalist></label>
-            <label className="block text-sm">Date<input required type="date" className={inputClass} value={entry.occurredOn} onChange={e => setEntry({ ...entry, occurredOn: e.target.value })} /></label>
-            <label className="block text-sm">Merchant <span className="text-[var(--ink-muted)]">(optional)</span><input maxLength={100} className={inputClass} value={entry.merchant} onChange={e => setEntry({ ...entry, merchant: e.target.value })} /></label>
-            <details><summary className="cursor-pointer text-sm text-[var(--ink-muted)]">Payment method and note</summary><div className="space-y-3 pt-3">
-              <label className="block text-sm">Payment method<input maxLength={100} className={inputClass} value={entry.paymentMethod} onChange={e => setEntry({ ...entry, paymentMethod: e.target.value })} /></label>
-              <label className="block text-sm">Note<input maxLength={500} className={inputClass} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} /></label>
-            </div></details>
-          </>}
-          <div className="flex gap-2">
-            {!quick && <button disabled={saving} className={primary}>{saving ? "Saving…" : "Save entry"}</button>}
-            <button type="button" disabled={saving} className={secondary} onClick={() => {
-              setError("");
-              if (reviewing !== null && !quick) {
-                setReviewing(null); setQuick(true); setEntry(defaultEntry());
-              } else {
-                setQuick(false); setPhrase(""); setReviewing(null); setEntryOpen(false);
-              }
-            }}>Cancel</button>
-          </div>
-          {entryId !== null && (
-            <button type="button" disabled={saving} className="min-h-11 text-sm font-semibold text-[var(--danger)]"
-              onClick={() => void removeEntry(entryId)}>Delete entry</button>
+          ) : (
+            <>
+              <div className="divide-y divide-[var(--line-strong)]">
+                <label className="expense-row">
+                  {categoryGlyph(entry.category)} Category
+                  <select name="category" className="appearance-none forced-colors:appearance-auto" value={custom ? "" : entry.category}
+                    onChange={e => { setCustom(!e.target.value); setEntry({ ...entry, category: e.target.value }); }}>
+                    {categories.map(c => <option key={c}>{c}</option>)}
+                    <option value="">Custom…</option>
+                  </select>
+                  <ChevronDown aria-hidden className="pointer-events-none size-4 forced-colors:hidden" />
+                </label>
+                {custom && <label className="expense-row">
+                  <Tag aria-hidden /> Custom category
+                  <input name="customCategory" required maxLength={50} value={entry.category} onChange={e => setEntry({ ...entry, category: e.target.value })} />
+                </label>}
+                <label className="expense-row">
+                  <CalendarDays aria-hidden /> Date
+                  <input name="date" required type="date" value={entry.occurredOn} onChange={e => setEntry({ ...entry, occurredOn: e.target.value })} />
+                </label>
+                <label className="expense-row">
+                  <Store aria-hidden /> Merchant
+                  <input name="merchant" placeholder="Optional" maxLength={100} value={entry.merchant} onChange={e => setEntry({ ...entry, merchant: e.target.value })} />
+                </label>
+                <details className="group">
+                  <summary className="expense-row cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                    <Wallet aria-hidden /> Payment and note
+                    <ChevronDown aria-hidden className="ml-auto size-4 group-open:rotate-180" />
+                  </summary>
+                  <label className="expense-row"><CreditCard aria-hidden /> Payment method
+                    <input name="payment" placeholder="Optional" maxLength={100} value={entry.paymentMethod} onChange={e => setEntry({ ...entry, paymentMethod: e.target.value })} />
+                  </label>
+                  <label className="expense-row"><NotebookPen aria-hidden /> Note
+                    <input name="note" placeholder="Optional" maxLength={500} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} />
+                  </label>
+                </details>
+              </div>
+              {demo && entryId === null && reviewing === null && entry.kind === "EXPENSE" && (
+                <button type="button" disabled={saving} className="flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-semibold hover:bg-[var(--bg-hover)]"
+                  onClick={() => { setQuick(true); setInvalidAmount(false); setError(""); }}>
+                  <ListPlus aria-hidden className="size-5" /> Quick entry
+                </button>
+              )}
+              {entryId !== null && (
+                <button type="button" className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--danger)]" disabled={saving}
+                  onClick={() => void removeEntry(entryId)}><Trash2 aria-hidden className="size-4" />Delete entry</button>
+              )}
+            </>
           )}
-        </form>}
+        </form>
+      </ResponsiveSheet>
 
       <section className="space-y-2">
         <div className="flex items-center gap-1" role="group" aria-label="View">
@@ -320,8 +422,8 @@ export default function SpendingPage() {
           {visible.length === 0 ? <p className="py-5 text-sm text-[var(--ink-muted)]">No entries yet</p> : byCategory ? (
             <dl className="divide-y divide-[var(--line)]">
               {categoriesTotal.map(([name, total]) => (
-                <div key={name} className="flex items-baseline justify-between gap-3 py-4 text-sm">
-                  <dt className="entry-name break-all">{name}</dt><dd className="entry-amount">{formatMoney(total, currency)}</dd>
+                <div key={name} className="flex items-center justify-between gap-3 py-4 text-sm">
+                  <dt className="entry-name flex items-center gap-3 break-all">{categoryTile(name)}{name}</dt><dd className="entry-amount">{formatMoney(total, currency)}</dd>
                 </div>
               ))}
             </dl>
@@ -329,8 +431,9 @@ export default function SpendingPage() {
             {visible.map(e => (
               <li key={e.id}>
                 <button type="button" onClick={() => editEntry(e)}
-                  className="flex min-h-16 w-full items-center gap-4 py-4 text-left">
+                  className="flex min-h-16 w-full items-center gap-3 py-4 text-left max-[360px]:gap-2">
                   <span className="sr-only">Edit </span>
+                  {categoryTile(e.category)}
                   <span className="min-w-0 flex-1 space-y-1 break-words leading-snug">
                     <span className="entry-name block">{e.merchant || e.category}</span>
                     <span className="block text-xs leading-snug text-[var(--ink-muted)]">
@@ -338,7 +441,7 @@ export default function SpendingPage() {
                     </span>
                     {e.note && <span className="block text-xs leading-snug text-[var(--ink-muted)]">{e.note}</span>}
                   </span>
-                  <span className="entry-amount">
+                  <span className="entry-amount max-w-[55%] break-words text-right">
                     {e.kind === "REFUND" ? "+" : "−"}{formatMoney(e.amount, currency)}
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />

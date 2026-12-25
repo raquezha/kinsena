@@ -12,6 +12,7 @@ interface ResponsiveSheetProps {
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
+  focusOnMobile?: boolean;
 }
 
 // Last element that received focus anywhere in the app. Used as a fallback
@@ -59,6 +60,7 @@ export function ResponsiveSheet({
   description,
   children,
   footer,
+  focusOnMobile = false,
 }: ResponsiveSheetProps) {
   const mode = useViewportMode();
   // Sheets are opened from state (no Dialog.Trigger), so remember the opener
@@ -133,7 +135,7 @@ export function ResponsiveSheet({
   }
 
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} autoFocus={focusOnMobile} repositionInputs>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
         <Drawer.Content onCloseAutoFocus={restoreFocus} className="surface-popover fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-b-none rounded-t-[24px] outline-none">
