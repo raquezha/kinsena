@@ -12,6 +12,27 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use theme::KinsenaTheme;
 
+const BUNDLED_FONTS: &[&[u8]] = &[
+    include_bytes!("../assets/fonts/BricolageGrotesque.ttf"),
+    include_bytes!("../assets/fonts/Fraunces.ttf"),
+];
+
+const CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsTab {
+    Appearance,
+    PayRule,
+    Destinations,
+}
+
+#[derive(Clone)]
+struct DestinationRow {
+    id: i64,
+    name: String,
+    kind: &'static str, // "ACCOUNT" or "BILLER"
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Login,
@@ -141,8 +162,17 @@ struct State {
     // Calendar state.
     calendar: Vec<CalendarRow>,
 
-    // Settings palette page (keeps grid clean and unclipped).
+    // Settings state (mirrors web/src/app/(app)/settings/page.tsx).
+    settings_tab: SettingsTab,
+    toby_enabled: bool,
+    palette_picker_open: bool,
     palette_page: usize,
+    first_payday_day: u8,
+    second_payday_day: u8,
+    destinations: Vec<DestinationRow>,
+    dest_filter: &'static str, // "ALL", "ACCOUNT", "BILLER"
+    dest_name_input: TextEdit,
+    dest_new_kind: &'static str,
 
     // Async worker channel.
     tx: Sender<WorkerEvent>,
@@ -229,7 +259,21 @@ impl Default for State {
                 CalendarRow { date_label: "Sep 15".into(), title: "September 15 Payday".into(), note: "Mid month · 2 split defaults".into(), expected_cents: 5_000_000 },
             ],
 
+            settings_tab: SettingsTab::Appearance,
+            toby_enabled: true,
+            palette_picker_open: false,
             palette_page: 0,
+            first_payday_day: 15,
+            second_payday_day: 30,
+            destinations: vec![
+                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT" },
+                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER" },
+                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER" },
+                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER" },
+            ],
+            dest_filter: "ALL",
+            dest_name_input: TextEdit::new(""),
+            dest_new_kind: "ACCOUNT",
 
             tx,
             rx,
@@ -562,6 +606,26 @@ impl State {
         if let Some(d) = self.defaults.iter_mut().find(|d| d.id == id) {
             d.active = !d.active;
         }
+    }
+
+    fn add_destination(&mut self) {
+        let name = self.dest_name_input.text.trim().to_string();
+        if name.is_empty() {
+            self.error = Some("Enter a destination name.".into());
+            return;
+        }
+        let id = self.alloc_id();
+        self.destinations.push(DestinationRow {
+            id,
+            name,
+            kind: self.dest_new_kind,
+        });
+        self.dest_name_input = TextEdit::new("");
+        self.error = None;
+    }
+
+    fn delete_destination(&mut self, id: i64) {
+        self.destinations.retain(|d| d.id != id);
     }
 
     fn logout(&mut self) {
@@ -1459,80 +1523,432 @@ fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
         .child(list)
 }
 
-fn view_settings(s: &State, t: &KinsenaTheme) -> El {
-    let per_page = 14usize;
-    let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
-    let page_idx = s.palette_page.min(total_pages.saturating_sub(1));
-    let start = page_idx * per_page;
-    let slice = &palettes::PALETTES[start..(start + per_page).min(palettes::PALETTES.len())];
-
-    let mut palette_grid = col().w_full().gap(8.0);
-    for chunk in slice.chunks(2) {
-        let mut r = row().w_full().gap(8.0);
-        for p in chunk {
-            let pid = p.id;
-            let active = s.palette_id == p.id;
-            let swatch = if s.dark { p.dark_accent } else { p.hero };
-            let swatch_color = rune::Color::srgba_u8(swatch[0], swatch[1], swatch[2], swatch[3]);
-            r = r.child(
-                row()
-                    .key(format!("pal-{pid}"))
-                    .grow(1.0)
-                    .h(46.0)
-                    .px(12.0)
-                    .gap(10.0)
-                    .items_center()
-                    .radius(14.0)
-                    .fill(t.surface)
-                    .border(if active { 2.0 } else { 1.0 }, if active { t.accent } else { t.line })
-                    .focusable(true)
-                    .on_press(move |s: &mut State| s.palette_id = pid.to_string())
-                    .child(el().size(20.0, 20.0).radius(10.0).fill(swatch_color).border(1.0, t.line_strong))
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .gap(1.0)
-                            .child(text(p.name).font(theme::CHIP_LABEL).color(t.ink))
-                            .child(text(p.note).font(theme::LEGEND_LABEL).color(t.ink_muted)),
-                    ),
-            );
-        }
-        palette_grid = palette_grid.child(r);
-    }
-
-    let toggles = row()
-        .w_full()
-        .gap(10.0)
-        .child(pill_action("settings-theme-toggle", if s.dark { "Switch to light" } else { "Switch to dark" }, false, t, |s| {
-            s.dark = !s.dark;
-        }))
-        .child(pill_action("settings-spending-toggle", if s.spending_enabled { "Spending: On" } else { "Spending: Off" }, false, t, |s| {
-            s.spending_enabled = !s.spending_enabled;
-        }));
-
-    let pager = row()
-        .w_full()
+fn toggle_switch(key: &'static str, label: &'static str, on: bool, t: &KinsenaTheme, on_toggle: impl Fn(&mut State) + 'static) -> El {
+    let track = if on { t.ink } else { t.hover };
+    let thumb = t.surface;
+    let mut inner = row()
+        .size(40.0, 24.0)
+        .px(2.0)
         .items_center()
-        .gap(8.0)
-        .child(text(format!("PALETTES ({} total · page {} of {})", palettes::PALETTES.len(), page_idx + 1, total_pages)).font(theme::SUMMARY_LABEL).color(t.ink_muted))
-        .child(el().grow(1.0))
-        .child(pill_action("pal-prev", "Prev", false, t, move |s| {
-            s.palette_page = if s.palette_page == 0 { total_pages - 1 } else { s.palette_page - 1 };
-        }))
-        .child(pill_action("pal-next", "Next", false, t, move |s| {
-            s.palette_page = (s.palette_page + 1) % total_pages;
-        }));
+        .radius(12.0)
+        .fill(track)
+        .focusable(true)
+        .label(label)
+        .on_press(on_toggle);
+    if on {
+        inner = inner.child(el().grow(1.0));
+    }
+    inner.key(key).child(el().size(20.0, 20.0).radius(10.0).fill(thumb))
+}
 
-    col()
+fn view_settings(s: &State, t: &KinsenaTheme) -> El {
+    let tab_btn = |key: &'static str, label: &'static str, target: SettingsTab| {
+        let active = s.settings_tab == target;
+        row()
+            .key(key)
+            .px(16.0)
+            .h(32.0)
+            .items_center()
+            .radius(16.0)
+            .fill(if active { t.accent } else { theme::transparent() })
+            .focusable(true)
+            .motion(motion::SNAPPY)
+            .on_press(move |s: &mut State| {
+                s.settings_tab = target;
+                s.error = None;
+            })
+            .child(
+                text(label)
+                    .font(theme::CHIP_LABEL)
+                    .color(if active { t.accent_ink } else { t.ink_secondary }),
+            )
+    };
+
+    let tab_bar = row()
+        .px(4.0)
+        .py(4.0)
+        .gap(2.0)
+        .radius(20.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(tab_btn("settings-tab-appearance", "Appearance", SettingsTab::Appearance))
+        .child(tab_btn("settings-tab-pay-rule", "Pay rule", SettingsTab::PayRule))
+        .child(tab_btn("settings-tab-destinations", "Destinations", SettingsTab::Destinations));
+
+    let mut page = col()
         .grow(1.0)
         .h_full()
         .px(28.0)
         .py(20.0)
-        .gap(12.0)
+        .gap(16.0)
         .child(text("Settings").font(theme::PAGE_TITLE).color(t.ink))
-        .child(toggles)
-        .child(pager)
-        .child(palette_grid)
+        .child(row().w_full().child(tab_bar).child(el().grow(1.0)));
+
+    match s.settings_tab {
+        SettingsTab::Appearance => {
+            let active_pal = palettes::palette_by_id(&s.palette_id);
+            let theme_mode_btn = |key: &'static str, label: &'static str, dark: bool| {
+                let active = s.dark == dark;
+                row()
+                    .key(key)
+                    .px(14.0)
+                    .h(30.0)
+                    .items_center()
+                    .radius(15.0)
+                    .fill(if active { t.surface } else { theme::transparent() })
+                    .border(if active { 1.0 } else { 0.0 }, if active { t.line } else { theme::transparent() })
+                    .focusable(true)
+                    .on_press(move |s: &mut State| s.dark = dark)
+                    .child(text(label).font(theme::CHIP_LABEL).color(if active { t.ink } else { t.ink_muted }))
+            };
+
+            let theme_card = row()
+                .w_full()
+                .px(20.0)
+                .py(14.0)
+                .items_center()
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(text("Theme").font(theme::ENTRY_NAME).color(t.ink))
+                .child(el().grow(1.0))
+                .child(
+                    row()
+                        .px(4.0)
+                        .py(4.0)
+                        .gap(2.0)
+                        .radius(19.0)
+                        .fill(t.subtle)
+                        .child(theme_mode_btn("theme-light", "Light", false))
+                        .child(theme_mode_btn("theme-dark", "Dark", true)),
+                );
+
+            let switches_card = col()
+                .w_full()
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    row()
+                        .w_full()
+                        .px(20.0)
+                        .h(56.0)
+                        .items_center()
+                        .child(text("Spending").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(el().grow(1.0))
+                        .child(toggle_switch("switch-spending", "Spending", s.spending_enabled, t, |s| {
+                            s.spending_enabled = !s.spending_enabled;
+                        })),
+                )
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(
+                    row()
+                        .w_full()
+                        .px(20.0)
+                        .h(56.0)
+                        .items_center()
+                        .child(text("Toby companion").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(el().grow(1.0))
+                        .child(toggle_switch("switch-toby", "Toby companion", s.toby_enabled, t, |s| {
+                            s.toby_enabled = !s.toby_enabled;
+                        })),
+                );
+
+            let sw_hero = rune::Color::srgba_u8(active_pal.hero[0], active_pal.hero[1], active_pal.hero[2], active_pal.hero[3]);
+            let sw_acc = rune::Color::srgba_u8(active_pal.accent[0], active_pal.accent[1], active_pal.accent[2], active_pal.accent[3]);
+            let palette_trigger = row()
+                .key("palette-trigger")
+                .w_full()
+                .px(20.0)
+                .py(14.0)
+                .gap(12.0)
+                .items_center()
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focusable(true)
+                .on_press(|s: &mut State| s.palette_picker_open = !s.palette_picker_open)
+                .child(
+                    row()
+                        .size(38.0, 38.0)
+                        .center()
+                        .radius(12.0)
+                        .fill(sw_hero)
+                        .child(el().size(14.0, 14.0).radius(7.0).fill(sw_acc)),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(text(active_pal.name).font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text(active_pal.note).font(theme::ENTRY_META).color(t.ink_muted)),
+                )
+                .child(el().size(16.0, 16.0).radius(8.0).fill(sw_hero).border(1.0, t.line_strong))
+                .child(el().size(16.0, 16.0).radius(8.0).fill(sw_acc).border(1.0, t.line_strong))
+                .child(
+                    text(if s.palette_picker_open { "Hide" } else { "Change" })
+                        .font(theme::CHIP_LABEL)
+                        .color(t.ink_muted),
+                );
+
+            page = page
+                .child(theme_card)
+                .child(switches_card)
+                .child(text(format!("COLOR PALETTE · {}", palettes::PALETTES.len())).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                .child(palette_trigger);
+
+            if s.palette_picker_open {
+                let per_page = 8usize;
+                let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
+                let page_idx = s.palette_page.min(total_pages.saturating_sub(1));
+                let start = page_idx * per_page;
+                let slice = &palettes::PALETTES[start..(start + per_page).min(palettes::PALETTES.len())];
+                let mut grid = col().w_full().gap(8.0);
+                for chunk in slice.chunks(2) {
+                    let mut r = row().w_full().gap(8.0);
+                    for p in chunk {
+                        let pid = p.id;
+                        let active = s.palette_id == p.id;
+                        let sw = if s.dark { p.dark_accent } else { p.hero };
+                        let sw_c = rune::Color::srgba_u8(sw[0], sw[1], sw[2], sw[3]);
+                        r = r.child(
+                            row()
+                                .key(format!("pal-{pid}"))
+                                .grow(1.0)
+                                .h(40.0)
+                                .px(12.0)
+                                .gap(10.0)
+                                .items_center()
+                                .radius(14.0)
+                                .fill(t.surface)
+                                .border(if active { 2.0 } else { 1.0 }, if active { t.accent } else { t.line })
+                                .focusable(true)
+                                .on_press(move |s: &mut State| s.palette_id = pid.to_string())
+                                .child(el().size(16.0, 16.0).radius(8.0).fill(sw_c))
+                                .child(text(p.name).font(theme::CHIP_LABEL).color(t.ink)),
+                        );
+                    }
+                    grid = grid.child(r);
+                }
+                page = page
+                    .child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(8.0)
+                            .child(text(format!("Page {} of {}", page_idx + 1, total_pages)).font(theme::ENTRY_META).color(t.ink_muted))
+                            .child(el().grow(1.0))
+                            .child(pill_action("pal-prev", "Prev", false, t, move |s| {
+                                s.palette_page = if s.palette_page == 0 { total_pages - 1 } else { s.palette_page - 1 };
+                            }))
+                            .child(pill_action("pal-next", "Next", false, t, move |s| {
+                                s.palette_page = (s.palette_page + 1) % total_pages;
+                            })),
+                    )
+                    .child(grid);
+            }
+        }
+        SettingsTab::PayRule => {
+            let cur_card = row()
+                .w_full()
+                .px(20.0)
+                .py(14.0)
+                .items_center()
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(text("Currency").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text("Display symbol for amounts").font(theme::ENTRY_META).color(t.ink_muted)),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    row()
+                        .key("currency-cycle")
+                        .px(14.0)
+                        .h(36.0)
+                        .items_center()
+                        .radius(12.0)
+                        .fill(t.subtle)
+                        .focusable(true)
+                        .on_press(|s: &mut State| {
+                            let idx = CURRENCIES.iter().position(|c| *c == s.currency).unwrap_or(0);
+                            s.currency = CURRENCIES[(idx + 1) % CURRENCIES.len()].to_string();
+                        })
+                        .child(text(s.currency.clone()).font(theme::CHIP_LABEL).color(t.ink)),
+                );
+
+            let rule_card = col()
+                .w_full()
+                .px(20.0)
+                .py(18.0)
+                .gap(12.0)
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(12.0)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(6.0)
+                                .child(text("First payday").font(theme::ENTRY_META).color(t.ink_muted))
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .h(42.0)
+                                        .px(14.0)
+                                        .items_center()
+                                        .radius(12.0)
+                                        .fill(t.subtle)
+                                        .child(text(format!("Day {}", s.first_payday_day)).font(theme::ENTRY_NAME).color(t.ink)),
+                                ),
+                        )
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(6.0)
+                                .child(text("Second payday").font(theme::ENTRY_META).color(t.ink_muted))
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .h(42.0)
+                                        .px(14.0)
+                                        .items_center()
+                                        .radius(12.0)
+                                        .fill(t.subtle)
+                                        .child(text(format!("Day {}", s.second_payday_day)).font(theme::ENTRY_NAME).color(t.ink)),
+                                ),
+                        ),
+                );
+
+            page = page
+                .child(cur_card)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .child(text("PAY RULE").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(el().grow(1.0))
+                        .child(pill_action("goto-calendar", "View full-year pay calendar", false, t, |s| {
+                            s.tab = Tab::Calendar;
+                        })),
+                )
+                .child(rule_card);
+        }
+        SettingsTab::Destinations => {
+            let acc_count = s.destinations.iter().filter(|d| d.kind == "ACCOUNT").count();
+            let bil_count = s.destinations.len() - acc_count;
+            let filtered: Vec<&DestinationRow> = s
+                .destinations
+                .iter()
+                .filter(|d| s.dest_filter == "ALL" || d.kind == s.dest_filter)
+                .collect();
+
+            let filter_btn = |key: &'static str, label: String, id: &'static str| {
+                let active = s.dest_filter == id;
+                row()
+                    .key(key)
+                    .px(12.0)
+                    .h(30.0)
+                    .items_center()
+                    .radius(15.0)
+                    .fill(if active { t.accent } else { t.subtle })
+                    .focusable(true)
+                    .on_press(move |s: &mut State| s.dest_filter = id)
+                    .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
+            };
+
+            let mut list = col().w_full();
+            for (idx, d) in filtered.iter().enumerate() {
+                if idx > 0 {
+                    list = list.child(el().w_full().h(1.0).fill(t.line));
+                }
+                let id = d.id;
+                list = list.child(
+                    row()
+                        .key(format!("dest-{id}"))
+                        .w_full()
+                        .py(12.0)
+                        .items_center()
+                        .gap(10.0)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(1.0)
+                                .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text(if d.kind == "ACCOUNT" { "Account" } else { "Biller" }).font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(
+                            row()
+                                .key(format!("del-dest-{id}"))
+                                .px(8.0)
+                                .py(4.0)
+                                .radius(8.0)
+                                .focusable(true)
+                                .on_press(move |s: &mut State| s.delete_destination(id))
+                                .child(text("×").font(theme::ENTRY_NAME).color(t.ink_muted)),
+                        ),
+                );
+            }
+
+            let card = col()
+                .w_full()
+                .px(20.0)
+                .py(18.0)
+                .gap(14.0)
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            text_input(&s.dest_name_input, theme::INPUT_TEXT)
+                                .key("dest-name-input")
+                                .label("Destination name")
+                                .placeholder("e.g. BDO Savings or Meralco", t.ink_muted)
+                                .color(t.ink)
+                                .grow(1.0)
+                                .h(40.0)
+                                .px(14.0)
+                                .py(10.0)
+                                .radius(12.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focus_border(t.ink)
+                                .on_edit(|s: &mut State| &mut s.dest_name_input)
+                                .on_submit(|s: &mut State, _: &mut Tx| s.add_destination()),
+                        )
+                        .child(pill_action("dest-kind-toggle", if s.dest_new_kind == "ACCOUNT" { "Account" } else { "Biller" }, false, t, |s| {
+                            s.dest_new_kind = if s.dest_new_kind == "ACCOUNT" { "BILLER" } else { "ACCOUNT" };
+                        }))
+                        .child(pill_action("add-dest-btn", "+ Add", true, t, |s| s.add_destination())),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .child(filter_btn("dest-filter-all", format!("All ({})", s.destinations.len()), "ALL"))
+                        .child(filter_btn("dest-filter-acc", format!("Accounts ({acc_count})"), "ACCOUNT"))
+                        .child(filter_btn("dest-filter-bil", format!("Billers ({bil_count})"), "BILLER")),
+                )
+                .child(list);
+
+            if let Some(err) = &s.error {
+                page = page.child(error_banner(err.clone(), t));
+            }
+            page = page.child(card);
+        }
+    }
+
+    page
 }
 
 fn view_login(s: &State, t: &KinsenaTheme) -> El {
@@ -1723,6 +2139,7 @@ fn poll(s: &mut State, _now: f64, _tx: &mut Tx) -> bool {
 
 fn main() {
     rune::run(AppSpec::<State> {
+        fonts: BUNDLED_FONTS,
         scenes: &[
             ("payday", |s| s.tab = Tab::Payday),
             ("payday-light", |s| {
@@ -1733,7 +2150,18 @@ fn main() {
             ("history", |s| s.tab = Tab::History),
             ("defaults", |s| s.tab = Tab::Defaults),
             ("calendar", |s| s.tab = Tab::Calendar),
-            ("settings", |s| s.tab = Tab::Settings),
+            ("settings", |s| {
+                s.tab = Tab::Settings;
+                s.settings_tab = SettingsTab::Appearance;
+            }),
+            ("settings-pay-rule", |s| {
+                s.tab = Tab::Settings;
+                s.settings_tab = SettingsTab::PayRule;
+            }),
+            ("settings-destinations", |s| {
+                s.tab = Tab::Settings;
+                s.settings_tab = SettingsTab::Destinations;
+            }),
             ("login", |s| s.tab = Tab::Login),
         ],
         setup: Some(setup),
