@@ -1,26 +1,14 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod theme;
 
 use api::WorkspaceSnapshot;
-use rune::tok::{self, TextStyle, motion, type_};
-use rune::{AppSpec, Color, Cx, El, TextEdit, Tx, Waker, col, el, row, text, text_input};
+use rune::tok::motion;
+use rune::{AppSpec, Cx, El, TextEdit, Tx, Waker, col, el, row, text, text_input};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-
-const DISPLAY_STYLE: TextStyle = TextStyle::new(30.0, 700.0);
-const PAGE_TITLE_STYLE: TextStyle = TextStyle::new(19.0, 700.0);
-const BODY_STRONG: TextStyle = TextStyle::new(13.5, 600.0);
-
-fn accent_ink() -> Color {
-    Color::srgba_u8(15, 23, 42, 255)
-}
-fn transparent() -> Color {
-    Color::srgba_u8(0, 0, 0, 0)
-}
-fn danger_color() -> Color {
-    Color::srgba_u8(248, 113, 113, 255)
-}
+use theme::KinsenaTheme;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -64,6 +52,7 @@ enum WorkerEvent {
 
 struct State {
     dark: bool,
+    hide_money: bool,
     tab: Tab,
     mode: Mode,
     busy: bool,
@@ -102,6 +91,7 @@ impl Default for State {
         let (tx, rx) = mpsc::channel();
         Self {
             dark: true,
+            hide_money: false,
             tab: Tab::Payday,
             mode: Mode::Demo,
             busy: false,
@@ -111,7 +101,7 @@ impl Default for State {
             spending_enabled: true,
 
             server_input: TextEdit::new("https://kinsena.example.com"),
-            user_input: TextEdit::new(""),
+            user_input: TextEdit::new("owner"),
             pass_input: TextEdit::new(""),
             session_origin: None,
             session_token: None,
@@ -153,6 +143,10 @@ impl State {
         self.bills.iter().filter(|b| b.paid).map(|b| b.amount_cents).sum()
     }
 
+    fn unpaid_cents(&self) -> i64 {
+        self.bills.iter().filter(|b| !b.paid).map(|b| b.amount_cents).sum()
+    }
+
     fn unallocated_cents(&self) -> i64 {
         self.received_cents - self.planned_cents()
     }
@@ -165,7 +159,6 @@ impl State {
         self.budget_cents - self.spent_cents()
     }
 
-    /// Integer floor division matching the Blood `daily()` experiment.
     fn daily_allowance_cents(&self) -> i64 {
         let remaining = self.spending_left_cents();
         if self.days_left <= 0 || remaining <= 0 {
@@ -209,11 +202,7 @@ impl State {
             self.bills.clear();
         }
 
-        if let Some(b) = snap.budgets.first() {
-            self.budget_cents = b.amount;
-        } else {
-            self.budget_cents = 0;
-        }
+        self.budget_cents = snap.budgets.first().map(|b| b.amount).unwrap_or(0);
         self.expenses = snap
             .entries
             .into_iter()
@@ -368,18 +357,17 @@ impl State {
     }
 }
 
-fn format_money(cents: i64, currency: &str) -> String {
-    let sym = match currency {
+fn currency_symbol(currency: &str) -> &'static str {
+    match currency {
         "USD" => "$",
         "EUR" => "€",
         "GBP" => "£",
         "JPY" => "¥",
         _ => "₱",
-    };
-    let neg = cents < 0;
-    let abs = cents.unsigned_abs();
-    let whole = abs / 100;
-    let frac = abs % 100;
+    }
+}
+
+fn group_digits(whole: u64) -> String {
     let digits = whole.to_string();
     let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, ch) in digits.chars().rev().enumerate() {
@@ -388,24 +376,119 @@ fn format_money(cents: i64, currency: &str) -> String {
         }
         grouped.push(ch);
     }
-    let grouped: String = grouped.chars().rev().collect();
+    grouped.chars().rev().collect()
+}
+
+fn format_money(cents: i64, currency: &str) -> String {
+    let sym = currency_symbol(currency);
+    let neg = cents < 0;
+    let abs = cents.unsigned_abs();
+    let whole = group_digits(abs / 100);
+    let frac = abs % 100;
     if neg {
-        format!("-{sym}{grouped}.{frac:02}")
+        format!("-{sym}{whole}.{frac:02}")
     } else {
-        format!("{sym}{grouped}.{frac:02}")
+        format!("{sym}{whole}.{frac:02}")
     }
 }
 
-fn nav_button(label: &'static str, target: Tab, active: bool, t: &tok::Theme, accent: Color) -> El {
-    let bg = if active { accent } else { transparent() };
-    let fg = if active { accent_ink() } else { t.text_secondary };
+fn format_short_money(cents: i64, currency: &str) -> String {
+    let sym = currency_symbol(currency);
+    let neg = cents < 0;
+    let abs = cents.unsigned_abs() as f64 / 100.0;
+    let body = if abs >= 1000.0 {
+        let s = format!("{:.1}", abs / 1000.0);
+        let trimmed = s.strip_suffix(".0").unwrap_or(&s);
+        format!("{sym}{trimmed}k")
+    } else {
+        format!("{sym}{}", abs.round() as u64)
+    };
+    if neg { format!("-{body}") } else { body }
+}
+
+/// Faithful Kinsena mark: hero-bg rounded square, bold 15, mint 30 pill.
+fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
+    let radius = size * 0.24;
+    let pill_w = size * 0.42;
+    let pill_h = size * 0.27;
+    let pill_r = size * 0.06;
+    let main_font = rune::tok::TextStyle::new(size * 0.44, 800.0);
+    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0);
+
+    col()
+        .size(size, size)
+        .radius(radius)
+        .fill(t.hero_bg)
+        .border(1.0, t.hero_line)
+        .px(size * 0.11)
+        .py(size * 0.09)
+        .child(
+            row()
+                .w_full()
+                .child(text("15").font(main_font).color(t.hero_ink))
+                .child(el().grow(1.0)),
+        )
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .w_full()
+                .child(el().grow(1.0))
+                .child(
+                    row()
+                        .size(pill_w, pill_h)
+                        .center()
+                        .radius(pill_r)
+                        .fill(t.brand_mint)
+                        .child(text("30").font(badge_font).color(t.brand_accent_ink)),
+                ),
+        )
+}
+
+/// Matches `web/src/lib/dashboard.tsx` `summaryAmount`: muted symbol, bold whole, muted cents.
+fn summary_amount(cents: i64, currency: &str, masked: bool, t: &KinsenaTheme) -> El {
+    if masked {
+        return row()
+            .items_baseline()
+            .gap(2.0)
+            .child(text("••••••").font(theme::SUMMARY_WHOLE).color(t.ink));
+    }
+    let sym = currency_symbol(currency);
+    let abs = cents.unsigned_abs();
+    let whole = group_digits(abs / 100);
+    let frac = format!(".{:02}", abs % 100);
+    row()
+        .items_baseline()
+        .gap(2.0)
+        .child(text(sym).font(theme::SUMMARY_SYMBOL).color(t.ink_muted))
+        .child(text(whole).font(theme::SUMMARY_WHOLE).color(t.ink))
+        .child(text(frac).font(theme::SUMMARY_CENTS).color(t.ink_muted))
+}
+
+fn error_banner(msg: String, t: &KinsenaTheme) -> El {
+    row()
+        .w_full()
+        .px(14.0)
+        .py(10.0)
+        .radius(12.0)
+        .fill(t.danger_soft)
+        .child(text(msg).font(theme::ENTRY_META).color(t.danger))
+}
+
+fn nav_button(label: &'static str, target: Tab, active: bool, t: &KinsenaTheme) -> El {
+    let bg = if active { t.accent } else { theme::transparent() };
+    let fg = if active { t.accent_ink } else { t.ink_muted };
+    let font = if active {
+        theme::NAV_LABEL_ACTIVE
+    } else {
+        theme::NAV_LABEL
+    };
     row()
         .key(format!("nav-{label}"))
         .w_full()
-        .h(38.0)
+        .h(40.0)
         .px(12.0)
         .items_center()
-        .radius(10.0)
+        .radius(13.0)
         .fill(bg)
         .focusable(true)
         .motion(motion::SNAPPY)
@@ -413,41 +496,34 @@ fn nav_button(label: &'static str, target: Tab, active: bool, t: &tok::Theme, ac
             s.error = None;
             s.tab = target;
         })
-        .child(text(label).font(type_::TITLE).color(fg))
+        .child(text(label).font(font).color(fg))
 }
 
-fn view_sidebar(s: &State, t: &tok::Theme, accent: Color) -> El {
+fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
     let mut side = col()
-        .w(210.0)
+        .w(238.0)
         .h_full()
-        .px(16.0)
-        .py(16.0)
-        .gap(6.0)
-        .fill(t.card)
-        .border(1.0, t.card_border)
+        .px(14.0)
+        .py(20.0)
+        .gap(4.0)
+        .fill(t.surface)
         .child(
             row()
                 .items_center()
                 .gap(10.0)
-                .pb(18.0)
-                .child(
-                    row()
-                        .size(32.0, 32.0)
-                        .center()
-                        .radius(8.0)
-                        .fill(accent)
-                        .child(text("15").font(BODY_STRONG).color(accent_ink())),
-                )
-                .child(text("kinsena").font(PAGE_TITLE_STYLE).color(t.text)),
+                .px(8.0)
+                .pb(20.0)
+                .child(brand_logo(32.0, t))
+                .child(text("kinsena").font(theme::BRAND_WORDMARK).color(t.ink)),
         )
-        .child(nav_button("Payday", Tab::Payday, s.tab == Tab::Payday, t, accent));
+        .child(nav_button("Payday", Tab::Payday, s.tab == Tab::Payday, t));
 
     if s.spending_enabled {
-        side = side.child(nav_button("Spending", Tab::Spending, s.tab == Tab::Spending, t, accent));
+        side = side.child(nav_button("Spending", Tab::Spending, s.tab == Tab::Spending, t));
     }
 
     side = side
-        .child(nav_button("Connect", Tab::Login, s.tab == Tab::Login, t, accent))
+        .child(nav_button("Connect", Tab::Login, s.tab == Tab::Login, t))
         .child(el().grow(1.0));
 
     if s.mode == Mode::Live {
@@ -455,110 +531,249 @@ fn view_sidebar(s: &State, t: &tok::Theme, accent: Color) -> El {
             row()
                 .key("logout-btn")
                 .w_full()
-                .h(34.0)
+                .h(36.0)
                 .px(12.0)
                 .items_center()
-                .radius(10.0)
+                .radius(12.0)
                 .focusable(true)
                 .on_press(|s: &mut State| s.logout())
-                .child(text("Log out").font(type_::LABEL).color(danger_color())),
+                .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
         );
     }
 
-    side.child(
+    let sidebar_body = side.child(
         row()
             .key("theme-toggle")
             .w_full()
-            .h(34.0)
+            .h(36.0)
             .px(12.0)
             .items_center()
-            .radius(10.0)
-            .fill(t.bg)
-            .border(1.0, t.card_border)
+            .radius(12.0)
+            .fill(t.subtle)
             .focusable(true)
             .on_press(|s: &mut State| s.dark = !s.dark)
             .child(
                 text(if s.dark { "Light mode" } else { "Dark mode" })
-                    .font(type_::LABEL)
-                    .color(t.text_secondary),
+                    .font(theme::SMALL_LABEL)
+                    .color(t.ink_secondary),
             ),
-    )
+    );
+
+    // Web sidebar uses a single right hairline divider (`border-r`), not a full box border.
+    row()
+        .h_full()
+        .child(sidebar_body)
+        .child(el().w(1.0).h_full().fill(t.line))
 }
 
-fn view_payday(s: &State, t: &tok::Theme, accent: Color) -> El {
+fn view_payday(s: &State, t: &KinsenaTheme) -> El {
     let planned = s.planned_cents();
     let routed = s.routed_cents();
-    let unallocated = s.unallocated_cents();
-    let progress = if planned > 0 {
-        (routed as f32 / planned as f32).clamp(0.0, 1.0)
+    let unpaid = s.unpaid_cents();
+    let free = s.unallocated_cents();
+    let masked = s.hide_money;
+
+    let money_str = |v: i64| {
+        if masked {
+            "••••".to_string()
+        } else {
+            format_money(v, &s.currency)
+        }
+    };
+    let short_str = |v: i64| {
+        if masked {
+            "••••".to_string()
+        } else {
+            format_short_money(v, &s.currency)
+        }
+    };
+
+    // 3-part segmented paycheck bar matching `web/src/app/(app)/page.tsx`
+    let bar_total = s.received_cents.max(planned).max(1) as f32;
+    let track_w = 636.0_f32; // inner usable width inside 980px window - 239px sidebar - 56px pad - 48px card pad
+    let paid_w = if routed > 0 {
+        ((routed as f32 / bar_total) * track_w).max(12.0)
     } else {
         0.0
+    };
+    let unpaid_w = if unpaid > 0 {
+        ((unpaid as f32 / bar_total) * track_w).max(12.0)
+    } else {
+        0.0
+    };
+    let free_w = if free > 0 {
+        ((free as f32 / bar_total) * track_w).max(12.0)
+    } else {
+        0.0
+    };
+
+    let mut seg_bar = row()
+        .w_full()
+        .h(12.0)
+        .px(2.0)
+        .py(2.0)
+        .gap(4.0)
+        .radius(6.0)
+        .fill(t.subtle);
+    if paid_w > 0.0 {
+        seg_bar = seg_bar.child(
+            el().key("payday-seg-paid")
+                .h(8.0)
+                .w(paid_w)
+                .radius(4.0)
+                .fill(t.accent)
+                .motion(motion::SNAPPY),
+        );
+    }
+    if unpaid_w > 0.0 {
+        seg_bar = seg_bar.child(
+            el().key("payday-seg-unpaid")
+                .h(8.0)
+                .w(unpaid_w)
+                .radius(4.0)
+                .fill(t.positive_bar_soft)
+                .motion(motion::SNAPPY),
+        );
+    }
+    if free_w > 0.0 {
+        seg_bar = seg_bar.child(
+            el().key("payday-seg-free")
+                .h(8.0)
+                .w(free_w)
+                .radius(4.0)
+                .fill(t.hover)
+                .motion(motion::SNAPPY),
+        );
+    }
+
+    let legend_item = |dot_color: rune::Color, dot_border: Option<rune::Color>, label: &'static str, value: String| {
+        let mut dot = el().size(8.0, 8.0).radius(4.0).fill(dot_color);
+        if let Some(b) = dot_border {
+            dot = dot.border(1.0, b);
+        }
+        col()
+            .grow(1.0)
+            .gap(3.0)
+            .child(
+                row()
+                    .items_center()
+                    .gap(6.0)
+                    .child(dot)
+                    .child(text(label).font(theme::LEGEND_LABEL).color(t.ink_muted)),
+            )
+            .child(text(value).font(theme::LEGEND_VALUE).color(t.ink))
     };
 
     let hero = col()
         .w_full()
         .px(22.0)
-        .py(22.0)
-        .gap(10.0)
-        .radius(20.0)
-        .fill(t.card)
-        .border(1.0, t.card_border)
-        .child(text("LEFT AFTER BILLS").font(type_::SECTION).color(t.text_secondary))
-        .child(text(format_money(unallocated, &s.currency)).font(DISPLAY_STYLE).color(t.text))
+        .py(18.0)
+        .gap(9.0)
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .child(
+                    text(if free >= 0 {
+                        "LEFT AFTER BILLS"
+                    } else {
+                        "SHORT OF BILLS"
+                    })
+                    .font(theme::SUMMARY_LABEL)
+                    .color(t.ink_muted),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    row()
+                        .key("toggle-hide-money")
+                        .px(10.0)
+                        .py(5.0)
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.hide_money = !s.hide_money)
+                        .child(
+                            text(if masked { "Show" } else { "Hide" })
+                                .font(theme::LEGEND_LABEL)
+                                .color(t.ink_secondary),
+                        ),
+                ),
+        )
+        .child(summary_amount(free.abs(), &s.currency, masked, t))
         .child(
             text(format!(
-                "{} in · {} planned · {} routed",
-                format_money(s.received_cents, &s.currency),
-                format_money(planned, &s.currency),
-                format_money(routed, &s.currency)
+                "{} in · {} bills",
+                money_str(s.received_cents),
+                money_str(planned)
             ))
-            .font(type_::LABEL)
-            .color(t.text_secondary),
+            .font(theme::ENTRY_META)
+            .color(t.ink_muted),
         )
+        .child(seg_bar)
         .child(
-            el().w_full()
-                .h(8.0)
-                .radius(4.0)
-                .fill(t.control_track)
-                .child(
-                    el().key("payday-progress")
-                        .h(8.0)
-                        .w(progress * 668.0)
-                        .radius(4.0)
-                        .fill(accent)
-                        .motion(motion::SNAPPY),
-                ),
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(legend_item(t.accent, None, "Paid", short_str(routed)))
+                .child(legend_item(
+                    t.positive_bar_soft,
+                    None,
+                    "Unpaid",
+                    short_str(unpaid),
+                ))
+                .child(legend_item(
+                    t.hover,
+                    Some(t.line_strong),
+                    "Free",
+                    if free >= 0 {
+                        short_str(free)
+                    } else {
+                        format!("-{}", short_str(free.abs()))
+                    },
+                )),
         );
+
+    // Product invariant (AGENTS.md): open items before done items.
+    let mut ordered: Vec<&BillRow> = s.bills.iter().collect();
+    ordered.sort_by_key(|b| b.paid);
 
     let mut list = col()
         .w_full()
-        .radius(18.0)
-        .fill(t.card)
-        .border(1.0, t.card_border);
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line);
 
-    for (idx, bill) in s.bills.iter().enumerate() {
+    for (idx, bill) in ordered.iter().enumerate() {
         let id = bill.id;
         if idx > 0 {
-            list = list.child(el().w_full().h(1.0).fill(t.separator));
+            list = list.child(el().w_full().h(1.0).fill(t.line));
         }
         let check = row()
             .key(format!("check-{id}"))
             .size(22.0, 22.0)
             .center()
             .radius(11.0)
-            .fill(if bill.paid { accent } else { transparent() })
-            .border(1.5, if bill.paid { accent } else { t.indicator })
+            .fill(if bill.paid {
+                t.accent
+            } else {
+                theme::transparent()
+            })
+            .border(1.5, if bill.paid { t.accent } else { t.line_strong })
             .child(
                 text(if bill.paid { "✓" } else { "" })
-                    .font(type_::LABEL)
-                    .color(accent_ink()),
+                    .font(theme::LEGEND_LABEL)
+                    .color(t.accent_ink),
             );
 
+        let row_ink = if bill.paid { t.ink_muted } else { t.ink };
         let r = row()
             .key(format!("bill-{id}"))
             .w_full()
-            .px(18.0)
-            .py(13.0)
+            .px(20.0)
+            .py(10.0)
             .items_center()
             .gap(12.0)
             .focusable(true)
@@ -568,43 +783,50 @@ fn view_payday(s: &State, t: &tok::Theme, accent: Color) -> El {
                 col()
                     .grow(1.0)
                     .gap(2.0)
-                    .child(
-                        text(bill.name.clone())
-                            .font(BODY_STRONG)
-                            .color(if bill.paid { t.text_secondary } else { t.text }),
-                    )
-                    .child(text(bill.subtitle.clone()).font(type_::LABEL).color(t.text_secondary)),
+                    .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
+                    .child(text(bill.subtitle.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
             )
             .child(
-                text(format_money(bill.amount_cents, &s.currency))
-                    .font(BODY_STRONG)
-                    .color(if bill.paid { t.text_secondary } else { t.text }),
+                text(money_str(bill.amount_cents))
+                    .font(theme::ENTRY_AMOUNT)
+                    .color(row_ink),
             );
         list = list.child(r);
     }
 
-    let badge = if s.mode == Mode::Demo { "Demo · Mika" } else { "Live server" };
+    let badge = if s.mode == Mode::Demo {
+        "Demo · Mika"
+    } else {
+        "Live server"
+    };
 
     col()
         .grow(1.0)
         .h_full()
         .px(28.0)
-        .py(28.0)
-        .gap(18.0)
+        .py(20.0)
+        .gap(12.0)
         .child(
             row()
                 .w_full()
                 .items_center()
-                .child(text(s.payday_title.clone()).font(PAGE_TITLE_STYLE).color(t.text))
+                .child(text(s.payday_title.clone()).font(theme::PAGE_TITLE).color(t.ink))
                 .child(el().grow(1.0))
-                .child(text(badge).font(type_::LABEL).color(t.text_secondary)),
+                .child(
+                    row()
+                        .px(10.0)
+                        .py(5.0)
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .child(text(badge).font(theme::LEGEND_LABEL).color(t.ink_secondary)),
+                ),
         )
         .child(hero)
-        .child(text("CHECKLIST").font(type_::SECTION).color(t.text_secondary))
+        .child(text("CHECKLIST").font(theme::SUMMARY_LABEL).color(t.ink_muted))
         .child(list)
 }
 
-fn view_spending(s: &State, t: &tok::Theme, accent: Color) -> El {
+fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     let spent = s.spent_cents();
     let left = s.spending_left_cents();
     let daily = s.daily_allowance_cents();
@@ -613,54 +835,67 @@ fn view_spending(s: &State, t: &tok::Theme, accent: Color) -> El {
     } else {
         0.0
     };
+    let track_w = 640.0_f32;
 
     let hero = col()
         .w_full()
-        .px(22.0)
+        .px(24.0)
         .py(22.0)
         .gap(10.0)
-        .radius(20.0)
-        .fill(t.card)
-        .border(1.0, t.card_border)
-        .child(text("BUDGET LEFT").font(type_::SECTION).color(t.text_secondary))
-        .child(text(format_money(left, &s.currency)).font(DISPLAY_STYLE).color(t.text))
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(
+            text(if left < 0 {
+                "OVER BUDGET"
+            } else {
+                "BUDGET LEFT"
+            })
+            .font(theme::SUMMARY_LABEL)
+            .color(t.ink_muted),
+        )
+        .child(summary_amount(left.abs(), &s.currency, s.hide_money, t))
         .child(
             text(format!(
                 "{} spent of {}",
                 format_money(spent, &s.currency),
                 format_money(s.budget_cents, &s.currency)
             ))
-            .font(type_::LABEL)
-            .color(t.text_secondary),
+            .font(theme::ENTRY_META)
+            .color(t.ink_muted),
         )
         .child(
             el().w_full()
                 .h(8.0)
                 .radius(4.0)
-                .fill(t.control_track)
+                .fill(t.subtle)
                 .child(
                     el().key("spending-progress")
                         .h(8.0)
-                        .w(ratio * 668.0)
+                        .w(ratio * track_w)
                         .radius(4.0)
-                        .fill(accent)
+                        .fill(if left < 0 { t.danger } else { t.accent })
                         .motion(motion::SNAPPY),
                 ),
         )
         .child(
             row()
                 .w_full()
-                .pt(4.0)
+                .pt(2.0)
                 .child(
                     text(format!("{} / day", format_money(daily, &s.currency)))
-                        .font(BODY_STRONG)
-                        .color(t.text),
+                        .font(theme::LEGEND_VALUE)
+                        .color(t.ink),
                 )
                 .child(el().grow(1.0))
                 .child(
-                    text(format!("{} days left", s.days_left))
-                        .font(type_::LABEL)
-                        .color(t.text_secondary),
+                    text(if s.days_left == 1 {
+                        "1 day left".to_string()
+                    } else {
+                        format!("{} days left", s.days_left)
+                    })
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
                 ),
         );
 
@@ -669,67 +904,67 @@ fn view_spending(s: &State, t: &tok::Theme, accent: Color) -> El {
         .gap(10.0)
         .items_center()
         .child(
-            text_input(&s.exp_name_input, type_::BODY)
+            text_input(&s.exp_name_input, theme::INPUT_TEXT)
                 .key("exp-name")
                 .label("Merchant")
-                .placeholder("Lunch or coffee", t.text_secondary)
-                .color(t.text)
+                .placeholder("Lunch or coffee", t.ink_muted)
+                .color(t.ink)
                 .grow(1.0)
-                .h(38.0)
-                .px(12.0)
-                .py(9.0)
-                .radius(12.0)
-                .fill(t.card)
-                .border(1.0, t.card_border)
-                .focus_border(accent)
+                .h(42.0)
+                .px(14.0)
+                .py(11.0)
+                .radius(14.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focus_border(t.accent)
                 .on_edit(|s: &mut State| &mut s.exp_name_input),
         )
         .child(
-            text_input(&s.exp_amount_input, type_::BODY)
+            text_input(&s.exp_amount_input, theme::INPUT_TEXT)
                 .key("exp-amount")
                 .label("Amount")
-                .placeholder("180.00", t.text_secondary)
-                .color(t.text)
-                .w(120.0)
-                .h(38.0)
-                .px(12.0)
-                .py(9.0)
-                .radius(12.0)
-                .fill(t.card)
-                .border(1.0, t.card_border)
-                .focus_border(accent)
+                .placeholder("180.00", t.ink_muted)
+                .color(t.ink)
+                .w(124.0)
+                .h(42.0)
+                .px(14.0)
+                .py(11.0)
+                .radius(14.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focus_border(t.accent)
                 .on_edit(|s: &mut State| &mut s.exp_amount_input)
                 .on_submit(|s: &mut State, _: &mut Tx| s.add_expense()),
         )
         .child(
             row()
                 .key("add-expense-btn")
-                .h(38.0)
-                .px(16.0)
+                .h(42.0)
+                .px(18.0)
                 .items_center()
-                .radius(19.0)
-                .fill(accent)
+                .radius(21.0)
+                .fill(t.accent)
                 .focusable(true)
                 .on_press(|s: &mut State| s.add_expense())
-                .child(text("Add").font(BODY_STRONG).color(accent_ink())),
+                .child(text("Add").font(theme::BUTTON_LABEL).color(t.accent_ink)),
         );
 
     let mut list = col()
         .w_full()
-        .radius(18.0)
-        .fill(t.card)
-        .border(1.0, t.card_border);
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line);
 
     for (idx, exp) in s.expenses.iter().rev().enumerate() {
         if idx > 0 {
-            list = list.child(el().w_full().h(1.0).fill(t.separator));
+            list = list.child(el().w_full().h(1.0).fill(t.line));
         }
         let sign = if exp.amount_cents < 0 { "+" } else { "-" };
         list = list.child(
             row()
                 .key(format!("exp-{idx}-{}", exp.name))
                 .w_full()
-                .px(18.0)
+                .px(20.0)
                 .py(13.0)
                 .items_center()
                 .gap(12.0)
@@ -737,13 +972,13 @@ fn view_spending(s: &State, t: &tok::Theme, accent: Color) -> El {
                     col()
                         .grow(1.0)
                         .gap(2.0)
-                        .child(text(exp.name.clone()).font(BODY_STRONG).color(t.text))
-                        .child(text(exp.meta.clone()).font(type_::LABEL).color(t.text_secondary)),
+                        .child(text(exp.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text(exp.meta.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
                 .child(
                     text(format!("{sign}{}", format_money(exp.amount_cents.abs(), &s.currency)))
-                        .font(BODY_STRONG)
-                        .color(t.text),
+                        .font(theme::ENTRY_AMOUNT)
+                        .color(t.ink),
                 ),
         );
     }
@@ -752,133 +987,146 @@ fn view_spending(s: &State, t: &tok::Theme, accent: Color) -> El {
         .grow(1.0)
         .h_full()
         .px(28.0)
-        .py(28.0)
+        .py(26.0)
         .gap(16.0)
-        .child(text("Spending").font(PAGE_TITLE_STYLE).color(t.text))
+        .child(text("Spending").font(theme::PAGE_TITLE).color(t.ink))
         .child(hero)
         .child(add_bar);
 
     if let Some(err) = &s.error {
-        page = page.child(text(err.clone()).font(type_::LABEL).color(danger_color()));
+        page = page.child(error_banner(err.clone(), t));
     }
 
-    page.child(text("ENTRIES").font(type_::SECTION).color(t.text_secondary))
+    page.child(text("ENTRIES").font(theme::SUMMARY_LABEL).color(t.ink_muted))
         .child(list)
 }
 
-fn view_login(s: &State, t: &tok::Theme, accent: Color) -> El {
+fn view_login(s: &State, t: &KinsenaTheme) -> El {
     let mut card = col()
-        .w(380.0)
-        .px(26.0)
-        .py(26.0)
+        .w(384.0)
+        .px(28.0)
+        .py(28.0)
         .gap(12.0)
         .radius(22.0)
-        .fill(t.card)
-        .border(1.0, t.card_border)
+        .fill(t.surface)
+        .border(1.0, t.line)
         .child(
             row()
                 .items_center()
-                .gap(10.0)
+                .gap(12.0)
+                .pb(6.0)
+                .child(brand_logo(40.0, t))
                 .child(
-                    row()
-                        .size(36.0, 36.0)
-                        .center()
-                        .radius(10.0)
-                        .fill(accent)
-                        .child(text("15").font(BODY_STRONG).color(accent_ink())),
-                )
-                .child(text("kinsena").font(PAGE_TITLE_STYLE).color(t.text)),
+                    col()
+                        .gap(1.0)
+                        .child(text("Kinsena").font(theme::BRAND_WORDMARK).color(t.ink))
+                        .child(
+                            text("Payday routing checklist")
+                                .font(theme::ENTRY_META)
+                                .color(t.ink_muted),
+                        ),
+                ),
         )
+        .child(text("Server address").font(theme::FORM_LABEL).color(t.ink_secondary))
         .child(
-            text("Connect to your Kinsena server.")
-                .font(type_::BODY)
-                .color(t.text_secondary),
-        )
-        .child(text("SERVER ADDRESS").font(type_::SECTION).color(t.text_secondary))
-        .child(
-            text_input(&s.server_input, type_::BODY)
+            text_input(&s.server_input, theme::INPUT_TEXT)
                 .key("server-input")
                 .label("Server address")
-                .placeholder("https://kinsena.example.com", t.text_secondary)
-                .color(t.text)
+                .placeholder("https://kinsena.example.com", t.ink_muted)
+                .color(t.ink)
                 .w_full()
-                .h(38.0)
-                .px(12.0)
-                .py(9.0)
+                .h(44.0)
+                .px(14.0)
+                .py(12.0)
                 .radius(12.0)
-                .fill(t.bg)
-                .border(1.0, t.card_border)
-                .focus_border(accent)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .focus_border(t.ink)
                 .on_edit(|s: &mut State| &mut s.server_input),
         )
-        .child(text("USERNAME (OPTIONAL FOR OWNER)").font(type_::SECTION).color(t.text_secondary))
+        .child(text("Username").font(theme::FORM_LABEL).color(t.ink_secondary))
         .child(
-            text_input(&s.user_input, type_::BODY)
+            text_input(&s.user_input, theme::INPUT_TEXT)
                 .key("user-input")
                 .label("Username")
-                .placeholder("Leave blank for owner", t.text_secondary)
-                .color(t.text)
+                .placeholder("owner", t.ink_muted)
+                .color(t.ink)
                 .w_full()
-                .h(38.0)
-                .px(12.0)
-                .py(9.0)
+                .h(44.0)
+                .px(14.0)
+                .py(12.0)
                 .radius(12.0)
-                .fill(t.bg)
-                .border(1.0, t.card_border)
-                .focus_border(accent)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .focus_border(t.ink)
                 .on_edit(|s: &mut State| &mut s.user_input),
         )
-        .child(text("PASSPHRASE").font(type_::SECTION).color(t.text_secondary))
+        .child(text("Passphrase").font(theme::FORM_LABEL).color(t.ink_secondary))
         .child(
-            text_input(&s.pass_input, type_::BODY)
+            text_input(&s.pass_input, theme::INPUT_TEXT)
                 .key("pass-input")
                 .label("Passphrase")
-                .placeholder("Enter passphrase", t.text_secondary)
-                .color(t.text)
+                .placeholder("Enter your passphrase", t.ink_muted)
+                .color(t.ink)
                 .w_full()
-                .h(38.0)
-                .px(12.0)
-                .py(9.0)
+                .h(44.0)
+                .px(14.0)
+                .py(12.0)
                 .radius(12.0)
-                .fill(t.bg)
-                .border(1.0, t.card_border)
-                .focus_border(accent)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .focus_border(t.ink)
                 .on_edit(|s: &mut State| &mut s.pass_input)
                 .on_submit(|s: &mut State, _: &mut Tx| s.start_login()),
         );
 
     if let Some(err) = &s.error {
-        card = card.child(text(err.clone()).font(type_::LABEL).color(danger_color()));
+        card = card.child(error_banner(err.clone(), t));
     } else if !s.status.is_empty() {
-        card = card.child(text(s.status.clone()).font(type_::LABEL).color(t.text_secondary));
+        card = card.child(text(s.status.clone()).font(theme::ENTRY_META).color(t.ink_muted));
     }
 
-    card = card
+    // Web signature login button: full pill, left label, right circular mint arrow badge.
+    let sign_in_btn = row()
+        .key("signin-btn")
+        .w_full()
+        .h(48.0)
+        .px(8.0)
+        .items_center()
+        .radius(24.0)
+        .fill(t.cta_bg)
+        .focusable(true)
+        .on_press(|s: &mut State| s.start_login())
         .child(
             row()
-                .key("signin-btn")
-                .w_full()
-                .h(42.0)
-                .center()
-                .radius(21.0)
-                .fill(accent)
-                .focusable(true)
-                .on_press(|s: &mut State| s.start_login())
+                .grow(1.0)
+                .px(12.0)
                 .child(
                     text(if s.busy { "Signing in..." } else { "Sign in" })
-                        .font(BODY_STRONG)
-                        .color(accent_ink()),
+                        .font(theme::BUTTON_LABEL)
+                        .color(t.cta_ink),
                 ),
         )
         .child(
             row()
+                .size(32.0, 32.0)
+                .center()
+                .radius(16.0)
+                .fill(t.pastel_mint)
+                .child(text("→").font(theme::BUTTON_LABEL).color(t.pastel_mint_ink)),
+        );
+
+    card = card
+        .child(el().h(4.0))
+        .child(sign_in_btn)
+        .child(
+            row()
                 .key("demo-btn")
                 .w_full()
-                .h(38.0)
+                .h(40.0)
                 .center()
-                .radius(19.0)
-                .fill(t.bg)
-                .border(1.0, t.card_border)
+                .radius(20.0)
+                .fill(t.subtle)
                 .focusable(true)
                 .on_press(|s: &mut State| {
                     let dark = s.dark;
@@ -892,23 +1140,38 @@ fn view_login(s: &State, t: &tok::Theme, accent: Color) -> El {
                 })
                 .child(
                     text("Open offline demo (Mika)")
-                        .font(type_::LABEL)
-                        .color(t.text_secondary),
+                        .font(theme::SMALL_LABEL)
+                        .color(t.ink_secondary),
                 ),
         );
 
-    col().grow(1.0).h_full().center().px(28.0).py(28.0).child(card)
+    // Centered calmly on canvas without sidebar clutter (matches web /login).
+    col()
+        .w_full()
+        .h_full()
+        .center()
+        .fill(t.canvas)
+        .px(28.0)
+        .py(28.0)
+        .child(card)
 }
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
-    let t = tok::theme(s.dark);
-    let accent = tok::accent(0, s.dark);
+    let t = theme::theme(s.dark);
+    if s.tab == Tab::Login {
+        return view_login(s, &t);
+    }
     let body = match s.tab {
-        Tab::Login => view_login(s, &t, accent),
-        Tab::Payday => view_payday(s, &t, accent),
-        Tab::Spending => view_spending(s, &t, accent),
+        Tab::Payday => view_payday(s, &t),
+        Tab::Spending => view_spending(s, &t),
+        Tab::Login => unreachable!(),
     };
-    row().w_full().h_full().fill(t.bg).child(view_sidebar(s, &t, accent)).child(body)
+    row()
+        .w_full()
+        .h_full()
+        .fill(t.canvas)
+        .child(view_sidebar(s, &t))
+        .child(body)
 }
 
 fn setup(s: &mut State, waker: Waker) {
@@ -951,6 +1214,10 @@ fn main() {
     rune::run(AppSpec::<State> {
         scenes: &[
             ("payday", |s| s.tab = Tab::Payday),
+            ("payday-light", |s| {
+                s.dark = false;
+                s.tab = Tab::Payday;
+            }),
             ("spending", |s| s.tab = Tab::Spending),
             ("login", |s| s.tab = Tab::Login),
         ],
