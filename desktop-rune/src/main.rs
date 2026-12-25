@@ -1139,7 +1139,7 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .items_center()
                 .child(text(if free >= 0 { "LEFT AFTER BILLS" } else { "SHORT OF BILLS" }).font(theme::SUMMARY_LABEL).color(t.ink_muted))
                 .child(el().grow(1.0))
-                .child(pill_action("toggle-hide-money", if masked { "Show" } else { "Hide" }, false, t, |s| s.hide_money = !s.hide_money)),
+                .child(pill_action("toggle-hide-money", if masked { "Show amounts" } else { "Hide amounts" }, false, t, |s| s.hide_money = !s.hide_money)),
         )
         .child(summary_amount(free.abs(), &s.currency, masked, t))
         .child(text(format!("{} in · {} bills", money_str(s.received_cents), money_str(planned))).font(theme::ENTRY_META).color(t.ink_muted))
@@ -1207,7 +1207,7 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .on_edit(|s: &mut State| &mut s.income_amount_input)
                         .on_submit(|s: &mut State, _: &mut Tx| s.add_income()),
                 )
-                .child(pill_action("save-income-btn", "Save", true, t, |s| s.add_income())),
+                .child(pill_action("save-income-btn", "Add income", true, t, |s| s.add_income())),
         );
     }
 
@@ -1250,7 +1250,7 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .on_edit(|s: &mut State| &mut s.item_amount_input)
                         .on_submit(|s: &mut State, _: &mut Tx| s.add_item()),
                 )
-                .child(pill_action("save-item-btn", "Add", true, t, |s| s.add_item())),
+                .child(pill_action("save-item-btn", "Add item", true, t, |s| s.add_item())),
         );
     }
 
@@ -1315,7 +1315,7 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         );
     }
 
-    page.child(text("CHECKLIST").font(theme::SUMMARY_LABEL).color(t.ink_muted)).child(list)
+    page.child(text("Checklist").font(theme::FORM_LABEL).color(t.ink_muted)).child(list)
 }
 
 fn view_spending(s: &State, t: &KinsenaTheme) -> El {
@@ -1454,7 +1454,7 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .on_edit(|s: &mut State| &mut s.exp_amount_input)
                 .on_submit(|s: &mut State, _: &mut Tx| s.add_expense()),
         )
-        .child(pill_action("add-expense-btn", "Add", true, t, |s| s.add_expense()));
+        .child(pill_action("add-expense-btn", "Add expense", true, t, |s| s.add_expense()));
 
     page = page.child(add_bar);
 
@@ -1515,15 +1515,16 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .py(4.0)
                             .radius(8.0)
                             .focusable(true)
+                            .label("Delete expense")
                             .on_press(move |s: &mut State| s.delete_expense(id))
-                            .child(text("×").font(theme::ENTRY_NAME).color(t.ink_muted)),
+                            .child(icons::render(&icons::X, 15.0, t.ink_muted)),
                     ),
             );
         }
     }
 
-    let section = if s.spending_by_category { "BY CATEGORY" } else { "ENTRIES" };
-    page.child(text(section).font(theme::SUMMARY_LABEL).color(t.ink_muted)).child(list)
+    let section = if s.spending_by_category { "By category" } else { "Entries" };
+    page.child(text(section).font(theme::FORM_LABEL).color(t.ink_muted)).child(list)
 }
 
 fn view_history(s: &State, t: &KinsenaTheme) -> El {
@@ -1636,7 +1637,7 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 );
             }
             page = page
-                .child(text(format!("FINISHED PAYDAYS ({})", scoped.len())).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                .child(text("Finished paydays").font(theme::FORM_LABEL).color(t.ink_muted))
                 .child(list);
         }
         HistoryTab::Insights => {
@@ -1689,7 +1690,7 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .items_center()
-                        .child(text("PAYDAY TREND").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text("Payday trend").font(theme::FORM_LABEL).color(t.ink_muted))
                         .child(el().grow(1.0))
                         .child(
                             row()
@@ -1728,7 +1729,7 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .radius(22.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
-                .child(text("KEPT FREE RATE").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                .child(text("Kept free rate").font(theme::FORM_LABEL).color(t.ink_muted))
                 .child(rate_bars);
 
             page = page
@@ -1810,7 +1811,7 @@ fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
                         .on_edit(|s: &mut State| &mut s.def_amount_input)
                         .on_submit(|s: &mut State, _: &mut Tx| s.add_default()),
                 )
-                .child(pill_action("save-default-btn", "Save", true, t, |s| s.add_default())),
+                .child(pill_action("save-default-btn", "Save default", true, t, |s| s.add_default())),
         );
     }
 
@@ -1853,19 +1854,21 @@ fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
                         .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(ink))
                         .child(text(meta_parts.join(" · ")).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
-                .child(
+                .child(if d.active {
+                    el()
+                } else {
                     row()
                         .px(9.0)
                         .py(4.0)
                         .radius(999.0)
-                        .fill(if d.active { t.pastel_mint } else { t.subtle })
-                        .child(text(if d.active { "Active" } else { "Paused" }).font(theme::LEGEND_LABEL).color(if d.active { t.pastel_mint_ink } else { t.ink_muted })),
-                )
+                        .fill(t.subtle)
+                        .child(text("Paused").font(theme::LEGEND_LABEL).color(t.ink_muted))
+                })
                 .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(ink)),
         );
     }
 
-    page.child(text("RECURRING TEMPLATES · 4 FUNDING RULES").font(theme::SUMMARY_LABEL).color(t.ink_muted)).child(list)
+    page.child(text("Recurring templates").font(theme::FORM_LABEL).color(t.ink_muted)).child(list)
 }
 
 fn days_in_month(year: i32, month: u32) -> u8 {
@@ -1981,7 +1984,7 @@ fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .child(el().grow(1.0))
                 .child(switcher),
         )
-        .child(text(format!("FULL YEAR SCHEDULE · DAYS {d1} & {d2} (24 PAYDAYS)")).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+        .child(text(format!("Pay days {d1} and {d2}")).font(theme::FORM_LABEL).color(t.ink_muted))
         .child(grid)
 }
 
@@ -2151,7 +2154,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .child(el().size(16.0, 16.0).radius(8.0).fill(sw_hero).border(1.0, t.line_strong))
                 .child(el().size(16.0, 16.0).radius(8.0).fill(sw_acc).border(1.0, t.line_strong))
                 .child(
-                    text(if s.palette_picker_open { "Hide" } else { "Change" })
+                    text(if s.palette_picker_open { "Close palette" } else { "Choose palette" })
                         .font(theme::CHIP_LABEL)
                         .color(t.ink_muted),
                 );
@@ -2159,7 +2162,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
             page = page
                 .child(theme_card)
                 .child(switches_card)
-                .child(text(format!("COLOR PALETTE · {}", palettes::PALETTES.len())).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                .child(text("Color palette").font(theme::FORM_LABEL).color(t.ink_muted))
                 .child(palette_trigger)
                 .child(
                     row()
@@ -2177,7 +2180,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                 .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
                         )
                         .child(el().grow(1.0))
-                        .child(pill_action("check-updates-btn", "Check", false, t, |s| {
+                        .child(pill_action("check-updates-btn", "Check updates", false, t, |s| {
                             s.check_for_updates();
                         })),
                 );
@@ -2314,7 +2317,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .items_center()
-                        .child(text("PAY RULE").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text("Pay rule").font(theme::FORM_LABEL).color(t.ink_muted))
                         .child(el().grow(1.0))
                         .child(pill_action("goto-calendar", "View full-year pay calendar", false, t, |s| {
                             s.tab = Tab::Calendar;
@@ -2372,8 +2375,9 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                 .py(4.0)
                                 .radius(8.0)
                                 .focusable(true)
+                                .label("Delete destination")
                                 .on_press(move |s: &mut State| s.delete_destination(id))
-                                .child(text("×").font(theme::ENTRY_NAME).color(t.ink_muted)),
+                                .child(icons::render(&icons::X, 15.0, t.ink_muted)),
                         ),
                 );
             }

@@ -219,7 +219,7 @@ export default function CalendarPage() {
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div key={n} className="h-32 animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
+            <div key={n} className="h-32 motion-safe:animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
           ))}
         </div>
       ) : (

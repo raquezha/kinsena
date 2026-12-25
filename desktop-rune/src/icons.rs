@@ -55,6 +55,12 @@ pub const LOG_OUT: Icon = Icon {
     body: stroke(r#"<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
+pub const X: Icon = Icon {
+    name: "x",
+    view: 24.0,
+    body: stroke(r#"<path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#),
+};
+
 pub const CHECK: Icon = Icon {
     name: "check",
     view: 24.0,

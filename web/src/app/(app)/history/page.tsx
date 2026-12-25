@@ -476,7 +476,7 @@ export default function HistoryPage() {
       </div>
 
       {loading ? (
-        <div className="h-40 animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
+        <div className="h-40 motion-safe:animate-pulse rounded-[22px] bg-[var(--bg-subtle)]" />
       ) : (
         <>
           {loadError && (
@@ -865,8 +865,8 @@ export default function HistoryPage() {
       >
         {detailLoading || !detail ? (
           <div className="space-y-3 py-2">
-            <div className="h-14 animate-pulse rounded-[16px] bg-[var(--bg-subtle)]" />
-            <div className="h-14 animate-pulse rounded-[16px] bg-[var(--bg-subtle)]" />
+            <div className="h-14 motion-safe:animate-pulse rounded-[16px] bg-[var(--bg-subtle)]" />
+            <div className="h-14 motion-safe:animate-pulse rounded-[16px] bg-[var(--bg-subtle)]" />
           </div>
         ) : (
           <div className="space-y-5">

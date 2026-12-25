@@ -221,8 +221,8 @@ export default function DefaultsPage() {
 
       {loading ? (
         <div className="space-y-3">
-          <div className="h-24 animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
-          <div className="h-24 animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
+          <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
+          <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
