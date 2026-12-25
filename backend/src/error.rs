@@ -45,9 +45,11 @@ impl AppError {
 	}
 
 	pub fn internal(msg: impl Into<String>) -> Self {
+		let detail = msg.into();
+		eprintln!("Internal server error: {detail}");
 		Self {
 			status: StatusCode::INTERNAL_SERVER_ERROR,
-			message: msg.into(),
+			message: "Internal server error".into(),
 		}
 	}
 }
@@ -55,5 +57,24 @@ impl AppError {
 impl IntoResponse for AppError {
 	fn into_response(self) -> Response {
 		(self.status, Json(ErrorBody { error: self.message })).into_response()
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::AppError;
+	use axum::http::StatusCode;
+	use axum::response::IntoResponse;
+
+	#[tokio::test]
+	async fn internal_error_redacts_detail_from_http_response() {
+		let res = AppError::internal("SQLite error at /var/secret/kinsena.db: syntax error")
+			.into_response();
+		assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+		let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+		let body = std::str::from_utf8(&bytes).unwrap();
+		assert_eq!(body, r#"{"error":"Internal server error"}"#);
+		assert!(!body.contains("/var/secret"));
+		assert!(!body.contains("SQLite"));
 	}
 }

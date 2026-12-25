@@ -12,7 +12,7 @@ import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summary
 import { cents, previewExpenses } from "@/lib/spending";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
-type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string };
+type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
 
@@ -22,7 +22,7 @@ function localDate() {
 }
 function amountText(amount: number) { return (amount / 100).toFixed(2); }
 function defaultEntry(): EntryForm {
-  return { kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "", occurredOn: localDate() };
+  return { kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "", occurredOn: localDate(), budgetId: null, routeItemId: null };
 }
 function defaultBudget(): BudgetForm {
   const date = new Date();
@@ -60,12 +60,20 @@ export default function SpendingPage() {
   const [budgetId, setBudgetId] = useState<number | null>(null);
   const [budget, setBudget] = useState<BudgetForm>(defaultBudget);
 
+type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
+function fromTx(t: TxWire): Entry {
+  return { id: t.id, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
+}
+function toTx(e: EntryForm, amount: number) {
+  return { type: e.kind, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
+}
+
   const load = useCallback(async () => {
     const [nextBudgets, nextEntries] = await Promise.all([
-      api.get<Budget[]>("/api/v1/spending/budgets"), api.get<Entry[]>("/api/v1/spending/entries"),
+      api.get<Budget[]>("/api/v1/spending/budgets"), api.get<TxWire[]>("/api/v1/transactions"),
     ]);
     setBudgets(nextBudgets);
-    setEntries(nextEntries);
+    setEntries(nextEntries.map(fromTx));
     setSelected(current => {
       if (current === "all" || (current !== null && nextBudgets.some(b => b.id === current))) return current;
       return nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all";
@@ -78,11 +86,11 @@ export default function SpendingPage() {
       .then(session => { if (active) setDemo(session.role === "demo"); })
       .catch(() => {});
     Promise.all([
-      api.get<Budget[]>("/api/v1/spending/budgets"), api.get<Entry[]>("/api/v1/spending/entries"),
+      api.get<Budget[]>("/api/v1/spending/budgets"), api.get<TxWire[]>("/api/v1/transactions"),
       api.get<{ currency: string }>("/api/v1/settings"),
     ]).then(([nextBudgets, nextEntries, settings]) => {
       if (!active) return;
-      setBudgets(nextBudgets); setEntries(nextEntries); setCurrency(settings.currency);
+      setBudgets(nextBudgets); setEntries(nextEntries.map(fromTx)); setCurrency(settings.currency);
       const requested = Number(new URLSearchParams(window.location.search).get("budget"));
       const linked = nextBudgets.find(b => b.id === requested);
       setSelected(linked?.id ?? nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
@@ -102,7 +110,13 @@ export default function SpendingPage() {
   }, [addEntry]);
 
   const current = budgets.find(b => b.id === selected);
-  const visible = useMemo(() => current ? entries.filter(e => e.occurredOn >= current.startDate && e.occurredOn <= current.endDate) : entries, [current, entries]);
+  const visible = useMemo(
+    () =>
+      current
+        ? entries.filter((e) => e.budgetId === current.id && e.routeItemId === null)
+        : entries,
+    [current, entries],
+  );
   const categoriesTotal = useMemo(() => {
     const totals = new Map<string, number>();
     for (const e of visible) totals.set(e.category, (totals.get(e.category) ?? 0) + (e.kind === "REFUND" ? -e.amount : e.amount));
@@ -131,8 +145,8 @@ export default function SpendingPage() {
   function editEntry(e: Entry) {
     setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
-    const { kind, amount, category, merchant, paymentMethod, note, occurredOn } = e;
-    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn });
+    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId } = e;
+    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId });
     setEntryOpen(true); setBudgetOpen(false); setError("");
   }
   function editBudget(b?: Budget) {
@@ -152,8 +166,8 @@ export default function SpendingPage() {
     }
     setSaving(true); setError("");
     try {
-      if (entryId === null) await api.post("/api/v1/spending/entries", { ...entry, amount });
-      else await api.put(`/api/v1/spending/entries/${entryId}`, { ...entry, amount });
+      if (entryId === null) await api.post("/api/v1/transactions", toTx(entry, amount));
+      else await api.put(`/api/v1/transactions/${entryId}`, toTx(entry, amount));
       const pending = reviewing !== null && drafts ? drafts.filter((_, i) => i !== reviewing) : [];
       setReviewing(null);
       if (pending.length) {
@@ -186,7 +200,7 @@ export default function SpendingPage() {
   async function removeEntry(id: number) {
     if (!window.confirm("Delete this entry?")) return;
     setSaving(true); setError("");
-    try { await api.del(`/api/v1/spending/entries/${id}`); setEntryOpen(false); await load(); }
+    try { await api.del(`/api/v1/transactions/${id}`); setEntryOpen(false); await load(); }
     catch { setError("Could not delete entry."); }
     finally { setSaving(false); }
   }

@@ -173,6 +173,7 @@ pub struct Budget {
 #[serde(rename_all = "camelCase")]
 pub struct SpendingEntry {
     pub id: i64,
+    #[serde(rename = "type", alias = "kind")]
     pub kind: String,
     pub amount: i64,
     pub category: String,
@@ -305,11 +306,11 @@ struct BudgetBody<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateEntryBody<'a> {
+    #[serde(rename = "type")]
     kind: &'a str,
     amount: i64,
     category: &'a str,
     merchant: &'a str,
-    payment_method: &'a str,
     note: &'a str,
     occurred_on: &'a str,
 }
@@ -444,7 +445,7 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
             .read_json()
             .map_err(|e| format!("Invalid budgets JSON: {e}"))?;
         let entries: Vec<SpendingEntry> = client
-            .get(&format!("{origin}/api/v1/spending/entries"))
+            .get(&format!("{origin}/api/v1/transactions"))
             .header("Authorization", &auth)
             .call()
             .map_err(|e| format!("Could not load entries: {e}"))?
@@ -711,14 +712,13 @@ pub fn create_expense(
     occurred_on: &str,
 ) -> Result<(), String> {
     agent()
-        .post(&format!("{origin}/api/v1/spending/entries"))
+        .post(&format!("{origin}/api/v1/transactions"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&CreateEntryBody {
             kind: "EXPENSE",
             amount: amount_cents,
             category,
             merchant,
-            payment_method: "",
             note: "",
             occurred_on,
         })
@@ -728,7 +728,7 @@ pub fn create_expense(
 
 pub fn delete_expense(origin: &str, token: &str, entry_id: i64) -> Result<(), String> {
     agent()
-        .delete(&format!("{origin}/api/v1/spending/entries/{entry_id}"))
+        .delete(&format!("{origin}/api/v1/transactions/{entry_id}"))
         .header("Authorization", &format!("Bearer {token}"))
         .call()
         .map_err(|e| format!("Could not delete expense: {e}"))?;

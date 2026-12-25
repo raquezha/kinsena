@@ -92,6 +92,17 @@ async fn health_and_openapi_docs_are_served() {
 		.await
 		.unwrap();
 	assert_eq!(res.status(), StatusCode::OK);
+	assert_eq!(res.headers().get("x-frame-options").unwrap(), "DENY");
+	assert_eq!(res.headers().get("x-content-type-options").unwrap(), "nosniff");
+	assert_eq!(res.headers().get("referrer-policy").unwrap(), "same-origin");
+	assert_eq!(
+		res.headers().get("permissions-policy").unwrap(),
+		"camera=(), microphone=(), geolocation=()"
+	);
+	assert_eq!(
+		res.headers().get("content-security-policy").unwrap(),
+		"default-src 'none'; frame-ancestors 'none'"
+	);
 	let body = res.into_body().collect().await.unwrap().to_bytes();
 	let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 	assert_eq!(json["status"], "ok");
@@ -251,4 +262,156 @@ async fn login_bearer_cookie_logout_and_rate_limit() {
 		.await
 		.unwrap();
 	assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn session_tokens_are_stored_hashed_and_hash_cannot_authenticate() {
+	let (dir, app) = test_app();
+	let login_res = app
+		.clone()
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/login")
+				.header("content-type", "application/json")
+				.body(Body::from(r#"{"passphrase":"correct-horse-battery-staple"}"#))
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(login_res.status(), StatusCode::OK);
+	let login_bytes = login_res.into_body().collect().await.unwrap().to_bytes();
+	let login_json: serde_json::Value = serde_json::from_slice(&login_bytes).unwrap();
+	let raw_token = login_json["token"].as_str().unwrap().to_string();
+
+	let conn = rusqlite::Connection::open(dir.path().join("kinsena.db")).unwrap();
+	let stored: String = conn
+		.query_row("SELECT token FROM sessions LIMIT 1", [], |r| r.get(0))
+		.unwrap();
+	assert_ne!(stored, raw_token, "raw token must never be persisted");
+	assert_eq!(stored, kinsena_server::auth::hash_token(&raw_token));
+
+	// Replaying the stored DB hash as a Bearer token must be rejected.
+	let hash_auth = app
+		.oneshot(
+			Request::builder()
+				.uri("/api/v1/auth/session")
+				.header(AUTHORIZATION, format!("Bearer {stored}"))
+				.body(Body::empty())
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(hash_auth.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn login_rate_limit_is_scoped_per_account() {
+	let (_dir, app) = test_app();
+	// 10 failed attempts on an unknown/other username must not lock out owner.
+	for _ in 0..10 {
+		let bad = app
+			.clone()
+			.oneshot(
+				Request::builder()
+					.method("POST")
+					.uri("/api/v1/auth/login")
+					.header("content-type", "application/json")
+					.body(Body::from(r#"{"username":"someone","passphrase":"wrong-passphrase-00"}"#))
+					.unwrap(),
+			)
+			.await
+			.unwrap();
+		assert_eq!(bad.status(), StatusCode::UNAUTHORIZED);
+	}
+	let locked = app
+		.clone()
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/login")
+				.header("content-type", "application/json")
+				.body(Body::from(r#"{"username":"someone","passphrase":"wrong-passphrase-00"}"#))
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
+
+	let owner_ok = app
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/login")
+				.header("content-type", "application/json")
+				.body(Body::from(r#"{"passphrase":"correct-horse-battery-staple"}"#))
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(owner_ok.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn csrf_guard_blocks_cross_site_null_and_mismatched_origin() {
+	let (_dir, app) = test_app();
+
+	let cross_site = app
+		.clone()
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/logout")
+				.header("sec-fetch-site", "cross-site")
+				.body(Body::empty())
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(cross_site.status(), StatusCode::FORBIDDEN);
+
+	let null_origin = app
+		.clone()
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/logout")
+				.header("origin", "null")
+				.header("host", "127.0.0.1:8080")
+				.body(Body::empty())
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(null_origin.status(), StatusCode::FORBIDDEN);
+
+	let evil_origin = app
+		.clone()
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/logout")
+				.header("origin", "https://evil.example")
+				.header("host", "127.0.0.1:8080")
+				.body(Body::empty())
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(evil_origin.status(), StatusCode::FORBIDDEN);
+
+	let same_origin = app
+		.oneshot(
+			Request::builder()
+				.method("POST")
+				.uri("/api/v1/auth/logout")
+				.header("origin", "http://127.0.0.1:8080")
+				.header("host", "127.0.0.1:8080")
+				.header("sec-fetch-site", "same-origin")
+				.body(Body::empty())
+				.unwrap(),
+		)
+		.await
+		.unwrap();
+	assert_eq!(same_origin.status(), StatusCode::NO_CONTENT);
 }

@@ -92,27 +92,57 @@ async fn security_and_origin_guard(req: Request<Body>, next: Next) -> Response {
 		method,
 		Method::POST | Method::PUT | Method::PATCH | Method::DELETE
 	);
-	if is_mutating
-		&& let Some(origin) = req.headers().get(ORIGIN).and_then(|v| v.to_str().ok())
-	{
-		let host = req
+	if is_mutating {
+		if let Some(fetch_site) = req
 			.headers()
-			.get(HOST)
+			.get("sec-fetch-site")
 			.and_then(|v| v.to_str().ok())
-			.unwrap_or("");
-		let origin_host = origin
-			.strip_prefix("https://")
-			.or_else(|| origin.strip_prefix("http://"))
-			.and_then(|rest| rest.split('/').next())
-			.unwrap_or("");
-		if !origin_host.eq_ignore_ascii_case(host) {
+			&& fetch_site.trim().eq_ignore_ascii_case("cross-site")
+		{
 			return Response::builder()
 				.status(StatusCode::FORBIDDEN)
 				.body(Body::from(r#"{"error":"Cross-site request blocked"}"#))
 				.unwrap();
 		}
+		if let Some(origin) = req.headers().get(ORIGIN).and_then(|v| v.to_str().ok()) {
+			let origin = origin.trim();
+			let host = req
+				.headers()
+				.get(HOST)
+				.and_then(|v| v.to_str().ok())
+				.map(str::trim)
+				.unwrap_or("");
+			let allowed = std::env::var("KINSENA_ALLOWED_ORIGINS")
+				.ok()
+				.map(|raw| {
+					raw.split(',')
+						.map(str::trim)
+						.filter(|s| !s.is_empty())
+						.any(|entry| entry.eq_ignore_ascii_case(origin))
+				});
+			let origin_ok = if let Some(in_list) = allowed {
+				in_list
+			} else {
+				let rest = origin
+					.strip_prefix("https://")
+					.or_else(|| origin.strip_prefix("http://"));
+				match rest {
+					Some(authority) if !authority.contains('/') && !host.is_empty() => {
+						authority.eq_ignore_ascii_case(host)
+					}
+					_ => false,
+				}
+			};
+			if !origin_ok {
+				return Response::builder()
+					.status(StatusCode::FORBIDDEN)
+					.body(Body::from(r#"{"error":"Cross-site request blocked"}"#))
+					.unwrap();
+			}
+		}
 	}
 
+	let path = req.uri().path().to_string();
 	let mut res = next.run(req).await;
 	let headers = res.headers_mut();
 	headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
@@ -121,6 +151,23 @@ async fn security_and_origin_guard(req: Request<Body>, next: Next) -> Response {
 		HeaderValue::from_static("nosniff"),
 	);
 	headers.insert("referrer-policy", HeaderValue::from_static("same-origin"));
+	headers.insert(
+		"permissions-policy",
+		HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+	);
+	if path.starts_with("/api/v1/") {
+		headers.insert(
+			"content-security-policy",
+			HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
+		);
+	} else if path != "/docs" {
+		headers.insert(
+			"content-security-policy",
+			HeaderValue::from_static(
+				"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+			),
+		);
+	}
 	res
 }
 

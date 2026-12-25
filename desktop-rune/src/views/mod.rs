@@ -1,0 +1,235 @@
+pub(crate) mod calendar;
+pub(crate) mod defaults;
+pub(crate) mod history;
+pub(crate) mod login;
+pub(crate) mod payday;
+pub(crate) mod settings;
+pub(crate) mod spending;
+
+pub(crate) use calendar::view_calendar;
+pub(crate) use defaults::view_defaults;
+pub(crate) use history::view_history;
+pub(crate) use login::view_login;
+pub(crate) use payday::view_payday;
+pub(crate) use settings::view_settings;
+pub(crate) use spending::view_spending;
+
+use crate::{
+    icons, theme, Mode, State, TOBY_QUIPS, Tab, currency_symbol, group_digits, toby_pixels,
+    KinsenaTheme,
+};
+use rune::tok::motion;
+use rune::{El, col, el, row, text};
+
+pub(crate) fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
+    let radius = size * 0.24;
+    let pill_w = size * 0.42;
+    let pill_h = size * 0.27;
+    let pill_r = size * 0.06;
+    let main_font = rune::tok::TextStyle::new(size * 0.44, 800.0).family(theme::DISPLAY);
+    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0).family(theme::SERIF_BADGE);
+
+    col()
+        .size(size, size)
+        .radius(radius)
+        .fill(t.hero_bg)
+        .border(1.0, t.hero_line)
+        .px(size * 0.11)
+        .py(size * 0.09)
+        .child(
+            row()
+                .w_full()
+                .child(text("15").font(main_font).color(t.hero_ink))
+                .child(el().grow(1.0)),
+        )
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .w_full()
+                .child(el().grow(1.0))
+                .child(
+                    row()
+                        .size(pill_w, pill_h)
+                        .center()
+                        .radius(pill_r)
+                        .fill(t.brand_mint)
+                        .child(text("30").font(badge_font).color(t.brand_accent_ink)),
+                ),
+        )
+}
+
+pub(crate) fn summary_amount(cents: i64, currency: &str, masked: bool, t: &KinsenaTheme) -> El {
+    if masked {
+        return row()
+            .items_baseline()
+            .gap(2.0)
+            .child(text("••••••").font(theme::SUMMARY_WHOLE).color(t.ink));
+    }
+    let sym = currency_symbol(currency);
+    let abs = cents.unsigned_abs();
+    let whole = group_digits(abs / 100);
+    let frac = format!(".{:02}", abs % 100);
+    row()
+        .items_baseline()
+        .gap(2.0)
+        .child(text(sym).font(theme::SUMMARY_SYMBOL).color(t.ink_muted))
+        .child(text(whole).font(theme::SUMMARY_WHOLE).color(t.ink))
+        .child(text(frac).font(theme::SUMMARY_CENTS).color(t.ink_muted))
+}
+
+pub(crate) fn error_banner(msg: String, t: &KinsenaTheme) -> El {
+    row()
+        .w_full()
+        .px(14.0)
+        .py(10.0)
+        .radius(12.0)
+        .fill(t.danger_soft)
+        .child(text(msg).font(theme::ENTRY_META).color(t.danger))
+}
+
+pub(crate) fn pill_action(key: impl Into<String>, label: &'static str, primary: bool, t: &KinsenaTheme, on_click: impl Fn(&mut State) + 'static) -> El {
+    let bg = if primary { t.accent } else { t.subtle };
+    let fg = if primary { t.accent_ink } else { t.ink_secondary };
+    row()
+        .key(key.into())
+        .h(34.0)
+        .px(13.0)
+        .items_center()
+        .radius(17.0)
+        .fill(bg)
+        .focusable(true)
+        .on_press(on_click)
+        .child(text(label).font(theme::CHIP_LABEL).color(fg))
+}
+
+pub(crate) fn nav_button(icon: &'static rune::Icon, label: &'static str, target: Tab, active: bool, t: &KinsenaTheme) -> El {
+    let bg = if active { t.accent } else { theme::transparent() };
+    let fg = if active { t.accent_ink } else { t.ink_muted };
+    let font = if active {
+        theme::NAV_LABEL_ACTIVE
+    } else {
+        theme::NAV_LABEL
+    };
+    row()
+        .key(format!("nav-{label}"))
+        .w_full()
+        .h(38.0)
+        .px(12.0)
+        .gap(10.0)
+        .items_center()
+        .radius(13.0)
+        .fill(bg)
+        .focusable(true)
+        .motion(motion::SNAPPY)
+        .on_press(move |s: &mut State| {
+            s.error = None;
+            s.tab = target;
+        })
+        .child(icons::render(icon, 17.0, fg))
+        .child(text(label).font(font).color(fg))
+}
+
+pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
+    let mut side = col()
+        .w(238.0)
+        .h_full()
+        .px(14.0)
+        .py(20.0)
+        .gap(4.0)
+        .fill(t.surface)
+        .child(
+            row()
+                .items_center()
+                .gap(10.0)
+                .px(8.0)
+                .pb(18.0)
+                .child(brand_logo(32.0, t))
+                .child(text("kinsena").font(theme::BRAND_WORDMARK).color(t.ink)),
+        )
+        .child(nav_button(&icons::CHECK_SQUARE, "Payday", Tab::Payday, s.tab == Tab::Payday, t));
+
+    if s.spending_enabled {
+        side = side.child(nav_button(&icons::WALLET, "Spending", Tab::Spending, s.tab == Tab::Spending, t));
+    }
+
+    side = side
+        .child(nav_button(&icons::CLOCK, "History", Tab::History, s.tab == Tab::History, t))
+        .child(nav_button(&icons::BOOKMARK, "Defaults", Tab::Defaults, s.tab == Tab::Defaults, t))
+        .child(nav_button(&icons::CALENDAR, "Calendar", Tab::Calendar, s.tab == Tab::Calendar, t))
+        .child(nav_button(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, t))
+        .child(el().grow(1.0));
+
+    if s.toby_enabled {
+        let mut toby_dock = col().w_full().items_center().gap(6.0).pb(8.0);
+        if let Some(msg) = s.toby_bubble {
+            toby_dock = toby_dock.child(
+                row()
+                    .px(10.0)
+                    .py(5.0)
+                    .radius(999.0)
+                    .fill(t.subtle)
+                    .border(1.0, t.line)
+                    .child(text(msg).font(theme::CHIP_LABEL).color(t.ink)),
+            );
+        }
+        toby_dock = toby_dock.child(
+            row()
+                .key("toby-companion")
+                .size(70.0, 76.0)
+                .center()
+                .focusable(true)
+                .label("Toby companion")
+                .on_press(|s: &mut State| {
+                    let msg = TOBY_QUIPS[s.toby_quip_idx % TOBY_QUIPS.len()];
+                    s.toby_quip_idx = s.toby_quip_idx.wrapping_add(1);
+                    s.toby_bubble = Some(msg);
+                })
+                .child(el().size(70.0, 76.0).pixels(&toby_pixels())),
+        );
+        side = side.child(toby_dock);
+    }
+
+    if s.mode == Mode::Live {
+        side = side.child(
+            row()
+                .key("logout-btn")
+                .w_full()
+                .h(34.0)
+                .px(12.0)
+                .gap(10.0)
+                .items_center()
+                .radius(12.0)
+                .focusable(true)
+                .on_press(|s: &mut State| s.logout())
+                .child(icons::render(&icons::LOG_OUT, 16.0, t.danger))
+                .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
+        );
+    }
+
+    let sidebar_body = side.child(nav_button(&icons::PLUG, "Connect", Tab::Login, s.tab == Tab::Login, t));
+
+    row()
+        .h_full()
+        .child(sidebar_body)
+        .child(el().w(1.0).h_full().fill(t.line))
+}
+
+
+pub(crate) fn toggle_switch(key: &'static str, label: &'static str, on: bool, t: &KinsenaTheme, on_toggle: impl Fn(&mut State) + 'static) -> El {
+    let track = if on { t.ink } else { t.hover };
+    let thumb = t.surface;
+    let mut inner = row()
+        .size(40.0, 24.0)
+        .px(2.0)
+        .items_center()
+        .radius(12.0)
+        .fill(track)
+        .focusable(true)
+        .label(label)
+        .on_press(on_toggle);
+    if on {
+        inner = inner.child(el().grow(1.0));
+    }
+    inner.key(key).child(el().size(20.0, 20.0).radius(10.0).fill(thumb))
+}
+

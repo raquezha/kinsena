@@ -3,6 +3,8 @@ use crate::error::AppError;
 use axum::extract::FromRequestParts;
 use axum::http::header::{AUTHORIZATION, COOKIE, HOST};
 use axum::http::request::Parts;
+use blake2::{Blake2b, Digest};
+use blake2::digest::consts::U32;
 use rand::RngCore;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -12,14 +14,16 @@ use subtle::ConstantTimeEq;
 
 pub const MIN_PASSPHRASE_CHARS: usize = 16;
 pub const SESSION_TTL_MS: i64 = 7 * 24 * 3600 * 1000;
+pub const DEMO_SESSION_TTL_MS: i64 = 3600 * 1000;
 const MAX_FAILURES_PER_WINDOW: usize = 10;
 const FAILURE_WINDOW: Duration = Duration::from_secs(60);
+const MAX_FAILURE_BUCKETS: usize = 512;
 
 #[derive(Clone)]
 pub struct AuthService {
-	expected_passphrase: Arc<Vec<u8>>,
+	expected_passphrase_digest: [u8; 32],
 	db: Db,
-	failures: Arc<Mutex<VecDeque<Instant>>>,
+	failures: Arc<Mutex<HashMap<String, VecDeque<Instant>>>>,
 	cookie_name: String,
 	workspace_dir: Arc<PathBuf>,
 	workspaces: Arc<Mutex<HashMap<String, Db>>>,
@@ -42,10 +46,13 @@ impl AuthService {
 			.filter(|s| !s.is_empty())
 			.unwrap_or_else(|| "kinsena_session".to_string());
 
+		let expected_passphrase_digest: [u8; 32] =
+			Blake2b::<U32>::digest(trimmed.as_bytes()).into();
+
 		Ok(Self {
-			expected_passphrase: Arc::new(trimmed.as_bytes().to_vec()),
+			expected_passphrase_digest,
 			db,
-			failures: Arc::new(Mutex::new(VecDeque::new())),
+			failures: Arc::new(Mutex::new(HashMap::new())),
 			cookie_name,
 			workspace_dir: Arc::new(workspace_dir),
 			workspaces: Arc::new(Mutex::new(HashMap::new())),
@@ -61,17 +68,21 @@ impl AuthService {
 	}
 
 	pub fn login_user(&self, username: Option<&str>, candidate: &str) -> Result<String, AppError> {
-		if self.is_rate_limited() {
+		let owner_login = username
+			.map(|u| u.trim().is_empty() || u.trim().eq_ignore_ascii_case("owner"))
+			.unwrap_or(true);
+		let bucket = if owner_login {
+			"owner".to_string()
+		} else {
+			username.unwrap_or("").trim().to_lowercase()
+		};
+		if self.is_rate_limited(&bucket) {
 			return Err(AppError::too_many_requests(
 				"Too many failed sign-in attempts. Wait a minute and try again.",
 			));
 		}
 
 		let cand_bytes = candidate.trim().as_bytes();
-		let expected = &self.expected_passphrase;
-		let owner_login = username
-			.map(|u| u.trim().is_empty() || u.trim().eq_ignore_ascii_case("owner"))
-			.unwrap_or(true);
 		let account = if owner_login {
 			None
 		} else {
@@ -89,7 +100,8 @@ impl AuthService {
 				.map_err(AppError::internal)?
 		};
 		let matches = if owner_login {
-			cand_bytes.len() == expected.len() && bool::from(cand_bytes.ct_eq(expected.as_slice()))
+			let cand_digest: [u8; 32] = Blake2b::<U32>::digest(cand_bytes).into();
+			bool::from(cand_digest.ct_eq(&self.expected_passphrase_digest))
 		} else if account.is_some() {
 			crate::accounts::verify_password(&self.db, username.unwrap(), candidate)
 				.map_err(AppError::internal)?
@@ -99,20 +111,21 @@ impl AuthService {
 		};
 
 		if !matches {
-			self.record_failure();
+			self.record_failure(&bucket);
 			return Err(AppError::unauthorized("Wrong passphrase"));
 		}
 
-		self.reset_failures();
+		self.reset_failures(&bucket);
 		self.issue_session(account)
 	}
 
 	pub fn session_identity(&self, token: &str) -> Option<(Option<i64>, String)> {
 		use rusqlite::OptionalExtension;
+		let token_hash = hash_token(token);
 		self.db.with_conn(|conn| {
             conn.query_row(
                 "SELECT s.user_id, COALESCE(u.role, 'owner') FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2 AND (s.user_id IS NULL OR (u.enabled = 1 AND u.role IN ('user', 'demo')))",
-                rusqlite::params![token, now_ms()], |row| Ok((row.get(0)?, row.get(1)?))
+                rusqlite::params![token_hash, now_ms()], |row| Ok((row.get(0)?, row.get(1)?))
             ).optional().map_err(|e| e.to_string())
         }).ok().flatten()
 	}
@@ -125,7 +138,7 @@ impl AuthService {
 			|| self
 				.workspaces
 				.lock()
-				.map(|w| w.contains_key(&format!("demo:{token}")))
+				.map(|w| w.contains_key(&format!("demo:{}", hash_token(token))))
 				.unwrap_or(false)
 				&& id.is_some()
 	}
@@ -138,7 +151,7 @@ impl AuthService {
 			return Ok((self.db.clone(), "owner".into(), role));
 		};
 		let key = if role == "demo" {
-			format!("demo:{token}")
+			format!("demo:{}", hash_token(token))
 		} else {
 			format!("user:{id}")
 		};
@@ -212,7 +225,7 @@ impl AuthService {
 			.workspaces
 			.lock()
 			.map_err(|_| AppError::internal("Workspace unavailable"))?;
-		let key = format!("demo:{token}");
+		let key = format!("demo:{}", hash_token(token));
 		if !map.contains_key(&key) {
 			return Err(AppError::unauthorized("Demo session expired"));
 		}
@@ -224,12 +237,13 @@ impl AuthService {
 		if token.is_empty() {
 			return Ok(());
 		}
+		let token_hash = hash_token(token);
 		if let Ok(mut workspaces) = self.workspaces.lock() {
-			workspaces.remove(&format!("demo:{token}"));
+			workspaces.remove(&format!("demo:{token_hash}"));
 		}
 		self.db
 			.with_conn(|conn| {
-				conn.execute("DELETE FROM sessions WHERE token = ?1", [token])
+				conn.execute("DELETE FROM sessions WHERE token = ?1", [token_hash])
 					.map_err(|e| e.to_string())?;
 				Ok(())
 			})
@@ -240,8 +254,14 @@ impl AuthService {
 		let mut bytes = [0u8; 32];
 		rand::rng().fill_bytes(&mut bytes);
 		let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+		let token_hash = hash_token(&token);
 		let now = now_ms();
-		let expires_at = now + SESSION_TTL_MS;
+		let is_demo = account.as_ref().is_some_and(|(_, role)| role == "demo");
+		let expires_at = now + if is_demo {
+			DEMO_SESSION_TTL_MS
+		} else {
+			SESSION_TTL_MS
+		};
 
 		self.db
 			.with_conn(|conn| {
@@ -249,7 +269,7 @@ impl AuthService {
 					.map_err(|e| e.to_string())?;
 				conn.execute(
 					"INSERT INTO sessions (token, expires_at, user_id) VALUES (?1, ?2, ?3)",
-					rusqlite::params![token, expires_at, account.as_ref().map(|(id, _)| *id)],
+					rusqlite::params![token_hash, expires_at, account.as_ref().map(|(id, _)| *id)],
 				)
 				.map_err(|e| e.to_string())?;
 				Ok(())
@@ -281,7 +301,7 @@ impl AuthService {
 				}
 				let db = Db::in_memory().map_err(AppError::internal)?;
 				seed_demo(&db).map_err(AppError::internal)?;
-				spaces.insert(format!("demo:{token}"), db);
+				spaces.insert(format!("demo:{token_hash}"), db);
 				Ok(())
 			})();
 			if let Err(error) = setup {
@@ -293,24 +313,40 @@ impl AuthService {
 		Ok(token)
 	}
 
-	fn is_rate_limited(&self) -> bool {
+	fn is_rate_limited(&self, bucket: &str) -> bool {
 		let Ok(mut guard) = self.failures.lock() else {
 			return false;
 		};
-		prune_failures(&mut guard);
-		guard.len() >= MAX_FAILURES_PER_WINDOW
+		if let Some(queue) = guard.get_mut(bucket) {
+			prune_failures(queue);
+			let limited = queue.len() >= MAX_FAILURES_PER_WINDOW;
+			if queue.is_empty() {
+				guard.remove(bucket);
+			}
+			return limited;
+		}
+		false
 	}
 
-	fn record_failure(&self) {
+	fn record_failure(&self, bucket: &str) {
 		if let Ok(mut guard) = self.failures.lock() {
-			prune_failures(&mut guard);
-			guard.push_back(Instant::now());
+			if guard.len() >= MAX_FAILURE_BUCKETS && !guard.contains_key(bucket) {
+				guard.retain(|_, q| {
+					prune_failures(q);
+					!q.is_empty()
+				});
+			}
+			if guard.len() < MAX_FAILURE_BUCKETS || guard.contains_key(bucket) {
+				let queue = guard.entry(bucket.to_string()).or_default();
+				prune_failures(queue);
+				queue.push_back(Instant::now());
+			}
 		}
 	}
 
-	fn reset_failures(&self) {
+	fn reset_failures(&self, bucket: &str) {
 		if let Ok(mut guard) = self.failures.lock() {
-			guard.clear();
+			guard.remove(bucket);
 		}
 	}
 }
@@ -324,6 +360,11 @@ fn prune_failures(queue: &mut VecDeque<Instant>) {
 			break;
 		}
 	}
+}
+
+pub fn hash_token(token: &str) -> String {
+	let digest = Blake2b::<U32>::digest(token.as_bytes());
+	digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn now_ms() -> i64 {
@@ -359,6 +400,12 @@ pub fn extract_token_from_parts(parts: &Parts, cookie_name: &str) -> Option<Stri
 }
 
 pub fn needs_secure_cookie(parts: &Parts) -> bool {
+	if std::env::var("KINSENA_COOKIE_SECURE").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")) {
+		return true;
+	}
+	if std::env::var("KINSENA_INSECURE_HTTP").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")) {
+		return false;
+	}
 	let host = parts
 		.headers
 		.get(HOST)
@@ -373,18 +420,7 @@ pub fn needs_secure_cookie(parts: &Parts) -> bool {
 	} else {
 		host.split(':').next().unwrap_or("").to_string()
 	};
-	if matches!(hostname.as_str(), "localhost" | "127.0.0.1" | "[::1]") {
-		return false;
-	}
-	!is_tailnet_ipv4(&hostname)
-}
-
-fn is_tailnet_ipv4(hostname: &str) -> bool {
-	let parts: Vec<&str> = hostname.split('.').collect();
-	if parts.len() != 4 || parts[0] != "100" {
-		return false;
-	}
-	matches!(parts[1].parse::<u8>(), Ok(64..=127))
+	!matches!(hostname.as_str(), "localhost" | "127.0.0.1" | "[::1]")
 }
 
 #[derive(Clone)]
@@ -423,12 +459,44 @@ fn seed_demo(db: &Db) -> Result<(), String> {
         conn.execute("INSERT INTO payday_incomes (payday_id, amount, source, received_at, created_at) VALUES (?1, 5000000, 'SALARY', ?2, ?3)", rusqlite::params![id, day, now_ms()]).map_err(|e| e.to_string())?;
         let end = (today + chrono::Duration::days(15)).format("%Y-%m-%d").to_string();
         conn.execute("INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at, payday_id) VALUES ('Everyday spending', 1200000, ?1, ?2, ?3, ?4)", rusqlite::params![day, end, now_ms(), id]).map_err(|e| e.to_string())?;
+        let budget_id = conn.last_insert_rowid();
         for (category, merchant, amount) in [("Food", "Coffee", 18000), ("Transport", "Grab", 32000), ("Groceries", "Market", 125000)] {
-            conn.execute("INSERT INTO spending_entries (kind, amount, category, merchant, occurred_on, created_at) VALUES ('EXPENSE', ?1, ?2, ?3, ?4, ?5)", rusqlite::params![amount, category, merchant, day, now_ms()]).map_err(|e| e.to_string())?;
+            let now = now_ms();
+            conn.execute(
+                "INSERT INTO transactions (type, amount, budget_id, category, merchant, source, occurred_on, created_at, updated_at)
+                 VALUES ('EXPENSE', ?1, ?2, ?3, ?4, 'MANUAL', ?5, ?6, ?6)",
+                rusqlite::params![amount, budget_id, category, merchant, day, now],
+            ).map_err(|e| e.to_string())?;
         }
         for (name, amount) in [("Rent", 1200000), ("Electricity", 250000), ("Savings", 1000000)] {
             conn.execute("INSERT INTO route_items (payday_id, name, full_amount, chosen_amount, decision, is_done) VALUES (?1, ?2, ?3, ?3, 'FULL', 0)", rusqlite::params![id, name, amount]).map_err(|e| e.to_string())?;
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+	use super::needs_secure_cookie;
+	use axum::http::header::HOST;
+	use axum::http::Request;
+
+	fn parts_with_host(host: &str) -> axum::http::request::Parts {
+		let (parts, _) = Request::builder()
+			.uri("/api/v1/auth/login")
+			.header(HOST, host)
+			.body(())
+			.unwrap()
+			.into_parts();
+		parts
+	}
+
+	#[test]
+	fn secure_cookie_only_skips_loopback_by_default() {
+		assert!(!needs_secure_cookie(&parts_with_host("localhost:8080")));
+		assert!(!needs_secure_cookie(&parts_with_host("127.0.0.1:8080")));
+		assert!(!needs_secure_cookie(&parts_with_host("[::1]:8080")));
+		assert!(needs_secure_cookie(&parts_with_host("example.com")));
+		assert!(needs_secure_cookie(&parts_with_host("100.64.0.1:8080")));
+	}
 }
