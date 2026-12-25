@@ -87,6 +87,31 @@ pub(crate) fn error_banner(msg: String, t: &KinsenaTheme) -> El {
         .child(text(msg).font(theme::ENTRY_META).color(t.danger))
 }
 
+pub(crate) fn empty_state(
+    icon: &'static rune::Icon,
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    t: &KinsenaTheme,
+) -> El {
+    col()
+        .w_full()
+        .px(24.0)
+        .py(32.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            row()
+                .size(44.0, 44.0)
+                .center()
+                .radius(22.0)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .child(icons::render(icon, 20.0, t.ink_muted)),
+        )
+        .child(text(title.into()).font(theme::ENTRY_NAME).color(t.ink))
+        .child(text(subtitle.into()).font(theme::ENTRY_META).color(t.ink_muted))
+}
+
 pub(crate) fn pill_action(key: impl Into<String>, label: &'static str, primary: bool, t: &KinsenaTheme, on_click: impl Fn(&mut State) + 'static) -> El {
     let bg = if primary { t.accent } else { t.subtle };
     let fg = if primary { t.accent_ink } else { t.ink_secondary };

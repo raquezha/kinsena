@@ -579,6 +579,56 @@ pub fn update_item_amount(
     Ok(())
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategorySpend {
+    pub category: String,
+    pub amount: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BillVariance {
+    pub name: String,
+    pub planned_amount: i64,
+    pub actual_amount: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaydayVariance {
+    pub payday_title: String,
+    pub variance: i64,
+    pub bills: Vec<BillVariance>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BudgetRecap {
+    pub net_spent: i64,
+    pub remaining: i64,
+    pub budget_amount: i64,
+    pub percent_used: i64,
+    pub is_overspent: bool,
+    pub top_categories: Vec<CategorySpend>,
+    pub payday_variance: Option<PaydayVariance>,
+}
+
+pub fn fetch_budget_recap(
+    origin: &str,
+    token: &str,
+    budget_id: i64,
+) -> Result<BudgetRecap, String> {
+    agent()
+        .get(&format!("{origin}/api/v1/spending/budgets/{budget_id}/recap"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load recap: {e}"))?
+        .body_mut()
+        .read_json::<BudgetRecap>()
+        .map_err(|e| format!("Invalid recap JSON: {e}"))
+}
+
 pub fn delete_item(origin: &str, token: &str, item_id: i64) -> Result<(), String> {
     agent()
         .delete(&format!("{origin}/api/v1/items/{item_id}"))

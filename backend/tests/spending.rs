@@ -371,3 +371,159 @@ async fn a_payday_seeds_one_independent_budget_without_booking_a_payment() {
 	assert_eq!(list[0]["amount"], 1200000);
 	assert_eq!(list[0]["netSpent"], 18000);
 }
+
+#[tokio::test]
+async fn recap_computes_categories_planned_vs_actual_and_carryover() {
+	let (_dir, app) = setup();
+	let (_, login) = call(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let owner = login["token"].as_str().unwrap();
+
+	let (_, payday) = call(
+		&app,
+		"POST",
+		"/api/v1/paydays",
+		Some(owner),
+		Some(json!({"title":"July 15","cadence":"MID_MONTH","scheduledDate":"2026-07-15"})),
+	)
+	.await;
+	let pid = payday["id"].as_i64().unwrap();
+	call(
+		&app,
+		"POST",
+		&format!("/api/v1/paydays/{pid}/incomes"),
+		Some(owner),
+		Some(json!({"source":"SALARY","amount":"50000"})),
+	)
+	.await;
+	let (_, item) = call(
+		&app,
+		"POST",
+		&format!("/api/v1/paydays/{pid}/items"),
+		Some(owner),
+		Some(json!({"name":"Meralco","fullAmount":"2500"})),
+	)
+	.await;
+	let item_id = item["id"].as_i64().unwrap();
+	let rev = item["revision"].as_i64().unwrap();
+
+	let (st, b1) = call(
+		&app,
+		"POST",
+		"/api/v1/spending/budgets",
+		Some(owner),
+		Some(json!({
+			"paydayId": pid,
+			"name": "July 15-30",
+			"amount": 100000,
+			"startDate": "2026-07-15",
+			"endDate": "2026-07-30"
+		})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::CREATED);
+	let b1_id = b1["id"].as_i64().unwrap();
+
+	call(
+		&app,
+		"POST",
+		"/api/v1/transactions",
+		Some(owner),
+		Some(json!({"type":"EXPENSE","amount":40000,"budgetId":b1_id,"category":"Food","merchant":"Lunch","occurredOn":"2026-07-16"})),
+	)
+	.await;
+	call(
+		&app,
+		"POST",
+		"/api/v1/transactions",
+		Some(owner),
+		Some(json!({"type":"REFUND","amount":10000,"budgetId":b1_id,"category":"Food","merchant":"Lunch","occurredOn":"2026-07-17"})),
+	)
+	.await;
+
+	// Pay reserved bill Meralco for 2,450 (50 less than planned). Must not affect discretionary budget.
+	let (pay_st, _) = call(
+		&app,
+		"POST",
+		&format!("/api/v1/items/{item_id}/pay"),
+		Some(owner),
+		Some(json!({
+			"actualAmount": 245000,
+			"expectedRevision": rev,
+			"recordTransaction": true,
+			"occurredOn": "2026-07-19"
+		})),
+	)
+	.await;
+	assert_eq!(pay_st, StatusCode::OK);
+
+	let (st, recap) = call(
+		&app,
+		"GET",
+		&format!("/api/v1/spending/budgets/{b1_id}/recap"),
+		Some(owner),
+		None,
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(recap["netSpent"], 30000);
+	assert_eq!(recap["remaining"], 70000);
+	assert_eq!(recap["isOverspent"], false);
+	assert_eq!(recap["topCategories"][0]["category"], "Food");
+	assert_eq!(recap["topCategories"][0]["amount"], 30000);
+	assert_eq!(recap["paydayVariance"]["plannedTotal"], 250000);
+	assert_eq!(recap["paydayVariance"]["actualTotal"], 245000);
+	assert_eq!(recap["paydayVariance"]["variance"], -5000);
+
+	// Carry over remaining 700 into the next budget.
+	let (_, b2) = call(
+		&app,
+		"POST",
+		"/api/v1/spending/budgets",
+		Some(owner),
+		Some(json!({
+			"name": "Aug 1-15",
+			"amount": 50000,
+			"startDate": "2026-08-01",
+			"endDate": "2026-08-15"
+		})),
+	)
+	.await;
+	let b2_id = b2["id"].as_i64().unwrap();
+
+	let (bad_self, _) = call(
+		&app,
+		"POST",
+		&format!("/api/v1/spending/budgets/{b1_id}/carryover"),
+		Some(owner),
+		Some(json!({"targetBudgetId": b1_id})),
+	)
+	.await;
+	assert_eq!(bad_self, StatusCode::BAD_REQUEST);
+
+	let (co_st, co) = call(
+		&app,
+		"POST",
+		&format!("/api/v1/spending/budgets/{b1_id}/carryover"),
+		Some(owner),
+		Some(json!({"targetBudgetId": b2_id})),
+	)
+	.await;
+	assert_eq!(co_st, StatusCode::OK);
+	assert_eq!(co["carriedAmount"], 70000);
+
+	let (_, list) = call(&app, "GET", "/api/v1/spending/budgets", Some(owner), None).await;
+	let updated_b2 = list
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|b| b["id"] == b2_id)
+		.unwrap();
+	assert_eq!(updated_b2["amount"], 120000);
+}

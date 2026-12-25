@@ -59,6 +59,62 @@ export default function SpendingPage() {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetId, setBudgetId] = useState<number | null>(null);
   const [budget, setBudget] = useState<BudgetForm>(defaultBudget);
+  const [recap, setRecap] = useState<{
+    budgetId: number;
+    name: string;
+    startDate: string;
+    endDate: string;
+    budgetAmount: number;
+    totalExpenses: number;
+    totalRefunds: number;
+    netSpent: number;
+    remaining: number;
+    percentUsed: number;
+    isOverspent: boolean;
+    topCategories: { category: string; amount: number }[];
+    paydayVariance: {
+      paydayId: number;
+      paydayTitle: string;
+      plannedTotal: number;
+      actualTotal: number;
+      variance: number;
+      bills: { routeItemId: number; name: string; plannedAmount: number; actualAmount: number; variance: number }[];
+    } | null;
+  } | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
+  const [recapTargetId, setRecapTargetId] = useState<string>("");
+  const [recapError, setRecapError] = useState("");
+  const [carryingOver, setCarryingOver] = useState(false);
+
+  async function openRecap(id: number) {
+    setRecapError("");
+    try {
+      const data = await api.get<NonNullable<typeof recap>>(`/api/v1/spending/budgets/${id}/recap`);
+      setRecap(data);
+      const other = budgets.find(b => b.id !== id);
+      setRecapTargetId(other ? other.id.toString() : "");
+      setRecapOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load recap.");
+    }
+  }
+
+  async function applyCarryover() {
+    if (!recap || !recapTargetId || carryingOver) return;
+    setCarryingOver(true);
+    setRecapError("");
+    try {
+      await api.post(`/api/v1/spending/budgets/${recap.budgetId}/carryover`, {
+        targetBudgetId: Number(recapTargetId),
+      });
+      await load();
+      setRecapOpen(false);
+    } catch (err) {
+      setRecapError(err instanceof Error ? err.message : "Could not carry over remaining balance.");
+    } finally {
+      setCarryingOver(false);
+    }
+  }
 
 type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
 function fromTx(t: TxWire): Entry {
@@ -256,14 +312,118 @@ function toTx(e: EntryForm, amount: number) {
           <div className="my-4 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
             <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${current.amount ? Math.min(100, Math.max(0, current.netSpent / current.amount * 100)) : 0}%` }} />
           </div>
-          <div className="flex flex-wrap items-baseline justify-between gap-1 text-xs">
-            {!hasStarted ? "Upcoming" : days === 0 ? "Ended" : <>
-              <strong className="tabular text-xs">{formatMoney(Math.floor(Math.max(0, remaining) / days), currency)} / day</strong>
-              <span className="text-[var(--ink-muted)]">{days} {days === 1 ? "day" : "days"} left</span>
-            </>}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="flex items-baseline gap-2">
+              {!hasStarted ? "Upcoming" : days === 0 ? "Ended" : <>
+                <strong className="tabular text-xs">{formatMoney(Math.floor(Math.max(0, remaining) / days), currency)} / day</strong>
+                <span className="text-[var(--ink-muted)]">{days} {days === 1 ? "day" : "days"} left</span>
+              </>}
+            </span>
+            <button
+              type="button"
+              className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
+              onClick={() => void openRecap(current.id)}
+            >
+              Recap
+            </button>
           </div>
         </section>
       )}
+
+      <ResponsiveSheet
+        open={recapOpen}
+        onOpenChange={open => { if (!open && !carryingOver) setRecapOpen(false); }}
+        title={recap ? `${recap.name} recap` : "Spending recap"}
+        description={recap ? `${formatShortDate(recap.startDate)} to ${formatShortDate(recap.endDate)}` : undefined}
+      >
+        {recap && (
+          <div className="space-y-5">
+            <div className="rounded-[16px] bg-[var(--bg-canvas)] p-4">
+              <p className="text-xs text-[var(--ink-muted)]">
+                {recap.isOverspent ? "Over budget" : "Remaining"}
+              </p>
+              <p className={`tabular mt-0.5 text-2xl font-bold ${recap.isOverspent ? "text-[var(--danger)]" : "text-[var(--ink)]"}`}>
+                {formatMoney(Math.abs(recap.remaining), currency)}
+              </p>
+              <p className="tabular mt-1 text-xs text-[var(--ink-muted)]">
+                {formatMoney(recap.netSpent, currency)} spent of {formatMoney(recap.budgetAmount, currency)} ({recap.percentUsed}%)
+              </p>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <div
+                  className={`h-full rounded-full ${recap.isOverspent ? "bg-[var(--danger)]" : "bg-[var(--accent)]"}`}
+                  style={{ width: `${Math.min(100, Math.max(0, recap.percentUsed))}%` }}
+                />
+              </div>
+            </div>
+
+            {recap.topCategories.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--ink-muted)]">Top categories</p>
+                <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-canvas)] px-4">
+                  {recap.topCategories.map(cat => (
+                    <div key={cat.category} className="flex items-center justify-between py-2.5 text-sm">
+                      <dt>{cat.category}</dt>
+                      <dd className="tabular font-semibold">{formatMoney(cat.amount, currency)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+
+            {recap.paydayVariance && recap.paydayVariance.bills.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-xs font-semibold text-[var(--ink-muted)]">
+                    Bills ({recap.paydayVariance.paydayTitle})
+                  </p>
+                  <p className={`tabular text-xs font-semibold ${recap.paydayVariance.variance > 0 ? "text-[var(--danger)]" : "text-[var(--ink-muted)]"}`}>
+                    {recap.paydayVariance.variance === 0
+                      ? "On plan"
+                      : recap.paydayVariance.variance < 0
+                        ? `${formatMoney(-recap.paydayVariance.variance, currency)} saved`
+                        : `${formatMoney(recap.paydayVariance.variance, currency)} over`}
+                  </p>
+                </div>
+                <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-canvas)] px-4">
+                  {recap.paydayVariance.bills.map(bill => (
+                    <div key={bill.routeItemId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                      <dt className="min-w-0 truncate">{bill.name}</dt>
+                      <dd className="tabular shrink-0 text-right text-xs">
+                        <span className="font-semibold text-[var(--ink)]">{formatMoney(bill.actualAmount, currency)}</span>
+                        <span className="ml-1.5 text-[var(--ink-muted)]">plan {formatMoney(bill.plannedAmount, currency)}</span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+
+            {recap.remaining > 0 && budgets.length > 1 && (
+              <div className="space-y-3 rounded-[14px] bg-[var(--bg-canvas)] p-4">
+                <p className="text-xs font-semibold text-[var(--ink)]">Carry over remaining balance</p>
+                <select
+                  value={recapTargetId}
+                  onChange={e => setRecapTargetId(e.target.value)}
+                  className={inputClass}
+                >
+                  {budgets.filter(b => b.id !== recap.budgetId).map(b => (
+                    <option key={b.id} value={b.id.toString()}>{b.name}</option>
+                  ))}
+                </select>
+                {recapError && <p role="alert" className="text-xs font-medium text-[var(--danger)]">{recapError}</p>}
+                <button
+                  type="button"
+                  disabled={carryingOver || !recapTargetId}
+                  onClick={() => void applyCarryover()}
+                  className="min-h-11 w-full rounded-full bg-[var(--ink)] px-4 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+                >
+                  {carryingOver ? "Applying..." : `Carry over ${formatMoney(recap.remaining, currency)}`}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </ResponsiveSheet>
 
       <ResponsiveSheet
         open={budgetOpen}
@@ -508,7 +668,17 @@ function toTx(e: EntryForm, amount: number) {
           ))}
         </div>
         <div className="surface-card px-5 sm:px-6">
-          {visible.length === 0 ? <p className="py-5 text-sm text-[var(--ink-muted)]">No entries yet</p> : byCategory ? (
+          {visible.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-5 py-9 text-center">
+              <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                <Wallet className="h-5 w-5" strokeWidth={1.9} />
+              </div>
+              <p className="text-[14px] font-semibold text-[var(--ink)]">No entries yet</p>
+              <p className="text-[13px] text-[var(--ink-muted)]">
+                Add an expense or refund to track this period.
+              </p>
+            </div>
+          ) : byCategory ? (
             <dl className="divide-y divide-[var(--line)]">
               {categoriesTotal.map(([name, total]) => (
                 <div key={name} className="flex items-center justify-between gap-3 py-4 text-sm">

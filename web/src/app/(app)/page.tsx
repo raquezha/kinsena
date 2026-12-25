@@ -937,7 +937,7 @@ export default function ActivePage() {
                           <p className="text-[15px] font-semibold text-[var(--ink)]">
                             {doneItems.length > 0
                               ? "Everything is allocated"
-                              : "Nothing to route yet"}
+                              : "Nothing to allocate yet"}
                           </p>
                           {doneItems.length === 0 && <p className="mt-1 text-sm text-[var(--ink-muted)]">Add a bill or sync your defaults.</p>}
                         </>

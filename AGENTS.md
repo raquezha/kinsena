@@ -36,3 +36,7 @@ Short durable rules for coding agents. Task progress stays in `.workflow/tasks/*
 ## UI copy and prose checks
 
 - After editing UI text (labels, helper copy, empty states, error messages, dialogs) or docs (`README.md`, `docs/`), run `ai-slop-lint check <file> --profile agent` (or `--profile readme` for docs) and fix real findings without dropping facts. Note that `ai-slop-lint` checks prose habits, not CSS layout or visual design.
+
+## Cross-platform UI parity (Hard Rule)
+
+- Every UI or UX change must be implemented across all active platforms (`web/` and `desktop-rune/`, and any future client platforms) in the same task without asking. Do not ship a screen, sheet, empty state, toggle, or copy change on one platform while leaving the others behind.

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { Calendar, CalendarDays, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { api, effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
@@ -394,9 +394,15 @@ export default function CalendarPage() {
             </div>
             <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
               {yearHolidays.length === 0 ? (
-                <p className="px-5 py-6 text-center text-[13px] text-[var(--ink-muted)]">
-                  No holidays listed for {year}.
-                </p>
+                <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
+                  <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                    <Calendar className="h-5 w-5" strokeWidth={1.9} />
+                  </div>
+                  <p className="text-[14px] font-semibold text-[var(--ink)]">No holidays for {year}</p>
+                  <p className="text-[13px] text-[var(--ink-muted)]">
+                    Add custom local holidays in Settings.
+                  </p>
+                </div>
               ) : (
                 <div className="grid divide-y divide-[var(--line)] sm:grid-cols-2 sm:divide-y-0">
                   {yearHolidays.map((h) => (

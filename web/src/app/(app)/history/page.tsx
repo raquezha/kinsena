@@ -2,7 +2,7 @@
 
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
-import { ChevronDown, ChevronRight, Plus, RotateCcw } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Clock, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
@@ -720,10 +720,19 @@ export default function HistoryPage() {
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {closed.length === 0 ? (
                   <div
-                    className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-7" : "py-7"}`}
+                    className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-8" : "py-9"}`}
                   >
-                    {tobyOn && <TobySprite mood="tilt" size={64} cycles={1} restFrame={0} />}
-                    <p className="text-[14px] text-[var(--ink-muted)]">No finished paydays yet.</p>
+                    {tobyOn ? (
+                      <TobySprite mood="tilt" size={64} cycles={1} restFrame={0} />
+                    ) : (
+                      <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                        <Clock className="h-5 w-5" strokeWidth={1.9} />
+                      </div>
+                    )}
+                    <p className="text-[14px] font-semibold text-[var(--ink)]">No finished paydays yet</p>
+                    <p className="text-[13px] text-[var(--ink-muted)]">
+                      Finish an open payday to see it here.
+                    </p>
                   </div>
                 ) : (
                   <>
@@ -808,10 +817,19 @@ export default function HistoryPage() {
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {activity.length === 0 ? (
                   <div
-                    className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-7" : "py-7"}`}
+                    className={`flex flex-col items-center gap-2 px-5 text-center ${tobyOn ? "pt-5 pb-8" : "py-9"}`}
                   >
-                    {tobyOn && <TobySprite mood="look" size={64} cycles={1} restFrame={0} />}
-                    <p className="text-[14px] text-[var(--ink-muted)]">No activity recorded yet.</p>
+                    {tobyOn ? (
+                      <TobySprite mood="look" size={64} cycles={1} restFrame={0} />
+                    ) : (
+                      <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                        <Activity className="h-5 w-5" strokeWidth={1.9} />
+                      </div>
+                    )}
+                    <p className="text-[14px] font-semibold text-[var(--ink)]">No activity yet</p>
+                    <p className="text-[13px] text-[var(--ink-muted)]">
+                      Decisions and checkoffs will appear here.
+                    </p>
                   </div>
                 ) : (
                   <>

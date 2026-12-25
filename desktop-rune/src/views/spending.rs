@@ -1,7 +1,7 @@
 use crate::{
     EXPENSE_CATEGORIES, State, format_money, icons, theme, KinsenaTheme,
 };
-use crate::views::{error_banner, pill_action, summary_amount};
+use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
 use rune::{El, Tx, col, el, row, text, text_input};
 use std::collections::BTreeMap;
@@ -40,10 +40,17 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .items_center()
                 .child(text(if left < 0 { "OVER BUDGET" } else { "BUDGET LEFT" }).font(theme::SUMMARY_LABEL).color(t.ink_muted))
                 .child(el().grow(1.0))
-                .child(pill_action("edit-budget-btn", "Edit budget", false, t, |s| {
-                    s.show_budget_form = !s.show_budget_form;
-                    s.error = None;
-                })),
+                .child(
+                    row()
+                        .gap(8.0)
+                        .child(pill_action("recap-budget-btn", if s.show_recap { "Hide recap" } else { "Recap" }, false, t, |s| {
+                            s.toggle_recap();
+                        }))
+                        .child(pill_action("edit-budget-btn", "Edit budget", false, t, |s| {
+                            s.show_budget_form = !s.show_budget_form;
+                            s.error = None;
+                        })),
+                ),
         )
         .child(summary_amount(left.abs(), &s.currency, masked, t))
         .child(text(format!("{} spent of {}", money_str(spent), money_str(s.budget_cents))).font(theme::ENTRY_META).color(t.ink_muted))
@@ -88,6 +95,93 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 })),
         )
         .child(hero);
+
+    if s.show_recap {
+        if let Some(recap) = &s.recap {
+            let mut recap_card = col()
+                .w_full()
+                .px(20.0)
+                .py(18.0)
+                .gap(10.0)
+                .radius(20.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .child(text("Spending recap").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(el().grow(1.0))
+                        .child(
+                            text(if recap.is_overspent {
+                                format!("Over by {}", money_str(-recap.remaining))
+                            } else {
+                                format!("{} remaining", money_str(recap.remaining))
+                            })
+                            .font(theme::ENTRY_META)
+                            .color(if recap.is_overspent { t.danger } else { t.accent }),
+                        ),
+                )
+                .child(
+                    text(format!(
+                        "{} spent of {} ({}%)",
+                        money_str(recap.net_spent),
+                        money_str(recap.budget_amount),
+                        recap.percent_used
+                    ))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+                );
+            if !recap.top_categories.is_empty() {
+                recap_card = recap_card
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(text("Top categories").font(theme::FORM_LABEL).color(t.ink_muted));
+                for cat in &recap.top_categories {
+                    recap_card = recap_card.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .child(text(cat.category.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                            .child(el().grow(1.0))
+                            .child(text(money_str(cat.amount)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                    );
+                }
+            }
+            if let Some(pv) = &recap.payday_variance {
+                if !pv.bills.is_empty() {
+                    let var_label = if pv.variance == 0 {
+                        "On plan".to_string()
+                    } else if pv.variance < 0 {
+                        format!("{} saved", money_str(-pv.variance))
+                    } else {
+                        format!("{} over", money_str(pv.variance))
+                    };
+                    recap_card = recap_card
+                        .child(el().w_full().h(1.0).fill(t.line))
+                        .child(
+                            row()
+                                .w_full()
+                                .child(text(format!("Bills ({})", pv.payday_title)).font(theme::FORM_LABEL).color(t.ink_muted))
+                                .child(el().grow(1.0))
+                                .child(text(var_label).font(theme::ENTRY_META).color(if pv.variance > 0 { t.danger } else { t.ink_muted })),
+                        );
+                    for bill in &pv.bills {
+                        recap_card = recap_card.child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(8.0)
+                                .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                .child(el().grow(1.0))
+                                .child(text(format!("plan {}", money_str(bill.planned_amount))).font(theme::ENTRY_META).color(t.ink_muted))
+                                .child(text(money_str(bill.actual_amount)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                        );
+                    }
+                }
+            }
+            page = page.child(recap_card);
+        }
+    }
 
     if s.show_budget_form {
         page = page.child(
@@ -173,14 +267,12 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         let mut sorted: Vec<(String, i64)> = totals.into_iter().collect();
         sorted.sort_by(|a, b| b.1.cmp(&a.1));
         if sorted.is_empty() {
-            list = list.child(
-                row()
-                    .w_full()
-                    .px(20.0)
-                    .py(22.0)
-                    .center()
-                    .child(text("No expenses recorded yet").font(theme::ENTRY_META).color(t.ink_muted)),
-            );
+            list = list.child(empty_state(
+                &icons::WALLET,
+                "No expenses yet",
+                "Add an expense above to track your spending.",
+                t,
+            ));
         }
         for (idx, (cat, total)) in sorted.iter().enumerate() {
             if idx > 0 {

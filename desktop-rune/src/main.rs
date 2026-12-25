@@ -135,6 +135,7 @@ enum WorkerEvent {
         snapshot: WorkspaceSnapshot,
     },
     Refreshed(WorkspaceSnapshot),
+    RecapLoaded(api::BudgetRecap),
     UpdateChecked(String),
     Error(String),
 }
@@ -187,6 +188,8 @@ struct State {
     days_left: i64,
     expenses: Vec<ExpenseRow>,
     spending_by_category: bool,
+    show_recap: bool,
+    recap: Option<api::BudgetRecap>,
     show_budget_form: bool,
     budget_amount_input: TextEdit,
     exp_category_idx: usize,
@@ -293,6 +296,8 @@ impl Default for State {
                 ExpenseRow { id: 3, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000 },
             ],
             spending_by_category: false,
+            show_recap: false,
+            recap: None,
             show_budget_form: false,
             budget_amount_input: TextEdit::new(""),
             exp_category_idx: 0,
@@ -827,6 +832,62 @@ impl State {
         self.spawn_live(move |origin, token| api::add_route_item(origin, token, payday_id, &name, cents));
     }
 
+    fn toggle_recap(&mut self) {
+        self.show_recap = !self.show_recap;
+        if !self.show_recap {
+            return;
+        }
+        if self.mode == Mode::Demo {
+            let mut totals: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+            for e in &self.expenses {
+                *totals.entry(e.category.clone()).or_insert(0) += e.amount_cents;
+            }
+            let mut top_categories: Vec<api::CategorySpend> = totals
+                .into_iter()
+                .map(|(category, amount)| api::CategorySpend { category, amount })
+                .collect();
+            top_categories.sort_by(|a, b| b.amount.cmp(&a.amount));
+            top_categories.truncate(5);
+            let net_spent = self.spent_cents();
+            let remaining = self.budget_cents - net_spent;
+            let percent_used = if self.budget_cents > 0 {
+                (net_spent.max(0) * 100) / self.budget_cents
+            } else {
+                0
+            };
+            self.recap = Some(api::BudgetRecap {
+                net_spent,
+                remaining,
+                budget_amount: self.budget_cents,
+                percent_used,
+                is_overspent: net_spent > self.budget_cents,
+                top_categories,
+                payday_variance: None,
+            });
+            return;
+        }
+        let (Some(origin), Some(token), Some(bid)) = (
+            self.session_origin.clone(),
+            self.session_token.clone(),
+            self.budget_id,
+        ) else {
+            return;
+        };
+        self.busy = true;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let event = match api::fetch_budget_recap(&origin, &token, bid) {
+                Ok(recap) => WorkerEvent::RecapLoaded(recap),
+                Err(msg) => WorkerEvent::Error(msg),
+            };
+            let _ = tx.send(event);
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
     fn save_budget(&mut self) {
         let Some(cents) = api::parse_cents(&self.budget_amount_input.text) else {
             self.error = Some("Enter a valid positive budget.".into());
@@ -1162,6 +1223,9 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.error = None;
                 s.apply_snapshot(snapshot);
             }
+            WorkerEvent::RecapLoaded(recap) => {
+                s.recap = Some(recap);
+            }
             WorkerEvent::UpdateChecked(msg) => {
                 s.update_status = msg;
             }
@@ -1194,6 +1258,10 @@ fn main() {
                 s.tab = Tab::Payday;
             }),
             ("spending", |s| s.tab = Tab::Spending),
+            ("spending-recap", |s| {
+                s.tab = Tab::Spending;
+                s.toggle_recap();
+            }),
             ("history", |s| s.tab = Tab::History),
             ("history-insights", |s| {
                 s.tab = Tab::History;

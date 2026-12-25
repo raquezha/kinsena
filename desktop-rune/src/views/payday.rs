@@ -1,7 +1,7 @@
 use crate::{
     BillRow, State, format_money, format_short_money, icons, theme, KinsenaTheme,
 };
-use crate::views::{error_banner, pill_action, summary_amount};
+use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
 use rune::{El, Tx, col, el, row, text, text_input};
 
@@ -264,14 +264,21 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
 
     let mut list = col().w_full().radius(22.0).fill(t.surface).border(1.0, t.line);
     if ordered.is_empty() {
-        list = list.child(
-            row()
-                .w_full()
-                .px(20.0)
-                .py(18.0)
-                .center()
-                .child(text("No matching items").font(theme::ENTRY_META).color(t.ink_muted)),
-        );
+        if !q.is_empty() {
+            list = list.child(empty_state(
+                &icons::SEARCH,
+                "No matching items",
+                "Try another name or clear your search.",
+                t,
+            ));
+        } else {
+            list = list.child(empty_state(
+                &icons::CHECK_SQUARE,
+                "Nothing to allocate yet",
+                "Add a bill or sync your defaults.",
+                t,
+            ));
+        }
     }
     for (idx, bill) in ordered.iter().enumerate() {
         let id = bill.id;
