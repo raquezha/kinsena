@@ -108,6 +108,7 @@ enum WorkerEvent {
         snapshot: WorkspaceSnapshot,
     },
     Refreshed(WorkspaceSnapshot),
+    UpdateChecked(String),
     Error(String),
 }
 
@@ -185,6 +186,7 @@ struct State {
     dest_filter: &'static str, // "ALL", "ACCOUNT", "BILLER"
     dest_name_input: TextEdit,
     dest_new_kind: &'static str,
+    update_status: String,
 
     // Async worker channel.
     tx: Sender<WorkerEvent>,
@@ -289,6 +291,7 @@ impl Default for State {
             dest_filter: "ALL",
             dest_name_input: TextEdit::new(""),
             dest_new_kind: "ACCOUNT",
+            update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
 
             tx,
             rx,
@@ -813,6 +816,27 @@ impl State {
             return;
         }
         self.spawn_live(move |origin, token| api::update_settings(origin, token, None, Some(next)));
+    }
+
+    fn check_for_updates(&mut self) {
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        self.update_status = "Checking...".into();
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let msg = match api::check_desktop_update(env!("CARGO_PKG_VERSION")) {
+                Ok(Some(tag)) => format!("Update available: {tag}"),
+                Ok(None) => format!("Current (v{})", env!("CARGO_PKG_VERSION")),
+                Err(e) => e,
+            };
+            let _ = tx.send(WorkerEvent::UpdateChecked(msg));
+            if let Some(w) = waker {
+                w();
+            }
+        });
     }
 
     fn logout(&mut self) {
@@ -2136,7 +2160,27 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .child(theme_card)
                 .child(switches_card)
                 .child(text(format!("COLOR PALETTE · {}", palettes::PALETTES.len())).font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                .child(palette_trigger);
+                .child(palette_trigger)
+                .child(
+                    row()
+                        .w_full()
+                        .px(20.0)
+                        .py(14.0)
+                        .items_center()
+                        .radius(22.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .child(
+                            col()
+                                .gap(2.0)
+                                .child(text("Desktop updates").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(el().grow(1.0))
+                        .child(pill_action("check-updates-btn", "Check", false, t, |s| {
+                            s.check_for_updates();
+                        })),
+                );
 
             if s.palette_picker_open {
                 let per_page = 8usize;
@@ -2558,6 +2602,9 @@ fn poll(s: &mut State, _now: f64, _tx: &mut Tx) -> bool {
             WorkerEvent::Refreshed(snapshot) => {
                 s.error = None;
                 s.apply_snapshot(snapshot);
+            }
+            WorkerEvent::UpdateChecked(msg) => {
+                s.update_status = msg;
             }
             WorkerEvent::Error(msg) => {
                 s.error = Some(msg);

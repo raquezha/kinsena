@@ -621,6 +621,60 @@ pub fn delete_expense(origin: &str, token: &str, entry_id: i64) -> Result<(), St
     Ok(())
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+}
+
+pub fn parse_desktop_version(tag: &str) -> Option<(u64, u64, u64)> {
+    let ver = tag.strip_prefix("desktop-v")?;
+    let mut parts = ver.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+pub fn is_newer_version(candidate: (u64, u64, u64), current: (u64, u64, u64)) -> bool {
+    candidate > current
+}
+
+/// Checks the public GitHub Releases API with zero credentials and fails closed.
+pub fn check_desktop_update(current_version: &str) -> Result<Option<String>, String> {
+    let cur = parse_desktop_version(&format!("desktop-v{current_version}"))
+        .ok_or_else(|| "Invalid local desktop version.".to_string())?;
+    let releases: Vec<GithubRelease> = agent()
+        .get("https://api.github.com/repos/raquezha/kinsena/releases?per_page=20")
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "kinsena-rune-desktop")
+        .call()
+        .map_err(|_| "Update check unavailable.".to_string())?
+        .body_mut()
+        .read_json()
+        .map_err(|_| "Update check unavailable.".to_string())?;
+
+    let mut best: Option<((u64, u64, u64), String)> = None;
+    for r in releases {
+        if r.draft || r.prerelease {
+            continue;
+        }
+        if let Some(v) = parse_desktop_version(&r.tag_name)
+            && is_newer_version(v, cur)
+            && best.as_ref().is_none_or(|(b, _)| v > *b)
+        {
+            best = Some((v, r.tag_name));
+        }
+    }
+    Ok(best.map(|(_, tag)| tag))
+}
+
 /// Returns today's UTC date formatted as `YYYY-MM-DD` without extra crates.
 pub fn today_iso() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -723,5 +777,15 @@ mod tests {
         assert_eq!(format_cents_plain(125_050), "1250.50");
         assert_eq!(format_cents_plain(500), "5.00");
         assert_eq!(format_cents_plain(0), "0.00");
+    }
+
+    #[test]
+    fn compares_desktop_release_tags_numerically() {
+        assert_eq!(parse_desktop_version("desktop-v0.1.0"), Some((0, 1, 0)));
+        assert_eq!(parse_desktop_version("desktop-v0.10.2"), Some((0, 10, 2)));
+        assert_eq!(parse_desktop_version("v0.8.52"), None);
+        assert_eq!(parse_desktop_version("desktop-v1.2"), None);
+        assert!(is_newer_version((0, 10, 0), (0, 2, 9)));
+        assert!(!is_newer_version((0, 1, 0), (0, 1, 0)));
     }
 }
