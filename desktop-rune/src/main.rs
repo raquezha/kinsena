@@ -134,6 +134,7 @@ struct State {
 
     // Payday state.
     next_id: i64,
+    payday_id: Option<i64>,
     payday_title: String,
     received_cents: i64,
     bills: Vec<BillRow>,
@@ -144,7 +145,10 @@ struct State {
     item_amount_input: TextEdit,
 
     // Spending state.
+    budget_id: Option<i64>,
     budget_name: String,
+    budget_start: String,
+    budget_end: String,
     budget_cents: i64,
     days_left: i64,
     expenses: Vec<ExpenseRow>,
@@ -210,6 +214,7 @@ impl Default for State {
             session_token: None,
 
             next_id: 100,
+            payday_id: Some(1),
             payday_title: "July 15 Payday".into(),
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
@@ -226,7 +231,10 @@ impl Default for State {
             item_name_input: TextEdit::new(""),
             item_amount_input: TextEdit::new(""),
 
+            budget_id: Some(1),
             budget_name: "Everyday spending".into(),
+            budget_start: "2026-07-15".into(),
+            budget_end: "2026-07-30".into(),
             budget_cents: 1_200_000, // ₱12,000.00
             days_left: 12,
             expenses: vec![
@@ -328,11 +336,45 @@ impl State {
         self.next_id
     }
 
+    fn spawn_live(&mut self, op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.busy = true;
+        self.error = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let res = op(&origin, &token).and_then(|()| api::fetch_workspace(&origin, &token));
+            let event = match res {
+                Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
+                Err(msg) => WorkerEvent::Error(msg),
+            };
+            let _ = tx.send(event);
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
     fn apply_snapshot(&mut self, snap: WorkspaceSnapshot) {
         self.currency = snap.currency;
         self.spending_enabled = snap.spending_enabled;
+        self.first_payday_day = snap.pay_days.0;
+        self.second_payday_day = snap.pay_days.1;
+
+        self.destinations = snap
+            .destinations
+            .into_iter()
+            .map(|d| DestinationRow {
+                id: d.id,
+                name: d.name,
+                kind: if d.kind == "BILLER" { "BILLER" } else { "ACCOUNT" },
+            })
+            .collect();
 
         if let Some(detail) = snap.payday_detail {
+            self.payday_id = Some(detail.payday.id);
             self.payday_title = detail.payday.title;
             let inc_sum: i64 = detail.incomes.iter().map(|i| i.amount).sum();
             self.received_cents = if !detail.incomes.is_empty() {
@@ -358,17 +400,84 @@ impl State {
                 })
                 .collect();
         } else {
+            self.payday_id = None;
             self.payday_title = "No open payday".into();
             self.received_cents = 0;
             self.bills.clear();
         }
 
+        if !snap.history.is_empty() {
+            self.history = snap
+                .history
+                .into_iter()
+                .map(|h| {
+                    let year = h.payday.pay_date.get(0..4).and_then(|s| s.parse().ok()).unwrap_or(2026);
+                    let money_in_cents = h
+                        .summary
+                        .as_ref()
+                        .map(|s| s.money_in)
+                        .filter(|&v| v > 0)
+                        .unwrap_or_else(|| h.incomes.iter().map(|i| i.amount).sum());
+                    let routed_cents = h
+                        .summary
+                        .as_ref()
+                        .map(|s| s.routed)
+                        .unwrap_or_else(|| h.items.iter().filter(|i| i.is_done).map(|i| i.effective_amount()).sum());
+                    HistoryRow {
+                        year,
+                        title: h.payday.title,
+                        date_label: format!("Paid {}", h.payday.pay_date),
+                        money_in_cents,
+                        routed_cents,
+                    }
+                })
+                .collect();
+        }
+
+        self.defaults = snap
+            .defaults
+            .into_iter()
+            .map(|d| {
+                let destination = d
+                    .destination_id
+                    .and_then(|did| self.destinations.iter().find(|x| x.id == did).map(|x| x.name.clone()))
+                    .unwrap_or_else(|| "Unassigned".into());
+                let fund_from = match d.fund_from.as_str() {
+                    "BEFORE_DUE" => "BEFORE_DUE",
+                    "MID_MONTH" => "MID_MONTH",
+                    "MONTH_END" => "MONTH_END",
+                    _ => "EVERY",
+                };
+                let installments = d
+                    .installment_count
+                    .filter(|&c| c > 0)
+                    .map(|c| (d.installments_completed.max(0) as u8, c as u8));
+                DefaultTemplateRow {
+                    id: d.id,
+                    name: d.name,
+                    destination,
+                    amount_cents: d.default_amount,
+                    fund_from,
+                    due_day: d.due_day.map(|v| v.clamp(1, 31) as u8),
+                    installments,
+                    balance_cents: d.balance_snapshot,
+                    active: d.is_active,
+                }
+            })
+            .collect();
+
         if let Some(b) = snap.budgets.first() {
+            self.budget_id = Some(b.id);
             self.budget_name = b.name.clone();
             self.budget_cents = b.amount;
+            self.budget_start = b.start_date.clone();
+            self.budget_end = b.end_date.clone();
         } else {
+            self.budget_id = None;
             self.budget_name = "Everyday spending".into();
             self.budget_cents = 0;
+            self.budget_start = api::today_iso();
+            self.budget_end = api::today_iso();
         }
         self.expenses = snap
             .entries
@@ -468,12 +577,19 @@ impl State {
     }
 
     fn toggle_skip_bill(&mut self, id: i64) {
-        if let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) {
-            bill.skipped = !bill.skipped;
-            if bill.skipped {
+        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
+            return;
+        };
+        let next_skipped = !bill.skipped;
+        if self.mode == Mode::Demo {
+            bill.skipped = next_skipped;
+            if next_skipped {
                 bill.paid = false;
             }
+            return;
         }
+        let decision = if next_skipped { "SKIPPED" } else { "FULL" };
+        self.spawn_live(move |origin, token| api::decide_item(origin, token, id, decision));
     }
 
     fn add_income(&mut self) {
@@ -481,10 +597,18 @@ impl State {
             self.error = Some("Enter a valid positive amount.".into());
             return;
         };
-        self.received_cents += cents;
         self.income_amount_input = TextEdit::new("");
         self.show_money_in = false;
         self.error = None;
+        if self.mode == Mode::Demo {
+            self.received_cents += cents;
+            return;
+        }
+        let Some(payday_id) = self.payday_id else {
+            self.error = Some("No open payday.".into());
+            return;
+        };
+        self.spawn_live(move |origin, token| api::add_income(origin, token, payday_id, cents));
     }
 
     fn add_item(&mut self) {
@@ -497,20 +621,28 @@ impl State {
             self.error = Some("Enter a valid positive amount.".into());
             return;
         };
-        let id = self.alloc_id();
-        self.bills.push(BillRow {
-            id,
-            name,
-            subtitle: "Added".into(),
-            amount_cents: cents,
-            paid: false,
-            skipped: false,
-            revision: 0,
-        });
         self.item_name_input = TextEdit::new("");
         self.item_amount_input = TextEdit::new("");
         self.show_add_item = false;
         self.error = None;
+        if self.mode == Mode::Demo {
+            let id = self.alloc_id();
+            self.bills.push(BillRow {
+                id,
+                name,
+                subtitle: "Added".into(),
+                amount_cents: cents,
+                paid: false,
+                skipped: false,
+                revision: 0,
+            });
+            return;
+        }
+        let Some(payday_id) = self.payday_id else {
+            self.error = Some("No open payday.".into());
+            return;
+        };
+        self.spawn_live(move |origin, token| api::add_route_item(origin, token, payday_id, &name, cents));
     }
 
     fn save_budget(&mut self) {
@@ -518,10 +650,18 @@ impl State {
             self.error = Some("Enter a valid positive budget.".into());
             return;
         };
-        self.budget_cents = cents;
         self.budget_amount_input = TextEdit::new("");
         self.show_budget_form = false;
         self.error = None;
+        if self.mode == Mode::Demo {
+            self.budget_cents = cents;
+            return;
+        }
+        let bid = self.budget_id;
+        let name = self.budget_name.clone();
+        let start = self.budget_start.clone();
+        let end = self.budget_end.clone();
+        self.spawn_live(move |origin, token| api::save_budget(origin, token, bid, &name, cents, &start, &end));
     }
 
     fn add_expense(&mut self) {
@@ -583,7 +723,9 @@ impl State {
     fn delete_expense(&mut self, id: i64) {
         if self.mode == Mode::Demo {
             self.expenses.retain(|e| e.id != id);
+            return;
         }
+        self.spawn_live(move |origin, token| api::delete_expense(origin, token, id));
     }
 
     fn add_default(&mut self) {
@@ -596,28 +738,37 @@ impl State {
             self.error = Some("Enter a valid positive amount.".into());
             return;
         };
-        let id = self.alloc_id();
-        self.defaults.push(DefaultTemplateRow {
-            id,
-            name,
-            destination: "Unassigned".into(),
-            amount_cents: cents,
-            fund_from: FUND_OPTIONS[self.def_fund_idx % FUND_OPTIONS.len()],
-            due_day: None,
-            installments: None,
-            balance_cents: None,
-            active: true,
-        });
+        let fund_from = FUND_OPTIONS[self.def_fund_idx % FUND_OPTIONS.len()];
         self.def_name_input = TextEdit::new("");
         self.def_amount_input = TextEdit::new("");
         self.show_add_default = false;
         self.error = None;
+        if self.mode == Mode::Demo {
+            let id = self.alloc_id();
+            self.defaults.push(DefaultTemplateRow {
+                id,
+                name,
+                destination: "Unassigned".into(),
+                amount_cents: cents,
+                fund_from,
+                due_day: None,
+                installments: None,
+                balance_cents: None,
+                active: true,
+            });
+            return;
+        }
+        self.spawn_live(move |origin, token| api::create_default(origin, token, &name, cents, fund_from));
     }
 
     fn toggle_default(&mut self, id: i64) {
-        if let Some(d) = self.defaults.iter_mut().find(|d| d.id == id) {
-            d.active = !d.active;
+        if self.mode == Mode::Demo {
+            if let Some(d) = self.defaults.iter_mut().find(|d| d.id == id) {
+                d.active = !d.active;
+            }
+            return;
         }
+        self.spawn_live(move |origin, token| api::toggle_default_active(origin, token, id));
     }
 
     fn add_destination(&mut self) {
@@ -626,18 +777,42 @@ impl State {
             self.error = Some("Enter a destination name.".into());
             return;
         }
-        let id = self.alloc_id();
-        self.destinations.push(DestinationRow {
-            id,
-            name,
-            kind: self.dest_new_kind,
-        });
+        let kind = self.dest_new_kind;
         self.dest_name_input = TextEdit::new("");
         self.error = None;
+        if self.mode == Mode::Demo {
+            let id = self.alloc_id();
+            self.destinations.push(DestinationRow { id, name, kind });
+            return;
+        }
+        self.spawn_live(move |origin, token| api::create_destination(origin, token, &name, kind));
     }
 
     fn delete_destination(&mut self, id: i64) {
-        self.destinations.retain(|d| d.id != id);
+        if self.mode == Mode::Demo {
+            self.destinations.retain(|d| d.id != id);
+            return;
+        }
+        self.spawn_live(move |origin, token| api::delete_destination(origin, token, id));
+    }
+
+    fn toggle_spending_enabled(&mut self) {
+        let next = !self.spending_enabled;
+        if self.mode == Mode::Demo {
+            self.spending_enabled = next;
+            return;
+        }
+        self.spawn_live(move |origin, token| api::update_settings(origin, token, Some(next), None));
+    }
+
+    fn cycle_currency(&mut self) {
+        let idx = CURRENCIES.iter().position(|c| *c == self.currency).unwrap_or(0);
+        let next = CURRENCIES[(idx + 1) % CURRENCIES.len()];
+        if self.mode == Mode::Demo {
+            self.currency = next.to_string();
+            return;
+        }
+        self.spawn_live(move |origin, token| api::update_settings(origin, token, None, Some(next)));
     }
 
     fn logout(&mut self) {
@@ -1903,7 +2078,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         .child(text("Spending").font(theme::ENTRY_NAME).color(t.ink))
                         .child(el().grow(1.0))
                         .child(toggle_switch("switch-spending", "Spending", s.spending_enabled, t, |s| {
-                            s.spending_enabled = !s.spending_enabled;
+                            s.toggle_spending_enabled();
                         })),
                 )
                 .child(el().w_full().h(1.0).fill(t.line))
@@ -2039,10 +2214,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         .radius(12.0)
                         .fill(t.subtle)
                         .focusable(true)
-                        .on_press(|s: &mut State| {
-                            let idx = CURRENCIES.iter().position(|c| *c == s.currency).unwrap_or(0);
-                            s.currency = CURRENCIES[(idx + 1) % CURRENCIES.len()].to_string();
-                        })
+                        .on_press(|s: &mut State| s.cycle_currency())
                         .child(text(s.currency.clone()).font(theme::CHIP_LABEL).color(t.ink)),
                 );
 

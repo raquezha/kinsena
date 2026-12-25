@@ -40,14 +40,33 @@ pub struct LoginResponse {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PayRule {
+    #[serde(default)]
+    pub days_of_month: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub currency: String,
     #[serde(default = "default_true")]
     pub spending_enabled: bool,
+    #[serde(default)]
+    pub pay_rule: Option<PayRule>,
 }
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+#[serde(rename_all = "camelCase")]
+pub struct PaydaySummary {
+    #[serde(default)]
+    pub money_in: i64,
+    #[serde(default)]
+    pub routed: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -100,6 +119,37 @@ pub struct PaydayDetail {
     pub incomes: Vec<PaydayIncome>,
     #[serde(default)]
     pub items: Vec<RouteItem>,
+    #[serde(default)]
+    pub summary: Option<PaydaySummary>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Destination {
+    pub id: i64,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateItem {
+    pub id: i64,
+    pub name: String,
+    pub default_amount: i64,
+    #[serde(default)]
+    pub due_day: Option<i64>,
+    pub fund_from: String,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
+    #[serde(default)]
+    pub installment_count: Option<i64>,
+    #[serde(default)]
+    pub installments_completed: i64,
+    #[serde(default)]
+    pub balance_snapshot: Option<i64>,
+    #[serde(default = "default_true")]
+    pub is_active: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -122,7 +172,6 @@ pub struct SpendingEntry {
     pub kind: String,
     pub amount: i64,
     pub category: String,
-    #[serde(default)]
     pub merchant: String,
     pub occurred_on: String,
 }
@@ -131,7 +180,11 @@ pub struct SpendingEntry {
 pub struct WorkspaceSnapshot {
     pub currency: String,
     pub spending_enabled: bool,
+    pub pay_days: (u8, u8),
     pub payday_detail: Option<PaydayDetail>,
+    pub history: Vec<PaydayDetail>,
+    pub defaults: Vec<TemplateItem>,
+    pub destinations: Vec<Destination>,
     pub budgets: Vec<Budget>,
     pub entries: Vec<SpendingEntry>,
 }
@@ -153,6 +206,59 @@ struct SetDoneBody {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct DecideBody<'a> {
+    decision: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddIncomeBody<'a> {
+    amount: String,
+    source: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddItemBody<'a> {
+    name: &'a str,
+    full_amount: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateDefaultBody<'a> {
+    name: &'a str,
+    default_amount: String,
+    fund_from: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateDestinationBody<'a> {
+    name: &'a str,
+    kind: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PatchSettingsBody<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spending_enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    currency: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BudgetBody<'a> {
+    name: &'a str,
+    amount: i64,
+    start_date: &'a str,
+    end_date: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CreateEntryBody<'a> {
     kind: &'a str,
     amount: i64,
@@ -168,6 +274,11 @@ fn agent() -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(12)))
         .build()
         .into()
+}
+
+pub fn format_cents_plain(cents: i64) -> String {
+    let abs = cents.unsigned_abs();
+    format!("{}.{:02}", abs / 100, abs % 100)
 }
 
 pub fn login(origin: &str, username: &str, passphrase: &str) -> Result<String, String> {
@@ -211,6 +322,18 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         .read_json()
         .map_err(|e| format!("Invalid settings JSON: {e}"))?;
 
+    let pay_days = settings
+        .pay_rule
+        .as_ref()
+        .and_then(|r| {
+            if r.days_of_month.len() >= 2 {
+                Some((r.days_of_month[0], r.days_of_month[1]))
+            } else {
+                None
+            }
+        })
+        .unwrap_or((15, 30));
+
     let paydays: Vec<Payday> = client
         .get(&format!("{origin}/api/v1/paydays"))
         .header("Authorization", &auth)
@@ -220,7 +343,7 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         .read_json()
         .map_err(|e| format!("Invalid paydays JSON: {e}"))?;
 
-    let open = paydays.into_iter().find(|p| !p.is_closed);
+    let open = paydays.iter().find(|p| !p.is_closed);
     let payday_detail = match open {
         Some(p) => Some(
             client
@@ -234,6 +357,37 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         ),
         None => None,
     };
+
+    // Fetch up to 12 most recent closed paydays for History & Insights.
+    let mut history = Vec::new();
+    for p in paydays.iter().filter(|p| p.is_closed).take(12) {
+        if let Ok(mut res) = client
+            .get(&format!("{origin}/api/v1/paydays/{}", p.id))
+            .header("Authorization", &auth)
+            .call()
+            && let Ok(detail) = res.body_mut().read_json::<PaydayDetail>()
+        {
+            history.push(detail);
+        }
+    }
+
+    let defaults: Vec<TemplateItem> = client
+        .get(&format!("{origin}/api/v1/defaults"))
+        .header("Authorization", &auth)
+        .call()
+        .map_err(|e| format!("Could not load defaults: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid defaults JSON: {e}"))?;
+
+    let destinations: Vec<Destination> = client
+        .get(&format!("{origin}/api/v1/destinations"))
+        .header("Authorization", &auth)
+        .call()
+        .map_err(|e| format!("Could not load destinations: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid destinations JSON: {e}"))?;
 
     let (budgets, entries) = if settings.spending_enabled {
         let budgets: Vec<Budget> = client
@@ -260,7 +414,11 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
     Ok(WorkspaceSnapshot {
         currency: settings.currency,
         spending_enabled: settings.spending_enabled,
+        pay_days,
         payday_detail,
+        history,
+        defaults,
+        destinations,
         budgets,
         entries,
     })
@@ -281,6 +439,152 @@ pub fn set_item_done(
             expected_revision,
         })
         .map_err(|e| format!("Could not update item: {e}"))?;
+    Ok(())
+}
+
+pub fn decide_item(
+    origin: &str,
+    token: &str,
+    item_id: i64,
+    decision: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/items/{item_id}/decide"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&DecideBody { decision })
+        .map_err(|e| format!("Could not update item decision: {e}"))?;
+    Ok(())
+}
+
+pub fn add_income(
+    origin: &str,
+    token: &str,
+    payday_id: i64,
+    amount_cents: i64,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/incomes"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&AddIncomeBody {
+            amount: format_cents_plain(amount_cents),
+            source: "SALARY",
+        })
+        .map_err(|e| format!("Could not add income: {e}"))?;
+    Ok(())
+}
+
+pub fn add_route_item(
+    origin: &str,
+    token: &str,
+    payday_id: i64,
+    name: &str,
+    amount_cents: i64,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/items"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&AddItemBody {
+            name,
+            full_amount: format_cents_plain(amount_cents),
+        })
+        .map_err(|e| format!("Could not add item: {e}"))?;
+    Ok(())
+}
+
+pub fn create_default(
+    origin: &str,
+    token: &str,
+    name: &str,
+    amount_cents: i64,
+    fund_from: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/defaults"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&CreateDefaultBody {
+            name,
+            default_amount: format_cents_plain(amount_cents),
+            fund_from,
+        })
+        .map_err(|e| format!("Could not create default: {e}"))?;
+    Ok(())
+}
+
+pub fn toggle_default_active(origin: &str, token: &str, id: i64) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/defaults/{id}/toggle-active"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not toggle default: {e}"))?;
+    Ok(())
+}
+
+pub fn create_destination(
+    origin: &str,
+    token: &str,
+    name: &str,
+    kind: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/destinations"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&CreateDestinationBody { name, kind })
+        .map_err(|e| format!("Could not add destination: {e}"))?;
+    Ok(())
+}
+
+pub fn delete_destination(origin: &str, token: &str, id: i64) -> Result<(), String> {
+    agent()
+        .delete(&format!("{origin}/api/v1/destinations/{id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not delete destination: {e}"))?;
+    Ok(())
+}
+
+pub fn update_settings(
+    origin: &str,
+    token: &str,
+    spending_enabled: Option<bool>,
+    currency: Option<&str>,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/settings"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&PatchSettingsBody {
+            spending_enabled,
+            currency,
+        })
+        .map_err(|e| format!("Could not update settings: {e}"))?;
+    Ok(())
+}
+
+pub fn save_budget(
+    origin: &str,
+    token: &str,
+    budget_id: Option<i64>,
+    name: &str,
+    amount_cents: i64,
+    start_date: &str,
+    end_date: &str,
+) -> Result<(), String> {
+    let body = BudgetBody {
+        name,
+        amount: amount_cents,
+        start_date,
+        end_date,
+    };
+    let res = match budget_id {
+        Some(id) => agent()
+            .put(&format!("{origin}/api/v1/spending/budgets/{id}"))
+            .header("Authorization", &format!("Bearer {token}"))
+            .send_json(&body),
+        None => agent()
+            .post(&format!("{origin}/api/v1/spending/budgets"))
+            .header("Authorization", &format!("Bearer {token}"))
+            .send_json(&body),
+    };
+    res.map_err(|e| format!("Could not save budget: {e}"))?;
     Ok(())
 }
 
@@ -305,6 +609,15 @@ pub fn create_expense(
             occurred_on,
         })
         .map_err(|e| format!("Could not save expense: {e}"))?;
+    Ok(())
+}
+
+pub fn delete_expense(origin: &str, token: &str, entry_id: i64) -> Result<(), String> {
+    agent()
+        .delete(&format!("{origin}/api/v1/spending/entries/{entry_id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not delete expense: {e}"))?;
     Ok(())
 }
 
@@ -403,5 +716,12 @@ mod tests {
         assert_eq!(parse_cents("12.345"), None);
         assert_eq!(parse_cents("1.2.3"), None);
         assert_eq!(parse_cents(""), None);
+    }
+
+    #[test]
+    fn formats_cents_plain_for_backend_decimal_inputs() {
+        assert_eq!(format_cents_plain(125_050), "1250.50");
+        assert_eq!(format_cents_plain(500), "5.00");
+        assert_eq!(format_cents_plain(0), "0.00");
     }
 }
