@@ -70,6 +70,14 @@ export default function ActivePage() {
   const [draft, setDraft] = useState<{
     paydayId: number; startDate: string; endDate: string; amount: string;
   } | null>(null);
+  const [payDraft, setPayDraft] = useState<{
+    item: RouteItem;
+    amount: string;
+    destinationId: string;
+    recordTransaction: boolean;
+    error: string;
+  } | null>(null);
+  const [savingPay, setSavingPay] = useState(false);
   const [budgetError, setBudgetError] = useState("");
   const [savingBudget, setSavingBudget] = useState(false);
   const [paydays, setPaydays] = useState<Payday[]>([]);
@@ -239,16 +247,33 @@ export default function ActivePage() {
   const pendingConfirmations = useRef(new Set<number>());
 
   async function toggleDone(item: RouteItem) {
+    if (spendingOn && !item.isDone && item.decision !== "SKIPPED") {
+      const planned = effectiveItemAmount(item);
+      setPayDraft({
+        item,
+        amount: formatCentsInput(planned > 0 ? planned : item.fullAmount),
+        destinationId: item.destinationId?.toString() ?? "",
+        recordTransaction: true,
+        error: "",
+      });
+      return;
+    }
     const pending = pendingConfirmations.current;
     if (pending.has(item.id)) return;
     pending.add(item.id);
     try {
       let message: string;
       try {
-        await api.put(`/api/v1/items/${item.id}/done`, {
-          isDone: !item.isDone,
-          expectedRevision: item.revision,
-        });
+        if (spendingOn && item.isDone) {
+          await api.post(`/api/v1/items/${item.id}/undo-pay`, {
+            expectedRevision: item.revision,
+          });
+        } else {
+          await api.put(`/api/v1/items/${item.id}/done`, {
+            isDone: !item.isDone,
+            expectedRevision: item.revision,
+          });
+        }
         message = item.isDone ? `Unmarked ${item.name}` : `Allocated ${item.name}`;
       } catch (error) {
         message = error instanceof ApiError && error.status === 409
@@ -262,6 +287,43 @@ export default function ActivePage() {
       showToast("Couldn't refresh. Check the checklist before retrying.");
     } finally {
       pending.delete(item.id);
+    }
+  }
+
+  async function confirmBillPayment(event: FormEvent) {
+    event.preventDefault();
+    if (!payDraft || savingPay) return;
+    const actualAmount = cents(payDraft.amount);
+    if (!actualAmount) {
+      setPayDraft({ ...payDraft, error: "Enter an amount greater than zero." });
+      return;
+    }
+    setSavingPay(true);
+    try {
+      await api.post(`/api/v1/items/${payDraft.item.id}/pay`, {
+        actualAmount,
+        expectedRevision: payDraft.item.revision,
+        recordTransaction: payDraft.recordTransaction,
+        destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
+        occurredOn: today,
+      });
+      const paidName = payDraft.item.name;
+      setPayDraft(null);
+      await loadAll(selectedId);
+      showToast(`Marked ${paidName} paid`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setPayDraft(null);
+        await loadAll(selectedId);
+        showToast(`${payDraft.item.name} changed. Review its current status.`);
+      } else {
+        setPayDraft({
+          ...payDraft,
+          error: error instanceof Error ? error.message : "Could not record payment.",
+        });
+      }
+    } finally {
+      setSavingPay(false);
     }
   }
 
@@ -1375,6 +1437,94 @@ export default function ActivePage() {
             </div>
           </div>
         )}
+      </ResponsiveSheet>
+
+      {/* Optional Bill Payment Sheet (shown when Spending is enabled) */}
+      <ResponsiveSheet
+        open={payDraft !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingPay) setPayDraft(null);
+        }}
+        title={payDraft ? `Mark ${payDraft.item.name} paid` : "Mark bill paid"}
+        description={
+          payDraft
+            ? `Allocated ${formatMoney(effectiveItemAmount(payDraft.item), currency)}`
+            : undefined
+        }
+      >
+        {payDraft && (() => {
+          const planned = effectiveItemAmount(payDraft.item);
+          const actual = cents(payDraft.amount);
+          const diff = actual !== null && planned > 0 ? actual - planned : null;
+          return (
+            <form onSubmit={(e) => void confirmBillPayment(e)} className="space-y-4">
+              <Field label="Actual payment">
+                <input
+                  inputMode="decimal"
+                  autoFocus
+                  value={payDraft.amount}
+                  onChange={(e) =>
+                    setPayDraft({ ...payDraft, amount: e.target.value, error: "" })
+                  }
+                  placeholder="0.00"
+                  className="tabular h-12 w-full rounded-[14px] bg-[var(--bg-canvas)] px-4 text-[16px] font-semibold text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                />
+              </Field>
+              {diff !== null && diff !== 0 && (
+                <p className="text-[13px] text-[var(--ink-muted)]">
+                  {diff < 0
+                    ? `${formatMoney(-diff, currency)} less than planned`
+                    : `${formatMoney(diff, currency)} more than planned`}
+                </p>
+              )}
+              {destinations.length > 0 && (
+                <Field label="Paid from">
+                  <select
+                    value={payDraft.destinationId}
+                    onChange={(e) =>
+                      setPayDraft({ ...payDraft, destinationId: e.target.value })
+                    }
+                    className="h-12 w-full rounded-[14px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                  >
+                    <option value="">None</option>
+                    {destinations.map((d) => (
+                      <option key={d.id} value={d.id.toString()}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <label className="flex cursor-pointer items-start gap-3 rounded-[14px] bg-[var(--bg-canvas)] px-4 py-3 text-[13px] text-[var(--ink)]">
+                <input
+                  type="checkbox"
+                  checked={payDraft.recordTransaction}
+                  onChange={(e) =>
+                    setPayDraft({ ...payDraft, recordTransaction: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                />
+                <span>
+                  <span className="font-medium">Record payment in transactions</span>
+                  <span className="block text-[12px] text-[var(--ink-muted)]">
+                    Tracked outside your daily spending budget.
+                  </span>
+                </span>
+              </label>
+              {payDraft.error && (
+                <p className="text-[13px] text-[var(--danger)]">{payDraft.error}</p>
+              )}
+              <button
+                type="submit"
+                disabled={savingPay}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
+              >
+                <span>{savingPay ? "Saving..." : "Confirm payment"}</span>
+                <Check className="h-4 w-4" strokeWidth={2.5} />
+              </button>
+            </form>
+          );
+        })()}
       </ResponsiveSheet>
 
       {/* Finish Payday Confirmation Sheet */}

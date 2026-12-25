@@ -498,6 +498,57 @@ pub fn set_item_done(
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PayItemBody<'a> {
+    actual_amount: i64,
+    expected_revision: i64,
+    record_transaction: bool,
+    occurred_on: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UndoPayItemBody {
+    expected_revision: i64,
+}
+
+pub fn pay_item(
+    origin: &str,
+    token: &str,
+    item_id: i64,
+    actual_amount: i64,
+    expected_revision: i64,
+    record_transaction: bool,
+    occurred_on: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/items/{item_id}/pay"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&PayItemBody {
+            actual_amount,
+            expected_revision,
+            record_transaction,
+            occurred_on,
+        })
+        .map_err(|e| format!("Could not record bill payment: {e}"))?;
+    Ok(())
+}
+
+pub fn undo_pay_item(
+    origin: &str,
+    token: &str,
+    item_id: i64,
+    expected_revision: i64,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/items/{item_id}/undo-pay"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UndoPayItemBody { expected_revision })
+        .map_err(|e| format!("Could not undo bill payment: {e}"))?;
+    Ok(())
+}
+
 pub fn decide_item(
     origin: &str,
     token: &str,

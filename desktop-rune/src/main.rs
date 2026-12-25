@@ -176,6 +176,7 @@ struct State {
     payday_slot: usize,
     selected_bill_id: Option<i64>,
     edit_bill_amount: TextEdit,
+    record_bill_tx: bool,
 
     // Spending state.
     budget_id: Option<i64>,
@@ -278,6 +279,7 @@ impl Default for State {
             payday_slot: 0,
             selected_bill_id: None,
             edit_bill_amount: TextEdit::new(""),
+            record_bill_tx: true,
 
             budget_id: Some(1),
             budget_name: "Everyday spending".into(),
@@ -628,13 +630,23 @@ impl State {
         };
         let next_done = !bill.paid;
         let expected_revision = bill.revision;
+        let amount_cents = bill.amount_cents;
+        let spending_on = self.spending_enabled;
+        let record_tx = self.record_bill_tx;
+        let date = api::today_iso();
         self.busy = true;
         self.error = None;
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
-            let res = api::set_item_done(&origin, &token, id, next_done, expected_revision)
-                .and_then(|()| api::fetch_workspace(&origin, &token));
+            let step = if spending_on && next_done && amount_cents > 0 {
+                api::pay_item(&origin, &token, id, amount_cents, expected_revision, record_tx, &date)
+            } else if spending_on && !next_done {
+                api::undo_pay_item(&origin, &token, id, expected_revision)
+            } else {
+                api::set_item_done(&origin, &token, id, next_done, expected_revision)
+            };
+            let res = step.and_then(|()| api::fetch_workspace(&origin, &token));
             let event = match res {
                 Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
                 Err(msg) => WorkerEvent::Error(msg),
@@ -643,6 +655,32 @@ impl State {
             if let Some(w) = waker {
                 w();
             }
+        });
+    }
+
+    fn confirm_bill_payment(&mut self, id: i64) {
+        let Some(cents) = api::parse_cents(&self.edit_bill_amount.text) else {
+            self.error = Some("Enter a valid positive amount.".into());
+            return;
+        };
+        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
+            return;
+        };
+        if bill.skipped || bill.paid {
+            return;
+        }
+        let expected_revision = bill.revision;
+        let record_tx = self.record_bill_tx;
+        self.selected_bill_id = None;
+        self.error = None;
+        if self.mode == Mode::Demo {
+            bill.amount_cents = cents;
+            bill.paid = true;
+            return;
+        }
+        let date = api::today_iso();
+        self.spawn_live(move |origin, token| {
+            api::pay_item(origin, token, id, cents, expected_revision, record_tx, &date)
         });
     }
 

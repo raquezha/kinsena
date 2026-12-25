@@ -433,7 +433,64 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .motion(motion::SNAPPY)
                         .on_press(move |s: &mut State| s.save_bill_amount(sel_id))
                         .child(text("Save amount").font(theme::BUTTON_LABEL).color(t.accent_ink)),
+                );
+        let sheet = if s.spending_enabled && !sel.skipped && !sel.paid {
+            let checked = s.record_bill_tx;
+            sheet
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(
+                    row()
+                        .key("sheet-record-bill-tx")
+                        .w_full()
+                        .items_center()
+                        .gap(10.0)
+                        .px(12.0)
+                        .py(10.0)
+                        .radius(12.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.record_bill_tx = !s.record_bill_tx)
+                        .child(
+                            row()
+                                .size(18.0, 18.0)
+                                .center()
+                                .radius(5.0)
+                                .fill(if checked { t.accent } else { t.surface })
+                                .border(1.0, if checked { t.accent } else { t.line_strong })
+                                .child(if checked {
+                                    icons::render(&icons::CHECK, 12.0, t.accent_ink)
+                                } else {
+                                    el().size(0.0, 0.0)
+                                }),
+                        )
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(1.0)
+                                .child(text("Record in transactions").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text("Outside daily budget").font(theme::ENTRY_META).color(t.ink_muted)),
+                        ),
                 )
+                .child(
+                    row()
+                        .key("sheet-confirm-pay-bill")
+                        .w_full()
+                        .h(40.0)
+                        .gap(6.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.ink)
+                        .focusable(true)
+                        .motion(motion::SNAPPY)
+                        .on_press(move |s: &mut State| s.confirm_bill_payment(sel_id))
+                        .child(icons::render(&icons::CHECK, 14.0, t.canvas))
+                        .child(text("Confirm payment").font(theme::BUTTON_LABEL).color(t.canvas)),
+                )
+        } else {
+            sheet
+        };
+        let sheet = sheet
                 .child(el().w_full().h(1.0).fill(t.line))
                 .child(
                     row()
