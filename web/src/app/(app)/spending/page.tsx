@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Plus, Pencil, ChevronRight } from "lucide-react";
+import { Plus, Pencil, ChevronDown, ChevronRight } from "lucide-react";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryClass } from "@/lib/dashboard";
@@ -168,18 +168,21 @@ export default function SpendingPage() {
         </button>
       </div>
       {error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{error}</p>}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         {budgets.length > 0 && (
-          <select aria-label="Period" className="surface-card h-11 min-w-0 flex-1 rounded-full px-3 text-sm font-semibold max-[380px]:text-[13px]"
-            value={selected ?? "all"} onChange={e => setSelected(e.target.value === "all" ? "all" : Number(e.target.value))}>
-            {budgets.map(b => (
-              <option key={b.id} value={b.id}>{formatShortDate(b.startDate)} – {formatShortDate(b.endDate)}{b.endDate.slice(0,4) !== localDate().slice(0,4) ? " " + b.endDate.slice(0,4) : ""}</option>
-            ))}
-            <option value="all">All entries</option>
-          </select>
+          <div className="relative min-w-0 flex-1">
+            <select aria-label="Period" className="surface-card h-12 w-full appearance-none rounded-full pl-4 pr-11 text-sm font-semibold forced-colors:appearance-auto"
+              value={selected ?? "all"} onChange={e => setSelected(e.target.value === "all" ? "all" : Number(e.target.value))}>
+              {budgets.map(b => (
+                <option key={b.id} value={b.id}>{formatShortDate(b.startDate)} – {formatShortDate(b.endDate)}{b.endDate.slice(0,4) !== localDate().slice(0,4) ? " " + b.endDate.slice(0,4) : ""}</option>
+              ))}
+              <option value="all">All entries</option>
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[var(--ink-muted)] forced-colors:hidden" />
+          </div>
         )}
-        <button className={secondary} onClick={() => editBudget()} aria-label="Create budget">
-          <Plus className="inline size-4" /><span className={budgets.length ? "max-[380px]:sr-only" : ""}> Budget</span>
+        <button className={secondary + " inline-flex min-h-12 min-w-12 items-center justify-center gap-2"} onClick={() => editBudget()} aria-label="Create budget">
+          <Plus className="size-4" /><span className={budgets.length ? "max-[380px]:sr-only" : ""}>Budget</span>
         </button>
       </div>
 
@@ -208,28 +211,31 @@ export default function SpendingPage() {
       )}
 
       {demo && !budgetOpen && !entryOpen && (
-        <details className="surface-card p-4 text-sm" open={Boolean(phrase)}>
-          <summary className="cursor-pointer font-semibold">Try a purchase</summary>
-          <label className="mt-3 block">Amount and item
-            <textarea rows={2} maxLength={250} className={inputClass} value={phrase}
+        <details className="group surface-card px-5 text-sm open:pb-3 sm:px-6" open={Boolean(phrase)}>
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-[var(--ink-muted)] group-open:rotate-90" />
+            Try a purchase
+          </summary>
+          <label className="mt-1 block">Amount and item
+            <textarea rows={2} maxLength={250} className={inputClass + " mt-2 block resize-none leading-6"} value={phrase}
               placeholder="250 lunch, 180 coffee, 300 Grab lahat GCash"
               onChange={e => setPhrase(e.target.value)} />
           </label>
           {phrase && !drafts && <p role="status">Try “180 kape” or up to five items separated by commas.</p>}
           {drafts && current && hasStarted && days > 0 && (
-            <p role="status" className="my-2 font-semibold tabular">
+            <p role="status" className="my-4 font-semibold tabular">
               {projected < 0 ? formatMoney(-projected, currency) + " over budget"
                 : formatMoney(projected, currency) + " left · " + formatMoney(Math.floor(projected / days), currency) + " / day"}
             </p>
           )}
           {drafts?.map((d, i) => (
-            <button key={i} className="flex min-h-12 w-full items-center justify-between gap-3 border-t border-[var(--line)] text-left"
+            <button key={i} className="flex min-h-16 w-full items-center justify-between gap-4 py-3 border-t border-[var(--line)] text-left"
               onClick={() => {
                 addEntry(); setReviewing(i);
                 setEntry({ ...defaultEntry(), ...d, amount: amountText(d.amount) });
               }}>
               <span className="min-w-0 break-words">{d.merchant} · {formatMoney(d.amount, currency)}
-                <span className="block text-xs text-[var(--ink-muted)]">{[d.category, d.paymentMethod].filter(Boolean).join(" · ")}</span>
+                <span className="mt-1 block text-xs text-[var(--ink-muted)]">{[d.category, d.paymentMethod].filter(Boolean).join(" · ")}</span>
               </span>
               <span className="font-semibold">Review</span>
             </button>
@@ -280,7 +286,7 @@ export default function SpendingPage() {
               onClick={() => setByCategory(index === 1)}>{label}</button>
           ))}
         </div>
-        <div className="surface-card px-4 sm:px-5">
+        <div className="surface-card px-5 sm:px-6">
           {visible.length === 0 ? <p className="py-5 text-sm text-[var(--ink-muted)]">No entries yet</p> : byCategory ? (
             <dl className="divide-y divide-[var(--line)]">
               {categoriesTotal.map(([name, total]) => (
@@ -293,9 +299,9 @@ export default function SpendingPage() {
             {visible.map(e => (
               <li key={e.id}>
                 <button type="button" onClick={() => editEntry(e)}
-                  className="flex min-h-16 w-full items-center gap-3 py-3 text-left">
+                  className="flex min-h-16 w-full items-center gap-4 py-4 text-left">
                   <span className="sr-only">Edit </span>
-                  <span className="min-w-0 flex-1 break-words">
+                  <span className="min-w-0 flex-1 space-y-1 break-words">
                     <span className="block text-[15px] font-semibold">{e.merchant || e.category}</span>
                     <span className="block text-xs text-[var(--ink-muted)]">
                       {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
