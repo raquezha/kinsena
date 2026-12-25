@@ -189,13 +189,22 @@ fn verify_and_repair_columns(conn: &Connection) -> Result<(), String> {
 	ensure_column(conn, "route_items", "due_date", "TEXT")?;
 	ensure_column(conn, "route_items", "template_id", "INTEGER")?;
 	ensure_column(conn, "route_items", "icon", "TEXT")?;
+	ensure_column(conn, "route_items", "revision", "INTEGER NOT NULL DEFAULT 0")?;
 
 	ensure_column(conn, "settings", "mid_month_salary", "INTEGER")?;
 	ensure_column(conn, "settings", "month_end_salary", "INTEGER")?;
 	ensure_column(conn, "settings", "pay_rule", "TEXT")?;
+	ensure_column(conn, "settings", "spending_enabled", "INTEGER NOT NULL DEFAULT 1")?;
 
 	ensure_column(conn, "payday_incomes", "gross_amount", "INTEGER")?;
 	ensure_column(conn, "payday_incomes", "breakdown_json", "TEXT")?;
+
+	ensure_column(
+		conn,
+		"spending_budgets",
+		"payday_id",
+		"INTEGER REFERENCES paydays(id) ON DELETE SET NULL",
+	)?;
 
 	Ok(())
 }

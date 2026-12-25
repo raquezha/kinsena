@@ -187,10 +187,11 @@ export default function SpendingPage() {
     finally { setSaving(false); }
   }
   async function removeBudget(b: Budget) {
-    if (!window.confirm("Delete this budget? Your spending entries will be kept.")) return;
-    setError("");
+    if (saving || !window.confirm("Delete this budget? Your spending entries will be kept.")) return;
+    setSaving(true); setError("");
     try { await api.del(`/api/v1/spending/budgets/${b.id}`); setBudgetOpen(false); await load(); }
     catch { setError("Could not delete budget."); }
+    finally { setSaving(false); }
   }
 
   if (loading) return dashboardSkeleton;
@@ -255,9 +256,9 @@ export default function SpendingPage() {
           <label className="block text-sm">Budget amount<input required inputMode="decimal" className={inputClass} placeholder="12000.00" value={budget.amount} onChange={e => setBudget({ ...budget, amount: e.target.value })} /></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block min-w-0 text-sm">Start<input required type="date" className={inputClass} value={budget.startDate} onChange={e => setBudget({ ...budget, startDate: e.target.value })} /></label>
-            <label className="block min-w-0 text-sm">End<input required type="date" className={inputClass} value={budget.endDate} onChange={e => setBudget({ ...budget, endDate: e.target.value })} /></label>
+            <label className="block min-w-0 text-sm">End<input required type="date" min={budget.startDate} className={inputClass} value={budget.endDate} onChange={e => setBudget({ ...budget, endDate: e.target.value })} /></label>
           </div>
-          <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save budget"}</button><button type="button" className={secondary} onClick={() => setBudgetOpen(false)}>Cancel</button></div>
+          <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save budget"}</button><button type="button" className={secondary} onClick={() => { setError(""); setBudgetOpen(false); }}>Cancel</button></div>
           {current && current.id === budgetId && <button type="button" className="min-h-11 text-sm font-semibold text-[var(--danger)]" disabled={saving} onClick={() => void removeBudget(current)}>Delete budget</button>}
         </form>}
 
