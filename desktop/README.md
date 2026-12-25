@@ -16,3 +16,17 @@ Open Kinsena → Server and updates (Ctrl/Cmd + comma). Check for updates
 queries public GitHub releases for stable desktop-vX.Y.Z tags. Releases opens
 the project page in the system browser. No auto-install or signature verifier
 is included in this preview. Check web and server versions inside Settings.
+
+## Native verification
+
+After packaging for the current host, run `npm run smoke` from this directory.
+It launches the packaged executable with a disposable profile and a temporary
+loopback debugging port. The test opens a local fixture twice, checks launcher
+version and renderer isolation, and checks that cookies and local storage
+start empty on reconnect. It never needs an account or a live server.
+On Linux without a display, the test uses Electron's headless window backend.
+
+The Desktop verification workflow runs these checks on Linux x64, Apple
+Silicon and Intel macOS for desktop changes. Mac runners use an ad hoc test
+signature. Distribution still requires Developer ID signing and notarization.
+The workflow does not upload packages, create releases or deploy.
