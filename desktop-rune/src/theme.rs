@@ -1,7 +1,8 @@
+use crate::palettes::{PaletteDef, palette_by_id};
 use rune::Color;
 use rune::tok::TextStyle;
 
-/// Exact Botanical Forest tokens mirrored from `web/src/app/globals.css`.
+/// Resolved runtime theme derived from any of the 42 palettes in `web/src/lib/palettes.ts`.
 #[derive(Clone, Copy)]
 pub struct KinsenaTheme {
     pub canvas: Color,
@@ -29,64 +30,76 @@ pub struct KinsenaTheme {
     pub cta_ink: Color,
 }
 
+fn c(arr: [u8; 4]) -> Color {
+    Color::srgba_u8(arr[0], arr[1], arr[2], arr[3])
+}
+
+fn alpha(arr: [u8; 4], a: u8) -> Color {
+    Color::srgba_u8(arr[0], arr[1], arr[2], a)
+}
+
 fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
     Color::srgba_u8(r, g, b, a)
 }
 
-pub fn theme(dark: bool) -> KinsenaTheme {
+pub fn from_palette(p: &PaletteDef, dark: bool) -> KinsenaTheme {
     if dark {
         KinsenaTheme {
-            canvas: rgba(0x0c, 0x11, 0x0e, 255),        // #0c110e
-            surface: rgba(0x15, 0x1d, 0x18, 255),       // #151d18
-            subtle: rgba(0x1e, 0x28, 0x22, 255),        // #1e2822
-            hover: rgba(0x27, 0x34, 0x2c, 255),         // #27342c
-            ink: rgba(0xf2, 0xf6, 0xf3, 255),           // #f2f6f3
-            ink_secondary: rgba(0xbd, 0xc9, 0xc2, 255), // #bdc9c2
-            ink_muted: rgba(0x8a, 0x99, 0x90, 255),     // #8a9990
-            line: rgba(241, 245, 242, 20),              // rgba(241,245,242,0.08)
-            line_strong: rgba(241, 245, 242, 41),       // rgba(241,245,242,0.16)
-            accent: rgba(0xbd, 0xe8, 0x98, 255),        // #bde898
-            accent_ink: rgba(0x11, 0x22, 0x1b, 255),    // #11221b
-            hero_bg: rgba(0x17, 0x27, 0x1e, 255),       // #17271e
-            hero_ink: rgba(0xf5, 0xf9, 0xf6, 255),      // #f5f9f6
-            hero_line: rgba(189, 232, 152, 36),         // rgba(189,232,152,0.14)
-            brand_mint: rgba(0xbd, 0xe8, 0x98, 255),    // #bde898
-            brand_accent_ink: rgba(0x11, 0x22, 0x1b, 255),
-            positive_bar_soft: rgba(110, 231, 154, 150),
-            pastel_mint: rgba(0x1a, 0x2d, 0x21, 255),   // #1a2d21
-            pastel_mint_ink: rgba(0xee, 0xf7, 0xe8, 255),
-            danger: rgba(0xf8, 0x71, 0x71, 255),        // #f87171
-            danger_soft: rgba(248, 113, 113, 36),       // rgba(248,113,113,0.14)
-            cta_bg: rgba(0xf2, 0xf6, 0xf3, 255),        // var(--ink)
-            cta_ink: rgba(0x0c, 0x11, 0x0e, 255),       // var(--bg-canvas)
+            canvas: c(p.dark_canvas),
+            surface: c(p.dark_surface),
+            subtle: c(p.dark_subtle),
+            hover: c(p.dark_hover),
+            ink: rgba(0xf2, 0xf6, 0xf3, 255),
+            ink_secondary: rgba(0xbd, 0xc9, 0xc2, 255),
+            ink_muted: rgba(0x8a, 0x99, 0x90, 255),
+            line: rgba(241, 245, 242, 20),
+            line_strong: rgba(241, 245, 242, 41),
+            accent: c(p.dark_accent),
+            accent_ink: c(p.dark_accent_ink),
+            hero_bg: c(p.dark_hero),
+            hero_ink: rgba(0xf5, 0xf9, 0xf6, 255),
+            hero_line: alpha(p.dark_accent, 36),
+            brand_mint: c(p.dark_accent),
+            brand_accent_ink: c(p.dark_accent_ink),
+            positive_bar_soft: alpha(p.dark_positive, 155),
+            pastel_mint: c(p.dark_subtle),
+            pastel_mint_ink: c(p.dark_accent),
+            danger: rgba(0xf8, 0x71, 0x71, 255),
+            danger_soft: rgba(248, 113, 113, 36),
+            cta_bg: rgba(0xf2, 0xf6, 0xf3, 255),
+            cta_ink: c(p.dark_canvas),
         }
     } else {
         KinsenaTheme {
-            canvas: rgba(0xf7, 0xf8, 0xf3, 255),        // #f7f8f3
-            surface: rgba(0xff, 0xff, 0xff, 255),       // #ffffff
-            subtle: rgba(0xef, 0xf1, 0xea, 255),        // #eff1ea
-            hover: rgba(0xe5, 0xe9, 0xde, 255),         // #e5e9de
-            ink: rgba(0x11, 0x22, 0x1b, 255),           // #11221b
-            ink_secondary: rgba(0x3e, 0x52, 0x48, 255), // #3e5248
-            ink_muted: rgba(0x5b, 0x6c, 0x64, 255),     // #5b6c64
-            line: rgba(17, 34, 27, 20),                 // rgba(17,34,27,0.08)
-            line_strong: rgba(17, 34, 27, 41),          // rgba(17,34,27,0.16)
-            accent: rgba(0x11, 0x22, 0x1b, 255),        // #11221b
-            accent_ink: rgba(0xfa, 0xfb, 0xf6, 255),    // #fafbf6
-            hero_bg: rgba(0x11, 0x22, 0x1b, 255),       // #11221b
-            hero_ink: rgba(0xfa, 0xfb, 0xf6, 255),      // #fafbf6
-            hero_line: rgba(250, 251, 246, 31),         // rgba(250,251,246,0.12)
-            brand_mint: rgba(0xbd, 0xe8, 0x98, 255),    // #bde898
-            brand_accent_ink: rgba(0x11, 0x22, 0x1b, 255),
-            positive_bar_soft: rgba(35, 134, 79, 150),
-            pastel_mint: rgba(0xe3, 0xf2, 0xd3, 255),   // #e3f2d3
-            pastel_mint_ink: rgba(0x11, 0x22, 0x1b, 255),
-            danger: rgba(0xdc, 0x26, 0x26, 255),        // #dc2626
-            danger_soft: rgba(0xfe, 0xe2, 0xe2, 255),   // #fee2e2
-            cta_bg: rgba(0x11, 0x22, 0x1b, 255),        // var(--ink)
-            cta_ink: rgba(0xf7, 0xf8, 0xf3, 255),       // var(--bg-canvas)
+            canvas: c(p.canvas),
+            surface: rgba(0xff, 0xff, 0xff, 255),
+            subtle: c(p.subtle),
+            hover: c(p.hover),
+            ink: c(p.hero),
+            ink_secondary: alpha(p.hero, 205),
+            ink_muted: alpha(p.hero, 150),
+            line: alpha(p.hero, 22),
+            line_strong: alpha(p.hero, 44),
+            accent: c(p.hero),
+            accent_ink: c(p.hero_ink),
+            hero_bg: c(p.hero),
+            hero_ink: c(p.hero_ink),
+            hero_line: alpha(p.hero_ink, 31),
+            brand_mint: c(p.accent),
+            brand_accent_ink: c(p.accent_ink),
+            positive_bar_soft: alpha(p.positive, 155),
+            pastel_mint: c(p.chip_bg),
+            pastel_mint_ink: c(p.chip_ink),
+            danger: rgba(0xdc, 0x26, 0x26, 255),
+            danger_soft: rgba(0xfe, 0xe2, 0xe2, 255),
+            cta_bg: c(p.hero),
+            cta_ink: c(p.canvas),
         }
     }
+}
+
+pub fn theme(palette_id: &str, dark: bool) -> KinsenaTheme {
+    from_palette(palette_by_id(palette_id), dark)
 }
 
 pub fn transparent() -> Color {
@@ -111,3 +124,4 @@ pub const FORM_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 pub const INPUT_TEXT: TextStyle = TextStyle::new(15.0, 400.0);
 pub const BUTTON_LABEL: TextStyle = TextStyle::new(14.0, 600.0);
 pub const SMALL_LABEL: TextStyle = TextStyle::new(12.0, 500.0);
+pub const CHIP_LABEL: TextStyle = TextStyle::new(11.5, 600.0);
