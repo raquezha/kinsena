@@ -2515,4 +2515,59 @@ mod tests {
         }
         assert!(rt.state.tab == Tab::Payday);
     }
+
+    #[test]
+    fn skip_excludes_bill_from_totals_and_prevents_toggle_paid() {
+        let mut s = State::default();
+        let before_planned = s.planned_cents();
+        s.toggle_skip_bill(4); // Electricity: ₱2,500.00
+        assert_eq!(s.planned_cents(), before_planned - 250_000);
+        s.toggle_bill(4);
+        assert!(!s.bills.iter().find(|b| b.id == 4).unwrap().paid);
+        s.toggle_skip_bill(4); // Restore
+        assert_eq!(s.planned_cents(), before_planned);
+    }
+
+    #[test]
+    fn leap_years_and_all_four_funding_labels_hold() {
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2026, 2), 28);
+        assert_eq!(days_in_month(2000, 2), 29);
+        assert_eq!(days_in_month(1900, 2), 28);
+        assert_eq!(funding_label("BEFORE_DUE"), "Before due date");
+        assert_eq!(funding_label("MID_MONTH"), "Mid month");
+        assert_eq!(funding_label("MONTH_END"), "End of month");
+        assert_eq!(funding_label("EVERY"), "Split monthly");
+    }
+
+    #[test]
+    fn destinations_and_logout_clear_sensitive_state() {
+        let mut s = State::default();
+        s.dest_name_input = TextEdit::new("BDO Savings");
+        s.dest_new_kind = "ACCOUNT";
+        s.add_destination();
+        let id = s.destinations.last().unwrap().id;
+        assert_eq!(s.destinations.last().unwrap().name, "BDO Savings");
+        s.delete_destination(id);
+        assert!(!s.destinations.iter().any(|d| d.id == id));
+
+        s.session_origin = Some("https://kinsena.example.com".into());
+        s.session_token = Some("secret-token".into());
+        s.pass_input = TextEdit::new("secret-pass");
+        s.mode = Mode::Live;
+        s.logout();
+        assert!(s.session_origin.is_none());
+        assert!(s.session_token.is_none());
+        assert!(s.pass_input.text.is_empty());
+        assert!(s.mode == Mode::Demo);
+        assert!(s.tab == Tab::Login);
+    }
+
+    #[test]
+    fn money_formatting_handles_zero_and_negatives() {
+        assert_eq!(format_money(0, "PHP"), "₱0.00");
+        assert_eq!(format_money(-5_025, "PHP"), "-₱50.25");
+        assert_eq!(format_short_money(15_000_00, "PHP"), "₱15k");
+        assert_eq!(format_short_money(-2_500_00, "USD"), "-$2.5k");
+    }
 }
