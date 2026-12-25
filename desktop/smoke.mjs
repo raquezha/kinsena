@@ -36,6 +36,8 @@ async function evaluate(page, expression) {
     assert.ifError(error);
     assert.equal(result.exceptionDetails, undefined, result.exceptionDetails?.exception?.description);
     return result.result.value;
+  } catch (err) {
+    throw Error('Failed to evaluate ' + expression, { cause: err });
   } finally {
     socket.close();
   }
@@ -80,6 +82,8 @@ test('packaged launcher, isolated server window and clean reconnect', { timeout:
     (await pages()).find(page => page.url.startsWith('file:') && page.title === 'Kinsena'));
   assert.equal(await evaluate(launcher, 'window.desktop.version()'), pkg.version);
   for (let attempt = 0; attempt < 2; attempt++) {
+    await until('connection form ready', () =>
+      evaluate(launcher, "!document.querySelector('form button').disabled"));
     await evaluate(launcher, `document.querySelector('input').value = '${origin}';
       document.querySelector('form').requestSubmit()`);
     const client = await until('server sign-in', async () =>
@@ -88,7 +92,10 @@ test('packaged launcher, isolated server window and clean reconnect', { timeout:
       '[typeof window.desktop, typeof window.require, typeof window.process, localStorage.length, document.cookie]'),
       ['undefined', 'undefined', 'undefined', 0, '']);
     await evaluate(client, 'localStorage.setItem("marker", "test"); document.cookie = "sample=1"');
-    await evaluate(client, 'window.close()');
+    // Closing destroys the page's debugger socket before it can acknowledge a command.
+    const close = await fetch('http://127.0.0.1:' + port + '/json/close/' + client.id,
+      { signal: AbortSignal.timeout(5000) });
+    assert.ok(close.ok, 'Failed to close server window');
     await until('return to launcher', async () => (await pages()).length === 1);
   }
 });
