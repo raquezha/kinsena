@@ -120,6 +120,10 @@ export default function SpendingPage() {
   const secondary = "min-h-11 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
   const primary = "min-h-11 rounded-full bg-[var(--ink)] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50";
 
+  function closeBudget() {
+    setError("");
+    setBudgetOpen(false);
+  }
   function closeEntry() {
     setQuick(false); setReviewing(null); setInvalidAmount(false); setError("");
     setPhrase(""); setEntryOpen(false);
@@ -204,7 +208,7 @@ export default function SpendingPage() {
           <Plus className="size-4" />Add expense
         </button>
       </div>
-      {!entryOpen && error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{error}</p>}
+      {!entryOpen && !budgetOpen && error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{error}</p>}
       <div className="flex items-center gap-3">
         {budgets.length > 0 && (
           <div className="relative min-w-0 flex-1">
@@ -223,7 +227,7 @@ export default function SpendingPage() {
         </button>
       </div>
 
-      {current && !budgetOpen && (
+      {current && (
         <section className={summaryClass}>
           <div className="flex items-center justify-between gap-2">
             <h2 className={summaryLabelClass}>
@@ -247,20 +251,103 @@ export default function SpendingPage() {
         </section>
       )}
 
-        {budgetOpen && <form onSubmit={saveBudget} className="surface-card space-y-3 p-5">
-          <h2 className="text-[18px] font-bold tracking-tight">{budgetId === null ? "Create budget" : "Edit budget"}</h2>
-          {current && current.id === budgetId && current.paydayTitle && (
-            <p className="text-xs text-[var(--ink-muted)]">From {current.paydayTitle}</p>
-          )}
-          <label className="block text-sm">Name<input required maxLength={80} className={inputClass} value={budget.name} onChange={e => setBudget({ ...budget, name: e.target.value })} /></label>
-          <label className="block text-sm">Budget amount<input required inputMode="decimal" className={inputClass} placeholder="12000.00" value={budget.amount} onChange={e => setBudget({ ...budget, amount: e.target.value })} /></label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block min-w-0 text-sm">Start<input required type="date" className={inputClass} value={budget.startDate} onChange={e => setBudget({ ...budget, startDate: e.target.value })} /></label>
-            <label className="block min-w-0 text-sm">End<input required type="date" min={budget.startDate} className={inputClass} value={budget.endDate} onChange={e => setBudget({ ...budget, endDate: e.target.value })} /></label>
+      <ResponsiveSheet
+        open={budgetOpen}
+        onOpenChange={open => { if (!open && !saving) closeBudget(); }}
+        title={budgetId === null ? "Create budget" : "Edit budget"}
+        description={
+          current && current.id === budgetId && current.paydayTitle
+            ? `From ${current.paydayTitle}`
+            : undefined
+        }
+        footer={
+          <div className="space-y-2">
+            {error && <p role="alert" className="text-sm font-medium text-[var(--danger)]">{error}</p>}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={saving}
+                className="min-h-12 rounded-full px-3 text-sm font-semibold hover:bg-[var(--bg-hover)]"
+                onClick={closeBudget}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="budget-form"
+                disabled={saving}
+                className="min-h-12 flex-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-60"
+              >
+                {saving ? "Saving…" : "Save budget"}
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Saving…" : "Save budget"}</button><button type="button" className={secondary} onClick={() => { setError(""); setBudgetOpen(false); }}>Cancel</button></div>
-          {current && current.id === budgetId && <button type="button" className="min-h-11 text-sm font-semibold text-[var(--danger)]" disabled={saving} onClick={() => void removeBudget(current)}>Delete budget</button>}
-        </form>}
+        }
+      >
+        <form id="budget-form" onSubmit={saveBudget} className="space-y-4">
+          <label className="block text-sm font-medium text-[var(--ink-secondary)]">
+            Name
+            <input
+              required
+              maxLength={80}
+              className={inputClass}
+              value={budget.name}
+              onChange={e => setBudget({ ...budget, name: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm font-medium text-[var(--ink-secondary)]">
+            Budget amount
+            <input
+              required
+              inputMode="decimal"
+              className={inputClass}
+              placeholder="12000.00"
+              value={budget.amount}
+              onChange={e => setBudget({ ...budget, amount: e.target.value })}
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block min-w-0 text-sm font-medium text-[var(--ink-secondary)]">
+              Start
+              <input
+                required
+                type="date"
+                className={inputClass}
+                value={budget.startDate}
+                onChange={e => {
+                  const startDate = e.target.value;
+                  setBudget({
+                    ...budget,
+                    startDate,
+                    endDate: startDate && budget.endDate < startDate ? startDate : budget.endDate,
+                  });
+                }}
+              />
+            </label>
+            <label className="block min-w-0 text-sm font-medium text-[var(--ink-secondary)]">
+              End
+              <input
+                required
+                type="date"
+                min={budget.startDate}
+                className={inputClass}
+                value={budget.endDate}
+                onChange={e => setBudget({ ...budget, endDate: e.target.value })}
+              />
+            </label>
+          </div>
+          {current && current.id === budgetId && (
+            <button
+              type="button"
+              className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--danger)]"
+              disabled={saving}
+              onClick={() => void removeBudget(current)}
+            >
+              <Trash2 aria-hidden className="size-4" />Delete budget
+            </button>
+          )}
+        </form>
+      </ResponsiveSheet>
 
       <ResponsiveSheet
         open={entryOpen}

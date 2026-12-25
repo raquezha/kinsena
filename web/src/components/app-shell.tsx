@@ -7,6 +7,7 @@ import {
   Clock,
   Ellipsis,
   ChevronRight,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -22,6 +23,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -45,6 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const tobyOn = useTobyEnabled();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const destinations = enabled
     ? [activePage, spending, "add", history] as const
     : [activePage, history, "add", defaults, settings] as const;
@@ -250,7 +253,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
       {enabled && (
         <ResponsiveSheet title="More" open={moreOpen} onOpenChange={setMoreOpen}>
-          <nav aria-label="More destinations" className="divide-y divide-[var(--line)]">
+          <nav
+            aria-label="More destinations"
+            className="divide-y divide-[var(--line)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          >
             {moreLinks.map(({ href, label, icon: Icon }) => (
               <Link key={href} href={href} onClick={() => setMoreOpen(false)}
                 aria-current={isActive(href) ? "page" : undefined}
@@ -259,6 +265,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ChevronRight className="ml-auto size-4 text-[var(--ink-muted)]" />
               </Link>
             ))}
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={async () => {
+                setLoggingOut(true);
+                try {
+                  await api.post("/api/v1/auth/logout");
+                } catch {
+                  // Still redirect to login if the logout call fails offline.
+                } finally {
+                  setMoreOpen(false);
+                  setLoggingOut(false);
+                  router.replace("/login");
+                }
+              }}
+              className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
+            >
+              <LogOut className="size-5" />
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
           </nav>
         </ResponsiveSheet>
       )}
