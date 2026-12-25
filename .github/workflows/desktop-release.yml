@@ -21,7 +21,7 @@ jobs:
           - { os: macos-15, platform: darwin, arch: arm64 }
           - { os: macos-15-intel, platform: darwin, arch: x64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: desktop
