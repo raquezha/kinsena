@@ -26,7 +26,6 @@ import { useRouter } from "next/navigation";
 import { budgetEnd, cents } from "@/lib/spending";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
-import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import { EmptyRoutedArt } from "@/components/empty-routed-art";
 import { IconPicker } from "@/components/icon-picker";
@@ -1597,11 +1596,7 @@ function DraggableItemRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        {brand && !(item.icon && !item.icon.startsWith("brand:")) ? (
-          <BrandMark brand={brand} size={40} />
-        ) : (
-          <CategoryIcon name={item.name} iconKey={item.icon} className="h-10 w-10 rounded-[13px]" />
-        )}
+        <CategoryIcon name={item.name} iconKey={item.icon} brand={brand} size={40} />
         <div className="min-w-0 flex-1">
           <p className="truncate entry-name text-[var(--ink)]">
             {item.name}
@@ -1655,11 +1650,7 @@ function ItemRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        {brand && !(item.icon && !item.icon.startsWith("brand:")) ? (
-          <BrandMark brand={brand} size={40} />
-        ) : (
-          <CategoryIcon name={item.name} iconKey={item.icon} className="h-10 w-10 rounded-[13px]" />
-        )}
+        <CategoryIcon name={item.name} iconKey={item.icon} brand={brand} size={40} />
         <div className="min-w-0 flex-1">
           <p
             className={cn(

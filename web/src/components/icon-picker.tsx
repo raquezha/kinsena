@@ -1,38 +1,9 @@
 "use client";
 
-import {
-  ChevronDown,
-  CreditCard,
-  Droplet,
-  Gamepad2,
-  Home,
-  PawPrint,
-  PiggyBank,
-  Repeat,
-  Smartphone,
-  Sparkles,
-  Utensils,
-  Wallet,
-  Wifi,
-  Zap,
-} from "lucide-react";
+import { ChevronDown, Sparkles } from "lucide-react";
+import { ICON_CATALOG } from "@/lib/icon-catalog";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-
-export const ICON_CATALOG = [
-  { key: "zap", label: "Power", icon: Zap },
-  { key: "droplet", label: "Water", icon: Droplet },
-  { key: "wifi", label: "Internet", icon: Wifi },
-  { key: "home", label: "Home", icon: Home },
-  { key: "smartphone", label: "Phone", icon: Smartphone },
-  { key: "credit-card", label: "Card", icon: CreditCard },
-  { key: "piggy-bank", label: "Savings", icon: PiggyBank },
-  { key: "wallet", label: "Wallet", icon: Wallet },
-  { key: "gamepad", label: "Gaming", icon: Gamepad2 },
-  { key: "paw-print", label: "Pet", icon: PawPrint },
-  { key: "utensils", label: "Dining", icon: Utensils },
-  { key: "repeat", label: "Recurring", icon: Repeat },
-] as const;
 
 export function IconPicker({
   value,

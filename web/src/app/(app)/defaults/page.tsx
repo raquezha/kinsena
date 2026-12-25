@@ -6,7 +6,6 @@ import { motion } from "motion/react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
 import { useTobyEnabled } from "@/lib/toby-pref";
-import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
@@ -274,12 +273,7 @@ export default function DefaultsPage() {
                     {(() => {
                       const dName = t.destinationId ? destMap.get(t.destinationId) : undefined;
                       const brand = brandIcons[t.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
-                      const hasCatalogOverride = Boolean(t.icon && !t.icon.startsWith("brand:"));
-                      return !hasCatalogOverride && brand ? (
-                        <BrandMark brand={brand} size={36} />
-                      ) : (
-                        <CategoryIcon name={t.name} iconKey={t.icon} />
-                      );
+                      return <CategoryIcon name={t.name} iconKey={t.icon} brand={brand} />;
                     })()}
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-bold">

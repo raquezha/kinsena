@@ -7,7 +7,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
 import { useTobyEnabled } from "@/lib/toby-pref";
-import { BrandMark } from "@/components/brand-mark";
 import { CategoryIcon } from "@/components/category-icon";
 import {
   AccountsVsBillersCard,
@@ -959,14 +958,7 @@ export default function HistoryPage() {
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        {(() => {
-                          const brand = brandIcons[item.name.trim()];
-                          return brand ? (
-                            <BrandMark brand={brand} size={30} />
-                          ) : (
-                            <CategoryIcon name={item.name} className="h-[30px] w-[30px]" />
-                          );
-                        })()}
+                        <CategoryIcon name={item.name} iconKey={item.icon} brand={brandIcons[item.name.trim()]} size={30} />
                         <div className="min-w-0">
                           <p
                             className={`truncate text-[13px] font-medium ${

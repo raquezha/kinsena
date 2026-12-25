@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft, ShoppingCart,
-  Utensils, Car, ShoppingBag, Film, HeartPulse, House, Tag, CalendarDays, Store, Wallet,
-  CreditCard, NotebookPen, Trash2, ListPlus, type LucideIcon } from "lucide-react";
+import { CategoryIcon } from "@/components/category-icon";
+import { spendingCategories as categories } from "@/lib/icon-catalog";
+import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft,
+  Tag, CalendarDays, Store, Wallet, CreditCard, NotebookPen, Trash2, ListPlus } from "lucide-react";
 import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
@@ -14,20 +15,6 @@ type Budget = { paydayTitle: string | null; id: number; name: string; amount: nu
 type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
-const icons = new Map<string, LucideIcon>([
-  ["Food", Utensils], ["Groceries", ShoppingCart], ["Transport", Car], ["Shopping", ShoppingBag],
-  ["Entertainment", Film], ["Health", HeartPulse], ["Home", House], ["Other", Tag],
-]);
-const categories = Array.from(icons.keys());
-
-function categoryGlyph(name: string) {
-  const Icon = icons.get(name) ?? Tag;
-  return <Icon aria-hidden className="size-[18px]" strokeWidth={1.75} />;
-}
-
-function categoryTile(name: string) {
-  return <span className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-[var(--tile-bg)] text-[var(--ink-muted)]">{categoryGlyph(name)}</span>;
-}
 
 function localDate() {
   const now = new Date();
@@ -138,7 +125,7 @@ export default function SpendingPage() {
     setPhrase(""); setEntryOpen(false);
   }
   function editEntry(e: Entry) {
-    setCustom(!icons.has(e.category)); setInvalidAmount(false);
+    setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
     const { kind, amount, category, merchant, paymentMethod, note, occurredOn } = e;
     setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn });
@@ -350,7 +337,7 @@ export default function SpendingPage() {
                     setEntry({ ...defaultEntry(), ...d, amount: amountText(d.amount) });
                     requestAnimationFrame(() => amountRef.current?.focus());
                   }}>
-                  {categoryTile(d.category)}
+                  <CategoryIcon name={d.category} size={40} fallback="tag" />
                   <span className="min-w-0 flex-1 break-words"><span className="entry-name">{d.merchant}</span> · <span className="entry-amount">{formatMoney(d.amount, currency)}</span>
                     <span className="mt-1 block text-xs text-[var(--ink-muted)]">{[d.category, d.paymentMethod].filter(Boolean).join(" · ")}</span>
                   </span>
@@ -362,7 +349,7 @@ export default function SpendingPage() {
             <>
               <div className="divide-y divide-[var(--line-strong)]">
                 <label className="expense-row">
-                  {categoryGlyph(entry.category)} Category
+                  <CategoryIcon name={entry.category} inline fallback="tag" /> Category
                   <select name="category" className="appearance-none forced-colors:appearance-auto" value={custom ? "" : entry.category}
                     onChange={e => { setCustom(!e.target.value); setEntry({ ...entry, category: e.target.value }); }}>
                     {categories.map(c => <option key={c}>{c}</option>)}
@@ -423,7 +410,7 @@ export default function SpendingPage() {
             <dl className="divide-y divide-[var(--line)]">
               {categoriesTotal.map(([name, total]) => (
                 <div key={name} className="flex items-center justify-between gap-3 py-4 text-sm">
-                  <dt className="entry-name flex items-center gap-3 break-all">{categoryTile(name)}{name}</dt><dd className="entry-amount">{formatMoney(total, currency)}</dd>
+                  <dt className="entry-name flex items-center gap-3 break-all"><CategoryIcon name={name} size={40} fallback="tag" />{name}</dt><dd className="entry-amount">{formatMoney(total, currency)}</dd>
                 </div>
               ))}
             </dl>
@@ -433,7 +420,7 @@ export default function SpendingPage() {
                 <button type="button" onClick={() => editEntry(e)}
                   className="flex min-h-16 w-full items-center gap-3 py-4 text-left max-[360px]:gap-2">
                   <span className="sr-only">Edit </span>
-                  {categoryTile(e.category)}
+                  <CategoryIcon name={e.category} size={40} fallback="tag" />
                   <span className="min-w-0 flex-1 space-y-1 break-words leading-snug">
                     <span className="entry-name block">{e.merchant || e.category}</span>
                     <span className="block text-xs leading-snug text-[var(--ink-muted)]">
