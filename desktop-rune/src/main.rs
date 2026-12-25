@@ -1301,16 +1301,6 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
                         .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
-                .child(
-                    row()
-                        .key(format!("skip-{id}"))
-                        .px(8.0)
-                        .py(4.0)
-                        .radius(10.0)
-                        .focusable(true)
-                        .on_press(move |s: &mut State| s.toggle_skip_bill(id))
-                        .child(text(if bill.skipped { "Restore" } else { "Skip" }).font(theme::LEGEND_LABEL).color(t.ink_muted)),
-                )
                 .child(text(money_str(bill.amount_cents)).font(theme::ENTRY_AMOUNT).color(row_ink)),
         );
     }

@@ -29,7 +29,7 @@ import { setTobyPref, useTobyEnabled } from "@/lib/toby-pref";
 import type { Destination, Holiday, PayRule, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type SettingsTab = "appearance" | "pay-rule" | "destinations";
+type SettingsTab = "appearance" | "pay-rule" | "destinations" | "account";
 
 const CURRENCIES = ["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -37,7 +37,12 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function readInitialTab(): SettingsTab {
   if (typeof window === "undefined") return "appearance";
   const param = new URLSearchParams(window.location.search).get("tab");
-  if (param === "pay-rule" || param === "destinations" || param === "appearance") {
+  if (
+    param === "pay-rule" ||
+    param === "destinations" ||
+    param === "appearance" ||
+    param === "account"
+  ) {
     return param;
   }
   return "appearance";
@@ -226,6 +231,7 @@ export default function SettingsPage() {
     { id: "appearance", label: "Appearance" },
     { id: "pay-rule", label: "Pay rule" },
     { id: "destinations", label: "Destinations" },
+    { id: "account", label: "Account" },
   ];
 
   return (
@@ -833,51 +839,58 @@ export default function SettingsPage() {
         </div>
       </ResponsiveSheet>
 
-      <section aria-label="Updates" className="surface-card space-y-3 p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">Updates</h2>
-            <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
-          </div>
-          <button type="button" disabled={checking} onClick={checkUpdates}
-            className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
-            {checking ? "Checking…" : "Check for updates"}
-          </button>
-        </div>
-        <div role="status" className="space-y-2 text-sm">
-          {webChanged === true && (
-            <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
-              onClick={() => { if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) window.location.reload(); }}>
-              Reload updated app
-            </button>
-          )}
-          {webChanged === false && <p>Web app is current</p>}
-          {webChanged === null && <p>Web check unavailable</p>}
-          {owner && release === null && <p>Release check unavailable</p>}
-          {owner && release && (release.order > 0 ? (
-            <a className="block underline" href={releases + "/tag/" + release.tag} target="_blank" rel="noreferrer">
-              Server {release.tag} available · Release notes
-            </a>
-          ) : <p>{release.order === 0 ? "Server is current" : "Server is ahead of the latest release"}</p>)}
-        </div>
-        <p className="text-xs text-[var(--ink-muted)]">
-          {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
-        </p>
-      </section>
-
-      <UserManagement />
-
-      {/* Always-visible session footer */}
-      <div className="surface-card overflow-hidden">
-        <button
-          type="button"
-          onClick={() => void logout()}
-          className="flex w-full items-center gap-2.5 px-5 py-4 text-left text-[14px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)]"
+      {tab === "account" && (
+        <motion.div
+          key="account"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
+          className="space-y-6"
         >
-          <LogOut className="h-4 w-4" strokeWidth={1.9} />
-          Log out
-        </button>
-      </div>
+          <section aria-label="Updates" className="surface-card space-y-3 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Updates</h2>
+                <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
+              </div>
+              <button type="button" disabled={checking} onClick={checkUpdates}
+                className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
+                {checking ? "Checking…" : "Check for updates"}
+              </button>
+            </div>
+            <div role="status" className="space-y-2 text-sm">
+              {webChanged === true && (
+                <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
+                  onClick={() => { if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) window.location.reload(); }}>
+                  Reload updated app
+                </button>
+              )}
+              {webChanged === false && <p>Web app is current</p>}
+              {webChanged === null && <p>Web check unavailable</p>}
+              {owner && release === null && <p>Release check unavailable</p>}
+              {owner && release && (release.order > 0 ? (
+                <a className="block underline" href={releases + "/tag/" + release.tag} target="_blank" rel="noreferrer">
+                  Server {release.tag} available · Release notes
+                </a>
+              ) : <p>{release.order === 0 ? "Server is current" : "Server is ahead of the latest release"}</p>)}
+            </div>
+            <p className="text-xs text-[var(--ink-muted)]">
+              {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
+            </p>
+          </section>
+
+          <UserManagement />
+
+          <div className="surface-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="flex w-full items-center gap-2.5 px-5 py-4 text-left text-[14px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)]"
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.9} />
+              Log out
+            </button>
+          </div>
+        </motion.div>
+      )}
 
       {toast && (
         <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-semibold text-[var(--bg-canvas)] shadow-[var(--shadow-popover)] md:bottom-6">
