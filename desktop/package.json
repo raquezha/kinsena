@@ -5,10 +5,11 @@
   "description": "Kinsena desktop client preview",
   "main": "main.cjs",
   "scripts": {
-    "test": "node --test *.test.cjs",
+    "test": "node --test *.test.cjs updates/*.test.mjs",
     "start": "electron .",
     "package": "node package.mjs",
-    "smoke": "node --test smoke.mjs"
+    "smoke": "node --test smoke.mjs",
+    "test:updates": "node updates/exercise.mjs"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

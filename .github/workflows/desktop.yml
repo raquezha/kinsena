@@ -48,3 +48,5 @@ jobs:
           codesign --force --deep --sign - "$bundle"
           codesign --verify --deep --strict "$bundle"
       - run: npm run smoke
+      - name: Exercise signed updates and rollback with disposable keys
+        run: npm run test:updates

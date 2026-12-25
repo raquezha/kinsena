@@ -11,7 +11,8 @@ import { test } from 'node:test';
 import pkg from './package.json' with { type: 'json' };
 
 const mac = process.platform === 'darwin';
-const executable = resolve('dist', 'Kinsena-' + process.platform + '-' + process.arch,
+const folder = process.env.KINSENA_SMOKE_DIR || join('dist', 'Kinsena-' + process.platform + '-' + process.arch);
+const executable = resolve(folder,
   mac ? 'Kinsena.app/Contents/MacOS/Kinsena' : 'Kinsena');
 
 async function until(description, check) {
@@ -80,7 +81,7 @@ test('packaged launcher, isolated server window and clean reconnect', { timeout:
   }
   const launcher = await until('launcher', async () =>
     (await pages()).find(page => page.url.startsWith('file:') && page.title === 'Kinsena'));
-  assert.equal(await evaluate(launcher, 'window.desktop.version()'), pkg.version);
+  assert.equal(await evaluate(launcher, 'window.desktop.version()'), process.env.KINSENA_SMOKE_VERSION || pkg.version);
   for (let attempt = 0; attempt < 2; attempt++) {
     await until('connection form ready', () =>
       evaluate(launcher, "!document.querySelector('form button').disabled"));
