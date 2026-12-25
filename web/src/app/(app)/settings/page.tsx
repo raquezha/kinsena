@@ -232,7 +232,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-[680px] space-y-6 pb-6">
       <div className="space-y-4">
         <div>
-          <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
+          <h1 className="page-title">
             Settings
           </h1>
         </div>

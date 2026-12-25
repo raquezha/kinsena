@@ -154,6 +154,19 @@
 }
 
 @layer components {
+  .page-title {
+    @apply text-[32px] font-bold tracking-tight text-[var(--ink)];
+  }
+
+  .entry-name {
+    @apply text-[15px] leading-snug font-semibold;
+  }
+
+  .entry-amount {
+    @apply text-[15px] font-bold tracking-tight;
+    font-variant-numeric: tabular-nums;
+  }
+
   .surface-card {
     background: var(--bg-surface);
     border-radius: var(--radius-card);

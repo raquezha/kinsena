@@ -424,7 +424,7 @@ export default function HistoryPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[32px] font-bold tracking-tight text-[var(--ink)]">
+          <h1 className="page-title">
             History
           </h1>
           <p className="mt-1 text-[14px] text-[var(--ink-muted)]">

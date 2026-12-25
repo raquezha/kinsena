@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, Reorder, motion, useDragControls } from "motion/react";
-import { dashboardClass, dashboardSkeleton, summaryClass } from "@/lib/dashboard";
+import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
 import { useSpendingPreference } from "@/lib/spending-pref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -514,14 +514,6 @@ export default function ActivePage() {
   }
 
   const masked = (value: number) => (hideMoney ? "••••••" : formatMoney(value, currency));
-  const splitMoney = (value: number) => {
-    if (hideMoney) return { symbol: "", whole: "••••••", cents: "" };
-    const full = formatMoney(value, currency);
-    const match = full.match(/^([^\d-]+)?(-?[\d,]+)(\.\d+)?$/);
-    if (!match) return { symbol: "", whole: full, cents: "" };
-    return { symbol: match[1] ?? "", whole: match[2] ?? full, cents: match[3] ?? "" };
-  };
-  const freeParts = splitMoney(Math.abs(freeAfterPlanned));
 
   if (loading) return dashboardSkeleton;
 
@@ -646,7 +638,7 @@ export default function ActivePage() {
             <div className="relative">
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className={summaryLabelClass}>
                     {freeAfterPlanned >= 0 ? "Left after bills" : "Short of bills"}
                   </span>
                   <button
@@ -662,19 +654,7 @@ export default function ActivePage() {
                     )}
                   </button>
                 </div>
-                <p className="font-display tabular mt-1 flex items-baseline leading-none font-bold tracking-[-0.035em] text-[var(--ink)]">
-                  {freeParts.symbol && (
-                    <span className="mr-0.5 text-[22px] font-semibold text-[var(--ink-muted)] sm:text-[26px]">
-                      {freeParts.symbol}
-                    </span>
-                  )}
-                  <span className="text-[38px] sm:text-[44px]">{freeParts.whole}</span>
-                  {freeParts.cents && (
-                    <span className="text-[19px] font-semibold text-[var(--ink-muted)] sm:text-[22px]">
-                      {freeParts.cents}
-                    </span>
-                  )}
-                </p>
+                {summaryAmount(masked(Math.abs(freeAfterPlanned)))}
                 <p className="tabular mt-1.5 text-[12px] text-[var(--ink-muted)]">
                   {masked(moneyIn)} in · {masked(routed + remainingToRoute)} bills
                 </p>
@@ -1623,7 +1603,7 @@ function DraggableItemRow({
           <CategoryIcon name={item.name} iconKey={item.icon} className="h-10 w-10 rounded-[13px]" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold leading-snug text-[var(--ink)]">
+          <p className="truncate entry-name text-[var(--ink)]">
             {item.name}
           </p>
           {attention && (
@@ -1635,7 +1615,7 @@ function DraggableItemRow({
             {itemDetails(item, destName, !attention)}
           </p>
         </div>
-        <span className="tabular shrink-0 text-[15px] font-bold tracking-tight text-[var(--ink)] lg:w-[96px] lg:text-right">
+        <span className="entry-amount shrink-0 text-[var(--ink)] lg:w-[96px] lg:text-right">
           {amountLabel}
         </span>
       </button>
@@ -1683,7 +1663,7 @@ function ItemRow({
         <div className="min-w-0 flex-1">
           <p
             className={cn(
-              "truncate text-[15px] font-semibold leading-snug text-[var(--ink)]",
+              "truncate entry-name text-[var(--ink)]",
               item.isDone && "text-[var(--ink-muted)] line-through",
             )}
           >
@@ -1695,7 +1675,7 @@ function ItemRow({
         </div>
         <span
           className={cn(
-            "tabular shrink-0 text-[15px] font-bold tracking-tight lg:w-[96px] lg:text-right",
+            "entry-amount shrink-0 lg:w-[96px] lg:text-right",
             item.isDone ? "text-[var(--positive)]" : "text-[var(--ink)]",
           )}
         >
