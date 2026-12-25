@@ -131,6 +131,10 @@ pub struct Destination {
     pub id: i64,
     pub name: String,
     pub kind: String,
+    #[serde(default)]
+    pub opening_balance: i64,
+    #[serde(default)]
+    pub current_balance: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -635,6 +639,39 @@ pub fn delete_item(origin: &str, token: &str, item_id: i64) -> Result<(), String
         .header("Authorization", &format!("Bearer {token}"))
         .call()
         .map_err(|e| format!("Could not delete item: {e}"))?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TransferBody<'a> {
+    #[serde(rename = "type")]
+    tx_type: &'static str,
+    amount: i64,
+    destination_id: i64,
+    to_destination_id: i64,
+    occurred_on: &'a str,
+}
+
+pub fn create_transfer(
+    origin: &str,
+    token: &str,
+    from_id: i64,
+    to_id: i64,
+    amount_cents: i64,
+    occurred_on: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/transactions"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&TransferBody {
+            tx_type: "TRANSFER",
+            amount: amount_cents,
+            destination_id: from_id,
+            to_destination_id: to_id,
+            occurred_on,
+        })
+        .map_err(|e| format!("Could not record transfer: {e}"))?;
     Ok(())
 }
 

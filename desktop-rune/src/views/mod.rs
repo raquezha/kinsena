@@ -27,7 +27,7 @@ pub(crate) fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
     let pill_h = size * 0.27;
     let pill_r = size * 0.06;
     let main_font = rune::tok::TextStyle::new(size * 0.44, 800.0).family(theme::DISPLAY);
-    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0).family(theme::SERIF_BADGE);
+    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0).family(theme::DISPLAY);
 
     col()
         .size(size, size)

@@ -17,6 +17,12 @@ pub const CHECK_SQUARE: Icon = Icon {
     body: stroke(r#"<path d="M9 11l3 3L22 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
+pub const GRIP_VERTICAL: Icon = Icon {
+    name: "grip-vertical",
+    view: 24.0,
+    body: stroke(r#"<circle cx="9" cy="12" r="1.25" fill="currentColor"/><circle cx="9" cy="5" r="1.25" fill="currentColor"/><circle cx="9" cy="19" r="1.25" fill="currentColor"/><circle cx="15" cy="12" r="1.25" fill="currentColor"/><circle cx="15" cy="5" r="1.25" fill="currentColor"/><circle cx="15" cy="19" r="1.25" fill="currentColor"/>"#),
+};
+
 pub const WALLET: Icon = Icon {
     name: "wallet",
     view: 24.0,

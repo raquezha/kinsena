@@ -422,6 +422,13 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                     .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
                                     .child(text(if d.kind == "ACCOUNT" { "Account" } else { "Biller" }).font(theme::ENTRY_META).color(t.ink_muted)),
                             )
+                            .child(if d.kind == "ACCOUNT" {
+                                text(crate::format_money(d.current_balance, &s.currency))
+                                    .font(theme::ENTRY_AMOUNT)
+                                    .color(t.ink)
+                            } else {
+                                text("").font(theme::ENTRY_META).color(t.ink_muted)
+                            })
                             .child(pill_action(format!("edit-dest-{id}"), "Rename", false, t, move |s| {
                                 s.editing_dest_id = Some(id);
                                 s.edit_dest_name = TextEdit::new(&cur_name);
@@ -484,8 +491,80 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         .child(filter_btn("dest-filter-all", format!("All ({})", s.destinations.len()), "ALL"))
                         .child(filter_btn("dest-filter-acc", format!("Accounts ({acc_count})"), "ACCOUNT"))
                         .child(filter_btn("dest-filter-bil", format!("Billers ({bil_count})"), "BILLER")),
+                );
+            let accounts: Vec<&DestinationRow> = s
+                .destinations
+                .iter()
+                .filter(|d| d.kind == "ACCOUNT")
+                .collect();
+            let card = if accounts.len() >= 2 {
+                let from_name = accounts[s.transfer_from_idx % accounts.len()].name.clone();
+                let to_name = accounts[s.transfer_to_idx % accounts.len()].name.clone();
+                let acc_len = accounts.len();
+                card.child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .px(12.0)
+                        .py(10.0)
+                        .radius(14.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .items_center()
+                        .child(
+                            row()
+                                .key("transfer-from-btn")
+                                .h(34.0)
+                                .px(12.0)
+                                .items_center()
+                                .radius(17.0)
+                                .fill(t.surface)
+                                .border(1.0, t.line)
+                                .focusable(true)
+                                .on_press(move |s: &mut State| {
+                                    s.transfer_from_idx = (s.transfer_from_idx + 1) % acc_len;
+                                })
+                                .child(text(from_name).font(theme::CHIP_LABEL).color(t.ink)),
+                        )
+                        .child(text("to").font(theme::ENTRY_META).color(t.ink_muted))
+                        .child(
+                            row()
+                                .key("transfer-to-btn")
+                                .h(34.0)
+                                .px(12.0)
+                                .items_center()
+                                .radius(17.0)
+                                .fill(t.surface)
+                                .border(1.0, t.line)
+                                .focusable(true)
+                                .on_press(move |s: &mut State| {
+                                    s.transfer_to_idx = (s.transfer_to_idx + 1) % acc_len;
+                                })
+                                .child(text(to_name).font(theme::CHIP_LABEL).color(t.ink)),
+                        )
+                        .child(
+                            text_input(&s.transfer_amount_input, theme::INPUT_TEXT)
+                                .key("transfer-amount-input")
+                                .label("Transfer amount")
+                                .placeholder("0.00", t.ink_muted)
+                                .color(t.ink)
+                                .grow(1.0)
+                                .h(34.0)
+                                .px(10.0)
+                                .py(6.0)
+                                .radius(10.0)
+                                .fill(t.surface)
+                                .border(1.0, t.line)
+                                .focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.transfer_amount_input)
+                                .on_submit(|s: &mut State, _: &mut Tx| s.record_transfer()),
+                        )
+                        .child(pill_action("transfer-submit-btn", "Transfer", true, t, |s| s.record_transfer())),
                 )
-                .child(list);
+            } else {
+                card
+            };
+            let card = card.child(list);
 
             if let Some(err) = &s.error {
                 page = page.child(error_banner(err.clone(), t));

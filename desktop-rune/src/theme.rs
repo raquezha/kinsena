@@ -101,17 +101,17 @@ pub fn transparent() -> Color {
 }
 
 // Typography scale matching DESIGN.md, web/src/lib/dashboard.tsx, and globals.css.
-// Headings and display numbers use Bricolage Grotesque; logo badge "30" uses Fraunces;
-// UI copy and labels use Inter; money and percentage values enable tabular numerals ('tnum' 1).
-pub const DISPLAY: rune::tok::Family = rune::tok::Family::Named("Bricolage Grotesque");
-pub const SERIF_BADGE: rune::tok::Family = rune::tok::Family::Named("Fraunces");
-pub const UI_SANS: rune::tok::Family = rune::tok::Family::Named("Inter");
+// Single-family Google Sans Flex variable font everywhere; money and percentage values
+// enable tabular numerals ('tnum' 1).
+pub const FONT: rune::tok::Family = rune::tok::Family::Named("Google Sans Flex");
+pub const DISPLAY: rune::tok::Family = FONT;
+pub const UI_SANS: rune::tok::Family = FONT;
 
-pub const PAGE_TITLE: TextStyle = TextStyle::new(32.0, 700.0).family(DISPLAY).tracking(-0.8);
-pub const BRAND_WORDMARK: TextStyle = TextStyle::new(17.0, 700.0).family(DISPLAY).tracking(-0.3);
+pub const PAGE_TITLE: TextStyle = TextStyle::new(32.0, 700.0).family(DISPLAY).tracking(-0.5);
+pub const BRAND_WORDMARK: TextStyle = TextStyle::new(17.0, 700.0).family(DISPLAY).tracking(-0.2);
 pub const SUMMARY_LABEL: TextStyle = TextStyle::new(11.0, 600.0).family(UI_SANS).tracking(0.66);
 pub const SUMMARY_SYMBOL: TextStyle = TextStyle::new(26.0, 600.0).family(DISPLAY).features("'tnum' 1");
-pub const SUMMARY_WHOLE: TextStyle = TextStyle::new(44.0, 700.0).family(DISPLAY).tracking(-1.54).features("'tnum' 1");
+pub const SUMMARY_WHOLE: TextStyle = TextStyle::new(44.0, 700.0).family(DISPLAY).tracking(-1.1).features("'tnum' 1");
 pub const SUMMARY_CENTS: TextStyle = TextStyle::new(22.0, 600.0).family(DISPLAY).features("'tnum' 1");
 pub const NAV_LABEL: TextStyle = TextStyle::new(14.0, 500.0).family(UI_SANS);
 pub const NAV_LABEL_ACTIVE: TextStyle = TextStyle::new(14.0, 600.0).family(UI_SANS);

@@ -31,7 +31,7 @@ cd backend && KINSENA_PASSWORD_FILE=/path/to/passphrase STATIC_DIR=../build carg
 
 - Built in Rust with Rune using an immediate mode Elm / MVU architecture (`(&State, &KinsenaTheme) -> El`).
 - Shares `backend/assets/brands.json` directly and generates `desktop-rune/src/palettes.rs` from `web/src/lib/palettes.ts` via `scripts/gen-rune-palettes.mjs`.
-- Bundles `BricolageGrotesque.ttf`, `Fraunces.ttf`, `Inter.ttf`, and `toby-rest.rgba` (`96x104`).
+- Bundles `GoogleSansFlex.ttf` and `toby-rest.rgba` (`96x104`).
 - Enforces HTTPS for remote servers (HTTP allowed on loopback only) and keeps session tokens in memory only.
 - Verified with `cargo test --locked`, `--snap` screenshots, and `--tree` layout bounds assertions.
 

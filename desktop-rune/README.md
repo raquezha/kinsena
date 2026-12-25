@@ -23,7 +23,7 @@ Rune uses an immediate mode Elm / MVU architecture in Rust:
 ## Bundled assets & single source of truth
 
 - **Color palettes**: `scripts/gen-rune-palettes.mjs` generates all 42 light and dark palettes from `web/src/lib/palettes.ts` into `src/palettes.rs`.
-- **Fonts**: `assets/fonts/BricolageGrotesque.ttf` (headings and display numbers), `assets/fonts/Fraunces.ttf` (`30` logo badge), and `assets/fonts/Inter.ttf` (UI copy and labels), loaded via `AppSpec::fonts` and explicit `Family::Named(...)` styles with tabular numerals (`'tnum' 1`).
+- **Fonts**: `assets/fonts/GoogleSansFlex.ttf` (single-family variable font for headings, display numbers, the `15 / 30` logo badge, UI copy, and labels), loaded via `AppSpec::fonts` and explicit `Family::Named("Google Sans Flex")` styles with tabular numerals (`'tnum' 1`).
 - **Brand & category icons**: `src/icons.rs` embeds `backend/assets/brands.json` directly so SVG marks (such as Steam), monograms (`BDO`, `MRLC`, `DCTV`), and category icons stay aligned with the server.
 - **Toby companion**: `assets/toby-rest.rgba` (`96x104`, `39K` raw RGBA) extracted from `web/public/toby-sheet.webp` and uploaded once via `rune::Pixels::from_rgba`.
 

@@ -470,3 +470,87 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
     .unwrap_err();
     assert_eq!(retry_deleted.status, StatusCode::CONFLICT);
 }
+
+#[test]
+fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
+    use kinsena_server::domain::DestinationKind;
+    use kinsena_server::services::{
+        create_destination, list_destinations,
+        transactions::{create_transaction, delete_transaction, TransactionInput},
+        update_destination,
+    };
+    use kinsena_server::services::models::{CreateDestinationInput, UpdateDestinationInput};
+
+    let dir = tempfile::TempDir::new().unwrap();
+    let db = db::Db::open(&dir.path().join("v3.db")).unwrap();
+
+    let bpi = create_destination(
+        &db,
+        CreateDestinationInput {
+            name: "BPI".into(),
+            kind: DestinationKind::Account,
+            opening_balance: Some(1_000_000), // 10,000.00
+        },
+    )
+    .unwrap();
+    let gcash = create_destination(
+        &db,
+        CreateDestinationInput {
+            name: "GCash".into(),
+            kind: DestinationKind::Account,
+            opening_balance: Some(200_000), // 2,000.00
+        },
+    )
+    .unwrap();
+
+    assert_eq!(bpi.current_balance, 1_000_000);
+    assert_eq!(gcash.current_balance, 200_000);
+
+    let base = |tx_type: &str, amount: i64, dest: Option<i64>, to: Option<i64>| TransactionInput {
+        tx_type: tx_type.into(),
+        amount,
+        currency: Some("PHP".into()),
+        destination_id: dest,
+        to_destination_id: to,
+        budget_id: None,
+        route_item_id: None,
+        category: "".into(),
+        merchant: "".into(),
+        note: "".into(),
+        source: Some("MANUAL".into()),
+        client_tx_id: None,
+        occurred_on: "2026-07-20".into(),
+    };
+
+    // +5,000 income to BPI, -1,000 expense from BPI, +300 refund to BPI -> 14,300
+    create_transaction(&db, &base("INCOME", 500_000, Some(bpi.id), None)).unwrap();
+    create_transaction(&db, &base("EXPENSE", 100_000, Some(bpi.id), None)).unwrap();
+    create_transaction(&db, &base("REFUND", 30_000, Some(bpi.id), None)).unwrap();
+    // Transfer 2,000 BPI -> GCash => BPI 12,300, GCash 4,000
+    let tr = create_transaction(&db, &base("TRANSFER", 200_000, Some(bpi.id), Some(gcash.id))).unwrap();
+
+    let list = list_destinations(&db).unwrap();
+    let bpi_now = list.iter().find(|d| d.id == bpi.id).unwrap();
+    let gcash_now = list.iter().find(|d| d.id == gcash.id).unwrap();
+    assert_eq!(bpi_now.current_balance, 1_230_000);
+    assert_eq!(gcash_now.current_balance, 400_000);
+
+    // Soft-deleting the transfer immediately restores both balances.
+    delete_transaction(&db, tr.id).unwrap();
+    let list = list_destinations(&db).unwrap();
+    assert_eq!(list.iter().find(|d| d.id == bpi.id).unwrap().current_balance, 1_430_000);
+    assert_eq!(list.iter().find(|d| d.id == gcash.id).unwrap().current_balance, 200_000);
+
+    // Updating opening balance recomputes current balance cleanly.
+    let updated = update_destination(
+        &db,
+        bpi.id,
+        UpdateDestinationInput {
+            name: None,
+            kind: None,
+            opening_balance: Some(1_500_000),
+        },
+    )
+    .unwrap();
+    assert_eq!(updated.current_balance, 1_930_000);
+}

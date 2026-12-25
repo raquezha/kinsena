@@ -27,7 +27,7 @@ If you come from Android, Jetpack Compose, or KMP:
 ## Shared tokens and bundled assets
 
 - **Palettes**: run `node scripts/gen-rune-palettes.mjs` to regenerate all 42 light and dark palettes from `web/src/lib/palettes.ts` into `desktop-rune/src/palettes.rs`.
-- **Fonts**: `BricolageGrotesque.ttf`, `Fraunces.ttf`, and `Inter.ttf` are bundled in `desktop-rune/assets/fonts/` and assigned explicitly in `desktop-rune/src/theme.rs` with CSS tracking and tabular numerals (`'tnum' 1`).
+- **Fonts**: `GoogleSansFlex.ttf` is bundled in `desktop-rune/assets/fonts/` and assigned explicitly in `desktop-rune/src/theme.rs` with tuned tracking and tabular numerals (`'tnum' 1`).
 - **Icons**: `desktop-rune/src/icons.rs` embeds `backend/assets/brands.json` directly for brand SVGs, monograms, and category icons.
 - **Toby companion**: `desktop-rune/assets/toby-rest.rgba` (`96x104`) renders the resting cat in the sidebar with click quips and a Settings toggle.
 

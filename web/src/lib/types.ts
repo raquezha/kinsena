@@ -26,6 +26,8 @@ export interface Destination {
   id: number;
   name: string;
   kind: DestinationKind;
+  openingBalance?: number;
+  currentBalance?: number;
   isArchived: boolean;
   createdAt: number;
 }

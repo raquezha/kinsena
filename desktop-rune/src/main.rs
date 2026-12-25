@@ -13,9 +13,7 @@ use std::thread;
 use theme::KinsenaTheme;
 
 const BUNDLED_FONTS: &[&[u8]] = &[
-    include_bytes!("../assets/fonts/BricolageGrotesque.ttf"),
-    include_bytes!("../assets/fonts/Fraunces.ttf"),
-    include_bytes!("../assets/fonts/Inter.ttf"),
+    include_bytes!("../assets/fonts/GoogleSansFlex.ttf"),
 ];
 
 const TOBY_REST_RGBA: &[u8] = include_bytes!("../assets/toby-rest.rgba");
@@ -48,6 +46,9 @@ struct DestinationRow {
     id: i64,
     name: String,
     kind: &'static str, // "ACCOUNT" or "BILLER"
+    #[allow(dead_code)]
+    opening_balance: i64,
+    current_balance: i64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -230,6 +231,9 @@ struct State {
     dest_new_kind: &'static str,
     editing_dest_id: Option<i64>,
     edit_dest_name: TextEdit,
+    transfer_from_idx: usize,
+    transfer_to_idx: usize,
+    transfer_amount_input: TextEdit,
     update_status: String,
     last_sync_at: f64,
 
@@ -349,16 +353,20 @@ impl Default for State {
             first_payday_day: 15,
             second_payday_day: 30,
             destinations: vec![
-                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT" },
-                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER" },
-                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER" },
-                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER" },
+                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: 8_500_000 },
+                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: 1_500_000 },
+                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
+                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
+                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
             ],
             dest_filter: "ALL",
             dest_name_input: TextEdit::new(""),
             dest_new_kind: "ACCOUNT",
             editing_dest_id: None,
             edit_dest_name: TextEdit::new(""),
+            transfer_from_idx: 0,
+            transfer_to_idx: 1,
+            transfer_amount_input: TextEdit::new(""),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
             last_sync_at: 0.0,
 
@@ -445,6 +453,8 @@ impl State {
                 id: d.id,
                 name: d.name,
                 kind: if d.kind == "BILLER" { "BILLER" } else { "ACCOUNT" },
+                opening_balance: d.opening_balance,
+                current_balance: d.current_balance,
             })
             .collect();
 
@@ -1026,10 +1036,55 @@ impl State {
         self.error = None;
         if self.mode == Mode::Demo {
             let id = self.alloc_id();
-            self.destinations.push(DestinationRow { id, name, kind });
+            self.destinations.push(DestinationRow {
+                id,
+                name,
+                kind,
+                opening_balance: 0,
+                current_balance: 0,
+            });
             return;
         }
         self.spawn_live(move |origin, token| api::create_destination(origin, token, &name, kind));
+    }
+
+    fn record_transfer(&mut self) {
+        let accounts: Vec<i64> = self
+            .destinations
+            .iter()
+            .filter(|d| d.kind == "ACCOUNT")
+            .map(|d| d.id)
+            .collect();
+        if accounts.len() < 2 {
+            self.error = Some("Add at least two accounts to transfer.".into());
+            return;
+        }
+        let from_id = accounts[self.transfer_from_idx % accounts.len()];
+        let to_id = accounts[self.transfer_to_idx % accounts.len()];
+        if from_id == to_id {
+            self.error = Some("Pick two different accounts.".into());
+            return;
+        }
+        let Some(cents) = api::parse_cents(&self.transfer_amount_input.text) else {
+            self.error = Some("Enter a valid positive transfer amount.".into());
+            return;
+        };
+        self.transfer_amount_input = TextEdit::new("");
+        self.error = None;
+        if self.mode == Mode::Demo {
+            for d in &mut self.destinations {
+                if d.id == from_id {
+                    d.current_balance -= cents;
+                } else if d.id == to_id {
+                    d.current_balance += cents;
+                }
+            }
+            return;
+        }
+        let date = api::today_iso();
+        self.spawn_live(move |origin, token| {
+            api::create_transfer(origin, token, from_id, to_id, cents, &date)
+        });
     }
 
     fn delete_destination(&mut self, id: i64) {

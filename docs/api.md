@@ -45,7 +45,7 @@ web/
   scripts/            build-export.mjs static export helper
 desktop-rune/
   src/                Native Rust Rune desktop app (MVU state, live HTTPS api.rs, icons.rs, theme.rs, generated palettes.rs)
-  assets/             Bundled Bricolage Grotesque, Fraunces, Inter fonts and resting Toby RGBA sprite
+  assets/             Bundled Google Sans Flex variable font and resting Toby RGBA sprite
   updates/            Zero-dependency Ed25519 sign/verify CLI for desktop releases
 docs/                 Zensical documentation site, screenshots, and API reference
 deploy/               Compose file, systemd units, backup script, SSH deploy script

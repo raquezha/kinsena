@@ -2,6 +2,10 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --font-sans: var(--font-google-sans-flex), "Google Sans Flex", system-ui, sans-serif;
+}
+
 :root {
   --bg-canvas: #f7f8f3;
   --bg-surface: #ffffff;
@@ -111,15 +115,15 @@
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: var(--font-google-sans-flex), "Google Sans Flex", system-ui, sans-serif;
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
+    font-family: var(--font-google-sans-flex), "Google Sans Flex", system-ui, sans-serif;
     text-wrap: balance;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
   }
 
   button,
@@ -146,7 +150,7 @@
 }
 
 .font-display {
-  font-family: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-google-sans-flex), "Google Sans Flex", system-ui, sans-serif;
 }
 
 .tabular {

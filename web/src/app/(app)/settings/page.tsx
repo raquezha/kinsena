@@ -22,7 +22,8 @@ import { PaletteIcon } from "@/components/palette-icon";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { usePalette } from "@/components/palette-provider";
 import { Select } from "@/components/ui-select";
-import { api, formatShortDate } from "@/lib/api";
+import { api, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { cents } from "@/lib/spending";
 import { PALETTES } from "@/lib/palettes";
 import { useSpendingPreference } from "@/lib/spending-pref";
 import { setTobyPref, useTobyEnabled } from "@/lib/toby-pref";
@@ -82,6 +83,11 @@ export default function SettingsPage() {
   const [editingDestId, setEditingDestId] = useState<number | null>(null);
   const [editDestName, setEditDestName] = useState("");
   const [editDestKind, setEditDestKind] = useState<"ACCOUNT" | "BILLER">("ACCOUNT");
+  const [editDestOpening, setEditDestOpening] = useState("");
+  const [transferFrom, setTransferFrom] = useState("");
+  const [transferTo, setTransferTo] = useState("");
+  const [transferAmount, setTransferAmount] = useState("");
+  const [transferBusy, setTransferBusy] = useState(false);
 
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
@@ -151,13 +157,55 @@ export default function SettingsPage() {
 
   async function saveDestination(id: number) {
     if (!editDestName.trim()) return;
+    const opening =
+      editDestKind === "ACCOUNT" && editDestOpening.trim() !== ""
+        ? cents(editDestOpening)
+        : undefined;
+    if (editDestKind === "ACCOUNT" && editDestOpening.trim() !== "" && opening === null) {
+      notify("Enter a valid opening balance");
+      return;
+    }
     await api.patch(`/api/v1/destinations/${id}`, {
       name: editDestName.trim(),
       kind: editDestKind,
+      ...(opening !== undefined ? { openingBalance: opening } : {}),
     });
     setEditingDestId(null);
     await loadAll();
     notify("Updated destination");
+  }
+
+  async function recordTransfer(e: FormEvent) {
+    e.preventDefault();
+    if (transferBusy) return;
+    const amt = cents(transferAmount);
+    if (!transferFrom || !transferTo || transferFrom === transferTo) {
+      notify("Pick two different accounts");
+      return;
+    }
+    if (!amt) {
+      notify("Enter a valid transfer amount");
+      return;
+    }
+    setTransferBusy(true);
+    try {
+      const today = new Date();
+      const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      await api.post("/api/v1/transactions", {
+        type: "TRANSFER",
+        amount: amt,
+        destinationId: Number(transferFrom),
+        toDestinationId: Number(transferTo),
+        occurredOn: iso,
+      });
+      setTransferAmount("");
+      await loadAll();
+      notify("Transfer recorded");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not record transfer");
+    } finally {
+      setTransferBusy(false);
+    }
   }
 
   async function savePayRule(nextRule: PayRule) {
@@ -713,6 +761,61 @@ export default function SettingsPage() {
                 ))}
               </div>
 
+              {accountCount >= 2 && (
+                <form
+                  onSubmit={(e) => void recordTransfer(e)}
+                  className="flex flex-wrap items-center gap-2 rounded-[14px] bg-[var(--bg-canvas)] p-3"
+                >
+                  <Select
+                    value={transferFrom}
+                    onChange={(e) => setTransferFrom(e.target.value)}
+                    aria-label="From account"
+                    wrapperClassName="min-w-[120px] flex-1"
+                    className="h-9 text-[12px] font-medium"
+                  >
+                    <option value="">From account</option>
+                    {destinations
+                      .filter((d) => d.kind === "ACCOUNT")
+                      .map((d) => (
+                        <option key={d.id} value={d.id.toString()}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </Select>
+                  <Select
+                    value={transferTo}
+                    onChange={(e) => setTransferTo(e.target.value)}
+                    aria-label="To account"
+                    wrapperClassName="min-w-[120px] flex-1"
+                    className="h-9 text-[12px] font-medium"
+                  >
+                    <option value="">To account</option>
+                    {destinations
+                      .filter((d) => d.kind === "ACCOUNT")
+                      .map((d) => (
+                        <option key={d.id} value={d.id.toString()}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </Select>
+                  <input
+                    inputMode="decimal"
+                    value={transferAmount}
+                    onChange={(e) => setTransferAmount(e.target.value)}
+                    placeholder="Amount"
+                    aria-label="Transfer amount"
+                    className="tabular h-9 w-28 rounded-[10px] bg-[var(--bg-surface)] px-3 text-[12px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={transferBusy}
+                    className="h-9 rounded-full bg-[var(--ink)] px-4 text-[12px] font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+                  >
+                    {transferBusy ? "Saving..." : "Transfer"}
+                  </button>
+                </form>
+              )}
+
               <div className="divide-y divide-[var(--line)]">
                 {filteredDestinations.map((d) =>
                   editingDestId === d.id ? (
@@ -739,6 +842,16 @@ export default function SettingsPage() {
                           <option value="ACCOUNT">Account</option>
                           <option value="BILLER">Biller</option>
                         </Select>
+                        {editDestKind === "ACCOUNT" && (
+                          <input
+                            inputMode="decimal"
+                            value={editDestOpening}
+                            onChange={(e) => setEditDestOpening(e.target.value)}
+                            placeholder="Opening balance"
+                            aria-label="Opening balance"
+                            className="tabular h-10 w-28 rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                          />
+                        )}
                         <button
                           type="button"
                           aria-label="Save destination"
@@ -758,13 +871,18 @@ export default function SettingsPage() {
                       </div>
                     </div>
                   ) : (
-                    <div key={d.id} className="flex items-center justify-between py-3.5">
-                      <div>
-                        <p className="text-[13px] font-semibold text-[var(--ink)]">{d.name}</p>
+                    <div key={d.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-[var(--ink)]">{d.name}</p>
                         <p className="text-[11px] text-[var(--ink-muted)]">
                           {d.kind === "ACCOUNT" ? "Account" : "Biller"}
                         </p>
                       </div>
+                      {d.kind === "ACCOUNT" && (
+                        <p className="tabular shrink-0 text-[13px] font-semibold text-[var(--ink)]">
+                          {formatMoney(d.currentBalance ?? 0, settings?.currency ?? "PHP")}
+                        </p>
+                      )}
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
@@ -773,6 +891,7 @@ export default function SettingsPage() {
                             setEditingDestId(d.id);
                             setEditDestName(d.name);
                             setEditDestKind(d.kind);
+                            setEditDestOpening(formatCentsInput(d.openingBalance ?? 0));
                           }}
                           className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
                         >

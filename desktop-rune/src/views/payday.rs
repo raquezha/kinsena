@@ -102,6 +102,25 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     if free >= 0 { short_str(free) } else { format!("-{}", short_str(free.abs())) },
                 )),
         );
+    let hero = if s.spending_enabled && free > 0 {
+        hero.child(
+            row()
+                .key("hero-set-budget")
+                .w_full()
+                .h(40.0)
+                .gap(6.0)
+                .center()
+                .radius(999.0)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .focusable(true)
+                .on_press(|s: &mut State| s.tab = crate::Tab::Spending)
+                .child(text("Set budget").font(theme::BUTTON_LABEL).color(t.ink))
+                .child(icons::render(&icons::ARROW_RIGHT, 14.0, t.ink)),
+        )
+    } else {
+        hero
+    };
 
     let mut page = col()
         .grow(1.0)
@@ -313,11 +332,12 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             row()
                 .key(format!("bill-row-{id}"))
                 .w_full()
-                .px(18.0)
-                .py(8.0)
+                .px(16.0)
+                .py(11.0)
                 .items_center()
                 .gap(12.0)
                 .fill(if selected { t.subtle } else { theme::transparent() })
+                .child(icons::render(&icons::GRIP_VERTICAL, 14.0, t.ink_muted))
                 .child(
                     row()
                         .key(format!("bill-edit-{id}"))
@@ -342,6 +362,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
 
     let list_header = row()
         .w_full()
+        .pt(8.0)
         .items_center()
         .gap(10.0)
         .child(text(format!("To allocate {open_count}")).font(theme::FORM_LABEL).color(t.ink_muted))
@@ -370,7 +391,18 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 ),
         );
 
-    let content = page.child(list_header).child(list);
+    let col_header = row()
+        .w_full()
+        .px(44.0)
+        .pt(2.0)
+        .pb(2.0)
+        .items_center()
+        .child(text("ITEM").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+        .child(el().grow(1.0))
+        .child(text("AMOUNT").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+        .child(el().w(16.0));
+
+    let content = page.child(list_header).child(col_header).child(list);
 
     if let Some(sel_id) = s.selected_bill_id {
         if let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {

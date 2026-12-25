@@ -1,4 +1,4 @@
-/** The Kinsena mark: theme-reactive Bricolage 15 with Fraunces 30 badge. */
+/** The Kinsena mark: theme-reactive Google Sans Flex 15 with 30 badge. */
 export function BrandLogo({ size = 32 }: { size?: number }) {
   return (
     <svg
@@ -22,10 +22,10 @@ export function BrandLogo({ size = 32 }: { size?: number }) {
       <text
         x="48"
         y="146"
-        fontFamily="var(--font-bricolage), 'Bricolage Grotesque', system-ui, -apple-system, sans-serif"
+        fontFamily="var(--font-google-sans-flex), 'Google Sans Flex', system-ui, -apple-system, sans-serif"
         fontSize="146"
         fontWeight="800"
-        letterSpacing="-8"
+        letterSpacing="-6"
         fill="var(--hero-ink)"
       >
         15
@@ -35,10 +35,10 @@ export function BrandLogo({ size = 32 }: { size?: number }) {
         x="174"
         y="200"
         textAnchor="middle"
-        fontFamily="var(--font-fraunces), 'Fraunces', Georgia, serif"
+        fontFamily="var(--font-google-sans-flex), 'Google Sans Flex', system-ui, -apple-system, sans-serif"
         fontSize="46"
         fontWeight="700"
-        letterSpacing="-2"
+        letterSpacing="-1"
         fill="var(--brand-accent-ink)"
       >
         30

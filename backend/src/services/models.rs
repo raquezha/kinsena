@@ -8,6 +8,8 @@ pub struct Destination {
 	pub id: i64,
 	pub name: String,
 	pub kind: DestinationKind,
+	pub opening_balance: i64,
+	pub current_balance: i64,
 	pub is_archived: bool,
 	pub created_at: i64,
 }
@@ -243,6 +245,8 @@ pub struct CreateTemplateInput {
 pub struct CreateDestinationInput {
 	pub name: String,
 	pub kind: DestinationKind,
+	#[serde(default)]
+	pub opening_balance: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -322,6 +326,8 @@ pub struct UpdateTemplateInput {
 pub struct UpdateDestinationInput {
 	pub name: Option<String>,
 	pub kind: Option<DestinationKind>,
+	#[serde(default)]
+	pub opening_balance: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

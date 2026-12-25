@@ -6,7 +6,7 @@ Short durable UI rules for Kinsena across `web/` and all 42 light and dark palet
 
 1. **Content drives design.** Lead with the payday question: what is left after bills, what is paid, and what is still unpaid.
 2. **Hierarchy before decoration.** One dominant number or chart per section. No concentric rings, dot grids, or decorative wallpaper on main app screens.
-3. **Typography is the primary tool.** Use Bricolage for headings and display numbers, Inter for UI copy, and `tabular-nums` for every money value and percentage. Keep route rows consistent (`15px` title, `12px` subtitle, `15px` tabular amount).
+3. **Typography is the primary tool.** Use Google Sans Flex for headings, display numbers, and UI copy, and `tabular-nums` for every money value and percentage. Keep route rows consistent (`15px` title, `12px` subtitle, `15px` tabular amount).
 4. **Spacing communicates relationships.** Group related controls tightly, keep generous outer breathing room (`p-5 sm:p-6`, `gap-3`), and give every interactive control at least a `44 x 44px` hit area on mobile (`h-11 w-11` wrapper on compact rings).
 5. **Reserve emphasis for action.** Only open bills with valid dates due today or earlier get a warning. Use text as well as color. The checklist section and checkmark convey completion. Minimum and custom decisions use ordinary text.
 6. **Every border needs a reason.** Stick to two calm surface layers: solid tinted `--bg-canvas` behind `--bg-surface` cards with `1px` hairline dividers (`--line`). Avoid nested card inside card inside pill boxes.
