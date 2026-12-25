@@ -117,9 +117,9 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
     let shifted_count = slots.iter().filter(|sl| sl.shifted).count();
     let total_paydays = slots.len();
 
-    let warning = rune::Color::srgba_u8(245, 158, 11, 255);
-    let warning_soft = rune::Color::srgba_u8(245, 158, 11, 36);
-    let blue = rune::Color::srgba_u8(59, 130, 246, 255);
+    let warning = t.warning;
+    let warning_soft = t.warning_soft;
+    let blue = t.info;
 
     let stat_col = |dot: rune::Color, label: &'static str, value: String| {
         col()

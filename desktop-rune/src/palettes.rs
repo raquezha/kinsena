@@ -999,6 +999,6 @@ pub fn palette_by_id(id: &str) -> &'static PaletteDef {
     PALETTES
         .iter()
         .find(|p| p.id == id)
-        .or_else(|| PALETTES.iter().find(|p| p.id == "forest"))
+        .or_else(|| PALETTES.iter().find(|p| p.id == "dusk"))
         .unwrap_or(&PALETTES[0])
 }

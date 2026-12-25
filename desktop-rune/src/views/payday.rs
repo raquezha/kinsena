@@ -107,16 +107,15 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             row()
                 .key("hero-set-budget")
                 .w_full()
-                .h(40.0)
+                .h(42.0)
                 .gap(6.0)
                 .center()
                 .radius(999.0)
-                .fill(t.subtle)
-                .border(1.0, t.line)
+                .fill(t.chip_bg)
                 .focusable(true)
                 .on_press(|s: &mut State| s.tab = crate::Tab::Spending)
-                .child(text("Set budget").font(theme::BUTTON_LABEL).color(t.ink))
-                .child(icons::render(&icons::ARROW_RIGHT, 14.0, t.ink)),
+                .child(text("Set budget").font(theme::BUTTON_LABEL).color(t.chip_ink))
+                .child(icons::render(&icons::ARROW_RIGHT, 14.0, t.chip_ink)),
         )
     } else {
         hero
@@ -139,31 +138,31 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .py(3.0)
                         .gap(2.0)
                         .radius(999.0)
-                        .fill(t.surface)
+                        .fill(t.subtle)
                         .border(1.0, t.line)
                         .child(
                             row()
                                 .key("payday-slot-0")
-                                .px(12.0)
+                                .px(14.0)
                                 .h(28.0)
                                 .items_center()
                                 .radius(14.0)
-                                .fill(if s.payday_slot == 0 { t.accent } else { theme::transparent() })
+                                .fill(if s.payday_slot == 0 { t.surface } else { theme::transparent() })
                                 .focusable(true)
                                 .on_press(|s: &mut State| s.payday_slot = 0)
-                                .child(text(s.payday_title.replace(" Payday", "")).font(theme::CHIP_LABEL).color(if s.payday_slot == 0 { t.accent_ink } else { t.ink_secondary })),
+                                .child(text(s.payday_title.replace(" Payday", "")).font(theme::CHIP_LABEL).color(if s.payday_slot == 0 { t.ink } else { t.ink_muted })),
                         )
                         .child(
                             row()
                                 .key("payday-slot-1")
-                                .px(12.0)
+                                .px(14.0)
                                 .h(28.0)
                                 .items_center()
                                 .radius(14.0)
-                                .fill(if s.payday_slot == 1 { t.accent } else { theme::transparent() })
+                                .fill(if s.payday_slot == 1 { t.surface } else { theme::transparent() })
                                 .focusable(true)
                                 .on_press(|s: &mut State| s.payday_slot = 1)
-                                .child(text("July 30").font(theme::CHIP_LABEL).color(if s.payday_slot == 1 { t.accent_ink } else { t.ink_secondary })),
+                                .child(text("July 30").font(theme::CHIP_LABEL).color(if s.payday_slot == 1 { t.ink } else { t.ink_muted })),
                         ),
                 )
                 .child(el().grow(1.0))
@@ -172,11 +171,22 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     s.show_add_item = false;
                     s.error = None;
                 }))
-                .child(pill_action("open-add-item", "+ Item", true, t, |s| {
-                    s.show_add_item = !s.show_add_item;
-                    s.show_money_in = false;
-                    s.error = None;
-                }))
+                .child(
+                    row()
+                        .key("open-add-item")
+                        .h(34.0)
+                        .px(14.0)
+                        .items_center()
+                        .radius(17.0)
+                        .fill(t.brand_mint)
+                        .focusable(true)
+                        .on_press(|s: &mut State| {
+                            s.show_add_item = !s.show_add_item;
+                            s.show_money_in = false;
+                            s.error = None;
+                        })
+                        .child(text("+ Item").font(theme::CHIP_LABEL).color(t.brand_accent_ink)),
+                )
                 .child(
                     row()
                         .key("payday-refresh")

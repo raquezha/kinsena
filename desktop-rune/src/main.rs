@@ -249,7 +249,7 @@ impl Default for State {
         Self {
             theme_pref: ThemePref::Dark,
             dark: true,
-            palette_id: "forest".into(),
+            palette_id: "dusk".into(),
             hide_money: false,
             tab: Tab::Payday,
             mode: Mode::Demo,
