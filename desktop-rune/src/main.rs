@@ -2301,26 +2301,18 @@ fn view_login(s: &State, t: &KinsenaTheme) -> El {
         .key("signin-btn")
         .w_full()
         .h(48.0)
-        .px(8.0)
-        .items_center()
+        .center()
+        .gap(8.0)
         .radius(24.0)
         .fill(t.cta_bg)
         .focusable(true)
         .on_press(|s: &mut State| s.start_login())
         .child(
-            row()
-                .grow(1.0)
-                .px(12.0)
-                .child(text(if s.busy { "Signing in..." } else { "Sign in" }).font(theme::BUTTON_LABEL).color(t.cta_ink)),
+            text(if s.busy { "Signing in..." } else { "Sign in" })
+                .font(theme::BUTTON_LABEL)
+                .color(t.cta_ink),
         )
-        .child(
-            row()
-                .size(32.0, 32.0)
-                .center()
-                .radius(16.0)
-                .fill(t.pastel_mint)
-                .child(icons::render(&icons::ARROW_RIGHT, 16.0, t.pastel_mint_ink)),
-        );
+        .child(icons::render(&icons::ARROW_RIGHT, 16.0, t.cta_ink));
 
     card = card.child(el().h(4.0)).child(sign_in_btn).child(
         row()
