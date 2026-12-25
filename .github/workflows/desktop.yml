@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop-rune/**', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop-rune/**', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
@@ -24,29 +24,46 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: desktop
+        working-directory: desktop-rune
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libxcb-shape0-dev libxcb-xfixes0-dev libxcb-render0-dev \
+            libxcb-icccm4-dev libxkbcommon-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - name: Confirm native architecture
-        run: test "$(node -p "process.platform + '-' + process.arch")" = "${{ matrix.platform }}-${{ matrix.arch }}"
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - run: npm test
-      - run: npm run package -- ${{ matrix.platform }} ${{ matrix.arch }}
-      - name: Apply local test signature and verify Mac bundle
+          workspaces: desktop-rune
+      - name: Run unit and headless UI tests
+        run: cargo test --locked
+      - name: Build lean release binary
+        run: cargo build --release --locked
+      - name: Smoke check Mac signature
         if: runner.os == 'macOS'
         run: |
-          bundle="dist/Kinsena-darwin-${{ matrix.arch }}/Kinsena.app"
-          codesign --force --deep --sign - "$bundle"
-          codesign --verify --deep --strict "$bundle"
-      - run: npm run smoke
-      - name: Exercise signed updates and rollback with disposable keys
-        run: npm run test:updates
+          codesign --force --sign - target/release/kinsena-rune
+          codesign --verify --strict target/release/kinsena-rune
+      - name: Verify headless scene snapshots on macOS
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --features tooling
+          mkdir -p "$RUNNER_TEMP/snaps"
+          ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/payday.png" --scene payday
+          ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/spending.png" --scene spending
+          ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/login.png" --scene login
+          test -s "$RUNNER_TEMP/snaps/payday.png"
+          test -s "$RUNNER_TEMP/snaps/spending.png"
+          test -s "$RUNNER_TEMP/snaps/login.png"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: rune-snaps-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/snaps/*.png
+          if-no-files-found: error
+          retention-days: 7

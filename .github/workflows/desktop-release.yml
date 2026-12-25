@@ -24,48 +24,48 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: desktop
+        working-directory: desktop-rune
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - name: Verify desktop tag matches package.json version
+      - name: Verify desktop tag matches Cargo.toml version
         shell: bash
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
           if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Invalid desktop/package.json version: $version" >&2
+            echo "Invalid desktop-rune/Cargo.toml version: $version" >&2
             exit 1
           fi
           if [[ "$GITHUB_REF_NAME" != "desktop-v$version" ]]; then
             echo "Tag $GITHUB_REF_NAME must match desktop-v$version" >&2
             exit 1
           fi
-      - name: Confirm native architecture
-        run: test "$(node -p "process.platform + '-' + process.arch")" = "${{ matrix.platform }}-${{ matrix.arch }}"
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - run: npm test
-      - run: npm run package -- ${{ matrix.platform }} ${{ matrix.arch }}
-      - name: Sign and verify Mac bundle
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libxcb-shape0-dev libxcb-xfixes0-dev libxcb-render0-dev \
+            libxcb-icccm4-dev libxkbcommon-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-rune
+      - name: Run unit and headless UI tests
+        run: cargo test --locked
+      - name: Build lean release binary
+        run: cargo build --release --locked
+      - name: Sign and verify Mac binary
         if: runner.os == 'macOS'
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
-          bundle="dist/Kinsena-darwin-${{ matrix.arch }}/Kinsena.app"
+          bin="target/release/kinsena-rune"
           if [[ -n "$MACOS_CERT_P12" && -n "$MACOS_CERT_PASSWORD" && -n "$MACOS_SIGN_IDENTITY" ]]; then
             kc="$RUNNER_TEMP/kinsena-signing.keychain-db"
             kc_pass="$(openssl rand -hex 24)"
@@ -78,35 +78,21 @@ jobs:
             security import "$cert_file" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
             security list-keychains -d user -s "$kc" login.keychain-db
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc"
-            codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$bundle"
-            if [[ -n "$APPLE_API_KEY" && -n "$APPLE_API_KEY_ID" && -n "$APPLE_API_ISSUER" ]]; then
-              api_key_file="$RUNNER_TEMP/AuthKey.p8"
-              zip_file="$RUNNER_TEMP/Kinsena-notarize.zip"
-              printf '%s\n' "$APPLE_API_KEY" > "$api_key_file"
-              chmod 600 "$api_key_file"
-              ditto -c -k --keepParent "$bundle" "$zip_file"
-              xcrun notarytool submit "$zip_file" \
-                --key "$api_key_file" \
-                --key-id "$APPLE_API_KEY_ID" \
-                --issuer "$APPLE_API_ISSUER" \
-                --wait
-              xcrun stapler staple "$bundle"
-              rm -f "$api_key_file" "$zip_file"
-            fi
+            codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$bin"
           else
-            codesign --force --deep --sign - "$bundle"
+            codesign --force --sign - "$bin"
           fi
-          codesign --verify --deep --strict "$bundle"
-      - run: npm run smoke
-      - name: Exercise signed updates and rollback with disposable keys
-        run: npm run test:updates
+          codesign --verify --strict "$bin"
       - name: Create platform tar.gz archive
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/archive"
-          COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/archive/Kinsena-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz" \
-            -C "dist/Kinsena-${{ matrix.platform }}-${{ matrix.arch }}" .
+          stage="$RUNNER_TEMP/pkg"
+          archive_dir="$RUNNER_TEMP/archive"
+          mkdir -p "$stage" "$archive_dir"
+          cp target/release/kinsena-rune "$stage/kinsena-rune"
+          chmod +x "$stage/kinsena-rune"
+          COPYFILE_DISABLE=1 tar -czf "$archive_dir/Kinsena-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz" -C "$stage" .
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
@@ -139,12 +125,12 @@ jobs:
           set -euo pipefail
           if [[ -z "$DESKTOP_SIGNING_PRIVATE_KEY" ]]; then
             echo "Missing DESKTOP_SIGNING_PRIVATE_KEY secret. Generate an Ed25519 keypair with:" >&2
-            echo "  node desktop/updates/cli.mjs keygen private.key public.pem" >&2
+            echo "  node desktop-rune/updates/cli.mjs keygen private.key public.pem" >&2
             echo "and store private.key in repository secret DESKTOP_SIGNING_PRIVATE_KEY." >&2
             exit 1
           fi
 
-          version="$(node -p "require('./desktop/package.json').version")"
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' desktop-rune/Cargo.toml | head -n 1)"
           stage="$RUNNER_TEMP/signed"
           key_file="$RUNNER_TEMP/desktop_signing.key"
           pub_file="$RUNNER_TEMP/desktop_signing.pub.pem"
@@ -167,8 +153,8 @@ jobs:
           for platform in "${platforms[@]}"; do
             archive="$stage/Kinsena-${platform}.tar.gz"
             cp "$RUNNER_TEMP/unsigned/Kinsena-${platform}.tar.gz" "$archive"
-            node desktop/updates/cli.mjs sign "$archive" "$version" "$platform" "$key_file"
-            node desktop/updates/cli.mjs verify "$archive" "$pub_file" "$platform"
+            node desktop-rune/updates/cli.mjs sign "$archive" "$version" "$platform" "$key_file"
+            node desktop-rune/updates/cli.mjs verify "$archive" "$pub_file" "$platform"
             assets+=("$archive" "${archive}.sig")
           done
 
