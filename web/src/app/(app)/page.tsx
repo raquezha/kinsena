@@ -249,7 +249,7 @@ export default function ActivePage() {
           isDone: !item.isDone,
           expectedRevision: item.revision,
         });
-        message = item.isDone ? `Unmarked ${item.name}` : `Routed ${item.name}`;
+        message = item.isDone ? `Unmarked ${item.name}` : `Allocated ${item.name}`;
       } catch (error) {
         message = error instanceof ApiError && error.status === 409
           ? `${item.name} changed. Review its current status.`
@@ -797,7 +797,7 @@ export default function ActivePage() {
                 <section className="space-y-2.5 pt-1">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <h2 className="text-[18px] font-bold tracking-tight text-[var(--ink)]">
-                      To route{" "}
+                      To allocate{" "}
                       <span className="tabular ml-1 text-[13px] font-semibold text-[var(--ink-muted)]">
                         {visibleOpen.length}
                       </span>
@@ -874,7 +874,7 @@ export default function ActivePage() {
                           <EmptyRoutedArt done={doneItems.length > 0} />
                           <p className="text-[15px] font-semibold text-[var(--ink)]">
                             {doneItems.length > 0
-                              ? "Everything is routed"
+                              ? "Everything is allocated"
                               : "Nothing to route yet"}
                           </p>
                           {doneItems.length === 0 && <p className="mt-1 text-sm text-[var(--ink-muted)]">Add a bill or sync your defaults.</p>}
@@ -918,7 +918,7 @@ export default function ActivePage() {
                 {visibleDone.length > 0 && (
                   <section className="space-y-2 pt-1">
                     <h2 className="px-1 text-[15px] font-bold tracking-tight text-[var(--ink)]">
-                      Routed{" "}
+                      Allocated{" "}
                       <span className="tabular ml-1 text-[13px] font-medium text-[var(--ink-muted)]">
                         {visibleDone.length}
                       </span>
@@ -1394,7 +1394,7 @@ export default function ActivePage() {
             </div>
             <div className="rounded-[16px] bg-[var(--pastel-sky)] px-4 py-3 text-[var(--pastel-sky-ink)]">
               <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
-                Routed
+                Allocated
               </p>
               <p className="tabular mt-0.5 text-[18px] font-bold">{masked(routed)}</p>
             </div>

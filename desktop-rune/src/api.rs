@@ -99,6 +99,8 @@ pub struct RouteItem {
     pub is_done: bool,
     #[serde(default)]
     pub revision: i64,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 impl RouteItem {
@@ -150,6 +152,8 @@ pub struct TemplateItem {
     pub balance_snapshot: Option<i64>,
     #[serde(default = "default_true")]
     pub is_active: bool,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -176,6 +180,16 @@ pub struct SpendingEntry {
     pub occurred_on: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+#[serde(rename_all = "camelCase")]
+pub struct Holiday {
+    pub id: i64,
+    pub date: String,
+    pub name: String,
+    pub kind: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkspaceSnapshot {
     pub currency: String,
@@ -185,6 +199,7 @@ pub struct WorkspaceSnapshot {
     pub history: Vec<PaydayDetail>,
     pub defaults: Vec<TemplateItem>,
     pub destinations: Vec<Destination>,
+    pub holidays: Vec<Holiday>,
     pub budgets: Vec<Budget>,
     pub entries: Vec<SpendingEntry>,
 }
@@ -208,6 +223,36 @@ struct SetDoneBody {
 #[serde(rename_all = "camelCase")]
 struct DecideBody<'a> {
     decision: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateItemAmountBody {
+    full_amount: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RenameDestinationBody<'a> {
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PayRuleBody {
+    days_of_month: [u8; 2],
+    short_month_policy: &'static str,
+    shift_on_non_working: bool,
+    shift: &'static str,
+    weekend_days: Vec<u8>,
+    include_national_holidays: bool,
+    include_local_holidays: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdatePayRuleSettingsBody {
+    pay_rule: PayRuleBody,
 }
 
 #[derive(Serialize)]
@@ -411,6 +456,15 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         (Vec::new(), Vec::new())
     };
 
+    let year = today_iso().get(0..4).and_then(|s| s.parse::<i32>().ok()).unwrap_or(2026);
+    let holidays: Vec<Holiday> = client
+        .get(&format!("{origin}/api/v1/holidays?year={year}"))
+        .header("Authorization", &auth)
+        .call()
+        .ok()
+        .and_then(|mut r| r.body_mut().read_json().ok())
+        .unwrap_or_default();
+
     Ok(WorkspaceSnapshot {
         currency: settings.currency,
         spending_enabled: settings.spending_enabled,
@@ -419,6 +473,7 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         history,
         defaults,
         destinations,
+        holidays,
         budgets,
         entries,
     })
@@ -453,6 +508,65 @@ pub fn decide_item(
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&DecideBody { decision })
         .map_err(|e| format!("Could not update item decision: {e}"))?;
+    Ok(())
+}
+
+pub fn update_item_amount(
+    origin: &str,
+    token: &str,
+    item_id: i64,
+    amount_cents: i64,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/items/{item_id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UpdateItemAmountBody {
+            full_amount: format_cents_plain(amount_cents),
+        })
+        .map_err(|e| format!("Could not update item amount: {e}"))?;
+    Ok(())
+}
+
+pub fn delete_item(origin: &str, token: &str, item_id: i64) -> Result<(), String> {
+    agent()
+        .delete(&format!("{origin}/api/v1/items/{item_id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not delete item: {e}"))?;
+    Ok(())
+}
+
+pub fn rename_destination(origin: &str, token: &str, id: i64, name: &str) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/destinations/{id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&RenameDestinationBody { name })
+        .map_err(|e| format!("Could not rename destination: {e}"))?;
+    Ok(())
+}
+
+pub fn update_pay_rule(
+    origin: &str,
+    token: &str,
+    first_day: u8,
+    second_day: u8,
+    shift_on_non_working: bool,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/settings"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UpdatePayRuleSettingsBody {
+            pay_rule: PayRuleBody {
+                days_of_month: [first_day.clamp(1, 31), second_day.clamp(1, 31)],
+                short_month_policy: "LAST_DAY",
+                shift_on_non_working,
+                shift: "PREVIOUS",
+                weekend_days: vec![0, 6],
+                include_national_holidays: true,
+                include_local_holidays: true,
+            },
+        })
+        .map_err(|e| format!("Could not update pay rule: {e}"))?;
     Ok(())
 }
 

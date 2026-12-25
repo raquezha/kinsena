@@ -1,6 +1,6 @@
 # Kinsena
 
-> Self-hosted payday routing checklist for bills, statements, and transfers. Single Rust binary (`axum` + `rusqlite` + `utoipa` OpenAPI 3.1 + Scalar `/docs`) serving a Svelte 5 static SPA (`@sveltejs/adapter-static`).
+> Self-hosted payday routing checklist for bills, statements, and transfers. Single Rust binary (`axum` + `rusqlite` + `utoipa` OpenAPI 3.1 + Scalar `/docs`) serving a Next.js 16 static export (`web/out`), plus a native Rust Rune desktop client (`desktop-rune/`).
 
 ## Docs
 
@@ -9,6 +9,7 @@
 - [User Guide](guide.md): Defaults, Split monthly / Before due date rules, Money in, keyboard shortcuts, and auth
 - [Deployment](deployment.md): SQLite backups, Docker Compose + systemd timers, hardened SSH & GitHub Actions deploys
 - [API & Architecture](api.md): Rust backend structure, Scalar `/docs`, `/openapi.json`, and frontend layout
+- [Desktop (Rune)](desktop.md): Native Rust desktop client architecture, KMP/Compose comparison, assets, and `--tree` verification
 - [Product Rules](agents/product-rules.md): Condensed domain invariants for coding agents
 - [Full Docs Bundle](llms-full.txt): Concatenated Markdown reference for LLM context windows
 

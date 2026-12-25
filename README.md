@@ -76,7 +76,7 @@ Totals use entries dated within the period. A refund reduces spending for its en
 
 ## User accounts and demo
 
-Sign in as `owner` with the configured passphrase. Existing installations keep their existing owner data and passphrase. In Settings → Users, the owner can create private users and demo users, reset their passwords, or disable their access. There is no public registration. User passwords require at least 16 characters.
+Sign in as `owner` with the configured passphrase. Existing installations keep their existing owner data and passphrase. In Settings → Account (Users), the owner can create private users and demo users, reset their passwords, or disable their access. There is no public registration. User passwords require at least 16 characters.
 
 Private users have independent financial data. Each demo sign-in starts a separate temporary session with fictional data. Demo changes are discarded when the session ends or the server restarts, and the demo banner offers a reset. Demo users cannot manage accounts.
 
@@ -97,10 +97,11 @@ See [Getting Started](docs/getting-started.md) and [Deployment](docs/deployment.
 ## Project structure
 
 ```text
-web/       Next.js 16 static frontend (React, TypeScript, Tailwind CSS)
-backend/   Rust server (axum, rusqlite, utoipa OpenAPI 3.1, Scalar UI)
-docs/      Zensical documentation site and API reference
-deploy/    Release and deployment scripts
+web/           Next.js 16 static frontend (React, TypeScript, Tailwind CSS)
+backend/       Rust server (axum, rusqlite, utoipa OpenAPI 3.1, Scalar UI)
+desktop-rune/  Native Rust desktop client (Rune, offline demo, live HTTPS API)
+docs/          Zensical documentation site and API reference
+deploy/        Release and deployment scripts
 ```
 
 ## Development

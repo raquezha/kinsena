@@ -170,7 +170,7 @@ export function buildAllocationSegments(
 
   if (rest > 0) {
     segments.push({
-      name: "Other routed",
+      name: "Other allocated",
       amount: rest,
       pct: Math.round((rest / base) * 1000) / 10,
       color: SEGMENT_STYLES[4].color,
@@ -1031,7 +1031,7 @@ export function CutoffCompareCard({
               </motion.div>
             </div>
             <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
-              <span className="tabular">{compactMoney(g.avgRouted, currency)} routed</span>
+              <span className="tabular">{compactMoney(g.avgRouted, currency)} allocated</span>
               <span className="tabular">{compactMoney(g.avgFree, currency)} free</span>
             </div>
           </div>
@@ -2923,7 +2923,7 @@ export function ThirteenthMonthCard({
         </div>
         <div className="rounded-[12px] bg-[var(--bg-subtle)]/60 px-3.5 py-2.5">
           <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-            Routed vs free
+            Allocated vs free
           </p>
           <p className="tabular mt-0.5 text-[14px] font-semibold text-[var(--ink)]">
             {compactMoney(data.totalRouted, currency)} ({data.routedPct}%) ·{" "}

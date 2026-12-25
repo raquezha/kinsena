@@ -16,15 +16,32 @@ use theme::KinsenaTheme;
 const BUNDLED_FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/BricolageGrotesque.ttf"),
     include_bytes!("../assets/fonts/Fraunces.ttf"),
+    include_bytes!("../assets/fonts/Inter.ttf"),
 ];
 
+const TOBY_REST_RGBA: &[u8] = include_bytes!("../assets/toby-rest.rgba");
+const TOBY_QUIPS: &[&str] = &["meow", "bills paid?", "payday soon?", "all good", "nap time", "hmm..."];
+
+fn toby_pixels() -> rune::Pixels {
+    static PIX: std::sync::OnceLock<rune::Pixels> = std::sync::OnceLock::new();
+    PIX.get_or_init(|| rune::Pixels::from_rgba(96, 104, TOBY_REST_RGBA.to_vec())).clone()
+}
+
 const CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ThemePref {
+    System,
+    Light,
+    Dark,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsTab {
     Appearance,
     PayRule,
     Destinations,
+    Account,
 }
 
 #[derive(Clone)]
@@ -60,6 +77,7 @@ struct BillRow {
     paid: bool,
     skipped: bool,
     revision: i64,
+    icon: Option<String>,
 }
 
 #[derive(Clone)]
@@ -86,6 +104,15 @@ enum HistoryTab {
     Insights,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InsightGroup {
+    Trends,
+    Bills,
+    Income,
+    Goals,
+    All,
+}
+
 const FUND_OPTIONS: &[&str] = &["BEFORE_DUE", "MID_MONTH", "MONTH_END", "EVERY"];
 
 #[derive(Clone)]
@@ -99,6 +126,7 @@ struct DefaultTemplateRow {
     installments: Option<(u8, u8)>, // (completed, total)
     balance_cents: Option<i64>,
     active: bool,
+    icon: Option<String>,
 }
 
 enum WorkerEvent {
@@ -115,6 +143,7 @@ enum WorkerEvent {
 const EXPENSE_CATEGORIES: &[&str] = &["Food", "Transport", "Bills", "Shopping", "Other"];
 
 struct State {
+    theme_pref: ThemePref,
     dark: bool,
     palette_id: String,
     hide_money: bool,
@@ -144,6 +173,10 @@ struct State {
     income_amount_input: TextEdit,
     item_name_input: TextEdit,
     item_amount_input: TextEdit,
+    payday_search: TextEdit,
+    payday_slot: usize,
+    selected_bill_id: Option<i64>,
+    edit_bill_amount: TextEdit,
 
     // Spending state.
     budget_id: Option<i64>,
@@ -163,7 +196,9 @@ struct State {
     // History / Insights state.
     history: Vec<HistoryRow>,
     history_tab: HistoryTab,
+    insight_group: InsightGroup,
     history_year: Option<u16>,
+    selected_history_idx: Option<usize>,
 
     // Defaults state.
     defaults: Vec<DefaultTemplateRow>,
@@ -174,10 +209,14 @@ struct State {
 
     // Calendar state.
     calendar_year: i32,
+    holidays: Vec<api::Holiday>,
+    shift_on_non_working: bool,
 
     // Settings state (mirrors web/src/app/(app)/settings/page.tsx).
     settings_tab: SettingsTab,
     toby_enabled: bool,
+    toby_quip_idx: usize,
+    toby_bubble: Option<&'static str>,
     palette_picker_open: bool,
     palette_page: usize,
     first_payday_day: u8,
@@ -186,7 +225,10 @@ struct State {
     dest_filter: &'static str, // "ALL", "ACCOUNT", "BILLER"
     dest_name_input: TextEdit,
     dest_new_kind: &'static str,
+    editing_dest_id: Option<i64>,
+    edit_dest_name: TextEdit,
     update_status: String,
+    last_sync_at: f64,
 
     // Async worker channel.
     tx: Sender<WorkerEvent>,
@@ -198,6 +240,7 @@ impl Default for State {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
         Self {
+            theme_pref: ThemePref::Dark,
             dark: true,
             palette_id: "forest".into(),
             hide_money: false,
@@ -220,18 +263,22 @@ impl Default for State {
             payday_title: "July 15 Payday".into(),
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
-                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, paid: true, skipped: false, revision: 0 },
-                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, paid: true, skipped: false, revision: 0 },
-                BillRow { id: 3, name: "Credit card".into(), subtitle: "Bank".into(), amount_cents: 800_000, paid: false, skipped: false, revision: 0 },
-                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, paid: false, skipped: false, revision: 0 },
-                BillRow { id: 5, name: "Internet".into(), subtitle: "Fiber".into(), amount_cents: 150_000, paid: false, skipped: false, revision: 0 },
-                BillRow { id: 6, name: "Mobile".into(), subtitle: "Telco".into(), amount_cents: 100_000, paid: false, skipped: false, revision: 0 },
+                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
+                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
+                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
             ],
             show_money_in: false,
             show_add_item: false,
             income_amount_input: TextEdit::new(""),
             item_name_input: TextEdit::new(""),
             item_amount_input: TextEdit::new(""),
+            payday_search: TextEdit::new(""),
+            payday_slot: 0,
+            selected_bill_id: None,
+            edit_bill_amount: TextEdit::new(""),
 
             budget_id: Some(1),
             budget_name: "Everyday spending".into(),
@@ -260,14 +307,16 @@ impl Default for State {
                 HistoryRow { year: 2025, title: "December 15 Payday".into(), date_label: "Paid Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
             ],
             history_tab: HistoryTab::Overview,
+            insight_group: InsightGroup::Trends,
             history_year: None,
+            selected_history_idx: None,
 
             defaults: vec![
-                DefaultTemplateRow { id: 1, name: "Rent".into(), destination: "Landlord".into(), amount_cents: 1_200_000, fund_from: "EVERY", due_day: Some(1), installments: None, balance_cents: None, active: true },
-                DefaultTemplateRow { id: 2, name: "Emergency savings".into(), destination: "High-yield".into(), amount_cents: 1_000_000, fund_from: "EVERY", due_day: None, installments: None, balance_cents: Some(8_500_000), active: true },
-                DefaultTemplateRow { id: 3, name: "Phone installment".into(), destination: "Credit card".into(), amount_cents: 800_000, fund_from: "MONTH_END", due_day: Some(25), installments: Some((4, 12)), balance_cents: None, active: true },
-                DefaultTemplateRow { id: 4, name: "Electricity".into(), destination: "Meralco".into(), amount_cents: 250_000, fund_from: "BEFORE_DUE", due_day: Some(18), installments: None, balance_cents: None, active: true },
-                DefaultTemplateRow { id: 5, name: "Internet".into(), destination: "Fiber".into(), amount_cents: 150_000, fund_from: "MID_MONTH", due_day: Some(14), installments: None, balance_cents: None, active: true },
+                DefaultTemplateRow { id: 1, name: "Rent".into(), destination: "Landlord".into(), amount_cents: 1_200_000, fund_from: "EVERY", due_day: Some(1), installments: None, balance_cents: None, active: true, icon: Some("home".into()) },
+                DefaultTemplateRow { id: 2, name: "Emergency savings".into(), destination: "High-yield".into(), amount_cents: 1_000_000, fund_from: "EVERY", due_day: None, installments: None, balance_cents: Some(8_500_000), active: true, icon: Some("piggy-bank".into()) },
+                DefaultTemplateRow { id: 3, name: "Phone installment".into(), destination: "BDO".into(), amount_cents: 800_000, fund_from: "MONTH_END", due_day: Some(25), installments: Some((4, 12)), balance_cents: None, active: true, icon: None },
+                DefaultTemplateRow { id: 4, name: "Electricity".into(), destination: "Meralco".into(), amount_cents: 250_000, fund_from: "BEFORE_DUE", due_day: Some(18), installments: None, balance_cents: None, active: true, icon: None },
+                DefaultTemplateRow { id: 5, name: "Internet".into(), destination: "DCTV".into(), amount_cents: 150_000, fund_from: "MID_MONTH", due_day: Some(14), installments: None, balance_cents: None, active: true, icon: None },
             ],
             show_add_default: false,
             def_name_input: TextEdit::new(""),
@@ -275,9 +324,20 @@ impl Default for State {
             def_fund_idx: 3,
 
             calendar_year: 2026,
+            holidays: vec![
+                api::Holiday { id: 1, date: "2026-01-01".into(), name: "New Year's Day".into(), kind: "NATIONAL".into() },
+                api::Holiday { id: 2, date: "2026-04-09".into(), name: "Araw ng Kagitingan".into(), kind: "NATIONAL".into() },
+                api::Holiday { id: 3, date: "2026-05-01".into(), name: "Labor Day".into(), kind: "NATIONAL".into() },
+                api::Holiday { id: 4, date: "2026-06-12".into(), name: "Independence Day".into(), kind: "NATIONAL".into() },
+                api::Holiday { id: 5, date: "2026-12-25".into(), name: "Christmas Day".into(), kind: "NATIONAL".into() },
+                api::Holiday { id: 6, date: "2026-12-30".into(), name: "Rizal Day".into(), kind: "NATIONAL".into() },
+            ],
+            shift_on_non_working: true,
 
             settings_tab: SettingsTab::Appearance,
             toby_enabled: true,
+            toby_quip_idx: 0,
+            toby_bubble: None,
             palette_picker_open: false,
             palette_page: 0,
             first_payday_day: 15,
@@ -291,7 +351,10 @@ impl Default for State {
             dest_filter: "ALL",
             dest_name_input: TextEdit::new(""),
             dest_new_kind: "ACCOUNT",
+            editing_dest_id: None,
+            edit_dest_name: TextEdit::new(""),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
+            last_sync_at: 0.0,
 
             tx,
             rx,
@@ -365,6 +428,9 @@ impl State {
         self.spending_enabled = snap.spending_enabled;
         self.first_payday_day = snap.pay_days.0;
         self.second_payday_day = snap.pay_days.1;
+        if !snap.holidays.is_empty() {
+            self.holidays = snap.holidays;
+        }
 
         self.destinations = snap
             .destinations
@@ -399,6 +465,7 @@ impl State {
                         paid: i.is_done,
                         skipped,
                         revision: i.revision,
+                        icon: i.icon,
                     }
                 })
                 .collect();
@@ -465,6 +532,7 @@ impl State {
                     installments,
                     balance_cents: d.balance_snapshot,
                     active: d.is_active,
+                    icon: d.icon,
                 }
             })
             .collect();
@@ -595,6 +663,79 @@ impl State {
         self.spawn_live(move |origin, token| api::decide_item(origin, token, id, decision));
     }
 
+    fn open_bill_sheet(&mut self, id: i64) {
+        if self.selected_bill_id == Some(id) {
+            self.selected_bill_id = None;
+            return;
+        }
+        if let Some(b) = self.bills.iter().find(|b| b.id == id) {
+            self.edit_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
+            self.selected_bill_id = Some(id);
+            self.error = None;
+        }
+    }
+
+    fn save_bill_amount(&mut self, id: i64) {
+        let Some(cents) = api::parse_cents(&self.edit_bill_amount.text) else {
+            self.error = Some("Enter a valid positive amount.".into());
+            return;
+        };
+        if let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
+            b.amount_cents = cents;
+        }
+        self.error = None;
+        self.selected_bill_id = None;
+        if self.mode == Mode::Live {
+            self.spawn_live(move |origin, token| api::update_item_amount(origin, token, id, cents));
+        }
+    }
+
+    fn delete_bill(&mut self, id: i64) {
+        self.bills.retain(|b| b.id != id);
+        if self.selected_bill_id == Some(id) {
+            self.selected_bill_id = None;
+        }
+        if self.mode == Mode::Live {
+            self.spawn_live(move |origin, token| api::delete_item(origin, token, id));
+        }
+    }
+
+    fn save_pay_rule(&mut self) {
+        let d1 = self.first_payday_day.clamp(1, 31);
+        let d2 = self.second_payday_day.clamp(1, 31);
+        let shift = self.shift_on_non_working;
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.status = "Pay rule saved (offline demo).".into();
+            return;
+        }
+        self.spawn_live(move |origin, token| api::update_pay_rule(origin, token, d1, d2, shift));
+    }
+
+    fn refresh_workspace(&mut self) {
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.status = "Up to date (offline demo).".into();
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.busy = true;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let event = match api::fetch_workspace(&origin, &token) {
+                Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
+                Err(msg) => WorkerEvent::Error(msg),
+            };
+            let _ = tx.send(event);
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
     fn add_income(&mut self) {
         let Some(cents) = api::parse_cents(&self.income_amount_input.text) else {
             self.error = Some("Enter a valid positive amount.".into());
@@ -638,6 +779,7 @@ impl State {
                 paid: false,
                 skipped: false,
                 revision: 0,
+                icon: None,
             });
             return;
         }
@@ -758,6 +900,7 @@ impl State {
                 installments: None,
                 balance_cents: None,
                 active: true,
+                icon: None,
             });
             return;
         }
@@ -792,11 +935,30 @@ impl State {
     }
 
     fn delete_destination(&mut self, id: i64) {
+        if self.editing_dest_id == Some(id) {
+            self.editing_dest_id = None;
+        }
         if self.mode == Mode::Demo {
             self.destinations.retain(|d| d.id != id);
             return;
         }
         self.spawn_live(move |origin, token| api::delete_destination(origin, token, id));
+    }
+
+    fn save_destination_rename(&mut self, id: i64) {
+        let name = self.edit_dest_name.text.trim().to_string();
+        if name.is_empty() {
+            self.error = Some("Enter a destination name.".into());
+            return;
+        }
+        if let Some(d) = self.destinations.iter_mut().find(|d| d.id == id) {
+            d.name = name.clone();
+        }
+        self.editing_dest_id = None;
+        self.error = None;
+        if self.mode == Mode::Live {
+            self.spawn_live(move |origin, token| api::rename_destination(origin, token, id, &name));
+        }
     }
 
     fn toggle_spending_enabled(&mut self) {
@@ -916,8 +1078,8 @@ fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
     let pill_w = size * 0.42;
     let pill_h = size * 0.27;
     let pill_r = size * 0.06;
-    let main_font = rune::tok::TextStyle::new(size * 0.44, 800.0);
-    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0);
+    let main_font = rune::tok::TextStyle::new(size * 0.44, 800.0).family(theme::DISPLAY);
+    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0).family(theme::SERIF_BADGE);
 
     col()
         .size(size, size)
@@ -1049,6 +1211,36 @@ fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         .child(nav_button(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, t))
         .child(el().grow(1.0));
 
+    if s.toby_enabled {
+        let mut toby_dock = col().w_full().items_center().gap(6.0).pb(8.0);
+        if let Some(msg) = s.toby_bubble {
+            toby_dock = toby_dock.child(
+                row()
+                    .px(10.0)
+                    .py(5.0)
+                    .radius(999.0)
+                    .fill(t.subtle)
+                    .border(1.0, t.line)
+                    .child(text(msg).font(theme::CHIP_LABEL).color(t.ink)),
+            );
+        }
+        toby_dock = toby_dock.child(
+            row()
+                .key("toby-companion")
+                .size(70.0, 76.0)
+                .center()
+                .focusable(true)
+                .label("Toby companion")
+                .on_press(|s: &mut State| {
+                    let msg = TOBY_QUIPS[s.toby_quip_idx % TOBY_QUIPS.len()];
+                    s.toby_quip_idx = s.toby_quip_idx.wrapping_add(1);
+                    s.toby_bubble = Some(msg);
+                })
+                .child(el().size(70.0, 76.0).pixels(&toby_pixels())),
+        );
+        side = side.child(toby_dock);
+    }
+
     if s.mode == Mode::Live {
         side = side.child(
             row()
@@ -1096,21 +1288,20 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         }
     };
 
-    let bar_total = s.received_cents.max(planned).max(1) as f32;
-    let track_w = 636.0_f32;
-    let paid_w = if routed > 0 { ((routed as f32 / bar_total) * track_w).max(12.0) } else { 0.0 };
-    let unpaid_w = if unpaid > 0 { ((unpaid as f32 / bar_total) * track_w).max(12.0) } else { 0.0 };
-    let free_w = if free > 0 { ((free as f32 / bar_total) * track_w).max(12.0) } else { 0.0 };
+    let sheet_open = s.selected_bill_id.is_some();
+    let paid_f = routed.max(0) as f32;
+    let unpaid_f = unpaid.max(0) as f32;
+    let free_f = free.max(0) as f32;
 
     let mut seg_bar = row().w_full().h(12.0).px(2.0).py(2.0).gap(4.0).radius(6.0).fill(t.subtle);
-    if paid_w > 0.0 {
-        seg_bar = seg_bar.child(el().key("payday-seg-paid").h(8.0).w(paid_w).radius(4.0).fill(t.accent).motion(motion::SNAPPY));
+    if paid_f > 0.0 {
+        seg_bar = seg_bar.child(el().key("payday-seg-paid").h(8.0).grow(paid_f).radius(4.0).fill(t.accent).motion(motion::SNAPPY));
     }
-    if unpaid_w > 0.0 {
-        seg_bar = seg_bar.child(el().key("payday-seg-unpaid").h(8.0).w(unpaid_w).radius(4.0).fill(t.positive_bar_soft).motion(motion::SNAPPY));
+    if unpaid_f > 0.0 {
+        seg_bar = seg_bar.child(el().key("payday-seg-unpaid").h(8.0).grow(unpaid_f).radius(4.0).fill(t.positive_bar_soft).motion(motion::SNAPPY));
     }
-    if free_w > 0.0 {
-        seg_bar = seg_bar.child(el().key("payday-seg-free").h(8.0).w(free_w).radius(4.0).fill(t.hover).motion(motion::SNAPPY));
+    if free_f > 0.0 {
+        seg_bar = seg_bar.child(el().key("payday-seg-free").h(8.0).grow(free_f).radius(4.0).fill(t.hover).motion(motion::SNAPPY));
     }
 
     let legend_item = |dot_color: rune::Color, dot_border: Option<rune::Color>, label: &'static str, value: String| {
@@ -1127,22 +1318,37 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
 
     let hero = col()
         .w_full()
-        .px(22.0)
-        .py(18.0)
-        .gap(9.0)
+        .px(24.0)
+        .py(20.0)
+        .gap(10.0)
         .radius(22.0)
         .fill(t.surface)
         .border(1.0, t.line)
         .child(
-            row()
+            col()
                 .w_full()
-                .items_center()
-                .child(text(if free >= 0 { "LEFT AFTER BILLS" } else { "SHORT OF BILLS" }).font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                .child(el().grow(1.0))
-                .child(pill_action("toggle-hide-money", if masked { "Show amounts" } else { "Hide amounts" }, false, t, |s| s.hide_money = !s.hide_money)),
+                .gap(4.0)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(6.0)
+                        .child(text(if free >= 0 { "LEFT AFTER BILLS" } else { "SHORT OF BILLS" }).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(
+                            row()
+                                .key("toggle-hide-money")
+                                .size(22.0, 22.0)
+                                .center()
+                                .radius(11.0)
+                                .focusable(true)
+                                .label(if masked { "Show amounts" } else { "Hide amounts" })
+                                .on_press(|s: &mut State| s.hide_money = !s.hide_money)
+                                .child(icons::render(if masked { &icons::EYE } else { &icons::EYE_OFF }, 14.0, t.ink_muted)),
+                        ),
+                )
+                .child(summary_amount(free.abs(), &s.currency, masked, t))
+                .child(text(format!("{} in · {} bills", money_str(s.received_cents), money_str(planned))).font(theme::ENTRY_META).color(t.ink_muted)),
         )
-        .child(summary_amount(free.abs(), &s.currency, masked, t))
-        .child(text(format!("{} in · {} bills", money_str(s.received_cents), money_str(planned))).font(theme::ENTRY_META).color(t.ink_muted))
         .child(seg_bar)
         .child(
             row()
@@ -1161,15 +1367,47 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
     let mut page = col()
         .grow(1.0)
         .h_full()
-        .px(28.0)
-        .py(20.0)
+        .px(if sheet_open { 18.0 } else { 28.0 })
+        .py(16.0)
         .gap(12.0)
         .child(
             row()
                 .w_full()
                 .items_center()
                 .gap(8.0)
-                .child(text(s.payday_title.clone()).font(theme::PAGE_TITLE).color(t.ink))
+                .child(
+                    row()
+                        .px(3.0)
+                        .py(3.0)
+                        .gap(2.0)
+                        .radius(999.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .child(
+                            row()
+                                .key("payday-slot-0")
+                                .px(12.0)
+                                .h(28.0)
+                                .items_center()
+                                .radius(14.0)
+                                .fill(if s.payday_slot == 0 { t.accent } else { theme::transparent() })
+                                .focusable(true)
+                                .on_press(|s: &mut State| s.payday_slot = 0)
+                                .child(text(s.payday_title.replace(" Payday", "")).font(theme::CHIP_LABEL).color(if s.payday_slot == 0 { t.accent_ink } else { t.ink_secondary })),
+                        )
+                        .child(
+                            row()
+                                .key("payday-slot-1")
+                                .px(12.0)
+                                .h(28.0)
+                                .items_center()
+                                .radius(14.0)
+                                .fill(if s.payday_slot == 1 { t.accent } else { theme::transparent() })
+                                .focusable(true)
+                                .on_press(|s: &mut State| s.payday_slot = 1)
+                                .child(text("July 30").font(theme::CHIP_LABEL).color(if s.payday_slot == 1 { t.accent_ink } else { t.ink_secondary })),
+                        ),
+                )
                 .child(el().grow(1.0))
                 .child(pill_action("open-money-in", "+ Money in", false, t, |s| {
                     s.show_money_in = !s.show_money_in;
@@ -1180,7 +1418,20 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     s.show_add_item = !s.show_add_item;
                     s.show_money_in = false;
                     s.error = None;
-                })),
+                }))
+                .child(
+                    row()
+                        .key("payday-refresh")
+                        .size(34.0, 34.0)
+                        .center()
+                        .radius(17.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .label("Refresh payday")
+                        .on_press(|s: &mut State| s.refresh_workspace())
+                        .child(icons::render(&icons::REFRESH, 15.0, t.ink_secondary)),
+                ),
         )
         .child(hero);
 
@@ -1259,53 +1510,234 @@ fn view_payday(s: &State, t: &KinsenaTheme) -> El {
     }
 
     // Product invariant (AGENTS.md): skipped last, open before done, then sort order/id.
-    let mut ordered: Vec<&BillRow> = s.bills.iter().collect();
+    let q = s.payday_search.text.trim().to_lowercase();
+    let mut ordered: Vec<&BillRow> = s
+        .bills
+        .iter()
+        .filter(|b| {
+            q.is_empty()
+                || b.name.to_lowercase().contains(&q)
+                || b.subtitle.to_lowercase().contains(&q)
+        })
+        .collect();
     ordered.sort_by_key(|b| (if b.skipped { 2 } else if b.paid { 1 } else { 0 }, b.id));
+    let open_count = s.bills.iter().filter(|b| !b.paid && !b.skipped).count();
 
     let mut list = col().w_full().radius(22.0).fill(t.surface).border(1.0, t.line);
+    if ordered.is_empty() {
+        list = list.child(
+            row()
+                .w_full()
+                .px(20.0)
+                .py(18.0)
+                .center()
+                .child(text("No matching items").font(theme::ENTRY_META).color(t.ink_muted)),
+        );
+    }
     for (idx, bill) in ordered.iter().enumerate() {
         let id = bill.id;
         if idx > 0 {
             list = list.child(el().w_full().h(1.0).fill(t.line));
         }
         let check = row()
-            .key(format!("check-{id}"))
-            .size(22.0, 22.0)
+            .key(format!("bill-{id}"))
+            .size(32.0, 32.0)
             .center()
-            .radius(11.0)
-            .fill(if bill.paid { t.accent } else { theme::transparent() })
-            .border(1.5, if bill.paid { t.accent } else { t.line_strong })
-            .child(if bill.paid {
-                icons::render(&icons::CHECK, 13.0, t.accent_ink)
-            } else {
-                el()
-            });
+            .focusable(true)
+            .label(if bill.paid { "Mark unpaid" } else { "Mark paid" })
+            .on_press(move |s: &mut State| s.toggle_bill(id))
+            .child(
+                row()
+                    .size(22.0, 22.0)
+                    .center()
+                    .radius(11.0)
+                    .fill(if bill.paid { t.accent } else { theme::transparent() })
+                    .border(1.5, if bill.paid { t.accent } else { t.line_strong })
+                    .child(if bill.paid {
+                        icons::render(&icons::CHECK, 13.0, t.accent_ink)
+                    } else {
+                        el()
+                    }),
+            );
 
         let row_ink = if bill.paid || bill.skipped { t.ink_muted } else { t.ink };
         let subtitle = if bill.skipped { "Skipped".to_string() } else { bill.subtitle.clone() };
+        let selected = s.selected_bill_id == Some(id);
         list = list.child(
             row()
-                .key(format!("bill-{id}"))
+                .key(format!("bill-row-{id}"))
                 .w_full()
-                .px(20.0)
-                .py(10.0)
+                .px(18.0)
+                .py(8.0)
                 .items_center()
                 .gap(12.0)
-                .focusable(true)
-                .on_press(move |s: &mut State| s.toggle_bill(id))
-                .child(check)
+                .fill(if selected { t.subtle } else { theme::transparent() })
                 .child(
-                    col()
+                    row()
+                        .key(format!("bill-edit-{id}"))
                         .grow(1.0)
-                        .gap(2.0)
-                        .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
-                        .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
+                        .items_center()
+                        .gap(12.0)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| s.open_bill_sheet(id))
+                        .child(icons::item_badge(&bill.name, &bill.subtitle, bill.icon.as_deref(), t))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
+                                .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(text(money_str(bill.amount_cents)).font(theme::ENTRY_AMOUNT).color(row_ink)),
                 )
-                .child(text(money_str(bill.amount_cents)).font(theme::ENTRY_AMOUNT).color(row_ink)),
+                .child(check),
         );
     }
 
-    page.child(text("Checklist").font(theme::FORM_LABEL).color(t.ink_muted)).child(list)
+    let list_header = row()
+        .w_full()
+        .items_center()
+        .gap(10.0)
+        .child(text(format!("To allocate {open_count}")).font(theme::FORM_LABEL).color(t.ink_muted))
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .w(if sheet_open { 136.0 } else { 188.0 })
+                .h(32.0)
+                .px(10.0)
+                .gap(6.0)
+                .items_center()
+                .radius(16.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(icons::render(&icons::SEARCH, 13.0, t.ink_muted))
+                .child(
+                    text_input(&s.payday_search, theme::SMALL_LABEL)
+                        .key("payday-search")
+                        .label("Search items")
+                        .placeholder("Search", t.ink_muted)
+                        .color(t.ink)
+                        .grow(1.0)
+                        .h(28.0)
+                        .py(6.0)
+                        .on_edit(|s: &mut State| &mut s.payday_search),
+                ),
+        );
+
+    let content = page.child(list_header).child(list);
+
+    if let Some(sel_id) = s.selected_bill_id {
+        if let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {
+        let sheet = col()
+                .w(260.0)
+                .h_full()
+                .px(20.0)
+                .py(20.0)
+                .gap(14.0)
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(10.0)
+                        .child(icons::item_badge(&sel.name, &sel.subtitle, sel.icon.as_deref(), t))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(1.0)
+                                .child(text(sel.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text(sel.subtitle.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(
+                            row()
+                                .key("close-bill-sheet")
+                                .size(28.0, 28.0)
+                                .center()
+                                .radius(14.0)
+                                .fill(t.subtle)
+                                .focusable(true)
+                                .label("Close")
+                                .on_press(|s: &mut State| s.selected_bill_id = None)
+                                .child(icons::render(&icons::X, 14.0, t.ink_muted)),
+                        ),
+                )
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(text("Amount").font(theme::FORM_LABEL).color(t.ink_muted))
+                .child(
+                    text_input(&s.edit_bill_amount, theme::INPUT_TEXT)
+                        .key("edit-bill-amount")
+                        .label("Amount")
+                        .placeholder("0.00", t.ink_muted)
+                        .color(t.ink)
+                        .w_full()
+                        .h(40.0)
+                        .px(12.0)
+                        .py(10.0)
+                        .radius(12.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focus_border(t.accent)
+                        .on_edit(|s: &mut State| &mut s.edit_bill_amount)
+                        .on_submit(move |s: &mut State, _: &mut Tx| s.save_bill_amount(sel_id)),
+                )
+                .child(
+                    row()
+                        .key("save-bill-amount")
+                        .w_full()
+                        .h(42.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.accent)
+                        .focusable(true)
+                        .motion(motion::SNAPPY)
+                        .on_press(move |s: &mut State| s.save_bill_amount(sel_id))
+                        .child(text("Save amount").font(theme::BUTTON_LABEL).color(t.accent_ink)),
+                )
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(
+                            row()
+                                .key("sheet-skip-bill")
+                                .grow(1.0)
+                                .h(40.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focusable(true)
+                                .on_press(move |s: &mut State| s.toggle_skip_bill(sel_id))
+                                .child(text(if sel.skipped { "Restore" } else { "Skip" }).font(theme::BUTTON_LABEL).color(t.ink)),
+                        )
+                        .child(
+                            row()
+                                .key("sheet-delete-bill")
+                                .grow(1.0)
+                                .h(40.0)
+                                .gap(6.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(t.danger_soft)
+                                .focusable(true)
+                                .on_press(move |s: &mut State| s.delete_bill(sel_id))
+                                .child(icons::render(&icons::TRASH, 14.0, t.danger))
+                                .child(text("Delete").font(theme::BUTTON_LABEL).color(t.danger)),
+                        ),
+                );
+            return row()
+                .grow(1.0)
+                .h_full()
+                .gap(8.0)
+                .child(content)
+                .child(col().w(272.0).h_full().py(12.0).pr(12.0).child(sheet));
+        }
+    }
+
+    content
 }
 
 fn view_spending(s: &State, t: &KinsenaTheme) -> El {
@@ -1317,14 +1749,22 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     } else {
         0.0
     };
-    let track_w = 640.0_f32;
     let cat_label = EXPENSE_CATEGORIES[s.exp_category_idx % EXPENSE_CATEGORIES.len()];
+
+    let masked = s.hide_money;
+    let money_str = |v: i64| {
+        if masked {
+            "••••".to_string()
+        } else {
+            format_money(v, &s.currency)
+        }
+    };
 
     let hero = col()
         .w_full()
-        .px(22.0)
-        .py(18.0)
-        .gap(9.0)
+        .px(24.0)
+        .py(20.0)
+        .gap(10.0)
         .radius(22.0)
         .fill(t.surface)
         .border(1.0, t.line)
@@ -1339,22 +1779,28 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     s.error = None;
                 })),
         )
-        .child(summary_amount(left.abs(), &s.currency, s.hide_money, t))
-        .child(text(format!("{} spent of {}", format_money(spent, &s.currency), format_money(s.budget_cents, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
+        .child(summary_amount(left.abs(), &s.currency, masked, t))
+        .child(text(format!("{} spent of {}", money_str(spent), money_str(s.budget_cents))).font(theme::ENTRY_META).color(t.ink_muted))
         .child(
-            el().w_full().h(8.0).radius(4.0).fill(t.subtle).child(
-                el().key("spending-progress")
-                    .h(8.0)
-                    .w(ratio * track_w)
-                    .radius(4.0)
-                    .fill(if left < 0 { t.danger } else { t.accent })
-                    .motion(motion::SNAPPY),
-            ),
+            row()
+                .w_full()
+                .h(8.0)
+                .radius(4.0)
+                .fill(t.subtle)
+                .child(
+                    el().key("spending-progress")
+                        .h(8.0)
+                        .grow(ratio.max(0.001))
+                        .radius(4.0)
+                        .fill(if left < 0 { t.danger } else { t.accent })
+                        .motion(motion::SNAPPY),
+                )
+                .child(el().h(8.0).grow((1.0 - ratio).max(0.0))),
         )
         .child(
             row()
                 .w_full()
-                .child(text(format!("{} / day", format_money(daily, &s.currency))).font(theme::LEGEND_VALUE).color(t.ink))
+                .child(text(format!("{} / day", money_str(daily))).font(theme::LEGEND_VALUE).color(t.ink))
                 .child(el().grow(1.0))
                 .child(text(if s.days_left == 1 { "1 day left".to_string() } else { format!("{} days left", s.days_left) }).font(theme::ENTRY_META).color(t.ink_muted)),
         );
@@ -1460,6 +1906,16 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         }
         let mut sorted: Vec<(String, i64)> = totals.into_iter().collect();
         sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        if sorted.is_empty() {
+            list = list.child(
+                row()
+                    .w_full()
+                    .px(20.0)
+                    .py(22.0)
+                    .center()
+                    .child(text("No expenses recorded yet").font(theme::ENTRY_META).color(t.ink_muted)),
+            );
+        }
         for (idx, (cat, total)) in sorted.iter().enumerate() {
             if idx > 0 {
                 list = list.child(el().w_full().h(1.0).fill(t.line));
@@ -1467,12 +1923,14 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             list = list.child(
                 row()
                     .w_full()
-                    .px(20.0)
-                    .py(12.0)
+                    .px(18.0)
+                    .py(11.0)
+                    .gap(12.0)
                     .items_center()
+                    .child(icons::category_badge(cat, t))
                     .child(text(cat.clone()).font(theme::ENTRY_NAME).color(t.ink))
                     .child(el().grow(1.0))
-                    .child(text(format_money(*total, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                    .child(text(money_str(*total)).font(theme::ENTRY_AMOUNT).color(t.ink)),
             );
         }
     } else {
@@ -1486,10 +1944,11 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 row()
                     .key(format!("exp-{id}"))
                     .w_full()
-                    .px(20.0)
-                    .py(11.0)
+                    .px(18.0)
+                    .py(10.0)
                     .items_center()
                     .gap(12.0)
+                    .child(icons::category_badge(&exp.category, t))
                     .child(
                         col()
                             .grow(1.0)
@@ -1497,7 +1956,7 @@ fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .child(text(exp.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
                             .child(text(exp.meta.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
                     )
-                    .child(text(format!("{sign}{}", format_money(exp.amount_cents.abs(), &s.currency))).font(theme::ENTRY_AMOUNT).color(t.ink))
+                    .child(text(if masked { "••••".to_string() } else { format!("{sign}{}", format_money(exp.amount_cents.abs(), &s.currency)) }).font(theme::ENTRY_AMOUNT).color(t.ink))
                     .child(
                         row()
                             .key(format!("del-exp-{id}"))
@@ -1523,9 +1982,9 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
         row()
             .key(key)
             .px(16.0)
-            .h(32.0)
+            .h(30.0)
             .items_center()
-            .radius(16.0)
+            .radius(15.0)
             .fill(if active { t.accent } else { theme::transparent() })
             .focusable(true)
             .motion(motion::SNAPPY)
@@ -1537,13 +1996,13 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .px(4.0)
         .py(4.0)
         .gap(2.0)
-        .radius(20.0)
+        .radius(19.0)
         .fill(t.surface)
         .border(1.0, t.line)
         .child(tab_btn("history-tab-overview", "Overview", HistoryTab::Overview))
         .child(tab_btn("history-tab-insights", "Insights", HistoryTab::Insights));
 
-    let year_pill = |key: &'static str, label: &'static str, year: Option<u16>| {
+    let year_pill = |key: String, label: String, year: Option<u16>| {
         let active = s.history_year == year;
         row()
             .key(key)
@@ -1557,6 +2016,15 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
             .on_press(move |s: &mut State| s.history_year = year)
             .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
     };
+
+    let mut years: Vec<u16> = s.history.iter().map(|h| h.year).collect();
+    years.sort_unstable_by(|a, b| b.cmp(a));
+    years.dedup();
+
+    let mut year_bar = row().gap(6.0).child(year_pill("hist-yr-all".into(), "All".into(), None));
+    for y in years {
+        year_bar = year_bar.child(year_pill(format!("hist-yr-{y}"), y.to_string(), Some(y)));
+    }
 
     let scoped: Vec<&HistoryRow> = s
         .history
@@ -1575,27 +2043,42 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
         0
     };
 
+    let all_received: i64 = s.history.iter().map(|h| h.money_in_cents).sum();
+    let sum_col = |label: &'static str, value: String| {
+        col()
+            .grow(1.0)
+            .px(16.0)
+            .py(11.0)
+            .gap(3.0)
+            .child(text(label).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+            .child(text(value).font(theme::BRAND_WORDMARK).color(t.ink))
+    };
+    let summary_strip = row()
+        .w_full()
+        .radius(18.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(sum_col("Total received", format_money(all_received, &s.currency)))
+        .child(el().w(1.0).h(54.0).fill(t.line))
+        .child(sum_col("Finished", format!("{}", s.history.len())))
+        .child(el().w(1.0).h(54.0).fill(t.line))
+        .child(sum_col("Free rate", format!("{free_rate}%")));
+
     let mut page = col()
         .grow(1.0)
         .h_full()
         .px(28.0)
-        .py(20.0)
-        .gap(14.0)
+        .py(18.0)
+        .gap(12.0)
         .child(
             row()
                 .w_full()
                 .items_center()
                 .child(text("History").font(theme::PAGE_TITLE).color(t.ink))
                 .child(el().grow(1.0))
-                .child(
-                    row()
-                        .gap(6.0)
-                        .child(year_pill("hist-yr-all", "All", None))
-                        .child(year_pill("hist-yr-2026", "2026", Some(2026)))
-                        .child(year_pill("hist-yr-2025", "2025", Some(2025))),
-                ),
+                .child(tab_bar),
         )
-        .child(row().w_full().child(tab_bar).child(el().grow(1.0)));
+        .child(summary_strip);
 
     match s.history_tab {
         HistoryTab::Overview => {
@@ -1605,18 +2088,29 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     list = list.child(el().w_full().h(1.0).fill(t.line));
                 }
                 let free = h.money_in_cents - h.routed_cents;
+                let selected = s.selected_history_idx == Some(idx);
                 list = list.child(
                     row()
+                        .key(format!("hist-row-{idx}"))
                         .w_full()
                         .px(20.0)
                         .py(12.0)
                         .items_center()
+                        .fill(if selected { t.subtle } else { theme::transparent() })
+                        .focusable(true)
+                        .on_press(move |s: &mut State| {
+                            s.selected_history_idx = if s.selected_history_idx == Some(idx) {
+                                None
+                            } else {
+                                Some(idx)
+                            };
+                        })
                         .child(
                             col()
                                 .grow(1.0)
                                 .gap(2.0)
                                 .child(text(h.title.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text(format!("{} · {} · {} routed", h.year, h.date_label, format_short_money(h.routed_cents, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(format!("{} · {} · {} allocated", h.year, h.date_label, format_short_money(h.routed_cents, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted)),
                         )
                         .child(
                             col()
@@ -1627,26 +2121,106 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 );
             }
             page = page
-                .child(text("Finished paydays").font(theme::FORM_LABEL).color(t.ink_muted))
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .child(text("Finished paydays").font(theme::FORM_LABEL).color(t.ink_muted))
+                        .child(el().grow(1.0))
+                        .child(year_bar),
+                )
                 .child(list);
+
+            if let Some(sel_idx) = s.selected_history_idx {
+                if let Some(h) = scoped.get(sel_idx) {
+                    let free = h.money_in_cents - h.routed_cents;
+                    let rate = if h.money_in_cents > 0 {
+                        ((free as f64 / h.money_in_cents as f64) * 100.0).round() as i64
+                    } else {
+                        0
+                    };
+                    let detail = col()
+                        .w(268.0)
+                        .h_full()
+                        .px(20.0)
+                        .py(20.0)
+                        .gap(12.0)
+                        .radius(22.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .child(
+                                    col()
+                                        .grow(1.0)
+                                        .gap(2.0)
+                                        .child(text(h.title.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                        .child(text(format!("{} · {}", h.date_label, h.year)).font(theme::ENTRY_META).color(t.ink_muted)),
+                                )
+                                .child(
+                                    row()
+                                        .key("close-hist-sheet")
+                                        .size(28.0, 28.0)
+                                        .center()
+                                        .radius(14.0)
+                                        .fill(t.subtle)
+                                        .focusable(true)
+                                        .label("Close")
+                                        .on_press(|s: &mut State| s.selected_history_idx = None)
+                                        .child(icons::render(&icons::X, 14.0, t.ink_muted)),
+                                ),
+                        )
+                        .child(el().w_full().h(1.0).fill(t.line))
+                        .child(text("Money in").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(format_money(h.money_in_cents, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
+                        .child(text("Allocated").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(format_money(h.routed_cents, &s.currency)).font(theme::BRAND_WORDMARK).color(t.accent))
+                        .child(text("Kept free").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(format!("{} ({rate}%)", format_money(free, &s.currency))).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
+                    return row()
+                        .grow(1.0)
+                        .h_full()
+                        .gap(8.0)
+                        .child(page)
+                        .child(col().w(280.0).h_full().py(12.0).pr(12.0).child(detail));
+                }
+            }
         }
         HistoryTab::Insights => {
-            let stat = |label: &'static str, value: String| {
-                col()
-                    .grow(1.0)
-                    .px(18.0)
-                    .py(14.0)
-                    .gap(4.0)
-                    .radius(20.0)
-                    .fill(t.surface)
-                    .border(1.0, t.line)
-                    .child(text(label).font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                    .child(text(value).font(theme::BRAND_WORDMARK).color(t.ink))
+            let group_pill = |key: &'static str, label: &'static str, g: InsightGroup| {
+                let active = s.insight_group == g;
+                row()
+                    .key(key)
+                    .px(13.0)
+                    .h(28.0)
+                    .items_center()
+                    .radius(14.0)
+                    .fill(if active { t.accent } else { t.surface })
+                    .border(if active { 0.0 } else { 1.0 }, t.line)
+                    .focusable(true)
+                    .on_press(move |s: &mut State| s.insight_group = g)
+                    .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
             };
 
+            let group_bar = row()
+                .w_full()
+                .items_center()
+                .gap(6.0)
+                .child(group_pill("ins-grp-trends", "Trends", InsightGroup::Trends))
+                .child(group_pill("ins-grp-bills", "Bills", InsightGroup::Bills))
+                .child(group_pill("ins-grp-income", "Income", InsightGroup::Income))
+                .child(group_pill("ins-grp-goals", "Goals", InsightGroup::Goals))
+                .child(group_pill("ins-grp-all", "All", InsightGroup::All))
+                .child(el().grow(1.0))
+                .child(year_bar);
+
+            page = page.child(group_bar);
+
             let max_in = scoped.iter().map(|h| h.money_in_cents).max().unwrap_or(1).max(1) as f32;
-            let bar_max_h = 110.0_f32;
-            let mut bars = row().w_full().h(bar_max_h + 24.0).gap(12.0).items_end();
+            let bar_max_h = 92.0_f32;
+            let mut bars = row().w_full().h(bar_max_h + 22.0).gap(8.0).items_end();
             for h in scoped.iter().rev() {
                 let total_h = ((h.money_in_cents as f32 / max_in) * bar_max_h).max(14.0);
                 let routed_h = ((h.routed_cents as f32 / h.money_in_cents.max(1) as f32) * total_h).max(6.0);
@@ -1655,45 +2229,46 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 bars = bars.child(
                     col()
                         .grow(1.0)
-                        .gap(6.0)
+                        .gap(5.0)
                         .items_center()
                         .child(
                             col()
-                                .w(28.0)
+                                .w(22.0)
                                 .gap(2.0)
-                                .child(el().w(28.0).h(free_h).radius(6.0).fill(t.hover))
-                                .child(el().w(28.0).h(routed_h).radius(6.0).fill(t.accent)),
+                                .child(el().w(22.0).h(free_h).radius(5.0).fill(t.hover))
+                                .child(el().w(22.0).h(routed_h).radius(5.0).fill(t.accent)),
                         )
-                        .child(text(short_lbl).font(theme::LEGEND_LABEL).color(t.ink_muted)),
+                        .child(text(short_lbl).font(rune::tok::TextStyle::new(9.5, 500.0)).color(t.ink_muted)),
                 );
             }
 
             let trend_card = col()
-                .w_full()
-                .px(20.0)
-                .py(18.0)
-                .gap(12.0)
-                .radius(22.0)
+                .grow(1.35)
+                .px(16.0)
+                .py(14.0)
+                .gap(10.0)
+                .radius(20.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
                     row()
                         .w_full()
                         .items_center()
-                        .child(text("Payday trend").font(theme::FORM_LABEL).color(t.ink_muted))
+                        .child(text("Payday trend").font(theme::ENTRY_NAME).color(t.ink))
                         .child(el().grow(1.0))
                         .child(
                             row()
-                                .gap(10.0)
+                                .gap(8.0)
                                 .items_center()
-                                .child(row().gap(4.0).items_center().child(el().size(8.0, 8.0).radius(4.0).fill(t.accent)).child(text("Routed").font(theme::LEGEND_LABEL).color(t.ink_muted)))
-                                .child(row().gap(4.0).items_center().child(el().size(8.0, 8.0).radius(4.0).fill(t.hover)).child(text("Free").font(theme::LEGEND_LABEL).color(t.ink_muted))),
+                                .child(row().gap(4.0).items_center().child(el().size(7.0, 7.0).radius(4.0).fill(t.accent)).child(text("Allocated").font(theme::LEGEND_LABEL).color(t.ink_muted)))
+                                .child(row().gap(4.0).items_center().child(el().size(7.0, 7.0).radius(4.0).fill(t.hover)).child(text("Free").font(theme::LEGEND_LABEL).color(t.ink_muted))),
                         ),
                 )
+                .child(text(format!("Avg {} per payday", format_short_money(avg_in, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
                 .child(bars);
 
-            let max_rate_h = 64.0_f32;
-            let mut rate_bars = row().w_full().h(max_rate_h + 22.0).gap(12.0).items_end();
+            let max_rate_h = 74.0_f32;
+            let mut rate_bars = row().w_full().h(max_rate_h + 38.0).gap(6.0).items_end();
             for h in scoped.iter().rev() {
                 let rate = if h.money_in_cents > 0 {
                     ((h.money_in_cents - h.routed_cents) as f32 / h.money_in_cents as f32).clamp(0.0, 1.0)
@@ -1701,38 +2276,295 @@ fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     0.0
                 };
                 let pct = (rate * 100.0).round() as i64;
+                let short_lbl = h.date_label.strip_prefix("Paid ").unwrap_or(&h.date_label).to_string();
                 rate_bars = rate_bars.child(
                     col()
                         .grow(1.0)
                         .gap(4.0)
                         .items_center()
-                        .child(text(format!("{pct}%")).font(theme::LEGEND_LABEL).color(t.ink_secondary))
-                        .child(el().w(28.0).h((rate * max_rate_h).max(6.0)).radius(6.0).fill(t.positive_bar_soft)),
+                        .child(text(format!("{pct}%")).font(rune::tok::TextStyle::new(9.5, 600.0)).color(t.ink_secondary))
+                        .child(el().w(18.0).h((rate * max_rate_h).max(6.0)).radius(5.0).fill(t.positive_bar_soft))
+                        .child(text(short_lbl).font(rune::tok::TextStyle::new(9.5, 500.0)).color(t.ink_muted)),
                 );
             }
 
             let free_card = col()
-                .w_full()
-                .px(20.0)
-                .py(16.0)
-                .gap(8.0)
-                .radius(22.0)
+                .grow(1.0)
+                .px(16.0)
+                .py(14.0)
+                .gap(10.0)
+                .radius(20.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
-                .child(text("Kept free rate").font(theme::FORM_LABEL).color(t.ink_muted))
+                .child(text("Kept free rate").font(theme::ENTRY_NAME).color(t.ink))
+                .child(text(format!("{free_rate}% avg · {} kept", format_short_money(avg_free, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
                 .child(rate_bars);
 
-            page = page
-                .child(
+            let top_pair = row().w_full().gap(12.0).child(trend_card.clone()).child(free_card);
+
+            // Monthly totals grouping (mirrors MonthlyTotalsCard on web).
+            let mut by_month: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+            for h in &scoped {
+                let m = h
+                    .date_label
+                    .strip_prefix("Paid ")
+                    .and_then(|d| d.split_whitespace().next())
+                    .unwrap_or("Pay")
+                    .to_string();
+                let entry = by_month.entry(m).or_insert((0, 0));
+                entry.0 += h.money_in_cents;
+                entry.1 += h.routed_cents;
+            }
+            let max_m = by_month.values().map(|v| v.0).max().unwrap_or(1).max(1) as f32;
+            let mut monthly_rows = col().w_full().gap(8.0);
+            for (m, (m_in, m_routed)) in &by_month {
+                let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
+                let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
+                monthly_rows = monthly_rows.child(
                     row()
                         .w_full()
-                        .gap(12.0)
-                        .child(stat("AVG MONEY IN", format_short_money(avg_in, &s.currency)))
-                        .child(stat("AVG KEPT FREE", format_short_money(avg_free, &s.currency)))
-                        .child(stat("FREE RATE", format!("{free_rate}%"))),
+                        .items_center()
+                        .gap(10.0)
+                        .child(text(m.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
+                        .child(
+                            row()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .items_center()
+                                .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
+                                .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                        )
+                        .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
+                );
+            }
+            let monthly_card = col()
+                .w_full()
+                .px(16.0)
+                .py(14.0)
+                .gap(10.0)
+                .radius(20.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(text("Monthly totals").font(theme::ENTRY_NAME).color(t.ink))
+                .child(monthly_rows);
+
+            // Variance from average card.
+            let mut var_rows = col().w_full().gap(6.0);
+            for h in scoped.iter().take(4) {
+                let diff = h.money_in_cents - avg_in;
+                let sign = if diff >= 0 { "+" } else { "-" };
+                var_rows = var_rows.child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .child(text(h.title.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary))
+                        .child(el().grow(1.0))
+                        .child(
+                            text(format!("{sign}{}", format_short_money(diff.abs(), &s.currency)))
+                                .font(theme::LEGEND_VALUE)
+                                .color(if diff >= 0 { t.positive_bar_soft } else { t.danger }),
+                        ),
+                );
+            }
+            let variance_card = col()
+                .w_full()
+                .px(16.0)
+                .py(14.0)
+                .gap(8.0)
+                .radius(20.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(text("Variance vs average").font(theme::ENTRY_NAME).color(t.ink))
+                .child(var_rows);
+
+            // Bills allocation ranking (from defaults).
+            let max_def = s.defaults.iter().map(|d| d.amount_cents).max().unwrap_or(1).max(1) as f32;
+            let mut bills_rows = col().w_full().gap(10.0);
+            for d in &s.defaults {
+                let w = ((d.amount_cents as f32 / max_def) * 320.0).max(12.0);
+                bills_rows = bills_rows.child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(10.0)
+                        .child(icons::item_badge(&d.name, &d.destination, d.icon.as_deref(), t))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(4.0)
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                        .child(el().grow(1.0))
+                                        .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                                )
+                                .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
+                        ),
+                );
+            }
+            let bills_card = col()
+                .w_full()
+                .px(18.0)
+                .py(16.0)
+                .gap(12.0)
+                .radius(20.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(text("Destination ranking").font(theme::ENTRY_NAME).color(t.ink))
+                .child(bills_rows);
+
+            // Income cutoff compare (15 vs 30).
+            let (mut sum_15, mut cnt_15, mut sum_30, mut cnt_30) = (0i64, 0i64, 0i64, 0i64);
+            for h in &scoped {
+                if h.title.contains("15") {
+                    sum_15 += h.money_in_cents;
+                    cnt_15 += 1;
+                } else {
+                    sum_30 += h.money_in_cents;
+                    cnt_30 += 1;
+                }
+            }
+            let avg_15 = sum_15 / cnt_15.max(1);
+            let avg_30 = sum_30 / cnt_30.max(1);
+            let income_card = row()
+                .w_full()
+                .gap(12.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .px(18.0)
+                        .py(16.0)
+                        .gap(4.0)
+                        .radius(20.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .child(text("15th cutoff avg").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(format_money(avg_15, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
+                        .child(text(format!("{cnt_15} paydays")).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
-                .child(trend_card)
-                .child(free_card);
+                .child(
+                    col()
+                        .grow(1.0)
+                        .px(18.0)
+                        .py(16.0)
+                        .gap(4.0)
+                        .radius(20.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .child(text("30th cutoff avg").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(format_money(avg_30, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
+                        .child(text(format!("{cnt_30} paydays")).font(theme::ENTRY_META).color(t.ink_muted)),
+                );
+
+            // Goals: installments + balance snapshots.
+            let mut goal_rows = col().w_full().gap(12.0);
+            for d in &s.defaults {
+                if let Some((done, total)) = d.installments {
+                    let ratio = (done as f32 / total.max(1) as f32).clamp(0.0, 1.0);
+                    goal_rows = goal_rows.child(
+                        col()
+                            .w_full()
+                            .gap(6.0)
+                            .child(
+                                row()
+                                    .w_full()
+                                    .items_center()
+                                    .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                    .child(el().grow(1.0))
+                                    .child(text(format!("{done}/{total} paid")).font(theme::ENTRY_META).color(t.ink_muted)),
+                            )
+                            .child(
+                                el()
+                                    .w_full()
+                                    .h(8.0)
+                                    .radius(4.0)
+                                    .fill(t.subtle)
+                                    .child(el().h(8.0).w(ratio * 420.0).radius(4.0).fill(t.accent)),
+                            ),
+                    );
+                }
+                if let Some(bal) = d.balance_cents {
+                    goal_rows = goal_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                            .child(el().grow(1.0))
+                            .child(text(format_money(bal, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.positive_bar_soft)),
+                    );
+                }
+            }
+            let goals_card = col()
+                .w_full()
+                .px(18.0)
+                .py(16.0)
+                .gap(12.0)
+                .radius(20.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(text("Installments & balances").font(theme::ENTRY_NAME).color(t.ink))
+                .child(goal_rows);
+
+            match s.insight_group {
+                InsightGroup::Trends => {
+                    page = page.child(top_pair).child(monthly_card).child(variance_card);
+                }
+                InsightGroup::Bills => {
+                    page = page.child(bills_card);
+                }
+                InsightGroup::Income => {
+                    let est_13th = avg_in * 2; // Estimated full monthly salary from semi-monthly average.
+                    let bills_ratio = if avg_in > 0 {
+                        ((s.planned_cents() as f64 / avg_in as f64) * 100.0).round() as i64
+                    } else {
+                        0
+                    };
+                    let health_label = if bills_ratio <= 65 {
+                        "Healthy"
+                    } else if bills_ratio <= 90 {
+                        "Tight"
+                    } else {
+                        "Overcommitted"
+                    };
+                    let extra_pair = row()
+                        .w_full()
+                        .gap(12.0)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .px(18.0)
+                                .py(14.0)
+                                .gap(4.0)
+                                .radius(20.0)
+                                .fill(t.surface)
+                                .border(1.0, t.line)
+                                .child(text("13th month estimate").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(text(format_money(est_13th, &s.currency)).font(theme::BRAND_WORDMARK).color(t.ink))
+                                .child(text("Based on semi-monthly avg").font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .px(18.0)
+                                .py(14.0)
+                                .gap(4.0)
+                                .radius(20.0)
+                                .fill(t.surface)
+                                .border(1.0, t.line)
+                                .child(text("Salary health").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(text(format!("{health_label} · {bills_ratio}%")).font(theme::BRAND_WORDMARK).color(if bills_ratio <= 90 { t.positive_bar_soft } else { t.danger }))
+                                .child(text("Planned bills vs avg payday").font(theme::ENTRY_META).color(t.ink_muted)),
+                        );
+                    page = page.child(income_card).child(extra_pair).child(trend_card);
+                }
+                InsightGroup::Goals => {
+                    page = page.child(goals_card);
+                }
+                InsightGroup::All => {
+                    page = page.child(top_pair).child(monthly_card).child(income_card).child(goals_card);
+                }
+            }
         }
     }
 
@@ -1831,12 +2663,13 @@ fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
             row()
                 .key(format!("default-{id}"))
                 .w_full()
-                .px(20.0)
-                .py(13.0)
+                .px(18.0)
+                .py(11.0)
                 .items_center()
                 .gap(12.0)
                 .focusable(true)
                 .on_press(move |s: &mut State| s.toggle_default(id))
+                .child(icons::item_badge(&d.name, &d.destination, d.icon.as_deref(), t))
                 .child(
                     col()
                         .grow(1.0)
@@ -1873,108 +2706,324 @@ fn days_in_month(year: i32, month: u32) -> u8 {
     }
 }
 
-fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let d1 = s.first_payday_day;
-    let d2 = s.second_payday_day;
+/// Sakamoto's algorithm: 0 = Sun, 1 = Mon, ..., 6 = Sat.
+fn weekday_of(year: i32, month: u32, day: u32) -> u32 {
+    const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let y = if month < 3 { year - 1 } else { year };
+    let m = month as usize;
+    ((y + y / 4 - y / 100 + y / 400 + T[m - 1] + day as i32).rem_euclid(7)) as u32
+}
 
-    let mut grid = col().w_full().gap(8.0);
-    for pair in (0..12).collect::<Vec<usize>>().chunks(2) {
-        let mut r = row().w_full().gap(8.0);
-        for &m in pair {
-            let month_num = (m + 1) as u32;
-            let max_d = days_in_month(s.calendar_year, month_num);
-            let slot1 = d1.min(max_d);
-            let slot2 = d2.min(max_d);
-            let is_current = s.calendar_year == 2026 && month_num == 7;
-            r = r.child(
+fn weekday_short(wd: u32) -> &'static str {
+    match wd {
+        0 => "Sun",
+        1 => "Mon",
+        2 => "Tue",
+        3 => "Wed",
+        4 => "Thu",
+        5 => "Fri",
+        _ => "Sat",
+    }
+}
+
+struct CalSlot {
+    month_num: u32,
+    pay_year: i32,
+    pay_month: u32,
+    pay_day: u8,
+    weekday: u32,
+    shifted: bool,
+    reason: Option<String>,
+}
+
+fn shift_prev_working_day(year: i32, month: u32, day: u8) -> (i32, u32, u8, u32, bool, Option<String>) {
+    const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let orig_wd = weekday_of(year, month, day as u32);
+    if orig_wd != 0 && orig_wd != 6 {
+        return (year, month, day, orig_wd, false, None);
+    }
+    let back = if orig_wd == 6 { 1 } else { 2 };
+    let (mut y, mut m, mut d) = (year, month, day as i32 - back);
+    if d < 1 {
+        if m == 1 {
+            y -= 1;
+            m = 12;
+        } else {
+            m -= 1;
+        }
+        d += days_in_month(y, m) as i32;
+    }
+    let new_wd = weekday_of(y, m, d as u32);
+    let reason = format!(
+        "From {}, {} {}",
+        weekday_short(orig_wd),
+        MONTHS_SHORT[(month - 1) as usize],
+        day
+    );
+    (y, m, d as u8, new_wd, true, Some(reason))
+}
+
+fn build_year_slots(year: i32, d1: u8, d2: u8) -> Vec<CalSlot> {
+    let mut out = Vec::with_capacity(24);
+    for m in 1..=12u32 {
+        let max_d = days_in_month(year, m);
+        let first = d1.min(max_d);
+        let second = d2.min(max_d);
+        let mut days = vec![first];
+        if second != first {
+            days.push(second);
+        }
+        days.sort_unstable();
+        for sched_d in days {
+            let (py, pm, pd, wd, shifted, reason) = shift_prev_working_day(year, m, sched_d);
+            out.push(CalSlot {
+                month_num: m,
+                pay_year: py,
+                pay_month: pm,
+                pay_day: pd,
+                weekday: wd,
+                shifted,
+                reason,
+            });
+        }
+    }
+    out
+}
+
+fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
+    const MONTHS_FULL: [&str; 12] = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    ];
+    const MONTHS_SHORT: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+
+    let today = api::today_iso();
+    let cur_year: i32 = today.get(0..4).and_then(|v| v.parse().ok()).unwrap_or(2026);
+    let cur_month: u32 = today.get(5..7).and_then(|v| v.parse().ok()).unwrap_or(1);
+    let cur_day: u8 = today.get(8..10).and_then(|v| v.parse().ok()).unwrap_or(1);
+
+    let slots = build_year_slots(s.calendar_year, s.first_payday_day, s.second_payday_day);
+    let shifted_count = slots.iter().filter(|sl| sl.shifted).count();
+    let total_paydays = slots.len();
+
+    let warning = rune::Color::srgba_u8(245, 158, 11, 255);
+    let warning_soft = rune::Color::srgba_u8(245, 158, 11, 36);
+    let blue = rune::Color::srgba_u8(59, 130, 246, 255);
+
+    let stat_col = |dot: rune::Color, label: &'static str, value: String| {
+        col()
+            .grow(1.0)
+            .px(16.0)
+            .py(12.0)
+            .gap(4.0)
+            .child(
                 row()
-                    .grow(1.0)
-                    .px(16.0)
-                    .py(11.0)
-                    .gap(10.0)
                     .items_center()
-                    .radius(16.0)
-                    .fill(t.surface)
-                    .border(if is_current { 1.5 } else { 1.0 }, if is_current { t.accent } else { t.line })
-                    .child(text(MONTHS[m]).font(theme::ENTRY_NAME).color(t.ink))
-                    .child(el().grow(1.0))
+                    .gap(6.0)
+                    .child(el().size(7.0, 7.0).radius(4.0).fill(dot))
+                    .child(text(label).font(theme::SUMMARY_LABEL).color(t.ink_muted)),
+            )
+            .child(text(value).font(theme::PAGE_TITLE).color(t.ink))
+    };
+
+    let mut timeline = row().w_full().gap(4.0).items_center();
+    for sl in &slots {
+        let is_past = (sl.pay_year, sl.pay_month, sl.pay_day) < (cur_year, cur_month, cur_day);
+        let is_current = sl.pay_year == cur_year && sl.pay_month == cur_month && !is_past;
+        let bar_color = if is_past {
+            t.positive_bar_soft
+        } else if is_current {
+            t.accent
+        } else if sl.shifted {
+            warning
+        } else {
+            t.hover
+        };
+        timeline = timeline.child(el().grow(1.0).h(8.0).radius(4.0).fill(bar_color));
+    }
+
+    let summary_card = col()
+        .w_full()
+        .radius(20.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(
+            row()
+                .w_full()
+                .child(stat_col(t.positive_bar_soft, "Paydays", total_paydays.to_string()))
+                .child(el().w(1.0).h(62.0).fill(t.line))
+                .child(stat_col(warning, "Shifted", shifted_count.to_string()))
+                .child(el().w(1.0).h(62.0).fill(t.line))
+                .child(stat_col(
+                    blue,
+                    "Holidays",
+                    s.holidays
+                        .iter()
+                        .filter(|h| h.date.starts_with(&format!("{}-", s.calendar_year)))
+                        .count()
+                        .to_string(),
+                )),
+        )
+        .child(el().w_full().h(1.0).fill(t.line))
+        .child(row().w_full().px(16.0).py(10.0).child(timeline));
+
+    let mut grid = col().w_full().gap(10.0);
+    for triple in (1..=12u32).collect::<Vec<u32>>().chunks(3) {
+        let mut r = row().w_full().gap(10.0);
+        for &m in triple {
+            let is_current_month = s.calendar_year == cur_year && m == cur_month;
+            let month_slots: Vec<&CalSlot> = slots.iter().filter(|sl| sl.month_num == m).collect();
+
+            let mut card = col()
+                .grow(1.0)
+                .radius(16.0)
+                .fill(t.surface)
+                .border(
+                    if is_current_month { 1.5 } else { 1.0 },
+                    if is_current_month { t.accent } else { t.line },
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .px(12.0)
+                        .py(7.0)
+                        .items_center()
+                        .child(text(MONTHS_FULL[(m - 1) as usize]).font(theme::SMALL_LABEL).color(t.ink))
+                        .child(el().grow(1.0))
+                        .child(if is_current_month {
+                            row()
+                                .px(7.0)
+                                .py(2.0)
+                                .radius(999.0)
+                                .fill(t.accent)
+                                .child(text("Now").font(rune::tok::TextStyle::new(9.5, 600.0)).color(t.accent_ink))
+                        } else {
+                            el()
+                        }),
+                );
+
+            for sl in month_slots {
+                let is_past = (sl.pay_year, sl.pay_month, sl.pay_day) < (cur_year, cur_month, cur_day);
+                let label = format!(
+                    "{}, {} {}",
+                    weekday_short(sl.weekday),
+                    MONTHS_SHORT[(sl.pay_month - 1) as usize],
+                    sl.pay_day
+                );
+                let mut slot_col = col()
+                    .w_full()
+                    .px(12.0)
+                    .py(7.0)
+                    .gap(2.0)
                     .child(
                         row()
-                            .px(9.0)
-                            .py(4.0)
-                            .radius(10.0)
-                            .fill(t.subtle)
-                            .child(text(format!("{} {slot1}", MONTHS[m])).font(theme::LEGEND_LABEL).color(t.ink_secondary)),
-                    )
-                    .child(
-                        row()
-                            .px(9.0)
-                            .py(4.0)
-                            .radius(10.0)
-                            .fill(if is_current { t.accent } else { t.subtle })
-                            .child(text(format!("{} {slot2}", MONTHS[m])).font(theme::LEGEND_LABEL).color(if is_current { t.accent_ink } else { t.ink_secondary })),
-                    ),
-            );
+                            .w_full()
+                            .items_center()
+                            .gap(6.0)
+                            .child(
+                                text(label)
+                                    .font(theme::LEGEND_VALUE)
+                                    .color(if is_past { t.ink_muted } else { t.ink }),
+                            )
+                            .child(el().grow(1.0))
+                            .child(if sl.shifted {
+                                row()
+                                    .px(6.0)
+                                    .py(2.0)
+                                    .radius(999.0)
+                                    .fill(warning_soft)
+                                    .child(text("Shifted").font(rune::tok::TextStyle::new(9.5, 600.0)).color(warning))
+                            } else {
+                                el()
+                            }),
+                    );
+                if let Some(reason) = &sl.reason {
+                    slot_col = slot_col.child(
+                        text(reason.clone())
+                            .font(rune::tok::TextStyle::new(10.0, 400.0))
+                            .color(t.ink_muted),
+                    );
+                }
+                card = card.child(el().w_full().h(1.0).fill(t.line)).child(slot_col);
+            }
+            r = r.child(card);
         }
         grid = grid.child(r);
     }
 
+    let mut controls = row().gap(6.0).items_center();
+    if s.calendar_year != cur_year {
+        controls = controls.child(pill_action("cal-this-year", "This year", false, t, move |s| {
+            s.calendar_year = cur_year;
+        }));
+    }
     let switcher = row()
-        .gap(6.0)
+        .gap(2.0)
+        .px(3.0)
+        .py(3.0)
         .items_center()
+        .radius(999.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
         .child(
             row()
                 .key("cal-prev-year")
-                .size(34.0, 34.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(17.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
+                .radius(14.0)
                 .focusable(true)
                 .label("Previous year")
                 .on_press(|s: &mut State| s.calendar_year -= 1)
-                .child(icons::render(&icons::CHEVRON_LEFT, 16.0, t.ink)),
+                .child(icons::render(&icons::CHEVRON_LEFT, 15.0, t.ink)),
         )
         .child(
             row()
-                .px(12.0)
-                .h(34.0)
+                .px(10.0)
+                .h(28.0)
                 .items_center()
-                .radius(17.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .child(text(format!("{}", s.calendar_year)).font(theme::ENTRY_NAME).color(t.ink)),
+                .child(text(format!("{}", s.calendar_year)).font(theme::CHIP_LABEL).color(t.ink)),
         )
         .child(
             row()
                 .key("cal-next-year")
-                .size(34.0, 34.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(17.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
+                .radius(14.0)
                 .focusable(true)
                 .label("Next year")
                 .on_press(|s: &mut State| s.calendar_year += 1)
-                .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink)),
+                .child(icons::render(&icons::CHEVRON_RIGHT, 15.0, t.ink)),
         );
+    controls = controls.child(switcher);
 
     col()
         .grow(1.0)
         .h_full()
         .px(28.0)
-        .py(20.0)
-        .gap(14.0)
+        .py(18.0)
+        .gap(12.0)
         .child(
             row()
                 .w_full()
                 .items_center()
-                .child(text("Calendar").font(theme::PAGE_TITLE).color(t.ink))
+                .gap(10.0)
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(text("Calendar").font(theme::PAGE_TITLE).color(t.ink))
+                        .child(
+                            text("Full-year pay schedule with automatic weekend shifts.")
+                                .font(theme::ENTRY_META)
+                                .color(t.ink_muted),
+                        ),
+                )
                 .child(el().grow(1.0))
-                .child(switcher),
+                .child(controls),
         )
-        .child(text(format!("Pay days {d1} and {d2}")).font(theme::FORM_LABEL).color(t.ink_muted))
+        .child(summary_card)
         .child(grid)
 }
 
@@ -2028,36 +3077,42 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
         .border(1.0, t.line)
         .child(tab_btn("settings-tab-appearance", "Appearance", SettingsTab::Appearance))
         .child(tab_btn("settings-tab-pay-rule", "Pay rule", SettingsTab::PayRule))
-        .child(tab_btn("settings-tab-destinations", "Destinations", SettingsTab::Destinations));
+        .child(tab_btn("settings-tab-destinations", "Destinations", SettingsTab::Destinations))
+        .child(tab_btn("settings-tab-account", "Account", SettingsTab::Account));
 
     let mut page = col()
         .grow(1.0)
         .h_full()
         .px(28.0)
         .py(20.0)
-        .gap(16.0)
+        .gap(20.0)
         .child(text("Settings").font(theme::PAGE_TITLE).color(t.ink))
         .child(row().w_full().child(tab_bar).child(el().grow(1.0)));
 
     match s.settings_tab {
         SettingsTab::Appearance => {
             let active_pal = palettes::palette_by_id(&s.palette_id);
-            let theme_mode_btn = |key: &'static str, icon: &'static rune::Icon, label: &'static str, dark: bool| {
-                let active = s.dark == dark;
-                let fg = if active { t.ink } else { t.ink_muted };
+            let theme_mode_btn = |key: &'static str, icon: &'static rune::Icon, label: &'static str, pref: ThemePref| {
+                let is_active = s.theme_pref == pref;
+                let fg = if is_active { t.ink } else { t.ink_muted };
                 row()
                     .key(key)
-                    .px(12.0)
-                    .h(30.0)
-                    .gap(6.0)
-                    .items_center()
-                    .radius(15.0)
-                    .fill(if active { t.surface } else { theme::transparent() })
-                    .border(if active { 1.0 } else { 0.0 }, if active { t.line } else { theme::transparent() })
+                    .size(32.0, 32.0)
+                    .center()
+                    .radius(16.0)
+                    .fill(if is_active { t.surface } else { theme::transparent() })
+                    .border(if is_active { 1.0 } else { 0.0 }, if is_active { t.line } else { theme::transparent() })
                     .focusable(true)
-                    .on_press(move |s: &mut State| s.dark = dark)
-                    .child(icons::render(icon, 14.0, fg))
-                    .child(text(label).font(theme::CHIP_LABEL).color(fg))
+                    .label(label)
+                    .on_press(move |s: &mut State| {
+                        s.theme_pref = pref;
+                        match pref {
+                            ThemePref::Light => s.dark = false,
+                            ThemePref::Dark => s.dark = true,
+                            ThemePref::System => {}
+                        }
+                    })
+                    .child(icons::render(icon, 16.0, fg))
             };
 
             let theme_card = row()
@@ -2075,10 +3130,11 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         .px(4.0)
                         .py(4.0)
                         .gap(2.0)
-                        .radius(19.0)
+                        .radius(20.0)
                         .fill(t.subtle)
-                        .child(theme_mode_btn("theme-light", &icons::SUN, "Light", false))
-                        .child(theme_mode_btn("theme-dark", &icons::MOON, "Dark", true)),
+                        .child(theme_mode_btn("theme-system", &icons::MONITOR, "System", ThemePref::System))
+                        .child(theme_mode_btn("theme-light", &icons::SUN, "Light", ThemePref::Light))
+                        .child(theme_mode_btn("theme-dark", &icons::MOON, "Dark", ThemePref::Dark)),
                 );
 
             let switches_card = col()
@@ -2153,27 +3209,7 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .child(theme_card)
                 .child(switches_card)
                 .child(text("Color palette").font(theme::FORM_LABEL).color(t.ink_muted))
-                .child(palette_trigger)
-                .child(
-                    row()
-                        .w_full()
-                        .px(20.0)
-                        .py(14.0)
-                        .items_center()
-                        .radius(22.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .child(
-                            col()
-                                .gap(2.0)
-                                .child(text("Desktop updates").font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
-                        )
-                        .child(el().grow(1.0))
-                        .child(pill_action("check-updates-btn", "Check updates", false, t, |s| {
-                            s.check_for_updates();
-                        })),
-                );
+                .child(palette_trigger);
 
             if s.palette_picker_open {
                 let per_page = 8usize;
@@ -2276,11 +3312,16 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                     row()
                                         .w_full()
                                         .h(42.0)
-                                        .px(14.0)
+                                        .px(8.0)
+                                        .gap(6.0)
                                         .items_center()
                                         .radius(12.0)
                                         .fill(t.subtle)
-                                        .child(text(format!("Day {}", s.first_payday_day)).font(theme::ENTRY_NAME).color(t.ink)),
+                                        .child(pill_action("p1-dec", "-", false, t, |s| s.first_payday_day = s.first_payday_day.saturating_sub(1).max(1)))
+                                        .child(el().grow(1.0))
+                                        .child(text(format!("Day {}", s.first_payday_day)).font(theme::ENTRY_NAME).color(t.ink))
+                                        .child(el().grow(1.0))
+                                        .child(pill_action("p1-inc", "+", false, t, |s| s.first_payday_day = (s.first_payday_day + 1).min(31))),
                                 ),
                         )
                         .child(
@@ -2292,13 +3333,46 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                     row()
                                         .w_full()
                                         .h(42.0)
-                                        .px(14.0)
+                                        .px(8.0)
+                                        .gap(6.0)
                                         .items_center()
                                         .radius(12.0)
                                         .fill(t.subtle)
-                                        .child(text(format!("Day {}", s.second_payday_day)).font(theme::ENTRY_NAME).color(t.ink)),
+                                        .child(pill_action("p2-dec", "-", false, t, |s| s.second_payday_day = s.second_payday_day.saturating_sub(1).max(1)))
+                                        .child(el().grow(1.0))
+                                        .child(text(format!("Day {}", s.second_payday_day)).font(theme::ENTRY_NAME).color(t.ink))
+                                        .child(el().grow(1.0))
+                                        .child(pill_action("p2-inc", "+", false, t, |s| s.second_payday_day = (s.second_payday_day + 1).min(31))),
                                 ),
                         ),
+                )
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .child(
+                            col()
+                                .gap(2.0)
+                                .child(text("Shift on non-working days").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text("Move payday off weekends and holidays").font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(el().grow(1.0))
+                        .child(toggle_switch("switch-shift-nonwork", "Shift on non-working days", s.shift_on_non_working, t, |s| {
+                            s.shift_on_non_working = !s.shift_on_non_working;
+                        })),
+                )
+                .child(
+                    row()
+                        .key("save-pay-rule")
+                        .w_full()
+                        .h(40.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.accent)
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.save_pay_rule())
+                        .child(text("Save pay rule").font(theme::BUTTON_LABEL).color(t.accent_ink)),
                 );
 
             page = page
@@ -2344,32 +3418,67 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     list = list.child(el().w_full().h(1.0).fill(t.line));
                 }
                 let id = d.id;
-                list = list.child(
-                    row()
-                        .key(format!("dest-{id}"))
-                        .w_full()
-                        .py(12.0)
-                        .items_center()
-                        .gap(10.0)
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(1.0)
-                                .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text(if d.kind == "ACCOUNT" { "Account" } else { "Biller" }).font(theme::ENTRY_META).color(t.ink_muted)),
-                        )
-                        .child(
-                            row()
-                                .key(format!("del-dest-{id}"))
-                                .px(8.0)
-                                .py(4.0)
-                                .radius(8.0)
-                                .focusable(true)
-                                .label("Delete destination")
-                                .on_press(move |s: &mut State| s.delete_destination(id))
-                                .child(icons::render(&icons::X, 15.0, t.ink_muted)),
-                        ),
-                );
+                let cur_name = d.name.clone();
+                if s.editing_dest_id == Some(id) {
+                    list = list.child(
+                        row()
+                            .key(format!("dest-editing-{id}"))
+                            .w_full()
+                            .py(8.0)
+                            .items_center()
+                            .gap(8.0)
+                            .child(
+                                text_input(&s.edit_dest_name, theme::INPUT_TEXT)
+                                    .key("edit-dest-name")
+                                    .label("Destination name")
+                                    .placeholder("New name", t.ink_muted)
+                                    .color(t.ink)
+                                    .grow(1.0)
+                                    .h(36.0)
+                                    .px(12.0)
+                                    .py(8.0)
+                                    .radius(10.0)
+                                    .fill(t.subtle)
+                                    .border(1.0, t.accent)
+                                    .on_edit(|s: &mut State| &mut s.edit_dest_name)
+                                    .on_submit(move |s: &mut State, _: &mut Tx| s.save_destination_rename(id)),
+                            )
+                            .child(pill_action("save-dest-rename", "Save", true, t, move |s| s.save_destination_rename(id)))
+                            .child(pill_action("cancel-dest-rename", "Cancel", false, t, |s| s.editing_dest_id = None)),
+                    );
+                } else {
+                    list = list.child(
+                        row()
+                            .key(format!("dest-{id}"))
+                            .w_full()
+                            .py(12.0)
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(1.0)
+                                    .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                    .child(text(if d.kind == "ACCOUNT" { "Account" } else { "Biller" }).font(theme::ENTRY_META).color(t.ink_muted)),
+                            )
+                            .child(pill_action(format!("edit-dest-{id}"), "Rename", false, t, move |s| {
+                                s.editing_dest_id = Some(id);
+                                s.edit_dest_name = TextEdit::new(&cur_name);
+                                s.error = None;
+                            }))
+                            .child(
+                                row()
+                                    .key(format!("del-dest-{id}"))
+                                    .px(8.0)
+                                    .py(4.0)
+                                    .radius(8.0)
+                                    .focusable(true)
+                                    .label("Delete destination")
+                                    .on_press(move |s: &mut State| s.delete_destination(id))
+                                    .child(icons::render(&icons::X, 15.0, t.ink_muted)),
+                            ),
+                    );
+                }
             }
 
             let card = col()
@@ -2421,6 +3530,61 @@ fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 page = page.child(error_banner(err.clone(), t));
             }
             page = page.child(card);
+        }
+        SettingsTab::Account => {
+            let updates_card = row()
+                .w_full()
+                .px(20.0)
+                .py(14.0)
+                .items_center()
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(text("Desktop updates").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+                )
+                .child(el().grow(1.0))
+                .child(pill_action("check-updates-btn", "Check updates", false, t, |s| {
+                    s.check_for_updates();
+                }));
+
+            let session_card = row()
+                .w_full()
+                .px(20.0)
+                .py(14.0)
+                .items_center()
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(
+                            text(if s.mode == Mode::Live { "Live server session" } else { "Offline demo (Mika)" })
+                                .font(theme::ENTRY_NAME)
+                                .color(t.ink),
+                        )
+                        .child(
+                            text(
+                                s.session_origin
+                                    .clone()
+                                    .unwrap_or_else(|| "Sample data stored in memory only".into()),
+                            )
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                        ),
+                )
+                .child(el().grow(1.0))
+                .child(if s.mode == Mode::Live {
+                    pill_action("account-logout-btn", "Log out", false, t, |s| s.logout())
+                } else {
+                    pill_action("account-connect-btn", "Connect server", true, t, |s| s.tab = Tab::Login)
+                });
+
+            page = page.child(updates_card).child(session_card);
         }
     }
 
@@ -2552,8 +3716,13 @@ fn view_login(s: &State, t: &KinsenaTheme) -> El {
     col().w_full().h_full().center().fill(t.canvas).px(28.0).py(28.0).child(card)
 }
 
-fn view(s: &State, _: &mut Cx<State>) -> El {
-    let t = theme::theme(&s.palette_id, s.dark);
+fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let effective_dark = match s.theme_pref {
+        ThemePref::System => cx.system_dark(),
+        ThemePref::Light => false,
+        ThemePref::Dark => true,
+    };
+    let t = theme::theme(&s.palette_id, effective_dark);
     if s.tab == Tab::Login {
         return view_login(s, &t);
     }
@@ -2573,7 +3742,7 @@ fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker);
 }
 
-fn poll(s: &mut State, _now: f64, _tx: &mut Tx) -> bool {
+fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
     let mut changed = false;
     while let Ok(event) = s.rx.try_recv() {
         changed = true;
@@ -2589,11 +3758,13 @@ fn poll(s: &mut State, _now: f64, _tx: &mut Tx) -> bool {
                 s.session_token = Some(token);
                 s.pass_input = TextEdit::new("");
                 s.mode = Mode::Live;
+                s.last_sync_at = now;
                 s.error = None;
                 s.apply_snapshot(snapshot);
                 s.tab = Tab::Payday;
             }
             WorkerEvent::Refreshed(snapshot) => {
+                s.last_sync_at = now;
                 s.error = None;
                 s.apply_snapshot(snapshot);
             }
@@ -2605,6 +3776,12 @@ fn poll(s: &mut State, _now: f64, _tx: &mut Tx) -> bool {
             }
         }
     }
+    // Periodic live sync every 30s when signed in to a real server.
+    if s.mode == Mode::Live && !s.busy && now - s.last_sync_at >= 30.0 {
+        s.last_sync_at = now;
+        s.refresh_workspace();
+        changed = true;
+    }
     changed
 }
 
@@ -2613,7 +3790,12 @@ fn main() {
         fonts: BUNDLED_FONTS,
         scenes: &[
             ("payday", |s| s.tab = Tab::Payday),
+            ("payday-sheet", |s| {
+                s.tab = Tab::Payday;
+                s.open_bill_sheet(6);
+            }),
             ("payday-light", |s| {
+                s.theme_pref = ThemePref::Light;
                 s.dark = false;
                 s.tab = Tab::Payday;
             }),
@@ -2636,6 +3818,10 @@ fn main() {
             ("settings-destinations", |s| {
                 s.tab = Tab::Settings;
                 s.settings_tab = SettingsTab::Destinations;
+            }),
+            ("settings-account", |s| {
+                s.tab = Tab::Settings;
+                s.settings_tab = SettingsTab::Account;
             }),
             ("login", |s| s.tab = Tab::Login),
         ],

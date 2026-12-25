@@ -63,6 +63,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0011_spending_preference",
 		run: |conn| ensure_column(conn, "settings", "spending_enabled", "INTEGER NOT NULL DEFAULT 1"),
 	},
+	Migration {
+		id: 12,
+		name: "0012_transactions_v2",
+		run: migrate_0012_transactions_v2,
+	},
 ];
 
 fn migrate_0010_budget_payday(conn: &Connection) -> Result<(), String> {
@@ -533,4 +538,106 @@ fn migrate_0008_spending(conn: &Connection) -> Result<(), String> {
         );
         CREATE INDEX IF NOT EXISTS spending_entries_date_idx ON spending_entries(occurred_on);
     ").map_err(|e| format!("Failed spending migration: {e}"))
+}
+
+fn migrate_0012_transactions_v2(conn: &Connection) -> Result<(), String> {
+    // Prepare existing destinations for V3 account balances without a duplicate accounts table.
+    ensure_column(conn, "destinations", "opening_balance", "INTEGER NOT NULL DEFAULT 0")?;
+
+    conn.execute_batch("
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME', 'TRANSFER', 'REFUND')),
+            amount INTEGER NOT NULL CHECK (amount > 0),
+            currency TEXT NOT NULL DEFAULT 'PHP',
+            destination_id INTEGER REFERENCES destinations(id) ON DELETE SET NULL,
+            to_destination_id INTEGER REFERENCES destinations(id) ON DELETE SET NULL,
+            budget_id INTEGER REFERENCES spending_budgets(id) ON DELETE SET NULL,
+            route_item_id INTEGER REFERENCES route_items(id) ON DELETE SET NULL,
+            category TEXT NOT NULL DEFAULT '',
+            merchant TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'PAYDAY', 'IMPORT', 'AI', 'MIGRATION')),
+            client_tx_id TEXT,
+            legacy_spending_entry_id INTEGER,
+            occurred_on TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER,
+            -- Transfer must have two distinct destinations.
+            CHECK (
+                type != 'TRANSFER'
+                OR (
+                    destination_id IS NOT NULL
+                    AND to_destination_id IS NOT NULL
+                    AND destination_id != to_destination_id
+                )
+            ),
+            -- A reserved bill payment must never also consume a discretionary spending budget.
+            CHECK (NOT (route_item_id IS NOT NULL AND budget_id IS NOT NULL)),
+            -- Only discretionary expenses and refunds may attach to a spending budget.
+            CHECK (type IN ('EXPENSE', 'REFUND') OR budget_id IS NULL)
+        );
+
+        -- At most one active (non-deleted) transaction per reserved route item.
+        -- Soft-deleting on undo lets the user re-pay the item later with a clean audit trail.
+        CREATE UNIQUE INDEX IF NOT EXISTS transactions_route_item_active_idx
+            ON transactions(route_item_id)
+            WHERE route_item_id IS NOT NULL AND deleted_at IS NULL;
+
+        -- Retry-safe idempotency key for offline sync, double taps, and AI capture.
+        CREATE UNIQUE INDEX IF NOT EXISTS transactions_client_tx_id_idx
+            ON transactions(client_tx_id)
+            WHERE client_tx_id IS NOT NULL;
+
+        -- Ensures re-running backfill never duplicates migrated spending_entries.
+        CREATE UNIQUE INDEX IF NOT EXISTS transactions_legacy_entry_idx
+            ON transactions(legacy_spending_entry_id)
+            WHERE legacy_spending_entry_id IS NOT NULL;
+
+        CREATE INDEX IF NOT EXISTS transactions_occurred_on_idx
+            ON transactions(occurred_on)
+            WHERE deleted_at IS NULL;
+
+        CREATE INDEX IF NOT EXISTS transactions_budget_active_idx
+            ON transactions(budget_id, occurred_on)
+            WHERE budget_id IS NOT NULL AND deleted_at IS NULL;
+
+        CREATE INDEX IF NOT EXISTS transactions_destination_active_idx
+            ON transactions(destination_id, occurred_on)
+            WHERE destination_id IS NOT NULL AND deleted_at IS NULL;
+
+        CREATE TRIGGER IF NOT EXISTS transaction_revision
+            AFTER UPDATE OF type, amount, currency, destination_id, to_destination_id,
+                            budget_id, route_item_id, category, merchant, note,
+                            occurred_on, deleted_at ON transactions
+            BEGIN
+                UPDATE transactions
+                SET revision = OLD.revision + 1
+                WHERE id = NEW.id;
+            END;
+    ").map_err(|e| format!("Failed transactions v2 migration: {e}"))?;
+
+    // One-time idempotent backfill from legacy spending_entries.
+    let currency: String = conn
+        .query_row("SELECT currency FROM settings LIMIT 1", [], |r| r.get(0))
+        .optional()
+        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|| "PHP".to_string());
+
+    conn.execute(
+        "INSERT OR IGNORE INTO transactions (
+             type, amount, currency, category, merchant, note,
+             source, legacy_spending_entry_id, occurred_on, created_at, updated_at
+         )
+         SELECT
+             kind, amount, ?1, category, merchant, note,
+             'MIGRATION', id, occurred_on, created_at, created_at
+         FROM spending_entries",
+        params![currency],
+    )
+    .map_err(|e| format!("Failed spending_entries backfill: {e}"))?;
+
+    Ok(())
 }

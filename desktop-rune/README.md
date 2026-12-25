@@ -3,6 +3,30 @@
 Native desktop client for Kinsena built in Rust with [Rune](https://github.com/anomalyco/rune).
 Replaces the earlier Electron preview with a single stripped native binary targeting macOS and Linux.
 
+## Architecture (for KMP / Jetpack Compose developers)
+
+Rune uses an immediate mode Elm / MVU architecture in Rust:
+
+| KMP / Jetpack Compose | Rune (`desktop-rune`) |
+| --- | --- |
+| `@Composable fun Screen(state: UiState, onEvent: (Event) -> Unit)` | `fn view_payday(s: &State, t: &KinsenaTheme) -> El` |
+| `ViewModel` + `StateFlow<UiState>` | Plain `struct State` owned by Rune's runtime |
+| `onClick = { viewModel.toggle(id) }` | `.on_press(move \|s: &mut State\| s.toggle_bill(id))` |
+| `viewModelScope.launch` + `Dispatchers.IO` | `thread::spawn` + `mpsc` channel + `waker()` + `poll()` |
+| Recomposition | Retained layout tree + partial damage repaint |
+| `CompositionLocal` (`MaterialTheme.colorScheme`) | Explicit `t: &KinsenaTheme` parameter on every view |
+| `Modifier` chain | Builder methods on `El` (`col().px(24.0).radius(22.0)`) |
+| `remember { ... }` | `OnceLock` for static assets (`toby_pixels()`, `brands.json`) |
+| `isSystemInDarkTheme()` | `cx.system_dark()` (`ThemePref::System`) |
+| `@Preview` + Paparazzi / Roborazzi | `scenes` + `--snap out.png` + `--tree out.json` |
+
+## Bundled assets & single source of truth
+
+- **Color palettes**: `scripts/gen-rune-palettes.mjs` generates all 42 light and dark palettes from `web/src/lib/palettes.ts` into `src/palettes.rs`.
+- **Fonts**: `assets/fonts/BricolageGrotesque.ttf` (headings and display numbers), `assets/fonts/Fraunces.ttf` (`30` logo badge), and `assets/fonts/Inter.ttf` (UI copy and labels), loaded via `AppSpec::fonts` and explicit `Family::Named(...)` styles with tabular numerals (`'tnum' 1`).
+- **Brand & category icons**: `src/icons.rs` embeds `backend/assets/brands.json` directly so SVG marks (such as Steam), monograms (`BDO`, `MRLC`, `DCTV`), and category icons stay aligned with the server.
+- **Toby companion**: `assets/toby-rest.rgba` (`96x104`, `39K` raw RGBA) extracted from `web/public/toby-sheet.webp` and uploaded once via `rune::Pixels::from_rgba`.
+
 ## Prerequisites
 
 - Rust `1.99.1` (pinned in `rust-toolchain.toml` so `backend/` stays on `stable`).
@@ -13,16 +37,20 @@ Replaces the earlier Electron preview with a single stripped native binary targe
 
 ```bash
 # Run unit and headless UI interaction tests
-cargo test
+cargo test --locked
 
-# Render headless screenshots without opening a window
-cargo build --features tooling
-./target/debug/kinsena-rune --snap /tmp/payday.png --scene payday
-./target/debug/kinsena-rune --snap /tmp/spending.png --scene spending
-./target/debug/kinsena-rune --snap /tmp/login.png --scene login
+# Render headless screenshots and inspect exact layout bounds without a window
+cargo build --features tooling --locked
+./target/debug/kinsena-rune --scene payday --snap /tmp/payday.png
+./target/debug/kinsena-rune --scene payday-sheet --tree /tmp/payday-sheet.json --snap /tmp/payday-sheet.png
+./target/debug/kinsena-rune --scene spending --snap /tmp/spending.png
+./target/debug/kinsena-rune --scene history-insights --snap /tmp/insights.png
+./target/debug/kinsena-rune --scene calendar --snap /tmp/calendar.png
+./target/debug/kinsena-rune --scene settings-account --snap /tmp/settings-account.png
+./target/debug/kinsena-rune --scene login --snap /tmp/login.png
 
 # Build the lean release binary (omits headless tooling)
-cargo build --release
+cargo build --release --locked
 ```
 
 ## Signing keys (Ed25519)

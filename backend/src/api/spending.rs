@@ -15,6 +15,12 @@ pub struct SpendingSession {
 	db: crate::db::Db,
 }
 
+impl SpendingSession {
+	pub fn db_ref(&self) -> &crate::db::Db {
+		&self.db
+	}
+}
+
 impl axum::extract::FromRequestParts<AppState> for SpendingSession {
 	type Rejection = AppError;
 

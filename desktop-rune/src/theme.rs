@@ -100,22 +100,28 @@ pub fn transparent() -> Color {
     rgba(0, 0, 0, 0)
 }
 
-// Typography scale matching DESIGN.md & globals.css
-pub const PAGE_TITLE: TextStyle = TextStyle::new(28.0, 700.0);
-pub const BRAND_WORDMARK: TextStyle = TextStyle::new(17.0, 700.0);
-pub const SUMMARY_LABEL: TextStyle = TextStyle::new(11.0, 600.0);
-pub const SUMMARY_SYMBOL: TextStyle = TextStyle::new(24.0, 600.0);
-pub const SUMMARY_WHOLE: TextStyle = TextStyle::new(42.0, 700.0);
-pub const SUMMARY_CENTS: TextStyle = TextStyle::new(21.0, 600.0);
-pub const NAV_LABEL: TextStyle = TextStyle::new(14.0, 500.0);
-pub const NAV_LABEL_ACTIVE: TextStyle = TextStyle::new(14.0, 600.0);
-pub const ENTRY_NAME: TextStyle = TextStyle::new(15.0, 600.0);
-pub const ENTRY_AMOUNT: TextStyle = TextStyle::new(15.0, 700.0);
-pub const ENTRY_META: TextStyle = TextStyle::new(12.0, 400.0);
-pub const LEGEND_LABEL: TextStyle = TextStyle::new(11.0, 500.0);
-pub const LEGEND_VALUE: TextStyle = TextStyle::new(12.5, 700.0);
-pub const FORM_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
-pub const INPUT_TEXT: TextStyle = TextStyle::new(15.0, 400.0);
-pub const BUTTON_LABEL: TextStyle = TextStyle::new(14.0, 600.0);
-pub const SMALL_LABEL: TextStyle = TextStyle::new(12.0, 500.0);
-pub const CHIP_LABEL: TextStyle = TextStyle::new(11.5, 600.0);
+// Typography scale matching DESIGN.md, web/src/lib/dashboard.tsx, and globals.css.
+// Headings and display numbers use Bricolage Grotesque; logo badge "30" uses Fraunces;
+// UI copy and labels use Inter; money and percentage values enable tabular numerals ('tnum' 1).
+pub const DISPLAY: rune::tok::Family = rune::tok::Family::Named("Bricolage Grotesque");
+pub const SERIF_BADGE: rune::tok::Family = rune::tok::Family::Named("Fraunces");
+pub const UI_SANS: rune::tok::Family = rune::tok::Family::Named("Inter");
+
+pub const PAGE_TITLE: TextStyle = TextStyle::new(32.0, 700.0).family(DISPLAY).tracking(-0.8);
+pub const BRAND_WORDMARK: TextStyle = TextStyle::new(17.0, 700.0).family(DISPLAY).tracking(-0.3);
+pub const SUMMARY_LABEL: TextStyle = TextStyle::new(11.0, 600.0).family(UI_SANS).tracking(0.66);
+pub const SUMMARY_SYMBOL: TextStyle = TextStyle::new(26.0, 600.0).family(DISPLAY).features("'tnum' 1");
+pub const SUMMARY_WHOLE: TextStyle = TextStyle::new(44.0, 700.0).family(DISPLAY).tracking(-1.54).features("'tnum' 1");
+pub const SUMMARY_CENTS: TextStyle = TextStyle::new(22.0, 600.0).family(DISPLAY).features("'tnum' 1");
+pub const NAV_LABEL: TextStyle = TextStyle::new(14.0, 500.0).family(UI_SANS);
+pub const NAV_LABEL_ACTIVE: TextStyle = TextStyle::new(14.0, 600.0).family(UI_SANS);
+pub const ENTRY_NAME: TextStyle = TextStyle::new(15.0, 600.0).family(UI_SANS);
+pub const ENTRY_AMOUNT: TextStyle = TextStyle::new(15.0, 700.0).family(UI_SANS).tracking(-0.2).features("'tnum' 1");
+pub const ENTRY_META: TextStyle = TextStyle::new(12.0, 400.0).family(UI_SANS);
+pub const LEGEND_LABEL: TextStyle = TextStyle::new(11.0, 500.0).family(UI_SANS);
+pub const LEGEND_VALUE: TextStyle = TextStyle::new(12.5, 700.0).family(UI_SANS).features("'tnum' 1");
+pub const FORM_LABEL: TextStyle = TextStyle::new(13.0, 500.0).family(UI_SANS);
+pub const INPUT_TEXT: TextStyle = TextStyle::new(15.0, 400.0).family(UI_SANS);
+pub const BUTTON_LABEL: TextStyle = TextStyle::new(14.0, 600.0).family(UI_SANS);
+pub const SMALL_LABEL: TextStyle = TextStyle::new(12.0, 500.0).family(UI_SANS);
+pub const CHIP_LABEL: TextStyle = TextStyle::new(11.5, 600.0).family(UI_SANS);

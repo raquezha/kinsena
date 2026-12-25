@@ -884,7 +884,7 @@ export default function HistoryPage() {
               </div>
               <div className="rounded-[16px] bg-[var(--pastel-sky)] px-4 py-3 text-[var(--pastel-sky-ink)]">
                 <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
-                  Routed
+                  Allocated
                 </p>
                 <p className="tabular mt-0.5 text-[18px] font-bold">
                   {formatMoney(

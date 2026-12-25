@@ -14,6 +14,7 @@ nav = [
   { "User Guide" = "guide.md" },
   { "Deployment" = "deployment.md" },
   { "API & Architecture" = "api.md" },
+  { "Desktop (Rune)" = "desktop.md" },
   { "AI Docs (llms.txt)" = "llms.txt" },
 ]
 

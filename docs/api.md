@@ -24,7 +24,8 @@ The static frontend in `web/` consumes `/api/v1/*` directly with no extra chart 
   - `Insights`: Client-computed charts (`PaydayTrendChart`, `FreeRateChart`, `AllocationChart`, `DestinationRankingChart`, and `InstallmentProgressCard`) hydrated from `/api/v1/paydays?closed=true`, `/api/v1/paydays/{id}`, `/api/v1/destinations`, and `/api/v1/defaults`.
 - **Defaults (`/defaults`)**: Recurring templates, installment rules, destination create/edit, and diff preview sync into open paydays.
 - **Calendar (`/calendar`)**: Year schedule with clickable 24-payday timeline strip, weekend/holiday shifts, and one-line summaries.
-- **Settings (`/settings`)**: Pay rule, holidays, destinations, 42 light/dark palettes, and live server version from `GET /api/v1/health`.
+- **Settings (`/settings`)**: Four tabs (`Appearance`, `Pay rule`, `Destinations`, `Account`) covering theme, 42 light/dark palettes, Spending/Toby toggles, pay rule, holidays, destinations, updates, user management, and logout.
+- **Desktop (`desktop-rune/`)**: Native Rust client sharing the same `/api/v1/*` endpoints, `backend/assets/brands.json`, and generated palettes. See [Desktop (Rune)](desktop.md).
 
 ## Codebase Map
 
@@ -38,10 +39,14 @@ backend/
   src/services/       payday, item, template, destination, settings, activity logic
   tests/              migration, OpenAPI/auth, workflow, and lifecycle tests
 web/
-  src/app/            Next.js 16 App Router static pages (Active, History, Defaults, Calendar, Settings, Login)
+  src/app/            Next.js 16 App Router static pages (Active, Spending, History, Defaults, Calendar, Settings, Login)
   src/components/     UI shell, sheets, icon picker, palette provider, animated history charts
   src/lib/            API client, 42 color palettes, pay calendar math, live SSE sync, TypeScript types
   scripts/            build-export.mjs static export helper
+desktop-rune/
+  src/                Native Rust Rune desktop app (MVU state, live HTTPS api.rs, icons.rs, theme.rs, generated palettes.rs)
+  assets/             Bundled Bricolage Grotesque, Fraunces, Inter fonts and resting Toby RGBA sprite
+  updates/            Zero-dependency Ed25519 sign/verify CLI for desktop releases
 docs/                 Zensical documentation site, screenshots, and API reference
 deploy/               Compose file, systemd units, backup script, SSH deploy script
 ```
