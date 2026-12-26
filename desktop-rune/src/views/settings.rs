@@ -689,7 +689,18 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     pill_action("account-connect-btn", "Connect server", true, t, |s| s.tab = Tab::Login)
                 });
 
-            page = page.child(profile_card).child(updates_card).child(session_card);
+            if s.session_role == "admin" {
+                page = page.child(pill_action("admin-console", "Admin", false, t, |s| {
+                    s.tab = Tab::Admin;
+                    s.admin_tab = crate::AdminTab::Users;
+                    s.reload_backups();
+                    s.run_admin("", true, None, |_, _| Ok(()));
+                }));
+            }
+            if s.session_role != "demo" {
+                page = page.child(profile_card);
+            }
+            page = page.child(updates_card).child(session_card);
         }
     }
 

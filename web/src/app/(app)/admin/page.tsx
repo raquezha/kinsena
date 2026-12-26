@@ -2,6 +2,7 @@
 
 import * as Switch from "@radix-ui/react-switch";
 import { LogOut, Shield } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Select } from "@/components/ui-select";
@@ -231,6 +232,7 @@ export default function AdminPage() {
             Signed in as {profile?.username ?? "admin"}
           </p>
         </div>
+        <Link className="ml-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold hover:bg-[var(--bg-subtle)]" href="/">Payday</Link>
         <button
           type="button"
           disabled={loggingOut}

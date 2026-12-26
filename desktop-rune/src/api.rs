@@ -753,21 +753,18 @@ pub fn change_own_password(
 }
 
 #[derive(Deserialize)]
-struct SessionResp {
-    role: String,
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub role: String,
+    pub username: String,
+    pub display_name: String,
 }
 
-pub fn fetch_session_role(origin: &str, token: &str) -> Result<String, String> {
-    let mut res = agent()
-        .get(&format!("{origin}/api/v1/auth/session"))
+pub fn fetch_profile(origin: &str, token: &str) -> Result<Profile, String> {
+    agent().get(&format!("{origin}/api/v1/profile"))
         .header("Authorization", &format!("Bearer {token}"))
-        .call()
-        .map_err(|e| format!("Could not read session: {e}"))?;
-    let body: SessionResp = res
-        .body_mut()
-        .read_json()
-        .map_err(|e| format!("Invalid session response: {e}"))?;
-    Ok(body.role)
+        .call().map_err(|e| format!("Could not read profile: {e}"))?
+        .body_mut().read_json().map_err(|e| format!("Invalid profile: {e}"))
 }
 
 #[derive(Serialize)]

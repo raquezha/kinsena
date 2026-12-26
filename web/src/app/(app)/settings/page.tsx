@@ -138,10 +138,15 @@ export default function SettingsPage() {
       api.get<Holiday[]>("/api/v1/holidays"),
       api.get<Destination[]>("/api/v1/destinations"),
       api.get<{ version?: string }>("/api/v1/health").catch(() => null),
-      api.get<{ role: string }>("/api/v1/auth/session").catch(() => null),
+      api.get<{ role: string; username: string; displayName: string }>("/api/v1/profile").catch(() => null),
     ]).then(([s, h, d, health, session]) => {
-      if (alive) setOwner(session?.role === "owner");
       if (!alive) return;
+      if (session) {
+        setOwner(session.role === "admin");
+        setProfileRole(session.role);
+        setProfileUsername(session.username);
+        setProfileDisplay(session.displayName);
+      }
       setSettings(s);
       setHolidays(h);
       setDestinations(d);
@@ -994,14 +999,15 @@ export default function SettingsPage() {
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
           className="space-y-6"
         >
-          <section aria-label="Profile" className="surface-card space-y-4 p-5">
+          {owner && <Link href="/admin" className="surface-card flex min-h-12 items-center justify-between px-5 py-4 font-semibold">Admin <ChevronRight size={18} aria-hidden /></Link>}
+          {profileRole && <section aria-label="Profile" className="surface-card space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="font-semibold">Profile</h2>
                 <p className="text-xs text-[var(--ink-muted)]">
                   {profileRole === "demo"
                     ? "Demo profile cannot be changed."
-                    : "Update your sign-in username and display name. Your data stays attached."}
+                    : "Your username is used to sign in."}
                 </p>
               </div>
             </div>
@@ -1040,7 +1046,7 @@ export default function SettingsPage() {
                 </div>
               )}
             </form>
-          </section>
+          </section>}
 
           <section aria-label="Updates" className="surface-card space-y-3 p-5">
             <div className="flex items-center justify-between gap-2">

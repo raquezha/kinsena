@@ -158,10 +158,11 @@ enum WorkerEvent {
     SignedIn {
         origin: String,
         token: String,
-        role: String,
+        profile: api::Profile,
         snapshot: Option<WorkspaceSnapshot>,
     },
     Refreshed(WorkspaceSnapshot),
+    OwnerWorkspace(String, Result<WorkspaceSnapshot, String>),
     RecapLoaded(api::BudgetRecap),
     AdminResult(String, Result<AdminResult, String>),
     Backups(String, Result<Vec<api::Backup>, String>),
@@ -263,6 +264,7 @@ struct State {
     transfer_from_idx: usize,
     transfer_to_idx: usize,
     transfer_amount_input: TextEdit,
+    session_role: String,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
     user_panel: UserPanel,
@@ -418,7 +420,8 @@ impl Default for State {
             transfer_from_idx: 0,
             transfer_to_idx: 1,
             transfer_amount_input: TextEdit::new(""),
-            profile_username: TextEdit::new("admin"),
+            session_role: String::new(),
+            profile_username: TextEdit::new(""),
             profile_display_name: TextEdit::new(""),
             user_panel: UserPanel::List,
             new_demo: false,
@@ -429,13 +432,13 @@ impl Default for State {
             admin_users: vec![
                 api::AdminUser {
                     id: 1,
-                    username: "owner".into(),
+                    username: "Mika".into(),
                     role: "user".into(),
                     enabled: true,
                 },
                 api::AdminUser {
                     id: 2,
-                    username: "demo".into(),
+                    username: "Showcase".into(),
                     role: "demo".into(),
                     enabled: true,
                 },
@@ -698,19 +701,19 @@ impl State {
         let waker = self.waker.clone();
         thread::spawn(move || {
             let result = api::login(&origin, &username, &passphrase).and_then(|token| {
-                let role = api::fetch_session_role(&origin, &token).unwrap_or_else(|_| "user".into());
-                let snapshot = if role == "admin" {
+                let profile = api::fetch_profile(&origin, &token)?;
+                let snapshot = if profile.role == "admin" {
                     None
                 } else {
                     Some(api::fetch_workspace(&origin, &token)?)
                 };
-                Ok((token, role, snapshot))
+                Ok((token, profile, snapshot))
             });
             let event = match result {
-                Ok((token, role, snapshot)) => WorkerEvent::SignedIn {
+                Ok((token, profile, snapshot)) => WorkerEvent::SignedIn {
                     origin,
                     token,
-                    role,
+                    profile,
                     snapshot,
                 },
                 Err(msg) => WorkerEvent::Error(msg),
@@ -855,6 +858,22 @@ impl State {
             return;
         }
         self.spawn_live(move |origin, token| api::update_pay_rule(origin, token, d1, d2, shift));
+    }
+
+    fn open_owner_workspace(&mut self) {
+        if self.admin_pending || self.busy || self.session_role != "admin" { return; }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
+        self.close_admin_panel();
+        self.admin_current_pw = TextEdit::new("").secure();
+        self.admin_new_pw = TextEdit::new("").secure();
+        self.busy = true;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::fetch_workspace(&origin, &token);
+            let _ = tx.send(WorkerEvent::OwnerWorkspace(token, result));
+            if let Some(w) = waker { w(); }
+        });
     }
 
     fn refresh_workspace(&mut self) {
@@ -1465,6 +1484,9 @@ impl State {
         self.close_admin_panel();
         self.admin_current_pw = TextEdit::new("").secure();
         self.admin_new_pw = TextEdit::new("").secure();
+        self.session_role.clear();
+        self.profile_username = TextEdit::new("");
+        self.profile_display_name = TextEdit::new("");
         self.admin_users.clear();
         self.admin_pending = false;
         self.admin_backups.clear();
@@ -1580,7 +1602,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
             WorkerEvent::SignedIn {
                 origin,
                 token,
-                role,
+                profile,
                 snapshot,
             } => {
                 s.session_origin = Some(origin);
@@ -1592,7 +1614,10 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 if let Some(snap) = snapshot {
                     s.apply_snapshot(snap);
                 }
-                if role == "admin" {
+                s.profile_username = TextEdit::new(&profile.username);
+                s.profile_display_name = TextEdit::new(&profile.display_name);
+                s.session_role = profile.role;
+                if s.session_role == "admin" {
                     s.tab = Tab::Admin;
                     s.admin_users.clear();
                     s.reload_backups();
@@ -1608,6 +1633,17 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     }
                 } else {
                     s.tab = Tab::Payday;
+                }
+            }
+            WorkerEvent::OwnerWorkspace(token, result) => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                match result {
+                    Ok(snapshot) => {
+                        s.apply_snapshot(snapshot);
+                        s.last_sync_at = now;
+                        s.tab = Tab::Payday;
+                    }
+                    Err(e) => s.error = Some(e),
                 }
             }
             WorkerEvent::Refreshed(snapshot) => {
@@ -1859,6 +1895,21 @@ mod tests {
         assert_eq!(funding_label("MID_MONTH"), "Mid month");
         assert_eq!(funding_label("MONTH_END"), "End of month");
         assert_eq!(funding_label("EVERY"), "Split monthly");
+    }
+
+    #[test]
+    fn live_account_changes_wait_for_server_confirmation() {
+        let mut s = State::default();
+        s.mode = Mode::Live;
+        let id = s.admin_users[0].id;
+        let count = s.admin_users.len();
+        // A disconnected client has no token and cannot commit the request.
+        s.toggle_admin_user_enabled(id);
+        s.delete_admin_user(id);
+        s.rotate_admin_user_password(id);
+        assert_eq!(s.admin_users.len(), count);
+        assert!(s.admin_users[0].enabled);
+        assert!(s.admin_rotated_pw.is_none());
     }
 
     #[test]
