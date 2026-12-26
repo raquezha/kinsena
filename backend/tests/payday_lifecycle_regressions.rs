@@ -47,7 +47,7 @@ async fn setup_authed_app() -> (TempDir, axum::Router, String) {
         host: "127.0.0.1".into(),
         port: 8080,
         db_path: dir.path().join("kinsena.db"),
-        password_file: pw,
+        password_file: Some(pw),
         static_dir: None,
     };
     let app = build_app(init_state(&cfg).unwrap(), None);

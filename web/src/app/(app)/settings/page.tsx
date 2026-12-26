@@ -17,7 +17,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { UserManagement } from "@/components/user-management";
 import { PaletteIcon } from "@/components/palette-icon";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { usePalette } from "@/components/palette-provider";
@@ -88,6 +87,10 @@ export default function SettingsPage() {
   const [transferTo, setTransferTo] = useState("");
   const [transferAmount, setTransferAmount] = useState("");
   const [transferBusy, setTransferBusy] = useState(false);
+  const [profileUsername, setProfileUsername] = useState("");
+  const [profileDisplay, setProfileDisplay] = useState("");
+  const [profileRole, setProfileRole] = useState<string>("");
+  const [profileBusy, setProfileBusy] = useState(false);
 
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
@@ -119,6 +122,13 @@ export default function SettingsPage() {
     setSettings(s);
     setHolidays(h);
     setDestinations(d);
+    api.get<{ username: string; displayName: string; role: string }>("/api/v1/profile")
+      .then((p) => {
+        setProfileUsername(p.username);
+        setProfileDisplay(p.displayName);
+        setProfileRole(p.role);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -259,6 +269,26 @@ export default function SettingsPage() {
     await api.del(`/api/v1/destinations/${id}`);
     await loadAll();
     notify("Destination removed");
+  }
+
+  async function saveProfile(e: FormEvent) {
+    e.preventDefault();
+    if (profileBusy || profileRole === "demo") return;
+    setProfileBusy(true);
+    try {
+      const updated = await api.patch<{ username: string; displayName: string; role: string }>("/api/v1/profile", {
+        username: profileUsername.trim(),
+        displayName: profileDisplay.trim(),
+      });
+      setProfileUsername(updated.username);
+      setProfileDisplay(updated.displayName);
+      setProfileRole(updated.role);
+      notify("Profile saved");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not save profile");
+    } finally {
+      setProfileBusy(false);
+    }
   }
 
   async function logout() {
@@ -964,6 +994,54 @@ export default function SettingsPage() {
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
           className="space-y-6"
         >
+          <section aria-label="Profile" className="surface-card space-y-4 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Profile</h2>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  {profileRole === "demo"
+                    ? "Demo profile cannot be changed."
+                    : "Update your sign-in username and display name. Your data stays attached."}
+                </p>
+              </div>
+            </div>
+            <form onSubmit={(e) => void saveProfile(e)} className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
+                <span>Username</span>
+                <input
+                  required
+                  maxLength={64}
+                  disabled={profileRole === "demo"}
+                  value={profileUsername}
+                  onChange={(e) => setProfileUsername(e.target.value)}
+                  className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none disabled:opacity-50"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
+                <span>Display name</span>
+                <input
+                  maxLength={80}
+                  disabled={profileRole === "demo"}
+                  value={profileDisplay}
+                  onChange={(e) => setProfileDisplay(e.target.value)}
+                  placeholder="Optional"
+                  className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none disabled:opacity-50"
+                />
+              </label>
+              {profileRole !== "demo" && (
+                <div className="sm:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={profileBusy}
+                    className="min-h-10 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                  >
+                    {profileBusy ? "Saving..." : "Save profile"}
+                  </button>
+                </div>
+              )}
+            </form>
+          </section>
+
           <section aria-label="Updates" className="surface-card space-y-3 p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -995,8 +1073,6 @@ export default function SettingsPage() {
               {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
             </p>
           </section>
-
-          <UserManagement />
 
           <div className="surface-card overflow-hidden">
             <button

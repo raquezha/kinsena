@@ -675,6 +675,135 @@ pub fn create_transfer(
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProfileBody<'a> {
+    username: &'a str,
+    display_name: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateServerSettingsBody<'a> {
+    server_name: &'a str,
+    demo_enabled: bool,
+    registration_open: bool,
+}
+
+pub fn update_profile(
+    origin: &str,
+    token: &str,
+    username: &str,
+    display_name: &str,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/profile"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UpdateProfileBody {
+            username,
+            display_name,
+        })
+        .map_err(|e| format!("Could not update profile: {e}"))?;
+    Ok(())
+}
+
+pub fn update_server_settings(
+    origin: &str,
+    token: &str,
+    server_name: &str,
+    demo_enabled: bool,
+    registration_open: bool,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/admin/settings"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UpdateServerSettingsBody {
+            server_name,
+            demo_enabled,
+            registration_open,
+        })
+        .map_err(|e| format!("Could not update server settings: {e}"))?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangeOwnPasswordBody<'a> {
+    current_password: &'a str,
+    new_password: &'a str,
+}
+
+pub fn change_own_password(
+    origin: &str,
+    token: &str,
+    current_password: &str,
+    new_password: &str,
+) -> Result<(), String> {
+    agent()
+        .put(&format!("{origin}/api/v1/profile/password"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&ChangeOwnPasswordBody {
+            current_password,
+            new_password,
+        })
+        .map_err(|e| format!("Could not change password: {e}"))?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct SessionResp {
+    role: String,
+}
+
+pub fn fetch_session_role(origin: &str, token: &str) -> Result<String, String> {
+    let mut res = agent()
+        .get(&format!("{origin}/api/v1/auth/session"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not read session: {e}"))?;
+    let body: SessionResp = res
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid session response: {e}"))?;
+    Ok(body.role)
+}
+
+#[derive(Serialize)]
+struct CreateUserBody<'a> {
+    username: &'a str,
+    password: &'a str,
+    role: &'a str,
+}
+
+pub fn create_user(
+    origin: &str,
+    token: &str,
+    username: &str,
+    password: &str,
+    role: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/users"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&CreateUserBody {
+            username,
+            password,
+            role,
+        })
+        .map_err(|e| format!("Could not create user: {e}"))?;
+    Ok(())
+}
+
+#[allow(dead_code)]
+pub fn delete_user(origin: &str, token: &str, id: i64) -> Result<(), String> {
+    agent()
+        .delete(&format!("{origin}/api/v1/users/{id}?permanent=true"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not delete user: {e}"))?;
+    Ok(())
+}
+
 pub fn rename_destination(origin: &str, token: &str, id: i64, name: &str) -> Result<(), String> {
     agent()
         .patch(&format!("{origin}/api/v1/destinations/{id}"))

@@ -13,6 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
 pub const MIN_PASSPHRASE_CHARS: usize = 16;
+pub const MIN_ADMIN_PASSWORD_CHARS: usize = 8;
+pub const DEFAULT_ADMIN_PASSWORD: &str = "admin";
 pub const SESSION_TTL_MS: i64 = 7 * 24 * 3600 * 1000;
 pub const DEMO_SESSION_TTL_MS: i64 = 3600 * 1000;
 const MAX_FAILURES_PER_WINDOW: usize = 10;
@@ -21,7 +23,7 @@ const MAX_FAILURE_BUCKETS: usize = 512;
 
 #[derive(Clone)]
 pub struct AuthService {
-	expected_passphrase_digest: [u8; 32],
+	expected_passphrase_digest: Option<[u8; 32]>,
 	db: Db,
 	failures: Arc<Mutex<HashMap<String, VecDeque<Instant>>>>,
 	cookie_name: String,
@@ -30,6 +32,22 @@ pub struct AuthService {
 }
 
 impl AuthService {
+	pub fn from_default(db: Db, workspace_dir: PathBuf) -> Self {
+		let cookie_name = std::env::var("KINSENA_SESSION_COOKIE")
+			.ok()
+			.map(|s| s.trim().to_string())
+			.filter(|s| !s.is_empty())
+			.unwrap_or_else(|| "kinsena_session".to_string());
+		Self {
+			expected_passphrase_digest: None,
+			db,
+			failures: Arc::new(Mutex::new(HashMap::new())),
+			cookie_name,
+			workspace_dir: Arc::new(workspace_dir),
+			workspaces: Arc::new(Mutex::new(HashMap::new())),
+		}
+	}
+
 	pub fn from_password_file(path: &Path, db: Db, workspace_dir: PathBuf) -> Result<Self, String> {
 		let raw = std::fs::read_to_string(path)
 			.map_err(|e| format!("Cannot read KINSENA_PASSWORD_FILE {}: {e}", path.display()))?;
@@ -50,7 +68,7 @@ impl AuthService {
 			Blake2b::<U32>::digest(trimmed.as_bytes()).into();
 
 		Ok(Self {
-			expected_passphrase_digest,
+			expected_passphrase_digest: Some(expected_passphrase_digest),
 			db,
 			failures: Arc::new(Mutex::new(HashMap::new())),
 			cookie_name,
@@ -67,9 +85,159 @@ impl AuthService {
 		self.login_user(None, candidate)
 	}
 
+	pub fn owner_username(&self) -> String {
+		use rusqlite::OptionalExtension;
+		self.db
+			.with_conn(|conn| {
+				conn.query_row("SELECT username FROM owner_profile WHERE id = 1", [], |r| {
+					r.get::<_, String>(0)
+				})
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.ok()
+			.flatten()
+			.unwrap_or_else(|| "admin".to_string())
+	}
+
+	pub fn verify_owner_password(&self, candidate: &str) -> Result<bool, String> {
+		use argon2::{Argon2, password_hash::{PasswordHash, PasswordVerifier}};
+		use rusqlite::OptionalExtension;
+
+		let stored_hash: Option<String> = self
+			.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT password_hash FROM owner_profile WHERE id = 1",
+					[],
+					|r| r.get::<_, Option<String>>(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})?
+			.flatten()
+			.filter(|h| !h.is_empty());
+
+		if let Some(hash) = stored_hash {
+			let parsed = PasswordHash::new(&hash).map_err(|e| e.to_string())?;
+			return Ok(Argon2::default()
+				.verify_password(candidate.trim().as_bytes(), &parsed)
+				.is_ok());
+		}
+
+		if let Some(expected) = self.expected_passphrase_digest {
+			let cand_digest: [u8; 32] = Blake2b::<U32>::digest(candidate.trim().as_bytes()).into();
+			return Ok(bool::from(cand_digest.ct_eq(&expected)));
+		}
+
+		let expected_default: [u8; 32] =
+			Blake2b::<U32>::digest(DEFAULT_ADMIN_PASSWORD.as_bytes()).into();
+		let cand_digest: [u8; 32] = Blake2b::<U32>::digest(candidate.trim().as_bytes()).into();
+		Ok(bool::from(cand_digest.ct_eq(&expected_default)))
+	}
+
+	pub fn change_owner_password(
+		&self,
+		current_password: &str,
+		new_password: &str,
+		keep_token: &str,
+	) -> Result<(), AppError> {
+		use argon2::{Argon2, password_hash::{PasswordHasher, SaltString}};
+
+		let new_trimmed = new_password.trim();
+		if new_trimmed.chars().count() < MIN_ADMIN_PASSWORD_CHARS {
+			return Err(AppError::bad_request(format!(
+				"New password must be at least {MIN_ADMIN_PASSWORD_CHARS} characters."
+			)));
+		}
+		if new_trimmed.chars().count() > 256 {
+			return Err(AppError::bad_request(
+				"New password must be 256 characters or fewer.",
+			));
+		}
+		let valid = self
+			.verify_owner_password(current_password)
+			.map_err(AppError::internal)?;
+		if !valid {
+			return Err(AppError::unauthorized("Current password is incorrect."));
+		}
+
+		let mut salt_bytes = [0u8; 16];
+		rand::rng().fill_bytes(&mut salt_bytes);
+		let salt = SaltString::encode_b64(&salt_bytes)
+			.map_err(|e| AppError::internal(e.to_string()))?;
+		let hash = Argon2::default()
+			.hash_password(new_trimmed.as_bytes(), &salt)
+			.map_err(|e| AppError::internal(e.to_string()))?
+			.to_string();
+
+		let keep_hash = hash_token(keep_token);
+		let now = now_ms();
+		self.db
+			.with_conn(|conn| {
+				let tx = conn.transaction().map_err(|e| e.to_string())?;
+				tx.execute(
+					"UPDATE owner_profile
+					 SET password_hash = ?1, must_change_password = 0, updated_at = ?2
+					 WHERE id = 1",
+					rusqlite::params![hash, now],
+				)
+				.map_err(|e| e.to_string())?;
+				tx.execute(
+					"DELETE FROM sessions WHERE user_id IS NULL AND token != ?1",
+					[keep_hash],
+				)
+				.map_err(|e| e.to_string())?;
+				tx.commit().map_err(|e| e.to_string())?;
+				Ok(())
+			})
+			.map_err(AppError::internal)
+	}
+
+	pub fn owner_uses_default_password(&self) -> bool {
+		use rusqlite::OptionalExtension;
+		if self.expected_passphrase_digest.is_some() {
+			return false;
+		}
+		self.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT password_hash FROM owner_profile WHERE id = 1",
+					[],
+					|r| r.get::<_, Option<String>>(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.ok()
+			.flatten()
+			.flatten()
+			.filter(|h| !h.is_empty())
+			.is_none()
+	}
+
+	pub fn demo_enabled(&self) -> bool {
+		use rusqlite::OptionalExtension;
+		self.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT demo_enabled FROM server_settings WHERE id = 1",
+					[],
+					|r| r.get::<_, i64>(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.ok()
+			.flatten()
+			.map(|v| v != 0)
+			.unwrap_or(true)
+	}
+
 	pub fn login_user(&self, username: Option<&str>, candidate: &str) -> Result<String, AppError> {
+		let configured_owner = self.owner_username();
 		let owner_login = username
-			.map(|u| u.trim().is_empty() || u.trim().eq_ignore_ascii_case("owner"))
+			.map(|u| u.trim().is_empty() || u.trim().eq_ignore_ascii_case(&configured_owner))
 			.unwrap_or(true);
 		let bucket = if owner_login {
 			"owner".to_string()
@@ -82,11 +250,11 @@ impl AuthService {
 			));
 		}
 
-		let cand_bytes = candidate.trim().as_bytes();
 		let account = if owner_login {
 			None
 		} else {
-			self.db
+			let found = self
+				.db
 				.with_conn(|conn| {
 					use rusqlite::OptionalExtension;
 					conn.query_row(
@@ -97,11 +265,21 @@ impl AuthService {
 					.optional()
 					.map_err(|e| e.to_string())
 				})
-				.map_err(AppError::internal)?
+				.map_err(AppError::internal)?;
+			if let Some((_, ref role)) = found
+				&& role == "demo"
+				&& !self.demo_enabled()
+			{
+				return Err(AppError {
+					status: axum::http::StatusCode::FORBIDDEN,
+					message: "Demo access is disabled by the server administrator.".into(),
+				});
+			}
+			found
 		};
 		let matches = if owner_login {
-			let cand_digest: [u8; 32] = Blake2b::<U32>::digest(cand_bytes).into();
-			bool::from(cand_digest.ct_eq(&self.expected_passphrase_digest))
+			self.verify_owner_password(candidate)
+				.map_err(AppError::internal)?
 		} else if account.is_some() {
 			crate::accounts::verify_password(&self.db, username.unwrap(), candidate)
 				.map_err(AppError::internal)?
@@ -124,7 +302,7 @@ impl AuthService {
 		let token_hash = hash_token(token);
 		self.db.with_conn(|conn| {
             conn.query_row(
-                "SELECT s.user_id, COALESCE(u.role, 'owner') FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2 AND (s.user_id IS NULL OR (u.enabled = 1 AND u.role IN ('user', 'demo')))",
+                "SELECT s.user_id, COALESCE(u.role, 'admin') FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2 AND (s.user_id IS NULL OR (u.enabled = 1 AND u.role IN ('user', 'demo')))",
                 rusqlite::params![token_hash, now_ms()], |row| Ok((row.get(0)?, row.get(1)?))
             ).optional().map_err(|e| e.to_string())
         }).ok().flatten()

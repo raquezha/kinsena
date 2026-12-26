@@ -1,3 +1,4 @@
+pub(crate) mod admin;
 pub(crate) mod calendar;
 pub(crate) mod defaults;
 pub(crate) mod history;
@@ -6,6 +7,7 @@ pub(crate) mod payday;
 pub(crate) mod settings;
 pub(crate) mod spending;
 
+pub(crate) use admin::view_admin;
 pub(crate) use calendar::view_calendar;
 pub(crate) use defaults::view_defaults;
 pub(crate) use history::view_history;
@@ -231,11 +233,9 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         );
     }
 
-    let sidebar_body = side.child(nav_button(&icons::PLUG, "Connect", Tab::Login, s.tab == Tab::Login, t));
-
     row()
         .h_full()
-        .child(sidebar_body)
+        .child(side)
         .child(el().w(1.0).h_full().fill(t.line))
 }
 

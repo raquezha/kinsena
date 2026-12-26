@@ -60,6 +60,7 @@ enum Tab {
     Defaults,
     Calendar,
     Settings,
+    Admin,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -133,7 +134,8 @@ enum WorkerEvent {
     SignedIn {
         origin: String,
         token: String,
-        snapshot: WorkspaceSnapshot,
+        role: String,
+        snapshot: Option<WorkspaceSnapshot>,
     },
     Refreshed(WorkspaceSnapshot),
     RecapLoaded(api::BudgetRecap),
@@ -234,6 +236,18 @@ struct State {
     transfer_from_idx: usize,
     transfer_to_idx: usize,
     transfer_amount_input: TextEdit,
+    profile_username: TextEdit,
+    profile_display_name: TextEdit,
+    admin_server_name: TextEdit,
+    admin_demo_enabled: bool,
+    admin_registration_open: bool,
+    admin_status: String,
+    admin_current_pw: TextEdit,
+    admin_new_pw: TextEdit,
+    admin_pw_status: String,
+    admin_new_user: TextEdit,
+    admin_new_user_pw: TextEdit,
+    admin_user_status: String,
     update_status: String,
     last_sync_at: f64,
 
@@ -251,7 +265,7 @@ impl Default for State {
             dark: true,
             palette_id: "dusk".into(),
             hide_money: false,
-            tab: Tab::Payday,
+            tab: Tab::Login,
             mode: Mode::Demo,
             busy: false,
             status: String::new(),
@@ -260,7 +274,7 @@ impl Default for State {
             spending_enabled: true,
 
             server_input: TextEdit::new("https://kinsena.example.com"),
-            user_input: TextEdit::new("owner"),
+            user_input: TextEdit::new("admin"),
             pass_input: TextEdit::new(""),
             session_origin: None,
             session_token: None,
@@ -367,6 +381,18 @@ impl Default for State {
             transfer_from_idx: 0,
             transfer_to_idx: 1,
             transfer_amount_input: TextEdit::new(""),
+            profile_username: TextEdit::new("admin"),
+            profile_display_name: TextEdit::new(""),
+            admin_server_name: TextEdit::new("Kinsena"),
+            admin_demo_enabled: true,
+            admin_registration_open: false,
+            admin_status: String::new(),
+            admin_current_pw: TextEdit::new(""),
+            admin_new_pw: TextEdit::new(""),
+            admin_pw_status: String::new(),
+            admin_new_user: TextEdit::new(""),
+            admin_new_user_pw: TextEdit::new(""),
+            admin_user_status: String::new(),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
             last_sync_at: 0.0,
 
@@ -611,13 +637,19 @@ impl State {
         let waker = self.waker.clone();
         thread::spawn(move || {
             let result = api::login(&origin, &username, &passphrase).and_then(|token| {
-                let snapshot = api::fetch_workspace(&origin, &token)?;
-                Ok((token, snapshot))
+                let role = api::fetch_session_role(&origin, &token).unwrap_or_else(|_| "user".into());
+                let snapshot = if role == "admin" {
+                    None
+                } else {
+                    Some(api::fetch_workspace(&origin, &token)?)
+                };
+                Ok((token, role, snapshot))
             });
             let event = match result {
-                Ok((token, snapshot)) => WorkerEvent::SignedIn {
+                Ok((token, role, snapshot)) => WorkerEvent::SignedIn {
                     origin,
                     token,
+                    role,
                     snapshot,
                 },
                 Err(msg) => WorkerEvent::Error(msg),
@@ -1048,6 +1080,90 @@ impl State {
         self.spawn_live(move |origin, token| api::create_destination(origin, token, &name, kind));
     }
 
+    fn save_profile(&mut self) {
+        let username = self.profile_username.text.trim().to_string();
+        let display_name = self.profile_display_name.text.trim().to_string();
+        if username.is_empty() {
+            self.error = Some("Username cannot be empty.".into());
+            return;
+        }
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.status = "Demo profile updated in memory only.".into();
+            return;
+        }
+        self.spawn_live(move |origin, token| {
+            api::update_profile(origin, token, &username, &display_name)
+        });
+    }
+
+    fn change_admin_password(&mut self) {
+        let cur = self.admin_current_pw.text.clone();
+        let next = self.admin_new_pw.text.clone();
+        if next.trim().chars().count() < 8 {
+            self.error = Some("New password must be at least 8 characters.".into());
+            return;
+        }
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.admin_pw_status = "Password updated (demo).".into();
+            self.admin_current_pw = TextEdit::new("");
+            self.admin_new_pw = TextEdit::new("");
+            return;
+        }
+        self.admin_pw_status = "Password updated.".into();
+        self.admin_current_pw = TextEdit::new("");
+        self.admin_new_pw = TextEdit::new("");
+        self.spawn_live(move |origin, token| {
+            api::change_own_password(origin, token, &cur, &next)
+        });
+    }
+
+    fn create_admin_user(&mut self) {
+        let username = self.admin_new_user.text.trim().to_string();
+        let password = self.admin_new_user_pw.text.clone();
+        if username.is_empty() {
+            self.error = Some("Enter a username.".into());
+            return;
+        }
+        if password.trim().chars().count() < 16 {
+            self.error = Some("User password must be at least 16 characters.".into());
+            return;
+        }
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.admin_user_status = format!("Created {username} (demo).");
+            self.admin_new_user = TextEdit::new("");
+            self.admin_new_user_pw = TextEdit::new("");
+            return;
+        }
+        self.admin_user_status = format!("Created {username}.");
+        self.admin_new_user = TextEdit::new("");
+        self.admin_new_user_pw = TextEdit::new("");
+        self.spawn_live(move |origin, token| {
+            api::create_user(origin, token, &username, &password, "user")
+        });
+    }
+
+    fn save_server_settings(&mut self) {
+        let name = self.admin_server_name.text.trim().to_string();
+        if name.is_empty() {
+            self.error = Some("Server name cannot be empty.".into());
+            return;
+        }
+        let demo_enabled = self.admin_demo_enabled;
+        let registration_open = self.admin_registration_open;
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.admin_status = "Saved locally (demo).".into();
+            return;
+        }
+        self.admin_status = "Saved.".into();
+        self.spawn_live(move |origin, token| {
+            api::update_server_settings(origin, token, &name, demo_enabled, registration_open)
+        });
+    }
+
     fn record_transfer(&mut self) {
         let accounts: Vec<i64> = self
             .destinations
@@ -1236,6 +1352,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.tab == Tab::Login {
         return views::view_login(s, &t);
     }
+    if s.tab == Tab::Admin {
+        return views::view_admin(s, &t);
+    }
     let body = match s.tab {
         Tab::Payday => views::view_payday(s, &t),
         Tab::Spending => views::view_spending(s, &t),
@@ -1243,7 +1362,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         Tab::Defaults => views::view_defaults(s, &t),
         Tab::Calendar => views::view_calendar(s, &t),
         Tab::Settings => views::view_settings(s, &t),
-        Tab::Login => unreachable!(),
+        Tab::Admin | Tab::Login => unreachable!(),
     };
     row().w_full().h_full().fill(t.canvas).child(views::view_sidebar(s, &t)).child(body)
 }
@@ -1262,6 +1381,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
             WorkerEvent::SignedIn {
                 origin,
                 token,
+                role,
                 snapshot,
             } => {
                 s.session_origin = Some(origin);
@@ -1270,8 +1390,14 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.mode = Mode::Live;
                 s.last_sync_at = now;
                 s.error = None;
-                s.apply_snapshot(snapshot);
-                s.tab = Tab::Payday;
+                if let Some(snap) = snapshot {
+                    s.apply_snapshot(snap);
+                }
+                s.tab = if role == "admin" {
+                    Tab::Admin
+                } else {
+                    Tab::Payday
+                };
             }
             WorkerEvent::Refreshed(snapshot) => {
                 s.last_sync_at = now;
@@ -1340,6 +1466,7 @@ fn main() {
                 s.tab = Tab::Settings;
                 s.settings_tab = SettingsTab::Account;
             }),
+            ("admin", |s| s.tab = Tab::Admin),
             ("login", |s| s.tab = Tab::Login),
         ],
         setup: Some(setup),
@@ -1358,6 +1485,10 @@ mod tests {
         let env = Env { system_dark: true, scale: 2.0 };
         let mut rt = Runtime::new(State::default(), view, (980.0, 680.0), env);
         rt.frame(0.0);
+        let (dx, dy) = rt.find("demo-btn").unwrap();
+        rt.pointer_down(dx, dy);
+        rt.pointer_up(dx, dy);
+        rt.frame(1.0 / 60.0);
 
         assert_eq!(rt.state.spending_left_cents(), 715_100);
         assert_eq!(rt.state.daily_allowance_cents(), 59_591);
@@ -1376,6 +1507,10 @@ mod tests {
         let env = Env { system_dark: true, scale: 2.0 };
         let mut rt = Runtime::new(State::default(), view, (980.0, 680.0), env);
         rt.frame(0.0);
+        let (dx, dy) = rt.find("demo-btn").unwrap();
+        rt.pointer_down(dx, dy);
+        rt.pointer_up(dx, dy);
+        rt.frame(1.0 / 60.0);
 
         let (sx, sy) = rt.find("nav-Spending").unwrap();
         rt.pointer_down(sx, sy);
@@ -1423,6 +1558,10 @@ mod tests {
         let env = Env { system_dark: true, scale: 2.0 };
         let mut rt = Runtime::new(State::default(), view, (980.0, 680.0), env);
         rt.frame(0.0);
+        let (dx, dy) = rt.find("demo-btn").unwrap();
+        rt.pointer_down(dx, dy);
+        rt.pointer_up(dx, dy);
+        rt.frame(1.0 / 60.0);
         for label in ["nav-History", "nav-Defaults", "nav-Calendar", "nav-Settings", "nav-Spending", "nav-Payday"] {
             let (x, y) = rt.find(label).unwrap();
             rt.pointer_down(x, y);
@@ -1477,6 +1616,44 @@ mod tests {
         assert!(s.pass_input.text.is_empty());
         assert!(s.mode == Mode::Demo);
         assert!(s.tab == Tab::Login);
+    }
+
+    #[test]
+    fn demo_resets_completely_on_relaunch_and_starts_on_login() {
+        let env = Env { system_dark: true, scale: 2.0 };
+        let mut rt = Runtime::new(State::default(), view, (980.0, 680.0), env);
+        assert!(rt.state.tab == Tab::Login);
+        assert!(rt.state.mode == Mode::Demo);
+        let original_received = rt.state.received_cents;
+        let original_bill_count = rt.state.bills.len();
+        let original_spent = rt.state.spent_cents();
+
+        rt.frame(0.0);
+        let (dx, dy) = rt.find("demo-btn").unwrap();
+        rt.pointer_down(dx, dy);
+        rt.pointer_up(dx, dy);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.tab == Tab::Payday);
+
+        // Mutate demo data across income, items, and expenses.
+        rt.state.income_amount_input = TextEdit::new("9999.00");
+        rt.state.add_income();
+        rt.state.item_name_input = TextEdit::new("Temp bill");
+        rt.state.item_amount_input = TextEdit::new("500.00");
+        rt.state.add_item();
+        rt.state.exp_name_input = TextEdit::new("Temp coffee");
+        rt.state.exp_amount_input = TextEdit::new("250.00");
+        rt.state.add_expense();
+        assert_ne!(rt.state.received_cents, original_received);
+        assert_eq!(rt.state.bills.len(), original_bill_count + 1);
+        assert_ne!(rt.state.spent_cents(), original_spent);
+
+        // Closing and relaunching creates a fresh State::default().
+        let relaunched = State::default();
+        assert!(relaunched.tab == Tab::Login);
+        assert_eq!(relaunched.received_cents, original_received);
+        assert_eq!(relaunched.bills.len(), original_bill_count);
+        assert_eq!(relaunched.spent_cents(), original_spent);
     }
 
     #[test]

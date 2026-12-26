@@ -46,7 +46,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme) -> El {
             text_input(&s.user_input, theme::INPUT_TEXT)
                 .key("user-input")
                 .label("Username")
-                .placeholder("owner", t.ink_muted)
+                .placeholder("admin", t.ink_muted)
                 .color(t.ink)
                 .w_full()
                 .h(44.0)
@@ -122,6 +122,16 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme) -> El {
                 s.tab = Tab::Payday;
             })
             .child(text("Open offline demo (Mika)").font(theme::SMALL_LABEL).color(t.ink_secondary)),
+    )
+    .child(
+        row()
+            .w_full()
+            .center()
+            .child(
+                text("Demo data resets when you close the app.")
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+            ),
     );
 
     col().w_full().h_full().center().fill(t.canvas).px(28.0).py(28.0).child(card)

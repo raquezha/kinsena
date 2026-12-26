@@ -572,6 +572,71 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
             page = page.child(card);
         }
         SettingsTab::Account => {
+            let profile_card = col()
+                .w_full()
+                .px(20.0)
+                .py(16.0)
+                .gap(12.0)
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .child(
+                            col()
+                                .gap(2.0)
+                                .child(text("Profile").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(
+                                    text("Change your sign-in username. Your data stays attached.")
+                                        .font(theme::ENTRY_META)
+                                        .color(t.ink_muted),
+                                ),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .child(
+                            text_input(&s.profile_username, theme::INPUT_TEXT)
+                                .key("profile-username-input")
+                                .label("Username")
+                                .placeholder("username", t.ink_muted)
+                                .color(t.ink)
+                                .grow(1.0)
+                                .h(38.0)
+                                .px(12.0)
+                                .py(8.0)
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.profile_username),
+                        )
+                        .child(
+                            text_input(&s.profile_display_name, theme::INPUT_TEXT)
+                                .key("profile-display-input")
+                                .label("Display name")
+                                .placeholder("Display name", t.ink_muted)
+                                .color(t.ink)
+                                .grow(1.0)
+                                .h(38.0)
+                                .px(12.0)
+                                .py(8.0)
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.profile_display_name)
+                                .on_submit(|s: &mut State, _: &mut Tx| s.save_profile()),
+                        )
+                        .child(pill_action("save-profile-btn", "Save profile", true, t, |s| {
+                            s.save_profile();
+                        })),
+                );
+
             let updates_card = row()
                 .w_full()
                 .px(20.0)
@@ -624,7 +689,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     pill_action("account-connect-btn", "Connect server", true, t, |s| s.tab = Tab::Login)
                 });
 
-            page = page.child(updates_card).child(session_card);
+            page = page.child(profile_card).child(updates_card).child(session_card);
         }
     }
 

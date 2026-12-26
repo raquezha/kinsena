@@ -195,7 +195,11 @@ pub fn build_app(state: AppState, static_dir: Option<&str>) -> Router {
 
 pub fn init_state(config: &config::Config) -> Result<AppState, String> {
 	let db = Db::open(&config.db_path)?;
-	let auth = AuthService::from_password_file(&config.password_file, db.clone(), config.db_path.with_extension("workspaces"))?;
+	let workspace_dir = config.db_path.with_extension("workspaces");
+	let auth = match &config.password_file {
+		Some(path) => AuthService::from_password_file(path, db.clone(), workspace_dir)?,
+		None => AuthService::from_default(db.clone(), workspace_dir),
+	};
 	let (sync_events, _) = tokio::sync::broadcast::channel(32);
 	Ok(AppState { db, auth, sync_events })
 }

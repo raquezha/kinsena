@@ -53,7 +53,7 @@ fn setup() -> (TempDir, axum::Router) {
 		host: "127.0.0.1".into(),
 		port: 8080,
 		db_path: dir.path().join("data.db"),
-		password_file: password,
+		password_file: Some(password),
 		static_dir: None,
 	};
 	(dir, build_app(init_state(&cfg).unwrap(), None))

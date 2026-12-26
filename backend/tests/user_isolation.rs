@@ -51,7 +51,7 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 		host: "127.0.0.1".into(),
 		port: 8080,
 		db_path: dir.path().join("kinsena.db"),
-		password_file,
+		password_file: Some(password_file),
 		static_dir: None,
 	};
 	let app = build_app(init_state(&config).unwrap(), None);
@@ -323,7 +323,7 @@ async fn missing_user_database_is_never_recreated_as_empty() {
 		host: "127.0.0.1".into(),
 		port: 8080,
 		db_path: dir.path().join("kinsena.db"),
-		password_file,
+		password_file: Some(password_file),
 		static_dir: None,
 	};
 	let app = build_app(init_state(&config).unwrap(), None);
@@ -385,7 +385,7 @@ async fn simultaneous_demo_logins_do_not_evict_each_other() {
 		host: "127.0.0.1".into(),
 		port: 8080,
 		db_path: dir.path().join("kinsena.db"),
-		password_file,
+		password_file: Some(password_file),
 		static_dir: None,
 	};
 	let app = build_app(init_state(&config).unwrap(), None);
@@ -426,4 +426,353 @@ async fn simultaneous_demo_logins_do_not_evict_each_other() {
 			StatusCode::OK
 		);
 	}
+}
+
+#[tokio::test]
+async fn demo_session_resets_after_logout_and_new_login() {
+	let dir = TempDir::new().unwrap();
+	let password = dir.path().join("password");
+	std::fs::write(&password, "correct-horse-battery-staple").unwrap();
+	let cfg = Config {
+		host: "127.0.0.1".into(),
+		port: 8080,
+		db_path: dir.path().join("data.db"),
+		password_file: Some(password),
+		static_dir: None,
+	};
+	let app = build_app(init_state(&cfg).unwrap(), None);
+	let (_, login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let owner = login["token"].as_str().unwrap();
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/users",
+			Some(owner),
+			Some(json!({"username":"demo","password":"a securely long password","role":"demo"})),
+		)
+		.await
+		.0,
+		StatusCode::CREATED
+	);
+	let demo_login = || json!({"username":"demo","passphrase":"a securely long password"});
+
+	// First demo session creates a custom payday.
+	let (st, s1) = request(&app, "POST", "/api/v1/auth/login", None, Some(demo_login())).await;
+	assert_eq!(st, StatusCode::OK);
+	let t1 = s1["token"].as_str().unwrap().to_string();
+	let (created_st, _) = request(
+		&app,
+		"POST",
+		"/api/v1/paydays",
+		Some(&t1),
+		Some(json!({"title":"Temp Demo Payday","cadence":"OTHER","scheduledDate":"2026-12-20"})),
+	)
+	.await;
+	assert_eq!(created_st, StatusCode::CREATED);
+
+	// Logout destroys the first demo session and its in-memory DB.
+	assert_eq!(
+		request(&app, "POST", "/api/v1/auth/logout", Some(&t1), None)
+			.await
+			.0,
+		StatusCode::NO_CONTENT
+	);
+	assert_eq!(
+		request(&app, "GET", "/api/v1/paydays", Some(&t1), None)
+			.await
+			.0,
+		StatusCode::UNAUTHORIZED
+	);
+
+	// A new demo login starts completely fresh with zero leftover paydays.
+	let (_, s2) = request(&app, "POST", "/api/v1/auth/login", None, Some(demo_login())).await;
+	let t2 = s2["token"].as_str().unwrap();
+	let (_, list) = request(&app, "GET", "/api/v1/paydays", Some(t2), None).await;
+	let titles: Vec<&str> = list
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter_map(|p| p["title"].as_str())
+		.collect();
+	assert!(!titles.contains(&"Temp Demo Payday"), "demo mutations must never persist across sessions");
+}
+
+#[tokio::test]
+async fn owner_can_rename_profile_keep_data_and_admin_controls_server_settings() {
+	let dir = TempDir::new().unwrap();
+	let password = dir.path().join("password");
+	std::fs::write(&password, "correct-horse-battery-staple").unwrap();
+	let cfg = Config {
+		host: "127.0.0.1".into(),
+		port: 8080,
+		db_path: dir.path().join("data.db"),
+		password_file: Some(password),
+		static_dir: None,
+	};
+	let app = build_app(init_state(&cfg).unwrap(), None);
+
+	// Sign in as initial default admin username and create data.
+	let (_, login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"admin","passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let admin = login["token"].as_str().unwrap().to_string();
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/paydays",
+			Some(&admin),
+			Some(json!({"title":"Keep My Data","cadence":"OTHER","scheduledDate":"2026-12-15"})),
+		)
+		.await
+		.0,
+		StatusCode::CREATED
+	);
+
+	// Rename owner -> alex while keeping displayName.
+	let (st, prof) = request(
+		&app,
+		"PATCH",
+		"/api/v1/profile",
+		Some(&admin),
+		Some(json!({"username":"alex","displayName":"Alex"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(prof["username"], "alex");
+	assert_eq!(prof["displayName"], "Alex");
+	assert_eq!(prof["role"], "admin");
+
+	// Old username "owner" no longer logs in as admin.
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"owner","passphrase":"correct-horse-battery-staple"})),
+		)
+		.await
+		.0,
+		StatusCode::UNAUTHORIZED
+	);
+
+	// New username "alex" logs in and retains all existing data.
+	let (st, relogin) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"alex","passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	let alex = relogin["token"].as_str().unwrap();
+	let (_, paydays) = request(&app, "GET", "/api/v1/paydays", Some(alex), None).await;
+	assert!(paydays.as_array().unwrap().iter().any(|p| p["title"] == "Keep My Data"));
+
+	// Create a regular user (even named "owner" now that admin renamed!) and a demo user.
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/users",
+			Some(alex),
+			Some(json!({"username":"owner","password":"a securely long password","role":"user"})),
+		)
+		.await
+		.0,
+		StatusCode::CREATED
+	);
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/users",
+			Some(alex),
+			Some(json!({"username":"demo","password":"a securely long password","role":"demo"})),
+		)
+		.await
+		.0,
+		StatusCode::CREATED
+	);
+
+	let (_, reg_login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"owner","passphrase":"a securely long password"})),
+	)
+	.await;
+	let reg_tok = reg_login["token"].as_str().unwrap();
+	assert_eq!(
+		request(&app, "GET", "/api/v1/admin/settings", Some(reg_tok), None)
+			.await
+			.0,
+		StatusCode::FORBIDDEN
+	);
+
+	// Admin disables demo access; subsequent demo logins are blocked.
+	let (st, srv) = request(
+		&app,
+		"PATCH",
+		"/api/v1/admin/settings",
+		Some(alex),
+		Some(json!({"serverName":"Home Kinsena","demoEnabled":false})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(srv["serverName"], "Home Kinsena");
+	assert_eq!(srv["demoEnabled"], false);
+
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"demo","passphrase":"a securely long password"})),
+		)
+		.await
+		.0,
+		StatusCode::FORBIDDEN
+	);
+}
+
+#[tokio::test]
+async fn default_admin_login_and_password_change_flow() {
+	let dir = TempDir::new().unwrap();
+	let cfg = Config {
+		host: "127.0.0.1".into(),
+		port: 8080,
+		db_path: dir.path().join("default_admin.db"),
+		password_file: None,
+		static_dir: None,
+	};
+	let app = build_app(init_state(&cfg).unwrap(), None);
+
+	// Fresh server accepts default admin / admin.
+	let (st, login_a) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"admin","passphrase":"admin"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	let tok_a = login_a["token"].as_str().unwrap().to_string();
+
+	let (st, login_b) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"admin","passphrase":"admin"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	let tok_b = login_b["token"].as_str().unwrap().to_string();
+
+	// Profile reports usingDefaultPassword = true before change.
+	let (st, prof) = request(&app, "GET", "/api/v1/profile", Some(&tok_a), None).await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(prof["username"], "admin");
+	assert_eq!(prof["usingDefaultPassword"], true);
+
+	// Wrong current password rejected.
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(&tok_a),
+			Some(json!({"currentPassword":"wrong","newPassword":"new-strong-password"})),
+		)
+		.await
+		.0,
+		StatusCode::UNAUTHORIZED
+	);
+
+	// Too-short new password rejected.
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(&tok_a),
+			Some(json!({"currentPassword":"admin","newPassword":"short"})),
+		)
+		.await
+		.0,
+		StatusCode::BAD_REQUEST
+	);
+
+	// Change password succeeds, keeps current session, revokes other session.
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(&tok_a),
+			Some(json!({"currentPassword":"admin","newPassword":"new-strong-password"})),
+		)
+		.await
+		.0,
+		StatusCode::NO_CONTENT
+	);
+
+	let (st, prof_after) = request(&app, "GET", "/api/v1/profile", Some(&tok_a), None).await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(prof_after["usingDefaultPassword"], false);
+
+	assert_eq!(
+		request(&app, "GET", "/api/v1/profile", Some(&tok_b), None)
+			.await
+			.0,
+		StatusCode::UNAUTHORIZED,
+		"other admin session must be revoked on password change"
+	);
+
+	// Old default password no longer works.
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"admin","passphrase":"admin"})),
+		)
+		.await
+		.0,
+		StatusCode::UNAUTHORIZED
+	);
+
+	// New password works cleanly.
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"admin","passphrase":"new-strong-password"})),
+		)
+		.await
+		.0,
+		StatusCode::OK
+	);
 }

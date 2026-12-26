@@ -53,6 +53,14 @@ export function UserManagement() {
       await load();
     } catch { setError("Could not update the account."); }
   }
+  async function deleteUser(user: User) {
+    if (!window.confirm(`Permanently delete ${user.username}? Their sessions will be removed.`)) return;
+    setError("");
+    try {
+      await api.del(`/api/v1/users/${user.id}?permanent=true`);
+      await load();
+    } catch { setError("Could not delete the account."); }
+  }
   async function changePassword(event: FormEvent) {
     event.preventDefault();
     if (!resetUser) return;
@@ -73,6 +81,7 @@ export function UserManagement() {
           <div className="min-w-0 flex-1"><strong>{user.username}</strong><p className="text-[var(--ink-muted)]">{user.role} · {user.enabled ? "Active" : "Disabled"}</p></div>
           <button type="button" onClick={() => { setResetUser(user); setNewPassword(""); }} className="rounded-full border px-3 py-2">Reset password</button>
           <button type="button" onClick={() => void setEnabled(user)} className="rounded-full border px-3 py-2">{user.enabled ? "Disable" : "Enable"}</button>
+          <button type="button" onClick={() => void deleteUser(user)} className="rounded-full border border-[var(--danger)] px-3 py-2 text-[var(--danger)]">Delete</button>
         </div>
       ))}
       {resetUser && <form onSubmit={changePassword} className="space-y-3 rounded-xl bg-[var(--bg-subtle)] p-3">

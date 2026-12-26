@@ -68,7 +68,53 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0012_transactions_v2",
 		run: migrate_0012_transactions_v2,
 	},
+	Migration {
+		id: 13,
+		name: "0013_profile_and_admin_settings",
+		run: migrate_0013_profile_and_admin_settings,
+	},
+	Migration {
+		id: 14,
+		name: "0014_admin_credentials",
+		run: migrate_0014_admin_credentials,
+	},
 ];
+
+pub fn latest_version() -> i64 {
+	MIGRATIONS.last().map(|m| m.id).unwrap_or(0)
+}
+
+pub fn applied_version(conn: &Connection) -> Result<i64, String> {
+	if !has_table(conn, "schema_migrations")? {
+		return Ok(0);
+	}
+	conn.query_row(
+		"SELECT COALESCE(MAX(id), 0) FROM schema_migrations",
+		[],
+		|r| r.get(0),
+	)
+	.map_err(|e| format!("Failed reading schema_migrations version: {e}"))
+}
+
+pub fn pending_count(conn: &Connection) -> Result<usize, String> {
+	if !has_table(conn, "schema_migrations")? {
+		return Ok(MIGRATIONS.len());
+	}
+	let mut pending = 0;
+	for m in MIGRATIONS {
+		let applied: i64 = conn
+			.query_row(
+				"SELECT COUNT(*) FROM schema_migrations WHERE id = ?1",
+				[m.id],
+				|r| r.get(0),
+			)
+			.map_err(|e| format!("Failed checking migration {}: {e}", m.name))?;
+		if applied == 0 {
+			pending += 1;
+		}
+	}
+	Ok(pending)
+}
 
 fn migrate_0010_budget_payday(conn: &Connection) -> Result<(), String> {
 	ensure_column(conn, "spending_budgets", "payday_id", "INTEGER REFERENCES paydays(id) ON DELETE SET NULL")?;
@@ -639,5 +685,51 @@ fn migrate_0012_transactions_v2(conn: &Connection) -> Result<(), String> {
     )
     .map_err(|e| format!("Failed spending_entries backfill: {e}"))?;
 
+    Ok(())
+}
+
+fn migrate_0013_profile_and_admin_settings(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch("
+        CREATE TABLE IF NOT EXISTS owner_profile (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            display_name TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT OR IGNORE INTO owner_profile (id, username, display_name, updated_at)
+            VALUES (1, 'owner', '', 0);
+
+        CREATE TABLE IF NOT EXISTS server_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            server_name TEXT NOT NULL DEFAULT 'Kinsena',
+            demo_enabled INTEGER NOT NULL DEFAULT 1 CHECK (demo_enabled IN (0, 1)),
+            registration_open INTEGER NOT NULL DEFAULT 0 CHECK (registration_open IN (0, 1)),
+            default_currency TEXT NOT NULL DEFAULT 'PHP',
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT OR IGNORE INTO server_settings (id, server_name, demo_enabled, registration_open, default_currency, updated_at)
+            VALUES (1, 'Kinsena', 1, 0, 'PHP', 0);
+    ").map_err(|e| format!("Failed profile/admin settings migration: {e}"))?;
+    ensure_column(conn, "users", "display_name", "TEXT NOT NULL DEFAULT ''")?;
+    Ok(())
+}
+
+fn migrate_0014_admin_credentials(conn: &Connection) -> Result<(), String> {
+    ensure_column(conn, "owner_profile", "password_hash", "TEXT")?;
+    ensure_column(
+        conn,
+        "owner_profile",
+        "must_change_password",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    // Switch untouched default owner username to 'admin'. Any user-renamed
+    // username or updated row is preserved.
+    conn.execute(
+        "UPDATE owner_profile
+         SET username = 'admin'
+         WHERE id = 1 AND username = 'owner' COLLATE NOCASE AND updated_at = 0",
+        [],
+    )
+    .map_err(|e| format!("Failed setting default admin username: {e}"))?;
     Ok(())
 }

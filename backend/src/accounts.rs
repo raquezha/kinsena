@@ -34,11 +34,21 @@ pub fn create_user(
 	created_at: i64,
 ) -> Result<i64, String> {
 	let username = username.trim();
-	if username.is_empty()
-		|| username.chars().count() > 64
-		|| username.eq_ignore_ascii_case("owner")
-	{
-		return Err("Invalid or reserved username".into());
+	if username.is_empty() || username.chars().count() > 64 {
+		return Err("Invalid username".into());
+	}
+	let owner_conflict: bool = db
+		.with_conn(|conn| {
+			conn.query_row(
+				"SELECT EXISTS(SELECT 1 FROM owner_profile WHERE id = 1 AND username = ?1 COLLATE NOCASE)",
+				[username],
+				|r| r.get(0),
+			)
+			.map_err(|e| e.to_string())
+		})
+		.unwrap_or(false);
+	if owner_conflict {
+		return Err("Username is already in use".into());
 	}
 	if !matches!(role, "user" | "demo") {
 		return Err("Invalid role".into());

@@ -9,7 +9,7 @@ import { ApiError, api } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("owner");
+  const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +20,10 @@ export default function LoginPage() {
     setError(null);
     try {
       await api.post("/api/v1/auth/login", { username, passphrase: password });
-      router.replace("/");
+      const session = await api
+        .get<{ role: string }>("/api/v1/auth/session")
+        .catch(() => null);
+      router.replace(session?.role === "admin" ? "/admin" : "/");
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not sign in. Try again.",

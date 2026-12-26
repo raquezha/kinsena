@@ -16,7 +16,7 @@ fn test_app() -> (TempDir, axum::Router) {
 		host: "127.0.0.1".into(),
 		port: 8080,
 		db_path,
-		password_file: pw_path,
+		password_file: Some(pw_path),
 		static_dir: None,
 	};
 	let state = init_state(&cfg).unwrap();

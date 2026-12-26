@@ -41,7 +41,9 @@ const moreLinks = [defaults, calendar, settings];
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { enabled } = useSpendingPreference();
-  const visible = (item: (typeof NAV_ITEMS)[number]) => enabled || item.href !== "/spending";
+  const visible = (item: (typeof NAV_ITEMS)[number]) =>
+    enabled || item.href !== "/spending";
+  const onAdmin = pathname.startsWith("/admin");
   const onSpending = enabled && pathname.replace(/\/+$/, "") === "/spending";
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -70,6 +72,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   const dockItem = "flex h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl text-[10px] font-medium leading-none transition-colors duration-150";
   const selected = "bg-[var(--bg-subtle)] font-bold text-[var(--ink)]";
 
+  if (onAdmin) {
+    return (
+      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <div className="ios-edge-strip" aria-hidden="true" />
+        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  if (onAdmin) {
+    return (
+      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <div className="ios-edge-strip" aria-hidden="true" />
+        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
       {/* iOS 26+ installed apps blur the top edge unless a fixed box with a background sits there (see globals.css) */}
@@ -86,7 +110,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="flex flex-1 flex-col items-center gap-1.5" aria-label="Primary">
           {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
-            return (
+            if (onAdmin) {
+    return (
+      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <div className="ios-edge-strip" aria-hidden="true" />
+        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  return (
               <Link
                 key={href}
                 href={href}
@@ -145,7 +180,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="flex flex-1 flex-col gap-1" aria-label="Primary">
           {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
-            return (
+            if (onAdmin) {
+    return (
+      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <div className="ios-edge-strip" aria-hidden="true" />
+        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  return (
               <Link
                 key={href}
                 href={href}
@@ -217,7 +263,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {destinations.map(item => {
           if (item === "add") {
-            return (
+            if (onAdmin) {
+    return (
+      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <div className="ios-edge-strip" aria-hidden="true" />
+        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  return (
               <button key="add" type="button"
                 aria-label={onSpending ? "Add expense" : "Quick add item"}
                 title={onSpending ? "Add expense" : "Add item"}
@@ -234,7 +291,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
           const { href, label, icon: Icon } = item;
           const active = isActive(href);
-          return (
+          if (onAdmin) {
+    return (
+      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <div className="ios-edge-strip" aria-hidden="true" />
+        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}
               className={cn(dockItem, active && selected)}>
               <Icon className="size-5" strokeWidth={active ? 2.3 : 1.85} />

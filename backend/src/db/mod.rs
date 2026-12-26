@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod migrations;
 
 use rusqlite::Connection;
@@ -26,6 +27,19 @@ impl Db {
 			",
 		)
 		.map_err(|e| format!("Failed to configure SQLite pragmas: {e}"))?;
+
+		if migrations::pending_count(&conn)? > 0 {
+			let applied = migrations::applied_version(&conn)?;
+			let target = migrations::latest_version();
+			if let Some(backup_path) =
+				backup::backup_before_migration(&conn, path, applied, target)?
+			{
+				eprintln!(
+					"Created pre-migration backup: {} (v{applied} -> v{target})",
+					backup_path.display()
+				);
+			}
+		}
 
 		migrations::run_all(&conn)?;
 		#[cfg(unix)]
