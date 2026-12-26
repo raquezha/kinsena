@@ -4,11 +4,10 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Check, ChevronRight, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   type FormEvent,
   useCallback,
@@ -52,7 +51,6 @@ export default function SettingsPage() {
   const timing = useMotionTiming();
   const { theme, setTheme } = useTheme();
   const { paletteId, setPaletteId } = usePalette();
-  const router = useRouter();
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -91,6 +89,11 @@ export default function SettingsPage() {
   const [profileDisplay, setProfileDisplay] = useState("");
   const [profileRole, setProfileRole] = useState<string>("");
   const [profileBusy, setProfileBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwStatus, setPwStatus] = useState("");
+  const [pwError, setPwError] = useState("");
 
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
@@ -156,6 +159,24 @@ export default function SettingsPage() {
       alive = false;
     };
   }, []);
+
+  async function savePassword(e: FormEvent) {
+    e.preventDefault();
+    if (pwBusy) return;
+    setPwBusy(true);
+    setPwError("");
+    setPwStatus("");
+    try {
+      await api.put("/api/v1/profile/password", { currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setPwStatus("Password updated. Other sessions were signed out.");
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : "Could not update password.");
+    } finally {
+      setPwBusy(false);
+    }
+  }
 
   async function checkUpdates() {
     setChecking(true);
@@ -294,11 +315,6 @@ export default function SettingsPage() {
     } finally {
       setProfileBusy(false);
     }
-  }
-
-  async function logout() {
-    await api.post("/api/v1/auth/logout");
-    router.replace("/login");
   }
 
   const rule = settings?.payRule;
@@ -1080,16 +1096,53 @@ export default function SettingsPage() {
             </p>
           </section>
 
-          <div className="surface-card overflow-hidden">
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="flex w-full items-center gap-2.5 px-5 py-4 text-left text-[14px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)]"
-            >
-              <LogOut className="h-4 w-4" strokeWidth={1.9} />
-              Log out
-            </button>
-          </div>
+          {profileRole && profileRole !== "demo" && (
+            <section aria-label="Change password" className="surface-card space-y-4 p-5">
+              <div>
+                <h2 className="font-semibold">Change password</h2>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Minimum 8 characters. Updating your password signs out your other sessions.
+                </p>
+              </div>
+              <form onSubmit={(e) => void savePassword(e)} className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
+                  <span>Current password</span>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
+                  <span>New password</span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                  />
+                </label>
+                {pwError && <p role="alert" className="text-xs text-[var(--danger)] sm:col-span-2">{pwError}</p>}
+                {pwStatus && <p role="status" className="text-xs text-[var(--positive)] sm:col-span-2">{pwStatus}</p>}
+                <div className="sm:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={pwBusy}
+                    className="min-h-10 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                  >
+                    {pwBusy ? "Updating..." : "Update password"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
         </motion.div>
       )}
 

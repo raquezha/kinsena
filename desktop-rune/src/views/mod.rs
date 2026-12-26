@@ -217,20 +217,93 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
     }
 
     if s.mode == Mode::Live {
-        side = side.child(
-            row()
-                .key("logout-btn")
-                .w_full()
-                .h(34.0)
-                .px(12.0)
-                .gap(10.0)
-                .items_center()
-                .radius(12.0)
-                .focusable(true)
-                .on_press(|s: &mut State| s.logout())
-                .child(icons::render(&icons::LOG_OUT, 16.0, t.danger))
-                .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
-        );
+        let display = if !s.profile_display_name.text.trim().is_empty() {
+            s.profile_display_name.text.trim().to_string()
+        } else if !s.profile_username.text.trim().is_empty() {
+            s.profile_username.text.trim().to_string()
+        } else {
+            "Account".to_string()
+        };
+        let initial = display.chars().next().unwrap_or('U').to_uppercase().to_string();
+        let footer = col()
+            .w_full()
+            .pt(10.0)
+            .gap(6.0)
+            .child(el().w_full().h(1.0).fill(t.line))
+            .child(
+                row()
+                    .w_full()
+                    .px(6.0)
+                    .py(4.0)
+                    .gap(8.0)
+                    .items_center()
+                    .focusable(true)
+                    .on_press(|s: &mut State| {
+                        s.tab = Tab::Settings;
+                        s.settings_tab = crate::SettingsTab::Account;
+                    })
+                    .child(
+                        row()
+                            .size(28.0, 28.0)
+                            .center()
+                            .radius(14.0)
+                            .fill(t.subtle)
+                            .child(text(initial).font(theme::ENTRY_META).color(t.ink_secondary)),
+                    )
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text(display).font(theme::SMALL_LABEL).color(t.ink))
+                            .child(
+                                text(if s.profile_username.text.trim().is_empty() {
+                                    "".into()
+                                } else {
+                                    format!("@{}", s.profile_username.text.trim())
+                                })
+                                .font(theme::ENTRY_META)
+                                .color(t.ink_muted),
+                            ),
+                    ),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .items_center()
+                    .child(
+                        row()
+                            .key("logout-btn")
+                            .grow(1.0)
+                            .h(34.0)
+                            .px(10.0)
+                            .gap(8.0)
+                            .items_center()
+                            .radius(10.0)
+                            .focusable(true)
+                            .on_press(|s: &mut State| s.logout())
+                            .child(icons::render(&icons::LOG_OUT, 15.0, t.danger))
+                            .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
+                    )
+                    .child(
+                        row()
+                            .key("sidebar-update-btn")
+                            .h(26.0)
+                            .px(8.0)
+                            .center()
+                            .radius(8.0)
+                            .fill(t.subtle)
+                            .border(1.0, t.line)
+                            .focusable(true)
+                            .label("Check desktop updates")
+                            .on_press(|s: &mut State| s.check_for_updates())
+                            .child(
+                                text(format!("v{}", env!("CARGO_PKG_VERSION")))
+                                    .font(theme::ENTRY_META)
+                                    .color(t.ink_muted),
+                            ),
+                    ),
+            );
+        side = side.child(footer);
     }
 
     row()

@@ -51,15 +51,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [userProfile, setUserProfile] = useState<{ username: string; displayName: string; role: string } | null>(null);
 
   useEffect(() => {
     if (onAdmin) return;
     let alive = true;
     const check = () => {
       api
-        .get<{ maintenanceMode?: boolean }>("/api/v1/health")
+        .get<{ maintenanceMode?: boolean; version?: string }>("/api/v1/health")
         .then((h) => {
-          if (alive) setMaintenance(Boolean(h.maintenanceMode));
+          if (!alive) return;
+          setMaintenance(Boolean(h.maintenanceMode));
+          if (h.version) setAppVersion(h.version);
+        })
+        .catch(() => {});
+      api
+        .get<{ username: string; displayName: string; role: string }>("/api/v1/profile")
+        .then((p) => {
+          if (alive) setUserProfile(p);
         })
         .catch(() => {});
     };
@@ -70,6 +80,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", check);
     };
   }, [onAdmin]);
+
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await api.post("/api/v1/auth/logout");
+    } catch {
+      // Redirect even if the logout request fails.
+    } finally {
+      router.replace("/login");
+    }
+  }
+
+  const displayName = userProfile?.displayName?.trim() || userProfile?.username || "Account";
+  const initial = (displayName[0] ?? "U").toUpperCase();
   const destinations = enabled
     ? [activePage, spending, "add", history] as const
     : [activePage, history, "add", defaults, settings] as const;
@@ -150,6 +175,37 @@ export function AppShell({ children }: { children: ReactNode }) {
         {tobyOn && (
           <div data-toby-dock="rail" aria-hidden="true" className="h-[60px] w-full shrink-0" />
         )}
+        <div className="mt-2 flex w-full flex-col items-center gap-1.5 border-t border-[var(--line)] pt-3">
+          <Link
+            href="/settings?tab=account"
+            aria-label={`Account: ${displayName}${appVersion ? ` (v${appVersion})` : ""}`}
+            title={`${displayName}${appVersion ? ` · v${appVersion}` : ""}`}
+            className="grid h-9 w-9 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+          >
+            {initial}
+          </Link>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => void logout()}
+              aria-label="Log out"
+              title="Log out"
+              className="flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.9} />
+            </button>
+          </div>
+          {appVersion && (
+            <Link
+              href="/settings?tab=account"
+              title={`Updates (v${appVersion})`}
+              className="text-[10px] font-medium tabular text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              v{appVersion}
+            </Link>
+          )}
+        </div>
       </aside>
 
       {/* Desktop collapsible sidebar (>= 1024px) */}
@@ -235,6 +291,61 @@ export function AppShell({ children }: { children: ReactNode }) {
             <PanelLeftOpen className="h-4 w-4" strokeWidth={1.9} />
           </button>
         )}
+
+        <div className="mt-2 border-t border-[var(--line)] pt-3">
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <Link
+                href="/settings?tab=account"
+                aria-label={`Account: ${displayName}`}
+                title={`${displayName}${appVersion ? ` · v${appVersion}` : ""}`}
+                className="grid h-8 w-8 place-items-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+              >
+                {initial}
+              </Link>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void logout()}
+                aria-label="Log out"
+                title="Log out"
+                className="flex h-9 w-9 items-center justify-center rounded-[9px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4" strokeWidth={1.9} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <Link
+                href="/settings?tab=account"
+                className="mb-1 flex items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  {initial}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-[var(--ink)]">
+                    {displayName}
+                  </span>
+                  <span className="block truncate text-[11px] text-[var(--ink-muted)] tabular">
+                    {userProfile?.username ? `@${userProfile.username}` : ""}
+                    {userProfile?.username && appVersion ? " · " : ""}
+                    {appVersion ? `v${appVersion}` : ""}
+                  </span>
+                </span>
+              </Link>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void logout()}
+                className="flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+                <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+              </button>
+            </>
+          )}
+        </div>
       </aside>
 
       {/* Main content centered inside remaining viewport */}
@@ -317,22 +428,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               disabled={loggingOut}
-              onClick={async () => {
-                setLoggingOut(true);
-                try {
-                  await api.post("/api/v1/auth/logout");
-                } catch {
-                  // Still redirect to login if the logout call fails offline.
-                } finally {
-                  setMoreOpen(false);
-                  setLoggingOut(false);
-                  router.replace("/login");
-                }
+              onClick={() => {
+                setMoreOpen(false);
+                void logout();
               }}
               className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
             >
-              <LogOut className="size-5" />
-              {loggingOut ? "Logging out..." : "Log out"}
+              <LogOut className="size-5" strokeWidth={1.9} />
+              <span>{loggingOut ? "Logging out..." : "Log out"}</span>
             </button>
           </nav>
         </ResponsiveSheet>

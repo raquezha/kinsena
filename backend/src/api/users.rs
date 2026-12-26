@@ -734,16 +734,35 @@ pub async fn set_status(
 	Ok(StatusCode::NO_CONTENT)
 }
 #[utoipa::path(put, path = "/profile/password", tag = "auth", security(("bearer_auth" = [])), request_body = ChangeOwnPasswordInput,
-responses((status = 204, description = "Password updated and other admin sessions revoked")))]
+responses((status = 204, description = "Password updated and other sessions revoked")))]
 pub async fn change_own_password(
 	auth: AuthSession,
 	State(state): State<AppState>,
 	Json(input): Json<ChangeOwnPasswordInput>,
 ) -> Result<StatusCode, AppError> {
-	require_owner(&auth)?;
-	state
+	if auth.role == "demo" {
+		return Err(AppError {
+			status: StatusCode::FORBIDDEN,
+			message: "Demo password cannot be changed.".into(),
+		});
+	}
+	if auth.role == "admin" {
+		state
+			.auth
+			.change_owner_password(&input.current_password, &input.new_password, &auth.token)?;
+		return Ok(StatusCode::NO_CONTENT);
+	}
+	let user_id = state
 		.auth
-		.change_owner_password(&input.current_password, &input.new_password, &auth.token)?;
+		.session_identity(&auth.token)
+		.and_then(|(id, _)| id)
+		.ok_or_else(|| AppError::unauthorized("Session expired"))?;
+	state.auth.change_user_password(
+		user_id,
+		&input.current_password,
+		&input.new_password,
+		&auth.token,
+	)?;
 	Ok(StatusCode::NO_CONTENT)
 }
 

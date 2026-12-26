@@ -195,6 +195,74 @@ impl AuthService {
 			.map_err(AppError::internal)
 	}
 
+	pub fn change_user_password(
+		&self,
+		user_id: i64,
+		current_password: &str,
+		new_password: &str,
+		keep_token: &str,
+	) -> Result<(), AppError> {
+		use argon2::{Argon2, password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString}};
+
+		let new_trimmed = new_password.trim();
+		if new_trimmed.chars().count() < MIN_ADMIN_PASSWORD_CHARS {
+			return Err(AppError::bad_request(format!(
+				"New password must be at least {MIN_ADMIN_PASSWORD_CHARS} characters."
+			)));
+		}
+		if new_trimmed.chars().count() > 256 {
+			return Err(AppError::bad_request(
+				"New password must be 256 characters or fewer.",
+			));
+		}
+		let stored_hash: String = self
+			.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT password_hash FROM users WHERE id = ?1 AND role = 'user'",
+					[user_id],
+					|r| r.get::<_, String>(0),
+				)
+				.map_err(|e| e.to_string())
+			})
+			.map_err(AppError::internal)?;
+		let parsed = PasswordHash::new(&stored_hash).map_err(|e| AppError::internal(e.to_string()))?;
+		if Argon2::default()
+			.verify_password(current_password.trim().as_bytes(), &parsed)
+			.is_err()
+		{
+			return Err(AppError::unauthorized("Current password is incorrect."));
+		}
+
+		let mut salt_bytes = [0u8; 16];
+		rand::rng().fill_bytes(&mut salt_bytes);
+		let salt = SaltString::encode_b64(&salt_bytes)
+			.map_err(|e| AppError::internal(e.to_string()))?;
+		let hash = Argon2::default()
+			.hash_password(new_trimmed.as_bytes(), &salt)
+			.map_err(|e| AppError::internal(e.to_string()))?
+			.to_string();
+
+		let keep_hash = hash_token(keep_token);
+		self.db
+			.with_conn(|conn| {
+				let tx = conn.transaction().map_err(|e| e.to_string())?;
+				tx.execute(
+					"UPDATE users SET password_hash = ?1 WHERE id = ?2 AND role = 'user'",
+					rusqlite::params![hash, user_id],
+				)
+				.map_err(|e| e.to_string())?;
+				tx.execute(
+					"DELETE FROM sessions WHERE user_id = ?1 AND token != ?2",
+					rusqlite::params![user_id, keep_hash],
+				)
+				.map_err(|e| e.to_string())?;
+				tx.commit().map_err(|e| e.to_string())?;
+				Ok(())
+			})
+			.map_err(AppError::internal)
+	}
+
 	pub fn owner_uses_default_password(&self) -> bool {
 		use rusqlite::OptionalExtension;
 		if self.expected_passphrase_digest.is_some() {

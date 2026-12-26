@@ -1065,3 +1065,138 @@ async fn admin_cannot_access_financial_data_and_can_ban_users() {
 		StatusCode::OK
 	);
 }
+
+#[tokio::test]
+async fn regular_user_can_change_password_with_8_char_minimum() {
+	let dir = TempDir::new().unwrap();
+	let cfg = Config {
+		host: "127.0.0.1".into(),
+		port: 8080,
+		db_path: dir.path().join("user_pw.db"),
+		password_file: None,
+		static_dir: None,
+	};
+	let app = build_app(init_state(&cfg).unwrap(), None);
+
+	let (_, admin_login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"admin","passphrase":"admin"})),
+	)
+	.await;
+	let admin = admin_login["token"].as_str().unwrap();
+
+	for (name, role) in [("mika", "user"), ("demo", "demo")] {
+		assert_eq!(
+			request(
+				&app,
+				"POST",
+				"/api/v1/users",
+				Some(admin),
+				Some(json!({"username":name,"password":"initial-strong-password","role":role})),
+			)
+			.await
+			.0,
+			StatusCode::CREATED
+		);
+	}
+
+	let (_, mika_a) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"mika","passphrase":"initial-strong-password"})),
+	)
+	.await;
+	let tok_a = mika_a["token"].as_str().unwrap();
+	let (_, mika_b) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"mika","passphrase":"initial-strong-password"})),
+	)
+	.await;
+	let tok_b = mika_b["token"].as_str().unwrap();
+
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(tok_a),
+			Some(json!({"currentPassword":"wrong","newPassword":"newpass8"})),
+		)
+		.await
+		.0,
+		StatusCode::UNAUTHORIZED
+	);
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(tok_a),
+			Some(json!({"currentPassword":"initial-strong-password","newPassword":"short"})),
+		)
+		.await
+		.0,
+		StatusCode::BAD_REQUEST
+	);
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(tok_a),
+			Some(json!({"currentPassword":"initial-strong-password","newPassword":"newpass8"})),
+		)
+		.await
+		.0,
+		StatusCode::NO_CONTENT
+	);
+	assert_eq!(
+		request(&app, "GET", "/api/v1/profile", Some(tok_b), None)
+			.await
+			.0,
+		StatusCode::UNAUTHORIZED,
+		"other user session must be revoked on password change"
+	);
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"mika","passphrase":"newpass8"})),
+		)
+		.await
+		.0,
+		StatusCode::OK
+	);
+
+	let (_, demo_login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"demo","passphrase":"initial-strong-password"})),
+	)
+	.await;
+	let demo_tok = demo_login["token"].as_str().unwrap();
+	assert_eq!(
+		request(
+			&app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(demo_tok),
+			Some(json!({"currentPassword":"initial-strong-password","newPassword":"newpass8"})),
+		)
+		.await
+		.0,
+		StatusCode::FORBIDDEN
+	);
+}
