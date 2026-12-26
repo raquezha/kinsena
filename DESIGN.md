@@ -31,3 +31,9 @@ Short durable UI rules for Kinsena across `web/` and all 42 light and dark palet
 - [USWDS tags](https://designsystem.digital.gov/components/tag/) explains why repeated tags dilute important information.
 - [Android navigation bars](https://developer.android.com/develop/ui/compose/components/navigation-bar) recommends three to five peer destinations.
 - [WCAG animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) covers disabling nonessential motion.
+
+## Administration
+
+Use the same type hierarchy, icons and surface spacing as Payday. Keep account names left aligned with the account type beneath. Show Disabled only when it applies. Align one chevron at the trailing edge. Open details from the whole row and keep permanent deletion separate from routine controls.
+
+Use a responsive sheet on web and a focused detail panel in Rune. Keep form errors next to the action. Clear temporary credentials on dismissal and restore focus to the opener. Use fictional names in review images.

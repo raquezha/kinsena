@@ -76,7 +76,11 @@ Totals use entries dated within the period. A refund reduces spending for its en
 
 ## User accounts and demo
 
-Sign in as `owner` with the configured passphrase. Existing installations keep their existing owner data and passphrase. In Settings → Account (Users), the owner can create private users and demo users, reset their passwords, or disable their access. There is no public registration. User passwords require at least 16 characters.
+Sign in as `admin` with the configured passphrase on a fresh installation. Keep your chosen username if you renamed the owner. Use **Admin → Users** to add private or demo accounts. Select a user to manage access. User passwords require at least 16 characters. Public registration is closed.
+
+**Before upgrading**, set `KINSENA_PASSWORD_FILE` if you previously relied on the shared fallback. The server refuses to start without a configured file or a saved administrator password. After you change the administrator password in Security, the saved password takes precedence. If you remove the file, also unset its path. Back up the main database and private workspaces together.
+
+See the [audit](AUDIT.md), [roadmap](ROADMAP.md) and [unreleased changes](CHANGELOG.md).
 
 Private users have independent financial data. Each demo sign-in starts a separate temporary session with fictional data. Demo changes are discarded when the session ends or the server restarts, and the demo banner offers a reset. Demo users cannot manage accounts.
 

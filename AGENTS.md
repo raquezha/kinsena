@@ -8,10 +8,9 @@ Short durable rules for coding agents. Task progress stays in `.workflow/tasks/*
 
 ## Stack
 
-- Frontend: Svelte 5 + SvelteKit (`@sveltejs/adapter-static` SPA) + TypeScript. Styling uses CSS tokens in `src/lib/ui`, not Tailwind.
-- Backend: Rust (`axum` + `rusqlite` + `utoipa` OpenAPI 3.1 + Scalar UI at `/docs`) in `backend/`, serving `/api/v1/*` and the static `build/` bundle.
-- Icons use the existing `Icon` path catalog / Lucide-static names. Do not add `lucide-react` or React components.
-- `simple-icons` is build-time only (`scripts/export-brand-icons.mjs` -> `backend/assets/brands.json`), resolved on the Rust server (`backend/src/icons/mod.rs`). Never import `simple-icons` from `.svelte` or client modules.
+- Web uses Next.js 16, React, TypeScript and Tailwind under `web/`. Use the shared CSS tokens, existing Lucide icons and ResponsiveSheet. Build with `npm --prefix web run build:export`. Wait for export to restore the development API route before staging changes.
+- Desktop uses Rust and Rune under `desktop-rune/`. Use its shared theme and icon catalog. Keep both clients on the same API and check the matching headless scenes.
+- The Rust backend uses axum, rusqlite and utoipa. It serves the static export and the versioned API. Keep credentials outside the repository and use disposable databases for UI checks.
 
 ## Data & migrations
 
