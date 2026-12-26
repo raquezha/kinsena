@@ -1,7 +1,7 @@
 //! Account credentials are stored separately from financial records.
 //! This module does not enable multi-user access on its own.
 
-use crate::auth::MIN_PASSPHRASE_CHARS;
+use crate::auth::MIN_ADMIN_PASSWORD_CHARS;
 use crate::db::Db;
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
@@ -53,9 +53,9 @@ pub fn create_user(
 	if !matches!(role, "user" | "demo") {
 		return Err("Invalid role".into());
 	}
-	if password.chars().count() < MIN_PASSPHRASE_CHARS {
+	if password.chars().count() < MIN_ADMIN_PASSWORD_CHARS {
 		return Err(format!(
-			"Password must contain at least {MIN_PASSPHRASE_CHARS} characters"
+			"Password must contain at least {MIN_ADMIN_PASSWORD_CHARS} characters"
 		));
 	}
 	let mut salt_bytes = [0u8; 16];
@@ -76,9 +76,9 @@ pub fn create_user(
 }
 
 pub fn reset_password(db: &Db, id: i64, password: &str) -> Result<bool, String> {
-	if password.chars().count() < MIN_PASSPHRASE_CHARS {
+	if password.chars().count() < MIN_ADMIN_PASSWORD_CHARS {
 		return Err(format!(
-			"Password must contain at least {MIN_PASSPHRASE_CHARS} characters"
+			"Password must contain at least {MIN_ADMIN_PASSWORD_CHARS} characters"
 		));
 	}
 	let mut bytes = [0u8; 16];

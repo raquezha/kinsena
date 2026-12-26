@@ -1201,8 +1201,8 @@ impl State {
 
     fn set_user_password(&mut self, id: i64) {
         let password = self.admin_new_user_pw.text.clone();
-        if password.trim().chars().count() < 16 {
-            self.error = Some("Use at least 16 characters.".into());
+        if password.trim().chars().count() < 8 {
+            self.error = Some("Use at least 8 characters.".into());
             return;
         }
         if self.mode == Mode::Demo { self.close_admin_panel(); return; }
@@ -1237,8 +1237,8 @@ impl State {
             self.error = Some("Enter a username.".into());
             return;
         }
-        if password.trim().chars().count() < 16 {
-            self.error = Some("User password must be at least 16 characters.".into());
+        if password.trim().chars().count() < 8 {
+            self.error = Some("User password must be at least 8 characters.".into());
             return;
         }
         self.error = None;

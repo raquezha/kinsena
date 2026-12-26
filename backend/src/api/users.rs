@@ -662,7 +662,7 @@ pub async fn password(
 ) -> Result<StatusCode, AppError> {
 	require_owner(&auth)?;
 	let found = accounts::reset_password(&state.db, id, &input.password)
-		.map_err(|_| AppError::bad_request("Password must be at least 16 characters"))?;
+		.map_err(|_| AppError::bad_request("Password must be at least 8 characters"))?;
 	if !found {
 		return Err(AppError::not_found("Account not found"));
 	}

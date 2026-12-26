@@ -405,12 +405,12 @@ export function UserManagement() {
                 <input
                   className={field}
                   required
-                  minLength={16}
+                  minLength={8}
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
-                  placeholder="At least 16 characters"
+                  placeholder="At least 8 characters"
                 />
               </label>
             </div>
@@ -473,9 +473,9 @@ export function UserManagement() {
               <span>New password</span>
               <input
                 className={field}
-                placeholder="At least 16 characters"
+                placeholder="At least 8 characters"
                 required
-                minLength={16}
+                minLength={8}
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
