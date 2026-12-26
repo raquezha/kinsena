@@ -234,6 +234,44 @@ impl AuthService {
 			.unwrap_or(true)
 	}
 
+	pub fn server_limits(&self) -> (i64, usize, usize, bool) {
+		use rusqlite::OptionalExtension;
+		self.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT COALESCE(session_ttl_days, 7), COALESCE(max_failed_logins, 10),
+					        COALESCE(max_demo_sessions, 32), COALESCE(maintenance_mode, 0)
+					 FROM server_settings WHERE id = 1",
+					[],
+					|r| {
+						Ok((
+							r.get::<_, i64>(0)?.clamp(1, 365),
+							r.get::<_, i64>(1)?.clamp(3, 100) as usize,
+							r.get::<_, i64>(2)?.clamp(1, 200) as usize,
+							r.get::<_, i64>(3)? != 0,
+						))
+					},
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.ok()
+			.flatten()
+			.unwrap_or((7, MAX_FAILURES_PER_WINDOW, 32, false))
+	}
+
+	pub fn revoke_all_user_sessions(&self) -> Result<usize, AppError> {
+		if let Ok(mut spaces) = self.workspaces.lock() {
+			spaces.retain(|k, _| !k.starts_with("demo:"));
+		}
+		self.db
+			.with_conn(|conn| {
+				conn.execute("DELETE FROM sessions WHERE user_id IS NOT NULL", [])
+					.map_err(|e| e.to_string())
+			})
+			.map_err(AppError::internal)
+	}
+
 	pub fn login_user(&self, username: Option<&str>, candidate: &str) -> Result<String, AppError> {
 		let configured_owner = self.owner_username();
 		let owner_login = username
@@ -244,7 +282,8 @@ impl AuthService {
 		} else {
 			username.unwrap_or("").trim().to_lowercase()
 		};
-		if self.is_rate_limited(&bucket) {
+		let (_, max_failures, _, _) = self.server_limits();
+		if self.is_rate_limited(&bucket, max_failures) {
 			return Err(AppError::too_many_requests(
 				"Too many failed sign-in attempts. Wait a minute and try again.",
 			));
@@ -434,11 +473,12 @@ impl AuthService {
 		let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
 		let token_hash = hash_token(&token);
 		let now = now_ms();
+		let (session_ttl_days, _, max_demo_sessions, _) = self.server_limits();
 		let is_demo = account.as_ref().is_some_and(|(_, role)| role == "demo");
 		let expires_at = now + if is_demo {
 			DEMO_SESSION_TTL_MS
 		} else {
-			SESSION_TTL_MS
+			session_ttl_days * 24 * 3600 * 1000
 		};
 
 		self.db
@@ -472,7 +512,7 @@ impl AuthService {
 						.map(|t| active.contains(t))
 						.unwrap_or(true)
 				});
-				if spaces.keys().filter(|key| key.starts_with("demo:")).count() >= 32 {
+				if spaces.keys().filter(|key| key.starts_with("demo:")).count() >= max_demo_sessions {
 					return Err(AppError::too_many_requests(
 						"Demo is busy. Please try again later.",
 					));
@@ -491,13 +531,13 @@ impl AuthService {
 		Ok(token)
 	}
 
-	fn is_rate_limited(&self, bucket: &str) -> bool {
+	fn is_rate_limited(&self, bucket: &str, max_failures: usize) -> bool {
 		let Ok(mut guard) = self.failures.lock() else {
 			return false;
 		};
 		if let Some(queue) = guard.get_mut(bucket) {
 			prune_failures(queue);
-			let limited = queue.len() >= MAX_FAILURES_PER_WINDOW;
+			let limited = queue.len() >= max_failures;
 			if queue.is_empty() {
 				guard.remove(bucket);
 			}

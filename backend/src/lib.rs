@@ -76,8 +76,31 @@ async fn sync_notifier(State(state): State<AppState>, req: Request<Body>, next: 
 		.unwrap_or("")
 		.to_string();
 	let (parts, body) = req.into_parts();
-	let workspace = auth::extract_token_from_parts(&parts, state.auth.cookie_name())
-		.and_then(|token| state.auth.workspace(&token).ok().map(|(_, key, _)| key));
+	let path = parts.uri.path().to_string();
+	let method = parts.method.clone();
+	let session_info = auth::extract_token_from_parts(&parts, state.auth.cookie_name())
+		.and_then(|token| state.auth.workspace(&token).ok().map(|(_, key, role)| (key, role)));
+	let is_mutating = matches!(
+		method,
+		Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+	);
+	let exempt_from_maintenance = path.starts_with("/api/v1/auth/")
+		|| path.starts_with("/api/v1/admin/")
+		|| path.starts_with("/api/v1/users")
+		|| path.starts_with("/api/v1/profile");
+	if is_mutating && !exempt_from_maintenance && path.starts_with("/api/v1/") {
+		let (_, _, _, maintenance) = state.auth.server_limits();
+		if maintenance && session_info.as_ref().is_none_or(|(_, role)| role != "admin") {
+			return Response::builder()
+				.status(StatusCode::SERVICE_UNAVAILABLE)
+				.header("content-type", "application/json")
+				.body(Body::from(
+					r#"{"error":"Server is in maintenance mode. Try again shortly."}"#,
+				))
+				.unwrap();
+		}
+	}
+	let workspace = session_info.map(|(key, _)| key);
 	let response = next.run(Request::from_parts(parts, body)).await;
 	if should_notify && response.status().is_success()
 		&& let Some(workspace) = workspace {
@@ -201,5 +224,10 @@ pub fn init_state(config: &config::Config) -> Result<AppState, String> {
 		None => AuthService::from_default(db.clone(), workspace_dir),
 	};
 	let (sync_events, _) = tokio::sync::broadcast::channel(32);
-	Ok(AppState { db, auth, sync_events })
+	Ok(AppState {
+		db,
+		auth,
+		db_path: config.db_path.clone(),
+		sync_events,
+	})
 }

@@ -66,6 +66,10 @@ pub struct ServerSettingsResponse {
 	demo_enabled: bool,
 	registration_open: bool,
 	default_currency: String,
+	session_ttl_days: i64,
+	max_failed_logins: i64,
+	max_demo_sessions: i64,
+	maintenance_mode: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -75,6 +79,28 @@ pub struct UpdateServerSettingsInput {
 	demo_enabled: Option<bool>,
 	registration_open: Option<bool>,
 	default_currency: Option<String>,
+	session_ttl_days: Option<i64>,
+	max_failed_logins: Option<i64>,
+	max_demo_sessions: Option<i64>,
+	maintenance_mode: Option<bool>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfoResponse {
+	version: &'static str,
+	schema_version: i64,
+	database_size_bytes: u64,
+	user_count: i64,
+	active_sessions: i64,
+	demo_sessions: i64,
+	backup_count: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeAllResponse {
+	revoked: usize,
 }
 
 #[utoipa::path(get, path = "/profile", tag = "auth", security(("bearer_auth" = [])),
@@ -253,7 +279,9 @@ pub async fn get_server_settings(
 		.db
 		.with_conn(|conn| {
 			conn.query_row(
-				"SELECT server_name, demo_enabled, registration_open, default_currency
+				"SELECT server_name, demo_enabled, registration_open, default_currency,
+				        COALESCE(session_ttl_days, 7), COALESCE(max_failed_logins, 10),
+				        COALESCE(max_demo_sessions, 32), COALESCE(maintenance_mode, 0)
 				 FROM server_settings WHERE id = 1",
 				[],
 				|r| {
@@ -262,6 +290,10 @@ pub async fn get_server_settings(
 						demo_enabled: r.get::<_, i64>(1)? != 0,
 						registration_open: r.get::<_, i64>(2)? != 0,
 						default_currency: r.get(3)?,
+						session_ttl_days: r.get(4)?,
+						max_failed_logins: r.get(5)?,
+						max_demo_sessions: r.get(6)?,
+						maintenance_mode: r.get::<_, i64>(7)? != 0,
 					})
 				},
 			)
@@ -294,16 +326,50 @@ pub async fn update_server_settings(
 			));
 		}
 	}
+	if let Some(days) = input.session_ttl_days
+		&& !(1..=365).contains(&days)
+	{
+		return Err(AppError::bad_request(
+			"Session lifetime must be between 1 and 365 days.",
+		));
+	}
+	if let Some(max_fail) = input.max_failed_logins
+		&& !(3..=100).contains(&max_fail)
+	{
+		return Err(AppError::bad_request(
+			"Max failed logins must be between 3 and 100.",
+		));
+	}
+	if let Some(max_demo) = input.max_demo_sessions
+		&& !(1..=200).contains(&max_demo)
+	{
+		return Err(AppError::bad_request(
+			"Max demo sessions must be between 1 and 200.",
+		));
+	}
 	let now = now_ms();
 	let updated = state
 		.db
 		.with_conn(|conn| {
-			let cur: (String, i64, i64, String) = conn
+			let cur: (String, i64, i64, String, i64, i64, i64, i64) = conn
 				.query_row(
-					"SELECT server_name, demo_enabled, registration_open, default_currency
+					"SELECT server_name, demo_enabled, registration_open, default_currency,
+					        COALESCE(session_ttl_days, 7), COALESCE(max_failed_logins, 10),
+					        COALESCE(max_demo_sessions, 32), COALESCE(maintenance_mode, 0)
 					 FROM server_settings WHERE id = 1",
 					[],
-					|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+					|r| {
+						Ok((
+							r.get(0)?,
+							r.get(1)?,
+							r.get(2)?,
+							r.get(3)?,
+							r.get(4)?,
+							r.get(5)?,
+							r.get(6)?,
+							r.get(7)?,
+						))
+					},
 				)
 				.map_err(|e| e.to_string())?;
 			let server_name = input
@@ -316,16 +382,25 @@ pub async fn update_server_settings(
 				.default_currency
 				.map(|s| s.trim().to_uppercase())
 				.unwrap_or(cur.3);
+			let session_ttl_days = input.session_ttl_days.unwrap_or(cur.4);
+			let max_failed_logins = input.max_failed_logins.unwrap_or(cur.5);
+			let max_demo_sessions = input.max_demo_sessions.unwrap_or(cur.6);
+			let maintenance_mode = input.maintenance_mode.unwrap_or(cur.7 != 0);
 			conn.execute(
 				"UPDATE server_settings
 				 SET server_name = ?1, demo_enabled = ?2, registration_open = ?3,
-				     default_currency = ?4, updated_at = ?5
+				     default_currency = ?4, session_ttl_days = ?5, max_failed_logins = ?6,
+				     max_demo_sessions = ?7, maintenance_mode = ?8, updated_at = ?9
 				 WHERE id = 1",
 				rusqlite::params![
 					server_name,
 					if demo_enabled { 1 } else { 0 },
 					if registration_open { 1 } else { 0 },
 					default_currency,
+					session_ttl_days,
+					max_failed_logins,
+					max_demo_sessions,
+					if maintenance_mode { 1 } else { 0 },
 					now
 				],
 			)
@@ -335,10 +410,124 @@ pub async fn update_server_settings(
 				demo_enabled,
 				registration_open,
 				default_currency,
+				session_ttl_days,
+				max_failed_logins,
+				max_demo_sessions,
+				maintenance_mode,
 			})
 		})
 		.map_err(AppError::internal)?;
 	Ok(Json(updated))
+}
+
+#[utoipa::path(get, path = "/admin/info", tag = "auth", security(("bearer_auth" = [])),
+responses((status = 200, description = "Server status summary (admin only)", body = ServerInfoResponse)))]
+pub async fn get_server_info(
+	auth: AuthSession,
+	State(state): State<AppState>,
+) -> Result<Json<ServerInfoResponse>, AppError> {
+	require_owner(&auth)?;
+	let now = now_ms();
+	let (schema_version, user_count, active_sessions, demo_sessions) = state
+		.db
+		.with_conn(|conn| {
+			let schema_version: i64 = conn
+				.query_row(
+					"SELECT COALESCE(MAX(id), 0) FROM schema_migrations",
+					[],
+					|r| r.get(0),
+				)
+				.map_err(|e| e.to_string())?;
+			let user_count: i64 = conn
+				.query_row(
+					"SELECT COUNT(*) FROM users WHERE role != 'owner'",
+					[],
+					|r| r.get(0),
+				)
+				.map_err(|e| e.to_string())?;
+			let active_sessions: i64 = conn
+				.query_row(
+					"SELECT COUNT(*) FROM sessions WHERE expires_at > ?1",
+					[now],
+					|r| r.get(0),
+				)
+				.map_err(|e| e.to_string())?;
+			let demo_sessions: i64 = conn
+				.query_row(
+					"SELECT COUNT(*) FROM sessions s JOIN users u ON u.id = s.user_id
+					 WHERE u.role = 'demo' AND s.expires_at > ?1",
+					[now],
+					|r| r.get(0),
+				)
+				.map_err(|e| e.to_string())?;
+			Ok((schema_version, user_count, active_sessions, demo_sessions))
+		})
+		.map_err(AppError::internal)?;
+	let database_size_bytes = std::fs::metadata(&state.db_path)
+		.map(|m| m.len())
+		.unwrap_or(0);
+	let backup_count = crate::db::backup::list_backups(&state.db_path)
+		.map(|b| b.len())
+		.unwrap_or(0);
+	Ok(Json(ServerInfoResponse {
+		version: env!("CARGO_PKG_VERSION"),
+		schema_version,
+		database_size_bytes,
+		user_count,
+		active_sessions,
+		demo_sessions,
+		backup_count,
+	}))
+}
+
+#[utoipa::path(get, path = "/admin/backups", tag = "auth", security(("bearer_auth" = [])),
+responses((status = 200, description = "Available SQLite backups (admin only)", body = [crate::db::backup::BackupInfo])))]
+pub async fn list_backups_endpoint(
+	auth: AuthSession,
+	State(state): State<AppState>,
+) -> Result<Json<Vec<crate::db::backup::BackupInfo>>, AppError> {
+	require_owner(&auth)?;
+	let backups = crate::db::backup::list_backups(&state.db_path).map_err(AppError::internal)?;
+	Ok(Json(backups))
+}
+
+#[utoipa::path(post, path = "/admin/backups", tag = "auth", security(("bearer_auth" = [])),
+responses((status = 201, description = "Backup created (admin only)", body = crate::db::backup::BackupInfo)))]
+pub async fn create_backup_endpoint(
+	auth: AuthSession,
+	State(state): State<AppState>,
+) -> Result<(StatusCode, Json<crate::db::backup::BackupInfo>), AppError> {
+	require_owner(&auth)?;
+	let now = now_ms();
+	let dir = crate::db::backup::backups_dir(&state.db_path);
+	let stem = state
+		.db_path
+		.file_stem()
+		.and_then(|s| s.to_str())
+		.unwrap_or("kinsena");
+	let filename = format!("{stem}.manual-{now}.db");
+	let dest = dir.join(&filename);
+	crate::db::backup::create_backup(&state.db_path, &dest).map_err(AppError::internal)?;
+	let size_bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+	Ok((
+		StatusCode::CREATED,
+		Json(crate::db::backup::BackupInfo {
+			filename,
+			size_bytes,
+			modified_ms: now as u64,
+		}),
+	))
+}
+
+#[utoipa::path(post, path = "/admin/sessions/revoke-all", tag = "auth", security(("bearer_auth" = [])),
+responses((status = 200, description = "All non-admin sessions revoked", body = RevokeAllResponse)))]
+pub async fn revoke_all_sessions(
+	auth: AuthSession,
+	State(state): State<AppState>,
+) -> Result<Json<RevokeAllResponse>, AppError> {
+	require_owner(&auth)?;
+	let revoked = state.auth.revoke_all_user_sessions()?;
+	Ok(Json(RevokeAllResponse { revoked }))
 }
 #[utoipa::path(get, path = "/users", tag = "auth", security(("bearer_auth" = [])),
 responses((status = 200, description = "Owner-managed accounts", body = [User])))]
@@ -524,4 +713,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.routes(routes!(get_profile, update_profile))
 		.routes(routes!(change_own_password))
 		.routes(routes!(get_server_settings, update_server_settings))
+		.routes(routes!(get_server_info))
+		.routes(routes!(list_backups_endpoint, create_backup_endpoint))
+		.routes(routes!(revoke_all_sessions))
 }

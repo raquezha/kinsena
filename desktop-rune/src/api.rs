@@ -794,13 +794,87 @@ pub fn create_user(
     Ok(())
 }
 
-#[allow(dead_code)]
+#[derive(Debug, Clone, Deserialize)]
+pub struct AdminUser {
+    pub id: i64,
+    pub username: String,
+    pub role: String,
+    pub enabled: bool,
+}
+
+#[derive(Serialize)]
+struct UserStatusBody {
+    enabled: bool,
+}
+
+#[derive(Serialize)]
+struct ResetPasswordBody<'a> {
+    password: &'a str,
+}
+
+pub fn fetch_users(origin: &str, token: &str) -> Result<Vec<AdminUser>, String> {
+    let mut res = agent()
+        .get(&format!("{origin}/api/v1/users"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load users: {e}"))?;
+    res.body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid users response: {e}"))
+}
+
+pub fn set_user_enabled(
+    origin: &str,
+    token: &str,
+    id: i64,
+    enabled: bool,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/users/{id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UserStatusBody { enabled })
+        .map_err(|e| format!("Could not update user: {e}"))?;
+    Ok(())
+}
+
+pub fn reset_user_password(
+    origin: &str,
+    token: &str,
+    id: i64,
+    password: &str,
+) -> Result<(), String> {
+    agent()
+        .put(&format!("{origin}/api/v1/users/{id}/password"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&ResetPasswordBody { password })
+        .map_err(|e| format!("Could not rotate password: {e}"))?;
+    Ok(())
+}
+
 pub fn delete_user(origin: &str, token: &str, id: i64) -> Result<(), String> {
     agent()
         .delete(&format!("{origin}/api/v1/users/{id}?permanent=true"))
         .header("Authorization", &format!("Bearer {token}"))
         .call()
         .map_err(|e| format!("Could not delete user: {e}"))?;
+    Ok(())
+}
+
+pub fn create_backup(origin: &str, token: &str) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/admin/backups"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not create backup: {e}"))?;
+    Ok(())
+}
+
+pub fn revoke_all_sessions(origin: &str, token: &str) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/admin/sessions/revoke-all"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not revoke sessions: {e}"))?;
     Ok(())
 }
 

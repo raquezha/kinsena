@@ -4,6 +4,57 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_PRE_MIGRATION_BACKUPS: usize = 10;
 
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupInfo {
+	pub filename: String,
+	pub size_bytes: u64,
+	pub modified_ms: u64,
+}
+
+pub fn backups_dir(db_path: &Path) -> PathBuf {
+	let parent = db_path
+		.parent()
+		.filter(|p| !p.as_os_str().is_empty())
+		.unwrap_or_else(|| Path::new("."));
+	parent.join("backups")
+}
+
+pub fn list_backups(db_path: &Path) -> Result<Vec<BackupInfo>, String> {
+	let dir = backups_dir(db_path);
+	if !dir.exists() {
+		return Ok(Vec::new());
+	}
+	let entries = std::fs::read_dir(&dir)
+		.map_err(|e| format!("Failed reading backup directory {}: {e}", dir.display()))?;
+	let mut out = Vec::new();
+	for entry in entries.flatten() {
+		let path = entry.path();
+		if path.extension().and_then(|s| s.to_str()) != Some("db") {
+			continue;
+		}
+		let Some(filename) = path.file_name().and_then(|n| n.to_str()).map(String::from) else {
+			continue;
+		};
+		let Ok(meta) = entry.metadata() else {
+			continue;
+		};
+		let modified_ms = meta
+			.modified()
+			.ok()
+			.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+			.map(|d| d.as_millis() as u64)
+			.unwrap_or(0);
+		out.push(BackupInfo {
+			filename,
+			size_bytes: meta.len(),
+			modified_ms,
+		});
+	}
+	out.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then_with(|| b.filename.cmp(&a.filename)));
+	Ok(out)
+}
+
 pub fn backup_before_migration(
 	conn: &Connection,
 	db_path: &Path,

@@ -78,6 +78,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0014_admin_credentials",
 		run: migrate_0014_admin_credentials,
 	},
+	Migration {
+		id: 15,
+		name: "0015_admin_server_controls",
+		run: migrate_0015_admin_server_controls,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -731,5 +736,33 @@ fn migrate_0014_admin_credentials(conn: &Connection) -> Result<(), String> {
         [],
     )
     .map_err(|e| format!("Failed setting default admin username: {e}"))?;
+    Ok(())
+}
+
+fn migrate_0015_admin_server_controls(conn: &Connection) -> Result<(), String> {
+    ensure_column(
+        conn,
+        "server_settings",
+        "session_ttl_days",
+        "INTEGER NOT NULL DEFAULT 7",
+    )?;
+    ensure_column(
+        conn,
+        "server_settings",
+        "max_failed_logins",
+        "INTEGER NOT NULL DEFAULT 10",
+    )?;
+    ensure_column(
+        conn,
+        "server_settings",
+        "max_demo_sessions",
+        "INTEGER NOT NULL DEFAULT 32",
+    )?;
+    ensure_column(
+        conn,
+        "server_settings",
+        "maintenance_mode",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     Ok(())
 }

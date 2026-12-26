@@ -775,4 +775,81 @@ async fn default_admin_login_and_password_change_flow() {
 		.0,
 		StatusCode::OK
 	);
+
+	// Admin info, manual backup, and maintenance mode work as expected.
+	let (st, info) = request(&app, "GET", "/api/v1/admin/info", Some(&tok_a), None).await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(info["schemaVersion"], 15);
+
+	let (st, bk) = request(&app, "POST", "/api/v1/admin/backups", Some(&tok_a), None).await;
+	assert_eq!(st, StatusCode::CREATED);
+	assert!(bk["filename"].as_str().unwrap().contains("manual-"));
+
+	let (st, list) = request(&app, "GET", "/api/v1/admin/backups", Some(&tok_a), None).await;
+	assert_eq!(st, StatusCode::OK);
+	assert!(!list.as_array().unwrap().is_empty());
+
+	// Create a regular user and verify maintenance mode blocks their writes and revoke-all signs them out.
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/users",
+			Some(&tok_a),
+			Some(json!({"username":"maria","password":"a securely long password","role":"user"})),
+		)
+		.await
+		.0,
+		StatusCode::CREATED
+	);
+	let (_, maria_login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"maria","passphrase":"a securely long password"})),
+	)
+	.await;
+	let maria_tok = maria_login["token"].as_str().unwrap();
+
+	let (st, srv) = request(
+		&app,
+		"PATCH",
+		"/api/v1/admin/settings",
+		Some(&tok_a),
+		Some(json!({"maintenanceMode":true,"sessionTtlDays":14,"maxFailedLogins":5,"maxDemoSessions":10})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	assert_eq!(srv["maintenanceMode"], true);
+	assert_eq!(srv["sessionTtlDays"], 14);
+	assert_eq!(srv["maxFailedLogins"], 5);
+	assert_eq!(srv["maxDemoSessions"], 10);
+
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/paydays",
+			Some(maria_tok),
+			Some(json!({"title":"Blocked","cadence":"OTHER","scheduledDate":"2026-12-15"})),
+		)
+		.await
+		.0,
+		StatusCode::SERVICE_UNAVAILABLE
+	);
+
+	let (st, rev) = request(&app, "POST", "/api/v1/admin/sessions/revoke-all", Some(&tok_a), None).await;
+	assert_eq!(st, StatusCode::OK);
+	assert!(rev["revoked"].as_u64().unwrap() >= 1);
+
+	assert_eq!(
+		request(&app, "GET", "/api/v1/paydays", Some(maria_tok), None).await.0,
+		StatusCode::UNAUTHORIZED
+	);
+	assert_eq!(
+		request(&app, "GET", "/api/v1/admin/info", Some(&tok_a), None).await.0,
+		StatusCode::OK,
+		"admin session stays active after revoke-all"
+	);
 }

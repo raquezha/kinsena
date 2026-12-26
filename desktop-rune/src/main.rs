@@ -34,6 +34,14 @@ enum ThemePref {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum AdminTab {
+    Users,
+    Security,
+    Server,
+    Backups,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsTab {
     Appearance,
     PayRule,
@@ -139,6 +147,7 @@ enum WorkerEvent {
     },
     Refreshed(WorkspaceSnapshot),
     RecapLoaded(api::BudgetRecap),
+    AdminUsersLoaded(Vec<api::AdminUser>),
     UpdateChecked(String),
     Error(String),
 }
@@ -238,10 +247,15 @@ struct State {
     transfer_amount_input: TextEdit,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
+    admin_tab: AdminTab,
+    admin_users: Vec<api::AdminUser>,
+    admin_rotated_pw: Option<(String, String)>,
     admin_server_name: TextEdit,
     admin_demo_enabled: bool,
     admin_registration_open: bool,
+    admin_maintenance_mode: bool,
     admin_status: String,
+    admin_backup_status: String,
     admin_current_pw: TextEdit,
     admin_new_pw: TextEdit,
     admin_pw_status: String,
@@ -383,10 +397,28 @@ impl Default for State {
             transfer_amount_input: TextEdit::new(""),
             profile_username: TextEdit::new("admin"),
             profile_display_name: TextEdit::new(""),
+            admin_tab: AdminTab::Users,
+            admin_users: vec![
+                api::AdminUser {
+                    id: 1,
+                    username: "owner".into(),
+                    role: "user".into(),
+                    enabled: true,
+                },
+                api::AdminUser {
+                    id: 2,
+                    username: "demo".into(),
+                    role: "demo".into(),
+                    enabled: true,
+                },
+            ],
+            admin_rotated_pw: None,
             admin_server_name: TextEdit::new("Kinsena"),
             admin_demo_enabled: true,
             admin_registration_open: false,
+            admin_maintenance_mode: false,
             admin_status: String::new(),
+            admin_backup_status: String::new(),
             admin_current_pw: TextEdit::new(""),
             admin_new_pw: TextEdit::new(""),
             admin_pw_status: String::new(),
@@ -1132,6 +1164,13 @@ impl State {
         }
         self.error = None;
         if self.mode == Mode::Demo {
+            let next_id = self.admin_users.iter().map(|u| u.id).max().unwrap_or(0) + 1;
+            self.admin_users.push(api::AdminUser {
+                id: next_id,
+                username: username.clone(),
+                role: "user".into(),
+                enabled: true,
+            });
             self.admin_user_status = format!("Created {username} (demo).");
             self.admin_new_user = TextEdit::new("");
             self.admin_new_user_pw = TextEdit::new("");
@@ -1143,6 +1182,85 @@ impl State {
         self.spawn_live(move |origin, token| {
             api::create_user(origin, token, &username, &password, "user")
         });
+    }
+
+    fn toggle_admin_user_enabled(&mut self, id: i64) {
+        let Some(u) = self.admin_users.iter_mut().find(|u| u.id == id) else {
+            return;
+        };
+        u.enabled = !u.enabled;
+        let new_enabled = u.enabled;
+        if self.mode == Mode::Demo {
+            self.admin_user_status = if new_enabled {
+                "Account enabled (demo).".into()
+            } else {
+                "Account disabled (demo).".into()
+            };
+            return;
+        }
+        self.spawn_live(move |origin, token| {
+            api::set_user_enabled(origin, token, id, new_enabled)
+        });
+    }
+
+    fn rotate_admin_user_password(&mut self, id: i64) {
+        let Some(username) = self
+            .admin_users
+            .iter()
+            .find(|u| u.id == id)
+            .map(|u| u.username.clone())
+        else {
+            return;
+        };
+        let mut seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9e37_79b9_7f4a_7c15)
+            ^ (id as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+        const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        let mut generated = String::with_capacity(20);
+        for _ in 0..20 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let idx = ((seed >> 33) as usize) % ALPHABET.len();
+            generated.push(ALPHABET[idx] as char);
+        }
+        self.admin_rotated_pw = Some((username.clone(), generated.clone()));
+        if self.mode == Mode::Demo {
+            self.admin_user_status = format!("Rotated password for {username} (demo).");
+            return;
+        }
+        self.spawn_live(move |origin, token| {
+            api::reset_user_password(origin, token, id, &generated)
+        });
+    }
+
+    fn delete_admin_user(&mut self, id: i64) {
+        self.admin_users.retain(|u| u.id != id);
+        if self.mode == Mode::Demo {
+            self.admin_user_status = "Deleted user (demo).".into();
+            return;
+        }
+        self.spawn_live(move |origin, token| api::delete_user(origin, token, id));
+    }
+
+    fn create_admin_backup(&mut self) {
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.admin_backup_status = "Backup created (demo).".into();
+            return;
+        }
+        self.admin_backup_status = "Backup created.".into();
+        self.spawn_live(|origin, token| api::create_backup(origin, token));
+    }
+
+    fn revoke_all_user_sessions(&mut self) {
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.admin_status = "Signed out all users (demo).".into();
+            return;
+        }
+        self.admin_status = "Signed out all users.".into();
+        self.spawn_live(|origin, token| api::revoke_all_sessions(origin, token));
     }
 
     fn save_server_settings(&mut self) {
@@ -1393,16 +1511,33 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 if let Some(snap) = snapshot {
                     s.apply_snapshot(snap);
                 }
-                s.tab = if role == "admin" {
-                    Tab::Admin
+                if role == "admin" {
+                    s.tab = Tab::Admin;
+                    let origin = s.session_origin.clone();
+                    let token = s.session_token.clone();
+                    if let (Some(o), Some(t)) = (origin, token) {
+                        let tx = s.tx.clone();
+                        let waker = s.waker.clone();
+                        thread::spawn(move || {
+                            if let Ok(users) = api::fetch_users(&o, &t) {
+                                let _ = tx.send(WorkerEvent::AdminUsersLoaded(users));
+                                if let Some(w) = waker {
+                                    w();
+                                }
+                            }
+                        });
+                    }
                 } else {
-                    Tab::Payday
-                };
+                    s.tab = Tab::Payday;
+                }
             }
             WorkerEvent::Refreshed(snapshot) => {
                 s.last_sync_at = now;
                 s.error = None;
                 s.apply_snapshot(snapshot);
+            }
+            WorkerEvent::AdminUsersLoaded(users) => {
+                s.admin_users = users;
             }
             WorkerEvent::RecapLoaded(recap) => {
                 s.recap = Some(recap);
