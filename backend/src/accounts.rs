@@ -96,10 +96,13 @@ pub fn reset_password(db: &Db, id: i64, password: &str) -> Result<bool, String> 
 				params![hash, id],
 			)
 			.map_err(|e| e.to_string())?;
+		if n == 0 {
+			return Ok(false);
+		}
 		tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])
 			.map_err(|e| e.to_string())?;
 		tx.commit().map_err(|e| e.to_string())?;
-		Ok(n > 0)
+		Ok(true)
 	})
 }
 

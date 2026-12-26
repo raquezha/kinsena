@@ -22,3 +22,10 @@ e2e
 .env
 .env.*
 deploy
+
+.workflow
+desktop
+desktop-rune
+backend/target
+*.db-wal
+*.db-shm
