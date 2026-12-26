@@ -32,15 +32,13 @@ Instead of connecting bank accounts or categorizing every receipt after the fact
 
 ## Quick start
 
-Create a passphrase file (**at least 16 characters**) outside the repository, then run the container:
+Run the container with a persistent data volume:
 
 ```bash
 docker run -d \
   --name kinsena \
   -p 127.0.0.1:8080:8080 \
   -v "$(pwd)/data:/app/data" \
-  -v "$HOME/kinsena-password:/run/secrets/kinsena_password:ro" \
-  -e KINSENA_PASSWORD_FILE=/run/secrets/kinsena_password \
   ghcr.io/raquezha/kinsena:stable
 ```
 
@@ -49,6 +47,15 @@ Once it starts, open:
 - `http://127.0.0.1:8080` for the web app
 - `http://127.0.0.1:8080/docs` for interactive Scalar API docs
 - `http://127.0.0.1:8080/openapi.json` for the OpenAPI 3.1 schema
+
+### First login
+
+There is no public signup. On a fresh server:
+
+1. Sign in with username `admin` and password `admin`.
+2. Go to **Admin > Security** and change the default password right away (minimum 8 characters, stored as an Argon2 hash).
+3. Go to **Admin > Users** to create private user accounts (minimum 16 characters) or demo accounts.
+4. Sign in as a regular user to use Payday, Spending, History, Calendar, and Defaults. The `admin` account only manages server settings and cannot access any financial data.
 
 ## Features
 
@@ -76,13 +83,15 @@ Totals use entries dated within the period. A refund reduces spending for its en
 
 ## User accounts and demo
 
-Sign in as `admin` with the configured passphrase on a fresh installation. Keep your chosen username if you renamed the owner. Use **Admin → Users** to add private or demo accounts. Select a user to manage access. User passwords require at least 16 characters. Public registration is closed.
+On a fresh server, sign in with `admin` / `admin`, change the password under **Admin > Security**, and create private or demo accounts under **Admin > Users**. Public registration is closed. Regular user passwords require at least 16 characters.
 
-**Before upgrading**, set `KINSENA_PASSWORD_FILE` if you previously relied on the shared fallback. The server refuses to start without a configured file or a saved administrator password. After you change the administrator password in Security, the saved password takes precedence. If you remove the file, also unset its path. Back up the main database and private workspaces together.
+The `admin` account manages users, security limits, server settings, backups, appearance, and updates. It cannot read or modify any user's financial data (`403 Forbidden` on all financial endpoints). Admin can also ban or unban accounts, which revokes active sessions immediately.
+
+`KINSENA_PASSWORD_FILE` is deprecated and optional. It still overrides the default `admin` / `admin` login on first boot if set, but once you change the password in **Admin > Security**, the saved Argon2 hash takes precedence.
 
 See the [audit](AUDIT.md), [roadmap](ROADMAP.md) and [unreleased changes](CHANGELOG.md).
 
-Private users have independent financial data. Each demo sign-in starts a separate temporary session with fictional data. Demo changes are discarded when the session ends or the server restarts, and the demo banner offers a reset. Demo users cannot manage accounts.
+Private users have independent financial data. Each demo sign-in starts a separate temporary session seeded with 3 years of fictional data: semi-monthly paydays, salary progression, payslip breakdowns, lateness deductions, 13th month pay, routed bills, and everyday spending. Demo changes are discarded when the session ends or the server restarts. Demo users cannot manage accounts.
 
 Private user databases live next to the main database in `kinsena.workspaces/`. Include this directory when backing up or moving your installation. See [Deployment](docs/deployment.md) for backup and restore details.
 
@@ -90,7 +99,7 @@ Private user databases live next to the main database in `kinsena.workspaces/`. 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `KINSENA_PASSWORD_FILE` | required | Path to a file containing your login passphrase (16 or more characters). |
+| `KINSENA_PASSWORD_FILE` | deprecated (optional) | Legacy bootstrap passphrase file (16 or more characters). Overrides default `admin` / `admin` until a password is saved in Admin. |
 | `HOST` | `0.0.0.0` | Interface the server binds to. |
 | `PORT` | `8080` | HTTP port. |
 | `DB_PATH` | `/app/data/kinsena.db` | SQLite database file path. |

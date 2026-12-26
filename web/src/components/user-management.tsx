@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ChevronRight, MoreHorizontal, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { ResponsiveSheet } from "./responsive-sheet";
 import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-type User = { id: number; username: string; role: string; enabled: boolean };
+type User = { id: number; username: string; role: string; enabled: boolean; banned?: boolean; banReason?: string };
+type RoleFilter = "all" | "user" | "demo";
 
 function generatePassphrase(length = 20): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -16,6 +18,8 @@ function generatePassphrase(length = 20): string {
 
 export function UserManagement() {
   const [users, setUsers] = useState<User[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("user");
@@ -64,6 +68,20 @@ export function UserManagement() {
     };
   }, []);
 
+  const filtered = useMemo(() => {
+    if (!users) return [];
+    const q = query.trim().toLowerCase();
+    return users.filter((u) => {
+      if (roleFilter !== "all" && u.role !== roleFilter) return false;
+      if (q && !u.username.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [users, query, roleFilter]);
+
+  function cycleFilter() {
+    setRoleFilter((prev) => (prev === "all" ? "user" : prev === "user" ? "demo" : "all"));
+  }
+
   async function create(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -92,6 +110,37 @@ export function UserManagement() {
       await load();
     } catch {
       setError("Could not update the account.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleBan(user: User) {
+    const nextBanned = !user.banned;
+    if (nextBanned) {
+      const reason = window.prompt(`Ban ${user.username}? Optional reason (leave blank for none):`);
+      if (reason === null) return;
+      setError("");
+      setBusy(true);
+      try {
+        await api.patch(`/api/v1/users/${user.id}`, { banned: true, banReason: reason.trim() });
+        close();
+        await load();
+      } catch {
+        setError("Could not ban the account.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      await api.patch(`/api/v1/users/${user.id}`, { banned: false });
+      close();
+      await load();
+    } catch {
+      setError("Could not unban the account.");
     } finally {
       setBusy(false);
     }
@@ -144,104 +193,283 @@ export function UserManagement() {
     }
   }
 
-  if (!users) return error ? <p role="alert">{error}</p> : <p role="status">Loading users…</p>;
-  const field = "h-12 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
-
+  if (!users) return error ? <p role="alert">{error}</p> : <p role="status" className="text-sm text-[var(--ink-muted)]">Loading users...</p>;
+  const field = "h-11 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] ring-1 ring-[var(--line)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
   const user = selected === "create" ? null : selected;
-  const action = "flex min-h-14 w-full items-center justify-between rounded-xl px-2 text-left font-medium hover:bg-[var(--bg-subtle)]";
-  const roleLabel = (u: User) => u.role === "demo" ? "Demo" : "Private user";
+  const action = "flex min-h-11 w-full items-center justify-between rounded-[10px] px-3 text-left text-[13.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)]";
+  const roleLabel = (u: User) => (u.role === "demo" ? "Demo" : "Private");
+  const filterTitle =
+    roleFilter === "all" ? "Filter: All" : roleFilter === "user" ? "Filter: Private" : "Filter: Demo";
 
   return (
-    <section className="space-y-4 sm:space-y-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-[21px] font-bold tracking-tight">Users</h2>
-        <button type="button" disabled={busy} onClick={() => select("create")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] pl-4 pr-5 hover:brightness-95 text-sm font-semibold text-[var(--accent-ink)]">
-          <Plus size={18} aria-hidden /> Add user
-        </button>
-      </div>
-      {!selected && error && <p role="alert">{error}</p>}
-      <div className="surface-card overflow-hidden">
-        {!users.length && <p className="p-5 text-[var(--ink-secondary)]">No users yet</p>}
-        {users.map(u => (
-          <button type="button" key={u.id} disabled={busy} onClick={() => select(u)}
-            className="relative flex w-full items-center gap-4 px-5 py-5 text-left hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-3px] sm:px-6 sm:py-6 [&+button]:before:absolute [&+button]:before:inset-x-5 [&+button]:before:top-0 [&+button]:before:h-px [&+button]:before:bg-[var(--line)] sm:[&+button]:before:inset-x-6">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-base font-semibold text-[var(--ink-secondary)]">
-              <span aria-hidden>{Array.from(u.username)[0]?.toUpperCase()}</span>
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-base font-semibold leading-6">{u.username}</span>
-              <span className="mt-1 block text-sm leading-5 text-[var(--ink-secondary)]">{roleLabel(u)}{!u.enabled && " · Disabled"}</span>
-            </span>
-            <ChevronRight className="shrink-0 text-[var(--ink-secondary)]" size={18} aria-hidden />
-          </button>
-        ))}
-      </div>
-      <ResponsiveSheet open={!!selected} onOpenChange={open => { if (!open && !busy) close(); }}
-        title={user?.username ?? "Add user"} description={user ? roleLabel(user) : undefined}>
-        {selected === "create" ? (
-      <form onSubmit={create} className="space-y-6 py-2">
-        <div className="grid gap-5">
-          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-            <span>Username</span>
-            <input
-              className={field}
-              required
-              maxLength={64}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="off"
-            />
-          </label>
-          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-            <span>Password</span>
-            <input
-              className={field}
-              required
-              minLength={16}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              placeholder="At least 16 characters"
-            />
-          </label>
+    <section className="space-y-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="page-title">Users</h1>
+          <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+            Manage accounts and roles. {users.length} {users.length === 1 ? "account" : "accounts"} total.
+          </p>
         </div>
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-medium text-[var(--ink-secondary)]">Account type</legend>
-          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[var(--bg-subtle)] p-1">
-            {["user", "demo"].map(value => (
-              <label key={value} className="cursor-pointer">
-                <input className="peer sr-only" type="radio" name="role" checked={role === value}
-                  onChange={() => setRole(value)} value={value} />
-                <span className="grid min-h-11 place-items-center rounded-xl text-sm font-medium text-[var(--ink-secondary)] peer-checked:bg-[var(--bg-surface)] peer-checked:font-semibold peer-checked:text-[var(--ink)] peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
-                  {value === "demo" ? "Demo" : "Private user"}
-                </span>
-              </label>
-            ))}
+
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-[210px] sm:flex-none">
+            <Search
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search users..."
+              aria-label="Search users"
+              className="h-9 w-full rounded-[9px] bg-[var(--bg-surface)] pr-3 pl-8 text-[13px] text-[var(--ink)] ring-1 ring-[var(--line)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+            />
           </div>
-          {role === "demo" && <p className="text-sm text-[var(--ink-secondary)]">Demo data resets at sign-out.</p>}
-        </fieldset>
-        <button
-          disabled={busy}
-          className="min-h-12 w-full rounded-full bg-[var(--accent)] px-5 text-base font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-        >
-          {busy ? "Creating..." : "Create user"}
-        </button>
-      </form>
+          <button
+            type="button"
+            onClick={cycleFilter}
+            title={filterTitle}
+            aria-label={filterTitle}
+            className={cn(
+              "grid h-9 w-9 shrink-0 place-items-center rounded-[9px] ring-1 transition-colors",
+              roleFilter === "all"
+                ? "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-[var(--line)] hover:text-[var(--ink)]"
+                : "bg-[var(--bg-subtle)] text-[var(--ink)] ring-[var(--accent)]",
+            )}
+          >
+            <SlidersHorizontal size={14} strokeWidth={2} aria-hidden />
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => select("create")}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] bg-[var(--accent)] px-3.5 text-[13px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            <Plus size={15} strokeWidth={2.3} aria-hidden /> Add user
+          </button>
+        </div>
+      </div>
+
+      {!selected && error && <p role="alert" className="text-[13px] text-[var(--danger)]">{error}</p>}
+
+      <div className="surface-card overflow-hidden">
+        {!filtered.length ? (
+          <p className="p-6 text-[13px] text-[var(--ink-muted)]">
+            {users.length ? "No matching accounts." : "No user accounts yet."}
+          </p>
+        ) : (
+          <>
+            {/* Desktop & tablet table */}
+            <table className="hidden w-full text-left text-[13.5px] sm:table">
+              <thead className="border-b border-[var(--line)] bg-[var(--bg-subtle)]/50 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-5 py-2.5">Name</th>
+                  <th className="px-5 py-2.5">Role</th>
+                  <th className="px-5 py-2.5">Status</th>
+                  <th className="px-5 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {filtered.map((u) => (
+                  <tr
+                    key={u.id}
+                    onClick={() => select(u)}
+                    className="cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
+                          {Array.from(u.username)[0]?.toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold leading-tight text-[var(--ink)]">{u.username}</p>
+                          <p className="truncate text-[12px] text-[var(--ink-muted)]">@{u.username.toLowerCase()}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={cn(
+                          "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-medium ring-1",
+                          u.role === "demo"
+                            ? "bg-[var(--bg-subtle)] text-[var(--ink-secondary)] ring-[var(--line)]"
+                            : "bg-[var(--warning-soft)] text-[var(--warning)] ring-[var(--warning)]/25",
+                        )}
+                      >
+                        {roleLabel(u)}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--ink-secondary)]">
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full",
+                            u.banned
+                              ? "bg-[var(--danger)]"
+                              : u.enabled
+                                ? "bg-[var(--positive)]"
+                                : "bg-[var(--ink-muted)]",
+                          )}
+                        />
+                        {u.banned ? "Banned" : u.enabled ? "Active" : "Disabled"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Manage ${u.username}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          select(u);
+                        }}
+                        className="inline-grid h-8 w-8 place-items-center rounded-[8px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+                      >
+                        <MoreHorizontal size={16} aria-hidden />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Mobile compact rows */}
+            <div className="divide-y divide-[var(--line)] sm:hidden">
+              {filtered.map((u) => (
+                <button
+                  type="button"
+                  key={u.id}
+                  disabled={busy}
+                  onClick={() => select(u)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                >
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
+                    {Array.from(u.username)[0]?.toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">{u.username}</span>
+                    <span className="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--ink-muted)]">
+                      <span>{roleLabel(u)}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full",
+                            u.banned
+                              ? "bg-[var(--danger)]"
+                              : u.enabled
+                                ? "bg-[var(--positive)]"
+                                : "bg-[var(--ink-muted)]",
+                          )}
+                        />
+                        {u.banned ? "Banned" : u.enabled ? "Active" : "Disabled"}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight className="shrink-0 text-[var(--ink-muted)]" size={16} aria-hidden />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="border-t border-[var(--line)] px-5 py-2.5 text-[12px] text-[var(--ink-muted)]">
+          Showing {filtered.length} of {users.length} {users.length === 1 ? "user" : "users"}
+        </div>
+      </div>
+
+      <ResponsiveSheet
+        open={!!selected}
+        onOpenChange={(open) => {
+          if (!open && !busy) close();
+        }}
+        title={user?.username ?? "Add user"}
+        description={user ? `${roleLabel(user)} · ${user.banned ? "Banned" : user.enabled ? "Active" : "Disabled"}` : undefined}
+      >
+        {selected === "create" ? (
+          <form onSubmit={create} className="space-y-5 py-2">
+            <div className="grid gap-4">
+              <label className="grid gap-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                <span>Username</span>
+                <input
+                  className={field}
+                  required
+                  maxLength={64}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+              <label className="grid gap-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                <span>Password</span>
+                <input
+                  className={field}
+                  required
+                  minLength={16}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="At least 16 characters"
+                />
+              </label>
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-[13px] font-medium text-[var(--ink-secondary)]">Account type</legend>
+              <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[var(--bg-subtle)] p-1">
+                {["user", "demo"].map((value) => (
+                  <label key={value} className="cursor-pointer">
+                    <input
+                      className="peer sr-only"
+                      type="radio"
+                      name="role"
+                      checked={role === value}
+                      onChange={() => setRole(value)}
+                      value={value}
+                    />
+                    <span className="grid h-9 place-items-center rounded-[8px] text-[13px] font-medium text-[var(--ink-secondary)] peer-checked:bg-[var(--bg-surface)] peer-checked:font-semibold peer-checked:text-[var(--ink)] peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
+                      {value === "demo" ? "Demo" : "Private"}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {role === "demo" && (
+                <p className="text-[12px] text-[var(--ink-muted)]">Demo data resets at sign-out.</p>
+              )}
+            </fieldset>
+            <button
+              disabled={busy}
+              className="h-10 w-full rounded-[10px] bg-[var(--accent)] px-4 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+            >
+              {busy ? "Creating..." : "Create user"}
+            </button>
+          </form>
         ) : rotatedInfo ? (
           <div className="space-y-3">
-            <p>Save this password before closing.</p>
-            <code className="block select-all break-all">{rotatedInfo.password}</code>
-            <button className={action} onClick={async () => {
-              try { await navigator.clipboard.writeText(rotatedInfo.password); setError(""); }
-              catch { setError("Select the password and copy it manually."); }
-            }}>Copy password</button>
-            <button className={action} onClick={close}>Done</button>
+            <p className="text-[13px] text-[var(--ink-secondary)]">Save this password before closing.</p>
+            <code className="block select-all break-all rounded-[10px] bg-[var(--bg-subtle)] px-3 py-2 text-[13px] text-[var(--ink)]">
+              {rotatedInfo.password}
+            </code>
+            <button
+              className={action}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(rotatedInfo.password);
+                  setError("");
+                } catch {
+                  setError("Select the password and copy it manually.");
+                }
+              }}
+            >
+              Copy password
+            </button>
+            <button className={action} onClick={close}>
+              Done
+            </button>
           </div>
         ) : resetUser ? (
-          <form onSubmit={changePassword} className="space-y-5 py-2">
-            <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
+          <form onSubmit={changePassword} className="space-y-4 py-2">
+            <label className="grid gap-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
               <span>New password</span>
               <input
                 className={field}
@@ -254,11 +482,11 @@ export function UserManagement() {
                 autoComplete="new-password"
               />
             </label>
-            <p className="text-sm text-[var(--ink-muted)]">Their active sessions will be signed out.</p>
+            <p className="text-[12px] text-[var(--ink-muted)]">Their active sessions will be signed out.</p>
             <div className="flex gap-2">
               <button
                 disabled={busy}
-                className="min-h-11 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                className="h-9 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
               >
                 Save password
               </button>
@@ -268,23 +496,49 @@ export function UserManagement() {
                   setResetUser(null);
                   setNewPassword("");
                 }}
-                className="min-h-11 rounded-full border border-[var(--line)] px-4 text-sm text-[var(--ink-secondary)]"
+                className="h-9 rounded-[10px] border border-[var(--line)] px-4 text-[13px] text-[var(--ink-secondary)]"
               >
                 Cancel
               </button>
             </div>
           </form>
-        ) : user && (
-          <fieldset disabled={busy}>
-            <button className={action} onClick={() => {setError(""); setResetUser(user);}}>Set password <ChevronRight size={18} aria-hidden /></button>
-            <button className={action} onClick={() => void rotatePassword(user)}>Generate password</button>
-            <button className={action} onClick={() => void setEnabled(user)}>{user.enabled ? "Disable" : "Enable"} account</button>
-            <div className="mt-4 border-t border-[var(--line)] pt-4 text-[var(--danger)]">
-              <button className={action} onClick={() => void deleteUser(user)}>Delete account</button>
-            </div>
-          </fieldset>
+        ) : (
+          user && (
+            <fieldset disabled={busy} className="space-y-1">
+              <button
+                className={action}
+                onClick={() => {
+                  setError("");
+                  setResetUser(user);
+                }}
+              >
+                Set password <ChevronRight size={16} aria-hidden />
+              </button>
+              <button className={action} onClick={() => void rotatePassword(user)}>
+                Generate password
+              </button>
+              <button className={action} onClick={() => void setEnabled(user)}>
+                {user.enabled ? "Disable" : "Enable"} account
+              </button>
+              <button className={action} onClick={() => void toggleBan(user)}>
+                {user.banned ? "Unban" : "Ban"} account
+              </button>
+              {user.banned && user.banReason && (
+                <p className="px-3 text-[12px] text-[var(--ink-muted)]">Reason: {user.banReason}</p>
+              )}
+              <div className="mt-3 border-t border-[var(--line)] pt-3 text-[var(--danger)]">
+                <button className={action} onClick={() => void deleteUser(user)}>
+                  Delete account
+                </button>
+              </div>
+            </fieldset>
+          )
         )}
-        {error && <p className="mt-3 text-[var(--danger)]" role="alert">{error}</p>}
+        {error && (
+          <p className="mt-3 text-[13px] text-[var(--danger)]" role="alert">
+            {error}
+          </p>
+        )}
       </ResponsiveSheet>
     </section>
   );

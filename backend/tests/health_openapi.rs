@@ -29,10 +29,25 @@ async fn sync_requires_auth_and_notifies_clients_without_ids() {
 	let request = || Request::builder().uri("/api/v1/sync/events").body(Body::empty()).unwrap();
 	assert_eq!(app.clone().oneshot(request()).await.unwrap().status(), StatusCode::UNAUTHORIZED);
 
-	let login = app.clone().oneshot(
+	let admin_login = app.clone().oneshot(
 		Request::builder().method("POST").uri("/api/v1/auth/login")
 			.header("content-type", "application/json")
 			.body(Body::from(r#"{"passphrase":"correct-horse-battery-staple"}"#)).unwrap()
+	).await.unwrap();
+	let body = admin_login.into_body().collect().await.unwrap().to_bytes();
+	let admin_login: serde_json::Value = serde_json::from_slice(&body).unwrap();
+	let admin_auth = format!("Bearer {}", admin_login["token"].as_str().unwrap());
+	let create_user = app.clone().oneshot(
+		Request::builder().method("POST").uri("/api/v1/users")
+			.header(AUTHORIZATION, &admin_auth).header("content-type", "application/json")
+			.body(Body::from(r#"{"username":"tester","password":"a securely long password","role":"user"}"#)).unwrap()
+	).await.unwrap();
+	assert_eq!(create_user.status(), StatusCode::CREATED);
+
+	let login = app.clone().oneshot(
+		Request::builder().method("POST").uri("/api/v1/auth/login")
+			.header("content-type", "application/json")
+			.body(Body::from(r#"{"username":"tester","passphrase":"a securely long password"}"#)).unwrap()
 	).await.unwrap();
 	let body = login.into_body().collect().await.unwrap().to_bytes();
 	let login: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -62,7 +77,7 @@ async fn sync_requires_auth_and_notifies_clients_without_ids() {
 	let login = app.clone().oneshot(
 		Request::builder().method("POST").uri("/api/v1/auth/login")
 			.header("content-type", "application/json")
-			.body(Body::from(r#"{"passphrase":"correct-horse-battery-staple"}"#)).unwrap()
+			.body(Body::from(r#"{"username":"tester","passphrase":"a securely long password"}"#)).unwrap()
 	).await.unwrap();
 	let body = login.into_body().collect().await.unwrap().to_bytes();
 	let login: serde_json::Value = serde_json::from_slice(&body).unwrap();

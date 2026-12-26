@@ -7,30 +7,31 @@
 ```bash
 docker run -d -p 127.0.0.1:8080:8080 \
   -v "$(pwd)/data:/app/data" \
-  -v "$HOME/kinsena-deploy/credentials/password:/run/secrets/kinsena_password:ro" \
-  -e KINSENA_PASSWORD_FILE=/run/secrets/kinsena_password \
   ghcr.io/raquezha/kinsena:stable
 ```
+
+First login: sign in with `admin` / `admin`, change the password under **Admin > Security**, and create private or demo accounts under **Admin > Users**. Public signup is closed, and `admin` cannot access financial routes (`403 Forbidden`).
 
 ## Build from Source
 
 ```bash
-npm ci && npm run build
-cd backend && KINSENA_PASSWORD_FILE=/path/to/passphrase STATIC_DIR=../build cargo run --release
+npm --prefix web ci && npm --prefix web run build:export
+cd backend && STATIC_DIR=../web/out cargo run --release
 ```
 
 ## Environment Variables
 
-- `KINSENA_PASSWORD_FILE` (required): Path to passphrase file (minimum 16 characters).
 - `DB_PATH` (default `data/kinsena.db`): SQLite database path.
 - `HOST` (default `127.0.0.1`, falls back to `IP`): Bind IPv4 or IPv6 address.
 - `PORT` (default `8080`): Bind port.
 - `STATIC_DIR` (default `build`): Path to static frontend export (`web/out`).
+- `KINSENA_PASSWORD_FILE` (deprecated, optional): Legacy passphrase file override until an admin password is saved in the database.
 
 ## Desktop Client (`desktop-rune/`)
 
 - Built in Rust with Rune using an immediate mode Elm / MVU architecture (`(&State, &KinsenaTheme) -> El`).
-- Shares `backend/assets/brands.json` directly and generates `desktop-rune/src/palettes.rs` from `web/src/lib/palettes.ts` via `scripts/gen-rune-palettes.mjs`.
+- Shares `backend/assets/brands.json` and `backend/assets/lucide-icons.json` (generated from `web/node_modules/lucide-react` via `scripts/sync-lucide-icons.mjs`).
+- Generates `desktop-rune/src/palettes.rs` from `web/src/lib/palettes.ts` via `scripts/gen-rune-palettes.mjs`.
 - Bundles `GoogleSansFlex.ttf` and `toby-rest.rgba` (`96x104`).
 - Enforces HTTPS for remote servers (HTTP allowed on loopback only) and keeps session tokens in memory only.
 - Verified with `cargo test --locked`, `--snap` screenshots, and `--tree` layout bounds assertions.

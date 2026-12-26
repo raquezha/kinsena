@@ -20,11 +20,14 @@ pub struct CreateUser {
 	role: String,
 }
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct User {
 	id: i64,
 	username: String,
 	role: String,
 	enabled: bool,
+	banned: bool,
+	ban_reason: String,
 }
 fn require_owner(auth: &AuthSession) -> Result<(), AppError> {
 	if auth.role != "admin" {
@@ -541,7 +544,8 @@ pub async fn list(
 		.with_conn(|conn| {
 			let mut stmt = conn
 				.prepare(
-					"SELECT id, username, role, enabled FROM users WHERE role != 'owner' ORDER BY id",
+					"SELECT id, username, role, enabled, COALESCE(banned, 0), COALESCE(ban_reason, '')
+					 FROM users WHERE role != 'owner' ORDER BY id",
 				)
 				.map_err(|e| e.to_string())?;
 			let rows = stmt
@@ -551,6 +555,8 @@ pub async fn list(
 						username: r.get(1)?,
 						role: r.get(2)?,
 						enabled: r.get::<_, i64>(3)? != 0,
+						banned: r.get::<_, i64>(4)? != 0,
+						ban_reason: r.get(5)?,
 					})
 				})
 				.map_err(|e| e.to_string())?;
@@ -585,6 +591,8 @@ pub async fn create(
 			username: input.username.trim().to_owned(),
 			role: input.role,
 			enabled: true,
+			banned: false,
+			ban_reason: String::new(),
 		}),
 	))
 }
@@ -662,8 +670,11 @@ pub async fn password(
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct UserStatus {
-	enabled: bool,
+	enabled: Option<bool>,
+	banned: Option<bool>,
+	ban_reason: Option<String>,
 }
 #[utoipa::path(patch, path = "/users/{id}", tag = "auth", security(("bearer_auth" = [])),
 params(("id" = i64, Path, description = "Account id")), request_body = UserStatus,
@@ -675,17 +686,41 @@ pub async fn set_status(
 	Json(input): Json<UserStatus>,
 ) -> Result<StatusCode, AppError> {
 	require_owner(&auth)?;
+	let reason = input
+		.ban_reason
+		.map(|r| r.trim().chars().take(200).collect::<String>());
 	let changed = state
 		.db
 		.with_conn(|conn| {
 			let tx = conn.transaction().map_err(|e| e.to_string())?;
-			let n = tx
-				.execute(
-					"UPDATE users SET enabled = ?1 WHERE id = ?2 AND role IN ('user','demo')",
-					rusqlite::params![input.enabled, id],
-				)
-				.map_err(|e| e.to_string())?;
-			if n > 0 && !input.enabled {
+			let n = match input.banned {
+				Some(true) => tx
+					.execute(
+						"UPDATE users SET enabled = 0, banned = 1, ban_reason = ?1
+						 WHERE id = ?2 AND role IN ('user','demo')",
+						rusqlite::params![reason.unwrap_or_default(), id],
+					)
+					.map_err(|e| e.to_string())?,
+				Some(false) => tx
+					.execute(
+						"UPDATE users SET enabled = 1, banned = 0, ban_reason = ''
+						 WHERE id = ?1 AND role IN ('user','demo')",
+						[id],
+					)
+					.map_err(|e| e.to_string())?,
+				None => {
+					let Some(en) = input.enabled else {
+						return Ok(0);
+					};
+					tx.execute(
+						"UPDATE users SET enabled = ?1 WHERE id = ?2 AND role IN ('user','demo')",
+						rusqlite::params![en, id],
+					)
+					.map_err(|e| e.to_string())?
+				}
+			};
+			let revoke = input.banned == Some(true) || input.enabled == Some(false);
+			if n > 0 && revoke {
 				tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])
 					.map_err(|e| e.to_string())?;
 			}

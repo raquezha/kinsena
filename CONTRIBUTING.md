@@ -11,12 +11,14 @@ npm ci
 npm run build
 ```
 
-Run the backend in one terminal (with a private passphrase file of at least 16 characters):
+Run the backend in one terminal (signs in with `admin` / `admin` on a fresh database until you change it in **Admin > Security**):
 
 ```bash
 cd backend
-KINSENA_PASSWORD_FILE=/path/to/passphrase STATIC_DIR=../build cargo run
+STATIC_DIR=../web/out cargo run
 ```
+
+`KINSENA_PASSWORD_FILE` is deprecated and optional for local development.
 
 Optionally run the Vite dev server in a second terminal for hot reload (`npm run dev`).
 

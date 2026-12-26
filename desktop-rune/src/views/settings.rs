@@ -6,6 +6,169 @@ use crate::views::{error_banner, pill_action, toggle_switch};
 use rune::tok::motion;
 use rune::{El, TextEdit, Tx, col, el, row, text, text_input};
 
+pub(crate) fn theme_card(s: &State, t: &KinsenaTheme) -> El {
+    let theme_mode_btn = |key: &'static str, icon: &'static rune::Icon, label: &'static str, pref: ThemePref| {
+        let is_active = s.theme_pref == pref;
+        let fg = if is_active { t.ink } else { t.ink_muted };
+        row()
+            .key(key)
+            .size(32.0, 32.0)
+            .center()
+            .radius(16.0)
+            .fill(if is_active { t.surface } else { theme::transparent() })
+            .border(if is_active { 1.0 } else { 0.0 }, if is_active { t.line } else { theme::transparent() })
+            .focusable(true)
+            .label(label)
+            .on_press(move |s: &mut State| {
+                s.theme_pref = pref;
+                match pref {
+                    ThemePref::Light => s.dark = false,
+                    ThemePref::Dark => s.dark = true,
+                    ThemePref::System => {}
+                }
+            })
+            .child(icons::render(icon, 16.0, fg))
+    };
+
+    row()
+        .w_full()
+        .px(20.0)
+        .py(14.0)
+        .items_center()
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(text("Theme").font(theme::ENTRY_NAME).color(t.ink))
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .px(4.0)
+                .py(4.0)
+                .gap(2.0)
+                .radius(20.0)
+                .fill(t.subtle)
+                .child(theme_mode_btn("theme-system", &icons::MONITOR, "System", ThemePref::System))
+                .child(theme_mode_btn("theme-light", &icons::SUN, "Light", ThemePref::Light))
+                .child(theme_mode_btn("theme-dark", &icons::MOON, "Dark", ThemePref::Dark)),
+        )
+}
+
+pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
+    let active_pal = palettes::palette_by_id(&s.palette_id);
+    let sw_hero = rune::Color::srgba_u8(active_pal.hero[0], active_pal.hero[1], active_pal.hero[2], active_pal.hero[3]);
+    let sw_acc = rune::Color::srgba_u8(active_pal.accent[0], active_pal.accent[1], active_pal.accent[2], active_pal.accent[3]);
+    let palette_trigger = row()
+        .key("palette-trigger")
+        .w_full()
+        .px(20.0)
+        .py(14.0)
+        .gap(12.0)
+        .items_center()
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .focusable(true)
+        .on_press(|s: &mut State| s.palette_picker_open = !s.palette_picker_open)
+        .child(
+            row()
+                .size(38.0, 38.0)
+                .center()
+                .radius(12.0)
+                .fill(sw_hero)
+                .child(el().size(14.0, 14.0).radius(7.0).fill(sw_acc)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(text(active_pal.name).font(theme::ENTRY_NAME).color(t.ink))
+                .child(text(active_pal.note).font(theme::ENTRY_META).color(t.ink_muted)),
+        )
+        .child(el().size(16.0, 16.0).radius(8.0).fill(sw_hero).border(1.0, t.line_strong))
+        .child(el().size(16.0, 16.0).radius(8.0).fill(sw_acc).border(1.0, t.line_strong))
+        .child(
+            text(if s.palette_picker_open { "Close palette" } else { "Choose palette" })
+                .font(theme::CHIP_LABEL)
+                .color(t.ink_muted),
+        );
+
+    let mut els = vec![
+        text("Color palette").font(theme::FORM_LABEL).color(t.ink_muted),
+        palette_trigger,
+    ];
+    if s.palette_picker_open {
+        let per_page = 8usize;
+        let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
+        let page_idx = s.palette_page.min(total_pages.saturating_sub(1));
+        let start = page_idx * per_page;
+        let slice = &palettes::PALETTES[start..(start + per_page).min(palettes::PALETTES.len())];
+        let mut grid = col().w_full().gap(8.0);
+        for chunk in slice.chunks(2) {
+            let mut r = row().w_full().gap(8.0);
+            for p in chunk {
+                let pid = p.id;
+                let active = s.palette_id == p.id;
+                let sw = if s.dark { p.dark_accent } else { p.hero };
+                let sw_c = rune::Color::srgba_u8(sw[0], sw[1], sw[2], sw[3]);
+                r = r.child(
+                    row()
+                        .key(format!("pal-{pid}"))
+                        .grow(1.0)
+                        .h(40.0)
+                        .px(12.0)
+                        .gap(10.0)
+                        .items_center()
+                        .radius(14.0)
+                        .fill(t.surface)
+                        .border(if active { 2.0 } else { 1.0 }, if active { t.accent } else { t.line })
+                        .focusable(true)
+                        .on_press(move |s: &mut State| s.palette_id = pid.to_string())
+                        .child(el().size(16.0, 16.0).radius(8.0).fill(sw_c))
+                        .child(text(p.name).font(theme::CHIP_LABEL).color(t.ink)),
+                );
+            }
+            grid = grid.child(r);
+        }
+        els.push(
+            row()
+                .w_full()
+                .items_center()
+                .gap(8.0)
+                .child(text(format!("Page {} of {}", page_idx + 1, total_pages)).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(el().grow(1.0))
+                .child(pill_action("pal-prev", "Prev", false, t, move |s| {
+                    s.palette_page = if s.palette_page == 0 { total_pages - 1 } else { s.palette_page - 1 };
+                }))
+                .child(pill_action("pal-next", "Next", false, t, move |s| {
+                    s.palette_page = (s.palette_page + 1) % total_pages;
+                })),
+        );
+        els.push(grid);
+    }
+    els
+}
+
+pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
+    row()
+        .w_full()
+        .px(20.0)
+        .py(14.0)
+        .items_center()
+        .radius(22.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(
+            col()
+                .gap(2.0)
+                .child(text("Desktop updates").font(theme::ENTRY_NAME).color(t.ink))
+                .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+        )
+        .child(el().grow(1.0))
+        .child(pill_action("check-updates-btn", "Check updates", false, t, |s| {
+            s.check_for_updates();
+        }))
+}
+
 pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
     let tab_btn = |key: &'static str, label: &'static str, target: SettingsTab| {
         let active = s.settings_tab == target;
@@ -52,52 +215,6 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
 
     match s.settings_tab {
         SettingsTab::Appearance => {
-            let active_pal = palettes::palette_by_id(&s.palette_id);
-            let theme_mode_btn = |key: &'static str, icon: &'static rune::Icon, label: &'static str, pref: ThemePref| {
-                let is_active = s.theme_pref == pref;
-                let fg = if is_active { t.ink } else { t.ink_muted };
-                row()
-                    .key(key)
-                    .size(32.0, 32.0)
-                    .center()
-                    .radius(16.0)
-                    .fill(if is_active { t.surface } else { theme::transparent() })
-                    .border(if is_active { 1.0 } else { 0.0 }, if is_active { t.line } else { theme::transparent() })
-                    .focusable(true)
-                    .label(label)
-                    .on_press(move |s: &mut State| {
-                        s.theme_pref = pref;
-                        match pref {
-                            ThemePref::Light => s.dark = false,
-                            ThemePref::Dark => s.dark = true,
-                            ThemePref::System => {}
-                        }
-                    })
-                    .child(icons::render(icon, 16.0, fg))
-            };
-
-            let theme_card = row()
-                .w_full()
-                .px(20.0)
-                .py(14.0)
-                .items_center()
-                .radius(22.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .child(text("Theme").font(theme::ENTRY_NAME).color(t.ink))
-                .child(el().grow(1.0))
-                .child(
-                    row()
-                        .px(4.0)
-                        .py(4.0)
-                        .gap(2.0)
-                        .radius(20.0)
-                        .fill(t.subtle)
-                        .child(theme_mode_btn("theme-system", &icons::MONITOR, "System", ThemePref::System))
-                        .child(theme_mode_btn("theme-light", &icons::SUN, "Light", ThemePref::Light))
-                        .child(theme_mode_btn("theme-dark", &icons::MOON, "Dark", ThemePref::Dark)),
-                );
-
             let switches_card = col()
                 .w_full()
                 .radius(22.0)
@@ -129,98 +246,11 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         })),
                 );
 
-            let sw_hero = rune::Color::srgba_u8(active_pal.hero[0], active_pal.hero[1], active_pal.hero[2], active_pal.hero[3]);
-            let sw_acc = rune::Color::srgba_u8(active_pal.accent[0], active_pal.accent[1], active_pal.accent[2], active_pal.accent[3]);
-            let palette_trigger = row()
-                .key("palette-trigger")
-                .w_full()
-                .px(20.0)
-                .py(14.0)
-                .gap(12.0)
-                .items_center()
-                .radius(22.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .focusable(true)
-                .on_press(|s: &mut State| s.palette_picker_open = !s.palette_picker_open)
-                .child(
-                    row()
-                        .size(38.0, 38.0)
-                        .center()
-                        .radius(12.0)
-                        .fill(sw_hero)
-                        .child(el().size(14.0, 14.0).radius(7.0).fill(sw_acc)),
-                )
-                .child(
-                    col()
-                        .grow(1.0)
-                        .gap(2.0)
-                        .child(text(active_pal.name).font(theme::ENTRY_NAME).color(t.ink))
-                        .child(text(active_pal.note).font(theme::ENTRY_META).color(t.ink_muted)),
-                )
-                .child(el().size(16.0, 16.0).radius(8.0).fill(sw_hero).border(1.0, t.line_strong))
-                .child(el().size(16.0, 16.0).radius(8.0).fill(sw_acc).border(1.0, t.line_strong))
-                .child(
-                    text(if s.palette_picker_open { "Close palette" } else { "Choose palette" })
-                        .font(theme::CHIP_LABEL)
-                        .color(t.ink_muted),
-                );
-
             page = page
-                .child(theme_card)
-                .child(switches_card)
-                .child(text("Color palette").font(theme::FORM_LABEL).color(t.ink_muted))
-                .child(palette_trigger);
-
-            if s.palette_picker_open {
-                let per_page = 8usize;
-                let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
-                let page_idx = s.palette_page.min(total_pages.saturating_sub(1));
-                let start = page_idx * per_page;
-                let slice = &palettes::PALETTES[start..(start + per_page).min(palettes::PALETTES.len())];
-                let mut grid = col().w_full().gap(8.0);
-                for chunk in slice.chunks(2) {
-                    let mut r = row().w_full().gap(8.0);
-                    for p in chunk {
-                        let pid = p.id;
-                        let active = s.palette_id == p.id;
-                        let sw = if s.dark { p.dark_accent } else { p.hero };
-                        let sw_c = rune::Color::srgba_u8(sw[0], sw[1], sw[2], sw[3]);
-                        r = r.child(
-                            row()
-                                .key(format!("pal-{pid}"))
-                                .grow(1.0)
-                                .h(40.0)
-                                .px(12.0)
-                                .gap(10.0)
-                                .items_center()
-                                .radius(14.0)
-                                .fill(t.surface)
-                                .border(if active { 2.0 } else { 1.0 }, if active { t.accent } else { t.line })
-                                .focusable(true)
-                                .on_press(move |s: &mut State| s.palette_id = pid.to_string())
-                                .child(el().size(16.0, 16.0).radius(8.0).fill(sw_c))
-                                .child(text(p.name).font(theme::CHIP_LABEL).color(t.ink)),
-                        );
-                    }
-                    grid = grid.child(r);
-                }
-                page = page
-                    .child(
-                        row()
-                            .w_full()
-                            .items_center()
-                            .gap(8.0)
-                            .child(text(format!("Page {} of {}", page_idx + 1, total_pages)).font(theme::ENTRY_META).color(t.ink_muted))
-                            .child(el().grow(1.0))
-                            .child(pill_action("pal-prev", "Prev", false, t, move |s| {
-                                s.palette_page = if s.palette_page == 0 { total_pages - 1 } else { s.palette_page - 1 };
-                            }))
-                            .child(pill_action("pal-next", "Next", false, t, move |s| {
-                                s.palette_page = (s.palette_page + 1) % total_pages;
-                            })),
-                    )
-                    .child(grid);
+                .child(theme_card(s, t))
+                .child(switches_card);
+            for part in palette_section(s, t) {
+                page = page.child(part);
             }
         }
         SettingsTab::PayRule => {
@@ -637,24 +667,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         })),
                 );
 
-            let updates_card = row()
-                .w_full()
-                .px(20.0)
-                .py(14.0)
-                .items_center()
-                .radius(22.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .child(
-                    col()
-                        .gap(2.0)
-                        .child(text("Desktop updates").font(theme::ENTRY_NAME).color(t.ink))
-                        .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
-                )
-                .child(el().grow(1.0))
-                .child(pill_action("check-updates-btn", "Check updates", false, t, |s| {
-                    s.check_for_updates();
-                }));
+            let updates_card = updates_card(s, t);
 
             let session_card = row()
                 .w_full()

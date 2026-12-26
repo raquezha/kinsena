@@ -65,17 +65,16 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 	.await;
 	assert_eq!(status, StatusCode::OK);
 	let owner = value["token"].as_str().unwrap();
-	let (status, owner_payday) = request(
+	let (status, _) = request(
 		&app,
 		"POST",
 		"/api/v1/paydays",
 		Some(owner),
-		Some(json!({"title":"PRIVATE","cadence":"OTHER","scheduledDate":"2026-12-15"})),
+		Some(json!({"title":"ADMIN BLOCKED","cadence":"OTHER","scheduledDate":"2026-12-15"})),
 	)
 	.await;
-	assert_eq!(status, StatusCode::CREATED);
-	let owner_id = owner_payday["id"].as_i64().unwrap();
-	for (name, role) in [("person", "user"), ("demo", "demo")] {
+	assert_eq!(status, StatusCode::FORBIDDEN);
+	for (name, role) in [("person", "user"), ("other", "user"), ("demo", "demo")] {
 		let (status, _) = request(
 			&app,
 			"POST",
@@ -86,6 +85,25 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 		.await;
 		assert_eq!(status, StatusCode::CREATED);
 	}
+	let (_, other_login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"other","passphrase":"a securely long password"})),
+	)
+	.await;
+	let other = other_login["token"].as_str().unwrap();
+	let (status, other_payday) = request(
+		&app,
+		"POST",
+		"/api/v1/paydays",
+		Some(other),
+		Some(json!({"title":"PRIVATE","cadence":"OTHER","scheduledDate":"2026-12-15"})),
+	)
+	.await;
+	assert_eq!(status, StatusCode::CREATED);
+	let other_id = other_payday["id"].as_i64().unwrap();
 	let (_, user) = request(
 		&app,
 		"POST",
@@ -105,7 +123,7 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 		request(
 			&app,
 			"GET",
-			&format!("/api/v1/paydays/{owner_id}"),
+			&format!("/api/v1/paydays/{other_id}"),
 			Some(user),
 			None
 		)
@@ -125,8 +143,8 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 	let restarted = build_app(init_state(&config).unwrap(), None);
 	let (_, persisted) = request(&restarted, "GET", "/api/v1/paydays", Some(user), None).await;
 	assert!(persisted.to_string().contains("USER"));
-	let (_, owner_list) = request(&app, "GET", "/api/v1/paydays", Some(owner), None).await;
-	assert!(!owner_list.to_string().contains("USER"));
+	let (_, other_list) = request(&app, "GET", "/api/v1/paydays", Some(other), None).await;
+	assert!(!other_list.to_string().contains("USER"));
 	let response = app
 		.clone()
 		.oneshot(
@@ -143,8 +161,8 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 		&app,
 		"POST",
 		"/api/v1/paydays",
-		Some(owner),
-		Some(json!({"title":"OWNER CHANGE","cadence":"OTHER","scheduledDate":"2026-12-17"})),
+		Some(other),
+		Some(json!({"title":"OTHER CHANGE","cadence":"OTHER","scheduledDate":"2026-12-17"})),
 	)
 	.await;
 	assert!(
@@ -215,6 +233,7 @@ async fn owner_users_and_demo_sessions_are_isolated() {
 	)
 	.await;
 	assert_eq!(sample["summary"]["moneyIn"], 5_000_000);
+	assert!(second_initial.as_array().unwrap().len() >= 60, "demo should seed 3 years of semi-monthly paydays");
 	request(
 		&app,
 		"POST",
@@ -535,14 +554,14 @@ async fn owner_can_rename_profile_keep_data_and_admin_controls_server_settings()
 			"POST",
 			"/api/v1/paydays",
 			Some(&admin),
-			Some(json!({"title":"Keep My Data","cadence":"OTHER","scheduledDate":"2026-12-15"})),
+			Some(json!({"title":"Blocked For Admin","cadence":"OTHER","scheduledDate":"2026-12-15"})),
 		)
 		.await
 		.0,
-		StatusCode::CREATED
+		StatusCode::FORBIDDEN
 	);
 
-	// Rename owner -> alex while keeping displayName.
+	// Rename admin -> alex while keeping displayName.
 	let (st, prof) = request(
 		&app,
 		"PATCH",
@@ -570,7 +589,7 @@ async fn owner_can_rename_profile_keep_data_and_admin_controls_server_settings()
 		StatusCode::UNAUTHORIZED
 	);
 
-	// New username "alex" logs in and retains all existing data.
+	// New username "alex" logs in and still cannot access financial data.
 	let (st, relogin) = request(
 		&app,
 		"POST",
@@ -581,8 +600,10 @@ async fn owner_can_rename_profile_keep_data_and_admin_controls_server_settings()
 	.await;
 	assert_eq!(st, StatusCode::OK);
 	let alex = relogin["token"].as_str().unwrap();
-	let (_, paydays) = request(&app, "GET", "/api/v1/paydays", Some(alex), None).await;
-	assert!(paydays.as_array().unwrap().iter().any(|p| p["title"] == "Keep My Data"));
+	assert_eq!(
+		request(&app, "GET", "/api/v1/paydays", Some(alex), None).await.0,
+		StatusCode::FORBIDDEN
+	);
 
 	// Create a regular user (even named "owner" now that admin renamed!) and a demo user.
 	assert_eq!(
@@ -663,7 +684,59 @@ async fn configured_admin_login_and_password_change_flow() {
 		password_file: None,
 		static_dir: None,
 	};
-	assert!(init_state(&cfg).is_err());
+	// Default admin/admin boots cleanly with usingDefaultPassword = true and can change password.
+	let default_app = build_app(init_state(&cfg).unwrap(), None);
+	let (st, def_login) = request(
+		&default_app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"admin","passphrase":"admin"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	let def_tok = def_login["token"].as_str().unwrap();
+	let (_, def_prof) = request(&default_app, "GET", "/api/v1/profile", Some(def_tok), None).await;
+	assert_eq!(def_prof["usingDefaultPassword"], true);
+	assert_eq!(
+		request(
+			&default_app,
+			"PUT",
+			"/api/v1/profile/password",
+			Some(def_tok),
+			Some(json!({"currentPassword":"admin","newPassword":"changed-from-default-pw"})),
+		)
+		.await
+		.0,
+		StatusCode::NO_CONTENT
+	);
+	assert_eq!(
+		request(
+			&default_app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"admin","passphrase":"admin"})),
+		)
+		.await
+		.0,
+		StatusCode::UNAUTHORIZED
+	);
+	assert_eq!(
+		request(
+			&default_app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"admin","passphrase":"changed-from-default-pw"})),
+		)
+		.await
+		.0,
+		StatusCode::OK
+	);
+
+	// Fresh DB with KINSENA_PASSWORD_FILE overrides default credentials.
+	cfg.db_path = dir.path().join("configured_admin.db");
 	let file = dir.path().join("password");
 	std::fs::write(&file, "configured-owner-password").unwrap();
 	cfg.password_file = Some(file);
@@ -785,7 +858,7 @@ async fn configured_admin_login_and_password_change_flow() {
 	// Admin info, manual backup, and maintenance mode work as expected.
 	let (st, info) = request(&app, "GET", "/api/v1/admin/info", Some(&tok_a), None).await;
 	assert_eq!(st, StatusCode::OK);
-	assert_eq!(info["schemaVersion"], 15);
+	assert_eq!(info["schemaVersion"], 16);
 
 	let (st, bk) = request(&app, "POST", "/api/v1/admin/backups", Some(&tok_a), None).await;
 	assert_eq!(st, StatusCode::CREATED);
@@ -857,5 +930,138 @@ async fn configured_admin_login_and_password_change_flow() {
 		request(&app, "GET", "/api/v1/admin/info", Some(&tok_a), None).await.0,
 		StatusCode::OK,
 		"admin session stays active after revoke-all"
+	);
+}
+
+#[tokio::test]
+async fn admin_cannot_access_financial_data_and_can_ban_users() {
+	let dir = TempDir::new().unwrap();
+	let password_file = dir.path().join("password");
+	std::fs::write(&password_file, "correct-horse-battery-staple").unwrap();
+	let cfg = Config {
+		host: "127.0.0.1".into(),
+		port: 8080,
+		db_path: dir.path().join("ban_test.db"),
+		password_file: Some(password_file),
+		static_dir: None,
+	};
+	let app = build_app(init_state(&cfg).unwrap(), None);
+
+	let (st, login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"admin","passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	let admin = login["token"].as_str().unwrap();
+
+	for path in [
+		"/api/v1/paydays",
+		"/api/v1/transactions",
+		"/api/v1/spending/budgets",
+		"/api/v1/destinations",
+		"/api/v1/defaults",
+	] {
+		let (status, _) = request(&app, "GET", path, Some(admin), None).await;
+		assert_eq!(status, StatusCode::FORBIDDEN, "admin must be blocked from {path}");
+	}
+
+	let (st, created) = request(
+		&app,
+		"POST",
+		"/api/v1/users",
+		Some(admin),
+		Some(json!({"username":"jordan","password":"a securely long password","role":"user"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::CREATED);
+	let jordan_id = created["id"].as_i64().unwrap();
+
+	let (st, jordan_login) = request(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"jordan","passphrase":"a securely long password"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::OK);
+	let jordan_tok = jordan_login["token"].as_str().unwrap();
+
+	let (st, _) = request(
+		&app,
+		"PATCH",
+		&format!("/api/v1/users/{jordan_id}"),
+		Some(admin),
+		Some(json!({"banned":true,"banReason":"Chargeback abuse"})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::NO_CONTENT);
+
+	assert_eq!(
+		request(&app, "GET", "/api/v1/paydays", Some(jordan_tok), None)
+			.await
+			.0,
+		StatusCode::UNAUTHORIZED,
+		"banning must immediately revoke active sessions"
+	);
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"jordan","passphrase":"a securely long password"})),
+		)
+		.await
+		.0,
+		StatusCode::FORBIDDEN,
+		"banned user must be rejected at login with 403"
+	);
+
+	let (_, users) = request(&app, "GET", "/api/v1/users", Some(admin), None).await;
+	let row = users
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|u| u["username"] == "jordan")
+		.unwrap();
+	assert_eq!(row["banned"], true);
+	assert_eq!(row["banReason"], "Chargeback abuse");
+
+	let (st, _) = request(
+		&app,
+		"PATCH",
+		&format!("/api/v1/users/{jordan_id}"),
+		Some(admin),
+		Some(json!({"banned":false})),
+	)
+	.await;
+	assert_eq!(st, StatusCode::NO_CONTENT);
+
+	let (_, users_after) = request(&app, "GET", "/api/v1/users", Some(admin), None).await;
+	let row_after = users_after
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|u| u["username"] == "jordan")
+		.unwrap();
+	assert_eq!(row_after["banned"], false);
+	assert_eq!(row_after["banReason"], "");
+
+	assert_eq!(
+		request(
+			&app,
+			"POST",
+			"/api/v1/auth/login",
+			None,
+			Some(json!({"username":"jordan","passphrase":"a securely long password"})),
+		)
+		.await
+		.0,
+		StatusCode::OK
 	);
 }

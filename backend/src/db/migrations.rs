@@ -83,6 +83,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0015_admin_server_controls",
 		run: migrate_0015_admin_server_controls,
 	},
+	Migration {
+		id: 16,
+		name: "0016_user_ban",
+		run: migrate_0016_user_ban,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -764,5 +769,11 @@ fn migrate_0015_admin_server_controls(conn: &Connection) -> Result<(), String> {
         "maintenance_mode",
         "INTEGER NOT NULL DEFAULT 0",
     )?;
+    Ok(())
+}
+
+fn migrate_0016_user_ban(conn: &Connection) -> Result<(), String> {
+    ensure_column(conn, "users", "banned", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "users", "ban_reason", "TEXT NOT NULL DEFAULT ''")?;
     Ok(())
 }

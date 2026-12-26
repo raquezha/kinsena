@@ -794,16 +794,23 @@ pub fn create_user(
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AdminUser {
     pub id: i64,
     pub username: String,
     pub role: String,
     pub enabled: bool,
+    #[serde(default)]
+    pub banned: bool,
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct UserStatusBody {
-    enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    banned: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -831,8 +838,28 @@ pub fn set_user_enabled(
     agent()
         .patch(&format!("{origin}/api/v1/users/{id}"))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&UserStatusBody { enabled })
+        .send_json(&UserStatusBody {
+            enabled: Some(enabled),
+            banned: None,
+        })
         .map_err(|e| format!("Could not update user: {e}"))?;
+    Ok(())
+}
+
+pub fn set_user_banned(
+    origin: &str,
+    token: &str,
+    id: i64,
+    banned: bool,
+) -> Result<(), String> {
+    agent()
+        .patch(&format!("{origin}/api/v1/users/{id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UserStatusBody {
+            enabled: None,
+            banned: Some(banned),
+        })
+        .map_err(|e| format!("Could not update ban status: {e}"))?;
     Ok(())
 }
 

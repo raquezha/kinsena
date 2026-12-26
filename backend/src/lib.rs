@@ -80,6 +80,23 @@ async fn sync_notifier(State(state): State<AppState>, req: Request<Body>, next: 
 	let method = parts.method.clone();
 	let session_info = auth::extract_token_from_parts(&parts, state.auth.cookie_name())
 		.and_then(|token| state.auth.workspace(&token).ok().map(|(_, key, role)| (key, role)));
+	let is_admin_allowed_path = path == "/api/v1/health"
+		|| path.starts_with("/api/v1/auth/")
+		|| path.starts_with("/api/v1/admin/")
+		|| path.starts_with("/api/v1/users")
+		|| path.starts_with("/api/v1/profile");
+	if path.starts_with("/api/v1/")
+		&& !is_admin_allowed_path
+		&& session_info.as_ref().is_some_and(|(_, role)| role == "admin")
+	{
+		return Response::builder()
+			.status(StatusCode::FORBIDDEN)
+			.header("content-type", "application/json")
+			.body(Body::from(
+				r#"{"error":"Admin accounts cannot access financial data"}"#,
+			))
+			.unwrap();
+	}
 	let is_mutating = matches!(
 		method,
 		Method::POST | Method::PUT | Method::PATCH | Method::DELETE
@@ -224,7 +241,9 @@ pub fn init_state(config: &config::Config) -> Result<AppState, String> {
 		None => AuthService::from_default(db.clone(), workspace_dir),
 	};
 	if auth.owner_uses_default_password() {
-		return Err("Set KINSENA_PASSWORD_FILE before starting a server without a saved admin password".into());
+		eprintln!(
+			"WARNING: Kinsena started with default admin credentials (admin / admin). Sign in and change the password in Admin > Security, or set KINSENA_PASSWORD_FILE."
+		);
 	}
 	let (sync_events, _) = tokio::sync::broadcast::channel(32);
 	Ok(AppState {

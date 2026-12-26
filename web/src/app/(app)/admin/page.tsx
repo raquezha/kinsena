@@ -1,16 +1,22 @@
 "use client";
 
 import * as Switch from "@radix-ui/react-switch";
-import { LogOut, Shield } from "lucide-react";
-import Link from "next/link";
+import { ChevronRight, Database, LogOut, Monitor, Moon, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { BrandLogo } from "@/components/brand-logo";
+import { PaletteIcon } from "@/components/palette-icon";
+import { usePalette } from "@/components/palette-provider";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
 import { UserManagement } from "@/components/user-management";
 import { api, ApiError } from "@/lib/api";
+import { PALETTES } from "@/lib/palettes";
+import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 
-type AdminTab = "users" | "security" | "server" | "backups";
+type AdminTab = "users" | "security" | "server" | "backups" | "settings";
 
 interface ServerSettings {
   serverName: string;
@@ -45,11 +51,12 @@ interface AdminProfile {
 }
 
 const CURRENCIES = ["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
-const TABS: { id: AdminTab; label: string }[] = [
-  { id: "users", label: "Users" },
-  { id: "security", label: "Security" },
-  { id: "server", label: "Server" },
-  { id: "backups", label: "Backups" },
+const NAV_ITEMS: { id: AdminTab; label: string; icon: typeof Users }[] = [
+  { id: "users", label: "Users", icon: Users },
+  { id: "security", label: "Security", icon: Shield },
+  { id: "server", label: "Server", icon: Server },
+  { id: "backups", label: "Backups", icon: Database },
+  { id: "settings", label: "Settings", icon: Settings },
 ];
 
 function formatBytes(bytes: number): string {
@@ -60,7 +67,23 @@ function formatBytes(bytes: number): string {
 
 export default function AdminPage() {
   const router = useRouter();
+  const { theme, setTheme } = useTheme();
+  const { paletteId, setPaletteId } = usePalette();
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const [tab, setTab] = useState<AdminTab>("users");
+  const [paletteSheetOpen, setPaletteSheetOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [webChanged, setWebChanged] = useState<boolean | null>();
+  const [release, setRelease] = useState<Awaited<ReturnType<typeof serverUpdate>>>();
+  const [checkedAt, setCheckedAt] = useState("");
+  const activePalette = useMemo(
+    () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
+    [paletteId],
+  );
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   const [info, setInfo] = useState<ServerInfo | null>(null);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
@@ -111,7 +134,9 @@ export default function AdminPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void Promise.resolve().then(() => { if (!controller.signal.aborted) return load(controller.signal); });
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) return load(controller.signal);
+    });
     return () => controller.abort();
   }, [load]);
 
@@ -122,9 +147,19 @@ export default function AdminPage() {
     setError("");
     setStatus("");
     try {
-      const changes = tab === "security"
-        ? { sessionTtlDays: settings.sessionTtlDays, maxFailedLogins: settings.maxFailedLogins, maxDemoSessions: settings.maxDemoSessions }
-        : { serverName: settings.serverName, defaultCurrency: settings.defaultCurrency, demoEnabled: settings.demoEnabled, maintenanceMode: settings.maintenanceMode };
+      const changes =
+        tab === "security"
+          ? {
+              sessionTtlDays: settings.sessionTtlDays,
+              maxFailedLogins: settings.maxFailedLogins,
+              maxDemoSessions: settings.maxDemoSessions,
+            }
+          : {
+              serverName: settings.serverName,
+              defaultCurrency: settings.defaultCurrency,
+              demoEnabled: settings.demoEnabled,
+              maintenanceMode: settings.maintenanceMode,
+            };
       const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", changes);
       setSettings(updated);
       setStatus("Settings saved.");
@@ -188,6 +223,21 @@ export default function AdminPage() {
     }
   }
 
+  async function checkUpdates() {
+    setChecking(true);
+    const [changed, latest] = await Promise.all([
+      webUpdate().catch(() => null),
+      serverUpdate().catch(() => null),
+    ]);
+    setWebChanged(changed);
+    setRelease(latest);
+    if (latest) {
+      setInfo((prev) => (prev ? { ...prev, version: latest.installed } : prev));
+    }
+    setCheckedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    setChecking(false);
+  }
+
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -202,338 +252,660 @@ export default function AdminPage() {
 
   if (forbidden) {
     return (
-      <div className="mx-auto max-w-[520px] py-16">
+      <div className="mx-auto max-w-[480px] px-4 py-20">
         <div className="surface-card flex flex-col items-center gap-3 px-6 py-10 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
             <Shield className="h-5 w-5" strokeWidth={1.9} />
           </div>
           <h1 className="text-[18px] font-semibold text-[var(--ink)]">Admin access required</h1>
           <p className="text-[13px] text-[var(--ink-muted)]">
-            Only the server admin account can open this screen.
+            Only the server admin account can open this console.
           </p>
           <button
             type="button"
-            onClick={() => router.replace("/")}
-            className="mt-2 min-h-11 rounded-full bg-[var(--bg-subtle)] px-5 text-[13px] font-semibold text-[var(--ink)]"
+            onClick={() => void logout()}
+            className="mt-2 min-h-9 rounded-[10px] bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)]"
           >
-            Back to Kinsena
+            Sign in as admin
           </button>
         </div>
       </div>
     );
   }
 
+  function selectTab(next: AdminTab) {
+    setTab(next);
+    setError("");
+    setStatus("");
+  }
+
+  const activeLabel = NAV_ITEMS.find((n) => n.id === tab)?.label ?? "Users";
+  const field =
+    "h-10 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[14px] text-[var(--ink)] ring-1 ring-[var(--line)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
+
   return (
-    <div className="space-y-7 sm:space-y-9 sm:pt-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="page-title">Admin</h1>
-          <p className="mt-1 truncate text-sm text-[var(--ink-secondary)]">
-            {profile ? `@${profile.username}` : null}
-          </p>
+    <div className="flex min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--ink)]">
+      {/* Desktop & tablet sidebar (md+) */}
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[var(--line)] bg-[var(--bg-surface)] md:flex">
+        <div className="flex h-14 items-center justify-between gap-2 border-b border-[var(--line)] px-4">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={24} />
+            <span className="font-display text-[15px] font-bold text-[var(--ink)]">kinsena</span>
+          </div>
+          <span className="rounded-full border border-[var(--line)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+            Admin
+          </span>
         </div>
-        <Link className="ml-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold hover:bg-[var(--bg-subtle)]" href="/">Payday</Link>
-        <button
-          type="button"
-          disabled={loggingOut}
-          onClick={() => void logout()}
-          className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-surface)] px-4 text-sm font-medium text-[var(--ink-secondary)] ring-1 ring-[var(--line)] hover:text-[var(--danger)] disabled:opacity-50"
-        >
-          <LogOut className="h-4 w-4" strokeWidth={1.9} />
-          {loggingOut ? "Logging out..." : "Log out"}
-        </button>
-      </header>
 
-      <nav
-        aria-label="Admin sections"
-        className="flex justify-between gap-3 overflow-x-auto border-b border-[var(--line-strong)] sm:justify-start sm:gap-9"
-      >
-        {TABS.map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setTab(item.id);
-                setError("");
-                setStatus("");
-              }}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "min-h-12 shrink-0 border-b-2 px-0.5 text-sm font-semibold transition-colors sm:text-[15px]",
-                active
-                  ? "border-[var(--ink)] text-[var(--ink)]"
-                  : "border-transparent text-[var(--ink-secondary)] hover:border-[var(--line-strong)]",
-              )}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
+        <nav aria-label="Admin sections" className="flex flex-1 flex-col gap-1 px-3 py-3">
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => selectTab(id)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2.5 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors",
+                  active
+                    ? "bg-[var(--bg-subtle)] font-semibold text-[var(--ink)] ring-1 ring-[var(--line)]"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" strokeWidth={active ? 2.1 : 1.85} />
+                <span className="flex-1">{label}</span>
+                {id === "users" && info && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[var(--bg-canvas)] px-1.5 text-[11px] font-semibold tabular text-[var(--ink-secondary)]">
+                    {info.userCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-      {error && <p role="alert" className="text-[13px] text-[var(--danger)]">{error}</p>}
+        <div className="border-t border-[var(--line)] p-3">
+          <div className="mb-1 flex items-center gap-2.5 px-2.5 py-1.5">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {(profile?.username?.[0] ?? "A").toUpperCase()}
+            </span>
+            <p className="min-w-0 truncate text-[13px] font-medium text-[var(--ink)]">
+              @{profile?.username ?? "admin"}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={() => void logout()}
+            className="flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+            <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+          </button>
+        </div>
+      </aside>
 
-      {tab === "users" && <UserManagement />}
+      {/* Main content area */}
+      <div className="flex min-h-dvh w-full flex-col md:pl-[232px]">
+        {/* Desktop & tablet top breadcrumb bar */}
+        <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] px-8 md:flex">
+          <p className="text-[13.5px] text-[var(--ink-muted)]">
+            Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
+            <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
+          </p>
+        </header>
 
-      {tab === "security" && (
-        <div className="space-y-5">
-          <form onSubmit={(e) => void changePassword(e)} className="surface-card space-y-6 p-5 sm:p-7">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Change password</h2>
-              <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                Changing your password signs out other admin sessions.
-              </p>
+        {/* Mobile compact header */}
+        <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3 md:hidden">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={26} />
+            <div className="leading-tight">
+              <p className="text-[14px] font-bold text-[var(--ink)]">Admin</p>
+              <p className="text-[11px] text-[var(--ink-muted)]">@{profile?.username ?? "admin"}</p>
             </div>
+          </div>
+        </header>
 
-            <div className="grid gap-5 sm:grid-cols-2">
-              <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-                <span>Current password</span>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                />
-              </label>
-              <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-                <span>New password</span>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                />
-              </label>
-            </div>
-
-            {pwError && <p role="alert" className="text-[13px] text-[var(--danger)]">{pwError}</p>}
-            {pwStatus && <p role="status" className="text-[13px] text-[var(--positive)]">{pwStatus}</p>}
-
-            <button
-              type="submit"
-              disabled={pwBusy}
-              className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+        <main className="w-full max-w-[1040px] flex-1 px-4 pt-6 pb-28 sm:px-8 md:py-7">
+          {error && (
+            <p role="alert" className="mb-5 rounded-[10px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger)]">
+              {error}
+            </p>
+          )}
+          {profile?.usingDefaultPassword && tab !== "security" && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[var(--warn-soft)] px-3.5 py-2.5 text-[13px] text-[var(--ink)]"
             >
-              {pwBusy ? "Updating..." : "Update password"}
-            </button>
-          </form>
+              <span>Using default admin password. Change it now in Security.</span>
+              <button
+                type="button"
+                onClick={() => selectTab("security")}
+                className="rounded-[8px] bg-[var(--surface-card,var(--bg-surface))] px-3 py-1 text-[12px] font-semibold ring-1 ring-[var(--line)]"
+              >
+                Open Security
+              </button>
+            </div>
+          )}
 
-          {settings && (
-            <form onSubmit={(e) => void save(e)} className="surface-card space-y-6 p-5 sm:p-7">
+          {tab === "users" && <UserManagement />}
+
+          {tab === "security" && (
+            <div className="space-y-6">
               <div>
-                <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Sessions & sign-in limits</h2>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                  Control how long sessions last and when failed sign-ins lock out.
+                <h1 className="page-title">Security</h1>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                  Admin password, session lifetimes, and sign-in limits.
                 </p>
               </div>
-              <div className="grid gap-5 sm:grid-cols-3">
-                <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-                  <span>Session days</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={settings.sessionTtlDays}
-                    onChange={(e) => setSettings({ ...settings, sessionTtlDays: Number(e.target.value) || 7 })}
-                    className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                  />
-                </label>
-                <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-                  <span>Max failed logins</span>
-                  <input
-                    type="number"
-                    min={3}
-                    max={100}
-                    value={settings.maxFailedLogins}
-                    onChange={(e) => setSettings({ ...settings, maxFailedLogins: Number(e.target.value) || 10 })}
-                    className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                  />
-                </label>
-                <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-                  <span>Max demo sessions</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={settings.maxDemoSessions}
-                    onChange={(e) => setSettings({ ...settings, maxDemoSessions: Number(e.target.value) || 32 })}
-                    className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                  />
-                </label>
+
+              <form onSubmit={(e) => void changePassword(e)} className="surface-card space-y-4 p-5">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-[var(--ink)]">Change password</h2>
+                  <p className="text-[12px] text-[var(--ink-muted)]">
+                    Updating the admin password signs out other admin sessions.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                    <span>Current password</span>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className={field}
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                    <span>New password</span>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      className={field}
+                    />
+                  </label>
+                </div>
+
+                {pwError && <p role="alert" className="text-[13px] text-[var(--danger)]">{pwError}</p>}
+                {pwStatus && <p role="status" className="text-[13px] text-[var(--positive)]">{pwStatus}</p>}
+
+                <button
+                  type="submit"
+                  disabled={pwBusy}
+                  className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                >
+                  {pwBusy ? "Updating..." : "Update password"}
+                </button>
+              </form>
+
+              {settings && (
+                <form onSubmit={(e) => void save(e)} className="surface-card space-y-4 p-5">
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-[var(--ink)]">Sessions and limits</h2>
+                    <p className="text-[12px] text-[var(--ink-muted)]">
+                      Control session length and failed sign-in thresholds.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                      <span>Session days</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={settings.sessionTtlDays}
+                        onChange={(e) =>
+                          setSettings({ ...settings, sessionTtlDays: Number(e.target.value) || 7 })
+                        }
+                        className={cn(field, "tabular")}
+                      />
+                    </label>
+                    <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                      <span>Max failed logins</span>
+                      <input
+                        type="number"
+                        min={3}
+                        max={100}
+                        value={settings.maxFailedLogins}
+                        onChange={(e) =>
+                          setSettings({ ...settings, maxFailedLogins: Number(e.target.value) || 10 })
+                        }
+                        className={cn(field, "tabular")}
+                      />
+                    </label>
+                    <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                      <span>Max demo sessions</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={settings.maxDemoSessions}
+                        onChange={(e) =>
+                          setSettings({ ...settings, maxDemoSessions: Number(e.target.value) || 32 })
+                        }
+                        className={cn(field, "tabular")}
+                      />
+                    </label>
+                  </div>
+                  {status && <p role="status" className="text-[13px] text-[var(--positive)]">{status}</p>}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                    >
+                      {saving ? "Saving..." : "Save security settings"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={revokeBusy}
+                      onClick={() => void revokeAllUsers()}
+                      className="inline-flex h-9 items-center rounded-[10px] bg-[var(--danger-soft)] px-4 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
+                    >
+                      {revokeBusy ? "Signing out..." : "Sign out all users"}
+                    </button>
+                    {revokeStatus && (
+                      <span role="status" className="text-[12.5px] text-[var(--ink-muted)]">
+                        {revokeStatus}
+                      </span>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {tab === "server" && settings && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="page-title">Server</h1>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                  Changes apply to this Kinsena server immediately.
+                </p>
               </div>
-              {status && <p role="status" className="text-[13px] text-[var(--positive)]">{status}</p>}
-              <div className="flex flex-wrap items-center gap-3">
+
+              <form onSubmit={(e) => void save(e)} className="surface-card space-y-5 p-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                    <span>Server name</span>
+                    <input
+                      required
+                      maxLength={64}
+                      value={settings.serverName}
+                      onChange={(e) => setSettings({ ...settings, serverName: e.target.value })}
+                      className={field}
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                    <span>Default currency</span>
+                    <Select
+                      value={settings.defaultCurrency}
+                      onChange={(e) => setSettings({ ...settings, defaultCurrency: e.target.value })}
+                      className="h-10 rounded-[10px] text-[14px]"
+                    >
+                      {CURRENCIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </Select>
+                  </label>
+                </div>
+
+                <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div>
+                      <p className="text-[14px] font-medium text-[var(--ink)]">Demo access</p>
+                      <p className="text-[12px] text-[var(--ink-muted)]">
+                        Allow demo logins with isolated temporary data.
+                      </p>
+                    </div>
+                    <Switch.Root
+                      checked={settings.demoEnabled}
+                      onCheckedChange={(v) => setSettings({ ...settings, demoEnabled: v })}
+                      className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
+                    >
+                      <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
+                    </Switch.Root>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div>
+                      <p className="text-[14px] font-medium text-[var(--ink)]">Maintenance mode</p>
+                      <p className="text-[12px] text-[var(--ink-muted)]">
+                        Pause changes for regular users while Admin stays available.
+                      </p>
+                    </div>
+                    <Switch.Root
+                      checked={settings.maintenanceMode}
+                      onCheckedChange={(v) => setSettings({ ...settings, maintenanceMode: v })}
+                      className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
+                    >
+                      <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
+                    </Switch.Root>
+                  </div>
+                </div>
+
+                {status && <p role="status" className="text-[13px] text-[var(--positive)]">{status}</p>}
+
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                  className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
                 >
-                  {saving ? "Saving..." : "Save security settings"}
+                  {saving ? "Saving..." : "Save server settings"}
                 </button>
+              </form>
+            </div>
+          )}
+
+          {tab === "backups" && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="page-title">Backups</h1>
+                  <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                    Pre-migration snapshots run automatically before schema upgrades.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  disabled={revokeBusy}
-                  onClick={() => void revokeAllUsers()}
-                  className="min-h-11 rounded-full bg-[var(--danger-soft)] px-5 text-[14px] font-semibold text-[var(--danger)] disabled:opacity-50"
+                  disabled={backupBusy}
+                  onClick={() => void createBackupNow()}
+                  className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
                 >
-                  {revokeBusy ? "Signing out..." : "Sign out all users"}
+                  {backupBusy ? "Creating..." : "Create backup"}
                 </button>
-                {revokeStatus && <span role="status" className="text-[13px] text-[var(--ink-muted)]">{revokeStatus}</span>}
               </div>
-            </form>
-          )}
-        </div>
-      )}
 
-      {tab === "server" && settings && (
-        <form onSubmit={(e) => void save(e)} className="surface-card space-y-6 p-5 sm:p-7">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Server settings</h2>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-              Changes apply to this Kinsena server immediately.
-            </p>
-          </div>
+              {info && (
+                <section aria-label="Server info" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="surface-card p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Version</p>
+                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">v{info.version}</p>
+                  </div>
+                  <div className="surface-card p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Schema</p>
+                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">v{info.schemaVersion}</p>
+                  </div>
+                  <div className="surface-card p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Database</p>
+                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
+                  </div>
+                  <div className="surface-card p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Sessions</p>
+                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">
+                      {info.activeSessions} <span className="text-[12px] font-normal text-[var(--ink-muted)]">({info.demoSessions} demo)</span>
+                    </p>
+                  </div>
+                </section>
+              )}
 
-          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-            <span>Server name</span>
-            <input
-              required
-              maxLength={64}
-              value={settings.serverName}
-              onChange={(e) => setSettings({ ...settings, serverName: e.target.value })}
-              className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
-            <span>Default currency</span>
-            <Select
-              value={settings.defaultCurrency}
-              onChange={(e) => setSettings({ ...settings, defaultCurrency: e.target.value })}
-              className="h-11 text-[14px]"
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </Select>
-          </label>
-
-          <div className="divide-y divide-[var(--line)]">
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div>
-                <p className="text-[14px] font-medium text-[var(--ink)]">Demo access</p>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                  Allow demo logins with isolated temporary data.
-                </p>
-              </div>
-              <Switch.Root
-                aria-label="Demo access"
-                checked={settings.demoEnabled}
-                onCheckedChange={(v) => setSettings({ ...settings, demoEnabled: v })}
-                className="relative h-7 w-12 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
-              >
-                <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-              </Switch.Root>
+              <section aria-label="Snapshots" className="surface-card overflow-hidden">
+                {backupStatus && (
+                  <p role="status" className="border-b border-[var(--line)] px-5 py-3 text-[13px] text-[var(--positive)]">
+                    {backupStatus}
+                  </p>
+                )}
+                {backups.length === 0 ? (
+                  <p className="p-5 text-[13px] text-[var(--ink-muted)]">No backups saved yet.</p>
+                ) : (
+                  <table className="w-full text-left text-[13px]">
+                    <thead className="border-b border-[var(--line)] bg-[var(--bg-subtle)]/60 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                      <tr>
+                        <th className="px-5 py-2.5">Snapshot</th>
+                        <th className="px-5 py-2.5 text-right">Size</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--line)]">
+                      {backups.slice(0, 12).map((b) => (
+                        <tr key={b.filename}>
+                          <td className="truncate px-5 py-3 font-medium text-[var(--ink)]">{b.filename}</td>
+                          <td className="whitespace-nowrap px-5 py-3 text-right tabular text-[var(--ink-muted)]">
+                            {formatBytes(b.sizeBytes)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
             </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div>
-                <p className="text-[14px] font-medium text-[var(--ink)]">Maintenance mode</p>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                  Pause changes for regular users while Admin stays available.
-                </p>
-              </div>
-              <Switch.Root
-                aria-label="Maintenance mode"
-                checked={settings.maintenanceMode}
-                onCheckedChange={(v) => setSettings({ ...settings, maintenanceMode: v })}
-                className="relative h-7 w-12 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
-              >
-                <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-              </Switch.Root>
-            </div>
-          </div>
-
-          {status && <p role="status" className="text-[13px] text-[var(--positive)]">{status}</p>}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-          >
-            {saving ? "Saving..." : "Save server settings"}
-          </button>
-        </form>
-      )}
-
-      {tab === "backups" && (
-        <div className="space-y-5">
-          {info && (
-            <section aria-label="Server info" className="surface-card grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Version</p>
-                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">v{info.version}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Schema</p>
-                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">v{info.schemaVersion}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Database</p>
-                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Sessions</p>
-                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">
-                  {info.activeSessions} ({info.demoSessions} demo)
-                </p>
-              </div>
-            </section>
           )}
 
-          <section aria-label="Backups" className="surface-card space-y-6 p-5 sm:p-7">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          {tab === "settings" && (
+            <div className="space-y-6">
               <div>
-                <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Database backups</h2>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                  Backups run before migrations. Restore from the server CLI.
+                <h1 className="page-title">Settings</h1>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                  Theme, color palette, and version checks.
                 </p>
               </div>
+
+              <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
+                <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
+                {mounted && (
+                  <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
+                    {(
+                      [
+                        { id: "system", icon: Monitor, label: "System" },
+                        { id: "light", icon: Sun, label: "Light" },
+                        { id: "dark", icon: Moon, label: "Dark" },
+                      ] as const
+                    ).map(({ id, icon: Icon, label }) => {
+                      const active = theme === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setTheme(id)}
+                          aria-label={label}
+                          title={label}
+                          aria-pressed={active}
+                          className={cn(
+                            "flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+                            active
+                              ? "surface-card text-[var(--ink)]"
+                              : "text-[var(--ink-muted)] hover:text-[var(--ink)]",
+                          )}
+                        >
+                          <Icon className="h-4 w-4" strokeWidth={1.9} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <section className="space-y-2.5">
+                <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
+                  Color palette{" "}
+                  <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
+                    {PALETTES.length}
+                  </span>
+                </h2>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={paletteSheetOpen}
+                  aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
+                  onClick={() => setPaletteSheetOpen(true)}
+                  className="surface-card flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] shadow-xs"
+                      style={{ background: activePalette.hero }}
+                      aria-hidden="true"
+                    >
+                      <PaletteIcon name={activePalette.icon} color={activePalette.accent} className="h-6 w-6" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] font-bold text-[var(--ink)]">
+                        {activePalette.personality}
+                      </span>
+                      <span className="block truncate text-[12px] text-[var(--ink-muted)]">
+                        {activePalette.name}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3">
+                    <span className="flex items-center gap-1.5" aria-hidden="true">
+                      <span
+                        className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                        style={{ background: activePalette.hero }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                        style={{ background: activePalette.accent }}
+                      />
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" strokeWidth={2} aria-hidden="true" />
+                  </span>
+                </button>
+              </section>
+
+              <section aria-label="Updates" className="surface-card space-y-3 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-[var(--ink)]">Updates</h2>
+                    <p className="text-[12px] text-[var(--ink-muted)]">
+                      Server {info?.version ? `v${info.version}` : "unknown"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checking}
+                    onClick={() => void checkUpdates()}
+                    className="inline-flex h-9 items-center rounded-[10px] bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                  >
+                    {checking ? "Checking..." : "Check for updates"}
+                  </button>
+                </div>
+                <div role="status" className="space-y-2 text-[13px]">
+                  {webChanged === true && (
+                    <button
+                      type="button"
+                      className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)]"
+                      onClick={() => {
+                        if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) {
+                          window.location.reload();
+                        }
+                      }}
+                    >
+                      Reload updated app
+                    </button>
+                  )}
+                  {webChanged === false && <p>Web app is current.</p>}
+                  {webChanged === null && <p>Web check unavailable.</p>}
+                  {release === null && <p>Release check unavailable.</p>}
+                  {release && (release.order > 0 ? (
+                    <a
+                      className="block underline"
+                      href={`${releases}/tag/${release.tag}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Server {release.tag} available (Release notes)
+                    </a>
+                  ) : (
+                    <p>{release.order === 0 ? "Server is current." : "Server is ahead of the latest release."}</p>
+                  ))}
+                </div>
+                <p className="text-[12px] text-[var(--ink-muted)]">
+                  {build ? `Web ${build.slice(0, 8)}` : "Web build"}
+                  {checkedAt ? ` · Checked ${checkedAt}` : " · Checks GitHub releases"}
+                </p>
+              </section>
+
+              <ResponsiveSheet
+                open={paletteSheetOpen}
+                onOpenChange={setPaletteSheetOpen}
+                title="Color palette"
+                description={`${activePalette.personality} · ${activePalette.name}`}
+              >
+                <div
+                  role="group"
+                  aria-label="Color palettes"
+                  className="grid grid-cols-6 gap-2.5 p-1 sm:grid-cols-7 sm:gap-3"
+                >
+                  {PALETTES.map((p) => {
+                    const selected = paletteId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        title={`${p.personality} (${p.name})`}
+                        aria-label={`${p.personality}, ${p.name}`}
+                        aria-pressed={selected}
+                        onClick={() => setPaletteId(p.id)}
+                        style={{ background: p.hero }}
+                        className={cn(
+                          "group relative flex aspect-square items-center justify-center rounded-[14px] transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]",
+                          selected
+                            ? "scale-[1.05] ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg-surface)]"
+                            : "ring-1 ring-inset ring-black/10 dark:ring-white/10",
+                        )}
+                      >
+                        <PaletteIcon name={p.icon} color={p.accent} className="h-[22px] w-[22px] sm:h-6 sm:w-6" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </ResponsiveSheet>
+            </div>
+          )}
+        </main>
+
+        {/* Soft fade scrim under mobile floating dock */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent md:hidden"
+        />
+
+        {/* Mobile floating bottom dock (icons only) */}
+        <nav
+          aria-label="Admin navigation"
+          className="surface-dock fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto grid h-14 max-w-[380px] grid-cols-6 items-center rounded-[26px] px-1.5 text-[var(--ink-secondary)] md:hidden"
+        >
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            return (
               <button
+                key={id}
                 type="button"
-                disabled={backupBusy}
-                onClick={() => void createBackupNow()}
-                className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                onClick={() => selectTab(id)}
+                aria-label={label}
+                title={label}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-11 min-w-0 items-center justify-center rounded-2xl transition-colors duration-150",
+                  active && "bg-[var(--bg-subtle)] text-[var(--ink)]",
+                )}
               >
-                {backupBusy ? "Creating..." : "Create backup"}
+                <Icon className="size-5" strokeWidth={active ? 2.3 : 1.85} />
               </button>
-            </div>
-
-            {backupStatus && <p role="status" className="text-[13px] text-[var(--positive)]">{backupStatus}</p>}
-
-            {backups.length === 0 ? (
-              <p className="text-[13px] text-[var(--ink-muted)]">No backups saved yet.</p>
-            ) : (
-              <ul className="divide-y divide-[var(--line)]">
-                {backups.slice(0, 12).map((b) => (
-                  <li key={b.filename} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
-                    <span className="min-w-0 truncate font-medium text-[var(--ink)]">{b.filename}</span>
-                    <span className="shrink-0 tabular text-[var(--ink-muted)]">{formatBytes(b.sizeBytes)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      )}
+            );
+          })}
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={() => void logout()}
+            aria-label="Log out"
+            title="Log out"
+            className="flex h-11 min-w-0 items-center justify-center rounded-2xl text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--danger)] disabled:opacity-50"
+          >
+            <LogOut className="size-5" strokeWidth={1.85} />
+          </button>
+        </nav>
+      </div>
     </div>
   );
 }

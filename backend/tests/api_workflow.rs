@@ -53,13 +53,32 @@ async fn end_to_end_payday_routing_workflow() {
 	};
 	let app = build_app(init_state(&cfg).unwrap(), None);
 
-	// 1. Login
-	let (s, login) = json_req(
+	// 1. Login as admin, create a private user, and sign in as that user for financial routes.
+	let (s, admin_login) = json_req(
 		&app,
 		"POST",
 		"/api/v1/auth/login",
 		None,
 		Some(r#"{"passphrase":"correct-horse-battery-staple"}"#),
+	)
+	.await;
+	assert_eq!(s, StatusCode::OK);
+	let admin_token = admin_login["token"].as_str().unwrap().to_string();
+	let (s, _) = json_req(
+		&app,
+		"POST",
+		"/api/v1/users",
+		Some(&admin_token),
+		Some(r#"{"username":"alice","password":"alice-very-long-passphrase","role":"user"}"#),
+	)
+	.await;
+	assert_eq!(s, StatusCode::CREATED);
+	let (s, login) = json_req(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(r#"{"username":"alice","passphrase":"alice-very-long-passphrase"}"#),
 	)
 	.await;
 	assert_eq!(s, StatusCode::OK);

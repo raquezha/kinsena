@@ -51,12 +51,31 @@ async fn setup_authed_app() -> (TempDir, axum::Router, String) {
         static_dir: None,
     };
     let app = build_app(init_state(&cfg).unwrap(), None);
-    let (s, login) = json_req(
+    let (s, admin_login) = json_req(
         &app,
         "POST",
         "/api/v1/auth/login",
         None,
         Some(r#"{"passphrase":"correct-horse-battery-staple"}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let admin_token = admin_login["token"].as_str().unwrap().to_string();
+    let (s, _) = json_req(
+        &app,
+        "POST",
+        "/api/v1/users",
+        Some(&admin_token),
+        Some(r#"{"username":"tester","password":"tester-very-long-passphrase","role":"user"}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (s, login) = json_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(r#"{"username":"tester","passphrase":"tester-very-long-passphrase"}"#),
     )
     .await;
     assert_eq!(s, StatusCode::OK);

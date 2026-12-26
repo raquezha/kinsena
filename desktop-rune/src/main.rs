@@ -39,6 +39,7 @@ enum AdminTab {
     Security,
     Server,
     Backups,
+    Settings,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -162,7 +163,6 @@ enum WorkerEvent {
         snapshot: Option<WorkspaceSnapshot>,
     },
     Refreshed(WorkspaceSnapshot),
-    OwnerWorkspace(String, Result<WorkspaceSnapshot, String>),
     RecapLoaded(api::BudgetRecap),
     AdminResult(String, Result<AdminResult, String>),
     Backups(String, Result<Vec<api::Backup>, String>),
@@ -273,6 +273,8 @@ struct State {
     admin_pending: bool,
     settings_loaded: bool,
     admin_tab: AdminTab,
+    admin_user_search: TextEdit,
+    admin_role_filter: &'static str,
     admin_users: Vec<api::AdminUser>,
     admin_rotated_pw: Option<(String, String)>,
     admin_server_name: TextEdit,
@@ -429,18 +431,22 @@ impl Default for State {
             admin_pending: false,
             settings_loaded: false,
             admin_tab: AdminTab::Users,
+            admin_user_search: TextEdit::new(""),
+            admin_role_filter: "all",
             admin_users: vec![
                 api::AdminUser {
                     id: 1,
                     username: "Mika".into(),
                     role: "user".into(),
                     enabled: true,
+                    banned: false,
                 },
                 api::AdminUser {
                     id: 2,
                     username: "Showcase".into(),
                     role: "demo".into(),
                     enabled: true,
+                    banned: false,
                 },
             ],
             admin_rotated_pw: None,
@@ -860,22 +866,6 @@ impl State {
         self.spawn_live(move |origin, token| api::update_pay_rule(origin, token, d1, d2, shift));
     }
 
-    fn open_owner_workspace(&mut self) {
-        if self.admin_pending || self.busy || self.session_role != "admin" { return; }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
-        self.close_admin_panel();
-        self.admin_current_pw = TextEdit::new("").secure();
-        self.admin_new_pw = TextEdit::new("").secure();
-        self.busy = true;
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let result = api::fetch_workspace(&origin, &token);
-            let _ = tx.send(WorkerEvent::OwnerWorkspace(token, result));
-            if let Some(w) = waker { w(); }
-        });
-    }
-
     fn refresh_workspace(&mut self) {
         self.error = None;
         if self.mode == Mode::Demo {
@@ -1259,6 +1249,7 @@ impl State {
                 username: username.clone(),
                 role: role.into(),
                 enabled: true,
+                banned: false,
             });
             self.close_admin_panel();
             self.admin_user_status = format!("Created {username} (demo).");
@@ -1288,6 +1279,30 @@ impl State {
         self.run_admin("Account updated.", true, None, move |origin, token| {
             api::set_user_enabled(origin, token, id, new_enabled)
         });
+    }
+
+    fn toggle_admin_user_banned(&mut self, id: i64) {
+        let Some(u) = self.admin_users.iter_mut().find(|u| u.id == id) else {
+            return;
+        };
+        let new_banned = !u.banned;
+        if self.mode == Mode::Demo {
+            u.banned = new_banned;
+            u.enabled = !new_banned;
+            self.close_admin_panel();
+            self.admin_user_status = if new_banned {
+                "Account banned (demo).".into()
+            } else {
+                "Account unbanned (demo).".into()
+            };
+            return;
+        }
+        self.run_admin(
+            if new_banned { "Account banned." } else { "Account unbanned." },
+            true,
+            None,
+            move |origin, token| api::set_user_banned(origin, token, id, new_banned),
+        );
     }
 
     fn rotate_admin_user_password(&mut self, id: i64) {
@@ -1635,17 +1650,6 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     s.tab = Tab::Payday;
                 }
             }
-            WorkerEvent::OwnerWorkspace(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
-                match result {
-                    Ok(snapshot) => {
-                        s.apply_snapshot(snapshot);
-                        s.last_sync_at = now;
-                        s.tab = Tab::Payday;
-                    }
-                    Err(e) => s.error = Some(e),
-                }
-            }
             WorkerEvent::Refreshed(snapshot) => {
                 s.last_sync_at = now;
                 s.error = None;
@@ -1769,6 +1773,7 @@ fn main() {
             ("admin-security", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Security; }),
             ("admin-server", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Server; }),
             ("admin-backups", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Backups; }),
+            ("admin-settings", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Settings; }),
             ("login", |s| s.tab = Tab::Login),
         ],
         setup: Some(setup),

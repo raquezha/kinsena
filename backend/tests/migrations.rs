@@ -13,7 +13,7 @@ fn fresh_and_reopened_db_migrations_are_idempotent() {
 			let count: i64 = conn
 				.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;
-			assert_eq!(count, 15);
+			assert_eq!(count, 16);
 			let currency: String = conn
 				.query_row("SELECT currency FROM settings WHERE id = 1", [], |r| {
 					r.get(0)
@@ -37,7 +37,7 @@ fn fresh_and_reopened_db_migrations_are_idempotent() {
 		let count: i64 = conn
 			.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
 			.map_err(|e| e.to_string())?;
-		assert_eq!(count, 15);
+		assert_eq!(count, 16);
 		Ok(())
 	})
 	.unwrap();
@@ -493,7 +493,7 @@ fn auto_backup_on_upgrade_and_revert_restores_exact_state() {
 			let v: i64 = conn
 				.query_row("SELECT MAX(id) FROM schema_migrations", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;
-			assert_eq!(v, 15);
+			assert_eq!(v, 16);
 			let migrated_tx: i64 = conn
 				.query_row("SELECT COUNT(*) FROM transactions WHERE merchant = 'Lunch'", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;
@@ -553,7 +553,7 @@ fn auto_backup_on_upgrade_and_revert_restores_exact_state() {
 			let v: i64 = conn
 				.query_row("SELECT MAX(id) FROM schema_migrations", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;
-			assert_eq!(v, 15);
+			assert_eq!(v, 16);
 			let tx_count: i64 = conn
 				.query_row("SELECT COUNT(*) FROM transactions WHERE merchant = 'Lunch'", [], |r| r.get(0))
 				.map_err(|e| e.to_string())?;

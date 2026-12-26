@@ -74,11 +74,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (onAdmin) {
     return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
+      <div className="min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--ink)]">
         <div className="ios-edge-strip" aria-hidden="true" />
-        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
-          {children}
-        </main>
+        {children}
       </div>
     );
   }

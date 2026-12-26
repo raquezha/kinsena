@@ -130,7 +130,11 @@ impl AuthService {
 			return Ok(bool::from(cand_digest.ct_eq(&expected)));
 		}
 
-		Ok(false)
+		// Default bootstrap credentials (admin / admin) when neither a saved hash
+		// nor KINSENA_PASSWORD_FILE is configured.
+		let cand_digest: [u8; 32] = Blake2b::<U32>::digest(candidate.trim().as_bytes()).into();
+		let default_digest: [u8; 32] = Blake2b::<U32>::digest(b"admin").into();
+		Ok(bool::from(cand_digest.ct_eq(&default_digest)))
 	}
 
 	pub fn change_owner_password(
@@ -294,14 +298,30 @@ impl AuthService {
 				.with_conn(|conn| {
 					use rusqlite::OptionalExtension;
 					conn.query_row(
-						"SELECT id, role FROM users WHERE username = ?1 AND enabled = 1 AND role IN ('user', 'demo')",
+						"SELECT id, role, COALESCE(banned, 0), enabled FROM users WHERE username = ?1 AND role IN ('user', 'demo')",
 						[username.unwrap().trim()],
-						|r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+						|r| {
+							Ok((
+								r.get::<_, i64>(0)?,
+								r.get::<_, String>(1)?,
+								r.get::<_, i64>(2)? != 0,
+								r.get::<_, i64>(3)? != 0,
+							))
+						},
 					)
 					.optional()
 					.map_err(|e| e.to_string())
 				})
 				.map_err(AppError::internal)?;
+			if let Some((_, _, true, _)) = found {
+				return Err(AppError {
+					status: axum::http::StatusCode::FORBIDDEN,
+					message: "This account has been banned.".into(),
+				});
+			}
+			let found = found.and_then(|(id, role, _, enabled)| {
+				if enabled { Some((id, role)) } else { None }
+			});
 			if let Some((_, ref role)) = found
 				&& role == "demo"
 				&& !self.demo_enabled()
@@ -338,7 +358,7 @@ impl AuthService {
 		let token_hash = hash_token(token);
 		self.db.with_conn(|conn| {
             conn.query_row(
-                "SELECT s.user_id, COALESCE(u.role, 'admin') FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2 AND (s.user_id IS NULL OR (u.enabled = 1 AND u.role IN ('user', 'demo')))",
+                "SELECT s.user_id, COALESCE(u.role, 'admin') FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2 AND (s.user_id IS NULL OR (u.enabled = 1 AND COALESCE(u.banned, 0) = 0 AND u.role IN ('user', 'demo')))",
                 rusqlite::params![token_hash, now_ms()], |row| Ok((row.get(0)?, row.get(1)?))
             ).optional().map_err(|e| e.to_string())
         }).ok().flatten()
@@ -666,28 +686,267 @@ impl FromRequestParts<crate::state::AppState> for AuthSession {
 }
 
 fn seed_demo(db: &Db) -> Result<(), String> {
+	use chrono::Datelike;
+
 	let today = chrono::Local::now().date_naive();
-	let day = today.format("%Y-%m-%d").to_string();
+	let now = now_ms();
+
+	let last_day_of_month = |year: i32, month: u32| -> u32 {
+		let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+		chrono::NaiveDate::from_ymd_opt(ny, nm, 1)
+			.unwrap()
+			.pred_opt()
+			.unwrap()
+			.day()
+	};
+
 	db.with_conn(|conn| {
-        conn.execute("INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, created_at) VALUES ('Sample payday', 'OTHER', ?1, ?1, 5000000, 5000000, ?2)", rusqlite::params![day, now_ms()]).map_err(|e| e.to_string())?;
-        let id = conn.last_insert_rowid();
-        conn.execute("INSERT INTO payday_incomes (payday_id, amount, source, received_at, created_at) VALUES (?1, 5000000, 'SALARY', ?2, ?3)", rusqlite::params![id, day, now_ms()]).map_err(|e| e.to_string())?;
-        let end = (today + chrono::Duration::days(15)).format("%Y-%m-%d").to_string();
-        conn.execute("INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at, payday_id) VALUES ('Everyday spending', 1200000, ?1, ?2, ?3, ?4)", rusqlite::params![day, end, now_ms(), id]).map_err(|e| e.to_string())?;
-        let budget_id = conn.last_insert_rowid();
-        for (category, merchant, amount) in [("Food", "Coffee", 18000), ("Transport", "Grab", 32000), ("Groceries", "Market", 125000)] {
-            let now = now_ms();
-            conn.execute(
-                "INSERT INTO transactions (type, amount, budget_id, category, merchant, source, occurred_on, created_at, updated_at)
-                 VALUES ('EXPENSE', ?1, ?2, ?3, ?4, 'MANUAL', ?5, ?6, ?6)",
-                rusqlite::params![amount, budget_id, category, merchant, day, now],
-            ).map_err(|e| e.to_string())?;
-        }
-        for (name, amount) in [("Rent", 1200000), ("Electricity", 250000), ("Savings", 1000000)] {
-            conn.execute("INSERT INTO route_items (payday_id, name, full_amount, chosen_amount, decision, is_done) VALUES (?1, ?2, ?3, ?3, 'FULL', 0)", rusqlite::params![id, name, amount]).map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    })
+		// Destinations for routing.
+		let mut dest_ids: HashMap<&str, i64> = HashMap::new();
+		for (name, kind, opening) in [
+			("BDO", "ACCOUNT", 3500000_i64),
+			("GCash", "ACCOUNT", 450000_i64),
+			("Pag-IBIG", "ACCOUNT", 1800000_i64),
+			("Meralco", "BILLER", 0_i64),
+			("DCTV", "BILLER", 0_i64),
+		] {
+			conn.execute(
+				"INSERT INTO destinations (name, kind, opening_balance, created_at) VALUES (?1, ?2, ?3, ?4)",
+				rusqlite::params![name, kind, opening, now],
+			)
+			.map_err(|e| e.to_string())?;
+			dest_ids.insert(name, conn.last_insert_rowid());
+		}
+
+		// Recurring templates for routing.
+		let template_defs = [
+			("Rent", 1200000_i64, "BEFORE_DUE", "BDO", "home"),
+			("Electricity", 250000_i64, "BEFORE_DUE", "Meralco", "zap"),
+			("Internet", 150000_i64, "BEFORE_DUE", "DCTV", "wifi"),
+			("Credit card", 600000_i64, "BEFORE_DUE", "BDO", "credit-card"),
+			("Emergency savings", 800000_i64, "EVERY", "Pag-IBIG", "piggy-bank"),
+		];
+		let mut tmpl_ids: Vec<i64> = Vec::new();
+		for (name, amount, fund_from, dest_name, icon) in template_defs {
+			let dest_id = dest_ids.get(dest_name).copied();
+			conn.execute(
+				"INSERT INTO template_items (name, default_amount, fund_from, destination_id, is_active, icon, is_archived, created_at)
+				 VALUES (?1, ?2, ?3, ?4, 1, ?5, 0, ?6)",
+				rusqlite::params![name, amount, fund_from, dest_id, icon, now],
+			)
+			.map_err(|e| e.to_string())?;
+			tmpl_ids.push(conn.last_insert_rowid());
+		}
+
+		// Generate 3 years of historical semi-monthly paydays before today.
+		let mut y = today.year() - 3;
+		let mut m = today.month();
+		let mut idx = 0usize;
+		let mut last_year_with_13th: Option<i32> = None;
+
+		loop {
+			if (y, m) > (today.year(), today.month()) {
+				break;
+			}
+			let end_day = last_day_of_month(y, m).min(30);
+			for (slot, pay_day, cadence) in [(0usize, 15u32, "MID_MONTH"), (1usize, end_day, "MONTH_END")] {
+				let Some(date) = chrono::NaiveDate::from_ymd_opt(y, m, pay_day) else {
+					continue;
+				};
+				if date >= today {
+					continue;
+				}
+				let iso = date.format("%Y-%m-%d").to_string();
+				let title = format!("{} {}", date.format("%B"), pay_day);
+
+				// Gradual salary progression across 3 years (in centavos per half-month).
+				let months_ago = (today.year() - y) * 12 + (today.month() as i32 - m as i32);
+				let basic: i64 = if months_ago > 24 {
+					2100000 // ₱42k/mo
+				} else if months_ago > 12 {
+					2400000 // ₱48k/mo
+				} else {
+					2750000 // ₱55k/mo
+				};
+
+				let sss: i64 = 56250;
+				let philhealth: i64 = 52500;
+				let pagibig: i64 = 10000;
+				let tax: i64 = if months_ago > 24 {
+					145000
+				} else if months_ago > 12 {
+					185000
+				} else {
+					235000
+				};
+				// Add realistic occasional lateness deductions with exact minutes for Insights.
+				let late_mins: Option<i64> = match idx % 5 {
+					1 => Some(12),
+					3 => Some(28),
+					_ => None,
+				};
+				let late_amt: i64 = late_mins.unwrap_or(0) * 150; // ₱1.50/min in centavos
+
+				let mut lines = vec![
+					serde_json::json!({"label":"Basic Pay","amount":basic,"kind":"EARNING"}),
+					serde_json::json!({"label":"SSS","amount":sss,"kind":"DEDUCTION"}),
+					serde_json::json!({"label":"PhilHealth","amount":philhealth,"kind":"DEDUCTION"}),
+					serde_json::json!({"label":"Pag-IBIG","amount":pagibig,"kind":"DEDUCTION"}),
+					serde_json::json!({"label":"Withholding Tax","amount":tax,"kind":"DEDUCTION"}),
+				];
+				if let Some(mins) = late_mins {
+					lines.push(serde_json::json!({
+						"label":"Late",
+						"amount":late_amt,
+						"kind":"DEDUCTION",
+						"minutes":mins
+					}));
+				}
+				let total_deductions = sss + philhealth + pagibig + tax + late_amt;
+				let net_salary = basic - total_deductions;
+				let breakdown_json = serde_json::to_string(&lines).map_err(|e| e.to_string())?;
+
+				let is_december_13th = m == 12 && slot == 0 && last_year_with_13th != Some(y);
+				let thirteenth_amt = if is_december_13th {
+					last_year_with_13th = Some(y);
+					basic * 2 // Full month basic pay
+				} else {
+					0
+				};
+				let received = net_salary + thirteenth_amt;
+				let closed_ms = date
+					.and_hms_opt(18, 0, 0)
+					.map(|dt| dt.and_utc().timestamp_millis())
+					.unwrap_or(now);
+
+				conn.execute(
+					"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, is_closed, created_at)
+					 VALUES (?1, ?2, ?3, ?3, ?4, ?4, ?3, 1, ?5)",
+					rusqlite::params![title, cadence, iso, received, closed_ms],
+				)
+				.map_err(|e| e.to_string())?;
+				let pid = conn.last_insert_rowid();
+
+				conn.execute(
+					"INSERT INTO payday_incomes (payday_id, amount, source, note, received_at, gross_amount, breakdown_json, created_at)
+					 VALUES (?1, ?2, 'SALARY', 'Monthly salary', ?3, ?4, ?5, ?6)",
+					rusqlite::params![pid, net_salary, iso, basic, breakdown_json, closed_ms],
+				)
+				.map_err(|e| e.to_string())?;
+
+				if is_december_13th {
+					conn.execute(
+						"INSERT INTO payday_incomes (payday_id, amount, source, note, received_at, gross_amount, created_at)
+						 VALUES (?1, ?2, 'OTHER', '13th Month Pay', ?3, ?2, ?4)",
+						rusqlite::params![pid, thirteenth_amt, iso, closed_ms],
+					)
+					.map_err(|e| e.to_string())?;
+				}
+
+				// Route items on each historical payday.
+				let route_rows: Vec<(usize, &str, i64, &str, &str, &str)> = if slot == 0 {
+					vec![
+						(0, "Rent", 600000, "BDO", "FULL", "home"),
+						(1, "Electricity", 220000 + ((idx % 4) as i64 * 15000), "Meralco", "FULL", "zap"),
+						(4, "Emergency savings", 400000, "Pag-IBIG", "FULL", "piggy-bank"),
+					]
+				} else {
+					vec![
+						(0, "Rent", 600000, "BDO", "FULL", "home"),
+						(2, "Internet", 150000, "DCTV", "FULL", "wifi"),
+						(3, "Credit card", 350000 + ((idx % 3) as i64 * 50000), "BDO", if idx.is_multiple_of(7) { "MIN" } else { "FULL" }, "credit-card"),
+						(4, "Emergency savings", 400000, "Pag-IBIG", "FULL", "piggy-bank"),
+					]
+				};
+				for (order, (t_idx, name, amt, dest_name, decision, icon)) in route_rows.into_iter().enumerate() {
+					let dest_id = dest_ids.get(dest_name).copied();
+					let tmpl_id = tmpl_ids.get(t_idx).copied();
+					let chosen = if decision == "MIN" { amt / 2 } else { amt };
+					conn.execute(
+						"INSERT INTO route_items (payday_id, destination_id, name, full_amount, minimum_amount, chosen_amount, decision, is_done, sort_order, template_id, icon)
+						 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9, ?10)",
+						rusqlite::params![pid, dest_id, name, amt, amt / 2, chosen, decision, order as i64, tmpl_id, icon],
+					)
+					.map_err(|e| e.to_string())?;
+				}
+				idx += 1;
+			}
+
+			if m == 12 {
+				y += 1;
+				m = 1;
+			} else {
+				m += 1;
+			}
+		}
+
+		// Active current payday with payslip breakdown, routing, and everyday spending.
+		let day = today.format("%Y-%m-%d").to_string();
+		let active_gross = 5500000_i64;
+		let active_lines = serde_json::json!([
+			{"label":"Basic Pay","amount":active_gross,"kind":"EARNING"},
+			{"label":"SSS","amount":112500,"kind":"DEDUCTION"},
+			{"label":"PhilHealth","amount":105000,"kind":"DEDUCTION"},
+			{"label":"Pag-IBIG","amount":20000,"kind":"DEDUCTION"},
+			{"label":"Withholding Tax","amount":258000,"kind":"DEDUCTION"},
+			{"label":"Late","amount":4500,"kind":"DEDUCTION","minutes":30}
+		])
+		.to_string();
+
+		conn.execute(
+			"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, created_at)
+			 VALUES ('Sample payday', 'OTHER', ?1, ?1, 5000000, 5000000, ?2)",
+			rusqlite::params![day, now],
+		)
+		.map_err(|e| e.to_string())?;
+		let id = conn.last_insert_rowid();
+		conn.execute(
+			"INSERT INTO payday_incomes (payday_id, amount, source, note, received_at, gross_amount, breakdown_json, created_at)
+			 VALUES (?1, 5000000, 'SALARY', 'Current salary', ?2, ?3, ?4, ?5)",
+			rusqlite::params![id, day, active_gross, active_lines, now],
+		)
+		.map_err(|e| e.to_string())?;
+
+		let end = (today + chrono::Duration::days(15))
+			.format("%Y-%m-%d")
+			.to_string();
+		conn.execute(
+			"INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at, payday_id)
+			 VALUES ('Everyday spending', 1200000, ?1, ?2, ?3, ?4)",
+			rusqlite::params![day, end, now, id],
+		)
+		.map_err(|e| e.to_string())?;
+		let budget_id = conn.last_insert_rowid();
+		for (category, merchant, amount) in [
+			("Food", "Coffee", 18000),
+			("Transport", "Grab", 32000),
+			("Groceries", "Market", 125000),
+		] {
+			conn.execute(
+				"INSERT INTO transactions (type, amount, budget_id, category, merchant, source, occurred_on, created_at, updated_at)
+				 VALUES ('EXPENSE', ?1, ?2, ?3, ?4, 'MANUAL', ?5, ?6, ?6)",
+				rusqlite::params![amount, budget_id, category, merchant, day, now],
+			)
+			.map_err(|e| e.to_string())?;
+		}
+		for (order, (name, amount, dest_name, icon)) in [
+			("Rent", 1200000, "BDO", "home"),
+			("Electricity", 250000, "Meralco", "zap"),
+			("Savings", 1000000, "Pag-IBIG", "piggy-bank"),
+		]
+		.into_iter()
+		.enumerate()
+		{
+			let dest_id = dest_ids.get(dest_name).copied();
+			conn.execute(
+				"INSERT INTO route_items (payday_id, destination_id, name, full_amount, chosen_amount, decision, is_done, sort_order, icon)
+				 VALUES (?1, ?2, ?3, ?4, ?4, 'FULL', 0, ?5, ?6)",
+				rusqlite::params![id, dest_id, name, amount, order as i64, icon],
+			)
+			.map_err(|e| e.to_string())?;
+		}
+		Ok(())
+	})
 }
 
 #[cfg(test)]

@@ -68,12 +68,29 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 			.0,
 		StatusCode::UNAUTHORIZED
 	);
-	let (_, login) = call(
+	let (_, admin_login) = call(
 		&app,
 		"POST",
 		"/api/v1/auth/login",
 		None,
 		Some(json!({"passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let admin = admin_login["token"].as_str().unwrap();
+	call(
+		&app,
+		"POST",
+		"/api/v1/users",
+		Some(admin),
+		Some(json!({"username":"tester","password":"tester-very-long-passphrase","role":"user"})),
+	)
+	.await;
+	let (_, login) = call(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"tester","passphrase":"tester-very-long-passphrase"})),
 	)
 	.await;
 	let owner = login["token"].as_str().unwrap();
@@ -173,7 +190,7 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 			&app,
 			"POST",
 			"/api/v1/users",
-			Some(owner),
+			Some(admin),
 			Some(json!({"username":"other","password":"a securely long password","role":"user"}))
 		)
 		.await
@@ -208,7 +225,7 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 			&app,
 			"POST",
 			"/api/v1/users",
-			Some(owner),
+			Some(admin),
 			Some(json!({"username":"demo","password":"a securely long password","role":"demo"}))
 		)
 		.await
@@ -268,12 +285,29 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 #[tokio::test]
 async fn a_payday_seeds_one_independent_budget_without_booking_a_payment() {
 	let (_dir, app) = setup();
-	let (_, login) = call(
+	let (_, admin_login) = call(
 		&app,
 		"POST",
 		"/api/v1/auth/login",
 		None,
 		Some(json!({"passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let admin = admin_login["token"].as_str().unwrap();
+	call(
+		&app,
+		"POST",
+		"/api/v1/users",
+		Some(admin),
+		Some(json!({"username":"tester","password":"tester-very-long-passphrase","role":"user"})),
+	)
+	.await;
+	let (_, login) = call(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"tester","passphrase":"tester-very-long-passphrase"})),
 	)
 	.await;
 	let auth = login["token"].as_str();
@@ -375,12 +409,29 @@ async fn a_payday_seeds_one_independent_budget_without_booking_a_payment() {
 #[tokio::test]
 async fn recap_computes_categories_planned_vs_actual_and_carryover() {
 	let (_dir, app) = setup();
-	let (_, login) = call(
+	let (_, admin_login) = call(
 		&app,
 		"POST",
 		"/api/v1/auth/login",
 		None,
 		Some(json!({"passphrase":"correct-horse-battery-staple"})),
+	)
+	.await;
+	let admin = admin_login["token"].as_str().unwrap();
+	call(
+		&app,
+		"POST",
+		"/api/v1/users",
+		Some(admin),
+		Some(json!({"username":"tester","password":"tester-very-long-passphrase","role":"user"})),
+	)
+	.await;
+	let (_, login) = call(
+		&app,
+		"POST",
+		"/api/v1/auth/login",
+		None,
+		Some(json!({"username":"tester","passphrase":"tester-very-long-passphrase"})),
 	)
 	.await;
 	let owner = login["token"].as_str().unwrap();
