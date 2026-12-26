@@ -50,6 +50,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tobyOn = useTobyEnabled();
   const [moreOpen, setMoreOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [maintenance, setMaintenance] = useState(false);
+
+  useEffect(() => {
+    if (onAdmin) return;
+    let alive = true;
+    const check = () => {
+      api
+        .get<{ maintenanceMode?: boolean }>("/api/v1/health")
+        .then((h) => {
+          if (alive) setMaintenance(Boolean(h.maintenanceMode));
+        })
+        .catch(() => {});
+    };
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", check);
+    };
+  }, [onAdmin]);
   const destinations = enabled
     ? [activePage, spending, "add", history] as const
     : [activePage, history, "add", defaults, settings] as const;
@@ -87,6 +107,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
       {/* iOS 26+ installed apps blur the top edge unless a fixed box with a background sits there (see globals.css) */}
       <div className="ios-edge-strip" aria-hidden="true" />
+      {maintenance && (
+        <div
+          role="status"
+          className="fixed inset-x-0 top-0 z-40 border-b border-[var(--line)] bg-[var(--warn-soft)] px-4 py-2 text-center text-[12.5px] font-medium text-[var(--ink)] md:pl-[74px] lg:pl-[238px]"
+        >
+          Maintenance mode is active. Your data is read-only until the admin turns it off.
+        </div>
+      )}
       {/* Tablet icon rail (768px to 1023px) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[74px] flex-col items-center border-r border-[var(--line)] bg-[var(--bg-surface)] py-5 md:flex lg:hidden">
         <Link

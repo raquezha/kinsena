@@ -24,7 +24,7 @@ Rune uses an immediate mode Elm / MVU architecture in Rust:
 
 - **Color palettes**: `scripts/gen-rune-palettes.mjs` generates all 42 light and dark palettes from `web/src/lib/palettes.ts` into `src/palettes.rs`.
 - **Fonts**: `assets/fonts/GoogleSansFlex.ttf` (single-family variable font for headings, display numbers, the `15 / 30` logo badge, UI copy, and labels), loaded via `AppSpec::fonts` and explicit `Family::Named("Google Sans Flex")` styles with tabular numerals (`'tnum' 1`).
-- **Brand & category icons**: `src/icons.rs` embeds `backend/assets/brands.json` directly so SVG marks (such as Steam), monograms (`BDO`, `MRLC`, `DCTV`), and category icons stay aligned with the server.
+- **Brand & UI icons**: `src/icons.rs` embeds `backend/assets/brands.json` for brand SVGs and monograms, and syncs all 38 UI icons from `backend/assets/lucide-icons.json` (generated from `web/node_modules/lucide-react` via `scripts/sync-lucide-icons.mjs`). `icons::tests::all_icons_match_bundled_lucide_source` checks parity on every test run.
 - **Toby companion**: `assets/toby-rest.rgba` (`96x104`, `39K` raw RGBA) extracted from `web/public/toby-sheet.webp` and uploaded once via `rune::Pixels::from_rgba`.
 
 ## Prerequisites
@@ -47,6 +47,8 @@ cargo build --features tooling --locked
 ./target/debug/kinsena-rune --scene history-insights --snap /tmp/insights.png
 ./target/debug/kinsena-rune --scene calendar --snap /tmp/calendar.png
 ./target/debug/kinsena-rune --scene settings-account --snap /tmp/settings-account.png
+./target/debug/kinsena-rune --scene admin --snap /tmp/admin.png
+./target/debug/kinsena-rune --scene admin-settings --snap /tmp/admin-settings.png
 ./target/debug/kinsena-rune --scene login --snap /tmp/login.png
 
 # Build the lean release binary (omits headless tooling)

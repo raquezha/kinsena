@@ -83,8 +83,10 @@ async fn sync_notifier(State(state): State<AppState>, req: Request<Body>, next: 
 	let is_admin_allowed_path = path == "/api/v1/health"
 		|| path.starts_with("/api/v1/auth/")
 		|| path.starts_with("/api/v1/admin/")
-		|| path.starts_with("/api/v1/users")
-		|| path.starts_with("/api/v1/profile");
+		|| path == "/api/v1/users"
+		|| path.starts_with("/api/v1/users/")
+		|| path == "/api/v1/profile"
+		|| path.starts_with("/api/v1/profile/");
 	if path.starts_with("/api/v1/")
 		&& !is_admin_allowed_path
 		&& session_info.as_ref().is_some_and(|(_, role)| role == "admin")

@@ -3,7 +3,7 @@
 import { ArrowRight, Lock } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { ApiError, api } from "@/lib/api";
 
@@ -13,6 +13,23 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverName, setServerName] = useState("Kinsena");
+  const [maintenance, setMaintenance] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get<{ serverName?: string; maintenanceMode?: boolean }>("/api/v1/health")
+      .then((h) => {
+        if (!alive) return;
+        if (h.serverName) setServerName(h.serverName);
+        setMaintenance(Boolean(h.maintenanceMode));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -45,13 +62,22 @@ export default function LoginPage() {
           <BrandLogo size={40} />
           <div>
             <h1 className="text-[20px] font-semibold text-[var(--ink)]">
-              Kinsena
+              {serverName}
             </h1>
             <p className="text-[13px] text-[var(--ink-muted)]">
               Payday routing checklist
             </p>
           </div>
         </div>
+
+        {maintenance && (
+          <p
+            role="status"
+            className="mb-4 rounded-[10px] bg-[var(--warn-soft)] px-3 py-2 text-[13px] text-[var(--ink)]"
+          >
+            Maintenance mode is active. Regular accounts are read-only right now.
+          </p>
+        )}
 
         <form onSubmit={onSubmit} className="space-y-4">
           <label className="block">

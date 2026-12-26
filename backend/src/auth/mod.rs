@@ -235,6 +235,40 @@ impl AuthService {
 			.unwrap_or(true)
 	}
 
+	pub fn server_name(&self) -> String {
+		use rusqlite::OptionalExtension;
+		self.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT COALESCE(NULLIF(TRIM(server_name), ''), 'Kinsena') FROM server_settings WHERE id = 1",
+					[],
+					|r| r.get::<_, String>(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.ok()
+			.flatten()
+			.unwrap_or_else(|| "Kinsena".to_string())
+	}
+
+	pub fn default_currency(&self) -> String {
+		use rusqlite::OptionalExtension;
+		self.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT COALESCE(NULLIF(TRIM(default_currency), ''), 'PHP') FROM server_settings WHERE id = 1",
+					[],
+					|r| r.get::<_, String>(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.ok()
+			.flatten()
+			.unwrap_or_else(|| "PHP".to_string())
+	}
+
 	pub fn server_limits(&self) -> (i64, usize, usize, bool) {
 		use rusqlite::OptionalExtension;
 		self.db
@@ -429,6 +463,13 @@ impl AuthService {
 			));
 		}
 		let db = Db::open(&path).map_err(AppError::internal)?;
+		if !initialized {
+			let cur = self.default_currency();
+			let _ = db.with_conn(|conn| {
+				conn.execute("UPDATE settings SET currency = ?1 WHERE id = 1", [cur])
+					.map_err(|e| e.to_string())
+			});
+		}
 		self.db
 			.with_conn(|conn| {
 				conn.execute(

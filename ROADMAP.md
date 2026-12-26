@@ -20,6 +20,6 @@ Keep the payday checklist useful on its own. Recording an expense should never m
 
 ## Later
 
-Prepare the populated public demo and finish the Kinsena and Blood articles. Keep Blood in the experiment until a small pilot demonstrates a benefit. Evaluate opt-in AI separately, with fictional records first.
+Prepare the populated public demo and finish the Kinsena and Blood articles. Keep Blood in the experiment until a small pilot demonstrates a benefit. Evaluate opt-in AI separately, with fictional records first. Experiment with encryption at rest (for example Turso's pure Rust engine or per-user SQLCipher workspace keys) on a separate branch before touching `main`.
 
 The Electron prototype is superseded by Rune. Public registration remains closed.

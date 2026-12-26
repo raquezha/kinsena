@@ -944,7 +944,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 .gap(6.0)
                                 .child(text("Database backups").font(theme::ADMIN_HEADING).color(t.ink))
                                 .child(
-                                    text("Pre-migration snapshots are created automatically. Restore with the server CLI flag.")
+                                    text("Snapshots cover the main database (kinsena.db). Private user workspaces live in kinsena.workspaces/.")
                                         .font(theme::FORM_LABEL)
                                         .color(t.ink_muted),
                                 ),

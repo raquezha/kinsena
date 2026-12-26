@@ -24,15 +24,17 @@ The static frontend in `web/` consumes `/api/v1/*` directly with no extra chart 
   - `Insights`: Client-computed charts (`PaydayTrendChart`, `FreeRateChart`, `AllocationChart`, `DestinationRankingChart`, and `InstallmentProgressCard`) hydrated from `/api/v1/paydays?closed=true`, `/api/v1/paydays/{id}`, `/api/v1/destinations`, and `/api/v1/defaults`.
 - **Defaults (`/defaults`)**: Recurring templates, installment rules, destination create/edit, and diff preview sync into open paydays.
 - **Calendar (`/calendar`)**: Year schedule with clickable 24-payday timeline strip, weekend/holiday shifts, and one-line summaries.
-- **Settings (`/settings`)**: Four tabs (`Appearance`, `Pay rule`, `Destinations`, `Account`) covering theme, 42 light/dark palettes, Spending/Toby toggles, pay rule, holidays, destinations, updates, user management, and logout.
-- **Desktop (`desktop-rune/`)**: Native Rust client sharing the same `/api/v1/*` endpoints, `backend/assets/brands.json`, and generated palettes. See [Desktop (Rune)](desktop.md).
+- **Settings (`/settings`)**: Four tabs (`Appearance`, `Pay rule`, `Destinations`, `Account`) covering theme, 42 light/dark palettes, Spending/Toby toggles, pay rule, holidays, destinations, updates, profile, and logout.
+- **Admin (`/admin`)**: Five tabs (`Users`, `Security`, `Server`, `Backups`, `Settings`) with a left sidebar on desktop and tablet and an icons-only floating dock on mobile. Supports user creation, ban/unban (`banned`, `banReason` on `PATCH /api/v1/users/{id}`), password rotation, server limits, snapshots, theme/palette, and update checks. Admin sessions receive `403 Forbidden` on all financial routes.
+- **Desktop (`desktop-rune/`)**: Native Rust client sharing the same `/api/v1/*` endpoints, `backend/assets/brands.json`, `backend/assets/lucide-icons.json`, and generated palettes. See [Desktop (Rune)](desktop.md).
 
 ## Codebase Map
 
 ```text
 backend/
   src/api/            Axum v1 handlers, utoipa schemas, Scalar /docs
-  src/auth/           passphrase file, constant-time check, sessions, rate limit
+  src/auth/           default admin/admin bootstrap (deprecated KINSENA_PASSWORD_FILE), Argon2 hashes, sessions, rate limit, 3-year demo seed
+  assets/             brands.json and lucide-icons.json (single source of truth for web and Rune)
   src/db/             SQLite pool, idempotent migrations, self-healing column repair
   src/domain/         money, split math, pay-date shifting, expression parser
   src/icons/          server-side brand & category icon lookup

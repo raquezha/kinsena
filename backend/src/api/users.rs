@@ -713,7 +713,7 @@ pub async fn set_status(
 						return Ok(0);
 					};
 					tx.execute(
-						"UPDATE users SET enabled = ?1 WHERE id = ?2 AND role IN ('user','demo')",
+						"UPDATE users SET enabled = ?1 WHERE id = ?2 AND role IN ('user','demo') AND COALESCE(banned, 0) = 0",
 						rusqlite::params![en, id],
 					)
 					.map_err(|e| e.to_string())?

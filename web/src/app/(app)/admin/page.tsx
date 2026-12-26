@@ -612,7 +612,7 @@ export default function AdminPage() {
                 <div>
                   <h1 className="page-title">Backups</h1>
                   <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                    Pre-migration snapshots run automatically before schema upgrades.
+                    Snapshots cover the main database (kinsena.db). Private user workspaces live in kinsena.workspaces/.
                   </p>
                 </div>
                 <button
