@@ -57,6 +57,9 @@ jobs:
           ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/payday.png" --scene payday
           ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/spending.png" --scene spending
           ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/login.png" --scene login
+          for scene in admin admin-user admin-create admin-security admin-server admin-backups; do
+            ./target/debug/kinsena-rune --snap "$RUNNER_TEMP/snaps/$scene.png" --scene "$scene"
+          done
           test -s "$RUNNER_TEMP/snaps/payday.png"
           test -s "$RUNNER_TEMP/snaps/spending.png"
           test -s "$RUNNER_TEMP/snaps/login.png"

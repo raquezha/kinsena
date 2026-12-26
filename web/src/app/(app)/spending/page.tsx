@@ -9,10 +9,10 @@ import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft,
 import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
-import { cents, previewExpenses } from "@/lib/spending";
+import { cents, previewExpenses, isDailySpending } from "@/lib/spending";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
-type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
+type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
 
@@ -36,12 +36,12 @@ function daysRemaining(end: string): number {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) + 1;
 }
 
-type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
+type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
 function fromTx(t: TxWire): Entry {
-  return { id: t.id, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
+  return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
 }
 function toTx(e: EntryForm, amount: number) {
-  return { type: e.kind, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
+  return { type: e.kind, destinationId: e.destinationId, toDestinationId: e.toDestinationId, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
 }
 
 export default function SpendingPage() {
@@ -129,7 +129,7 @@ export default function SpendingPage() {
       api.get<Budget[]>("/api/v1/spending/budgets"), api.get<TxWire[]>("/api/v1/transactions"),
     ]);
     setBudgets(nextBudgets);
-    setEntries(nextEntries.map(fromTx));
+    setEntries(nextEntries.filter(isDailySpending).map(fromTx));
     setSelected(current => {
       if (current === "all" || (current !== null && nextBudgets.some(b => b.id === current))) return current;
       return nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all";
@@ -146,7 +146,7 @@ export default function SpendingPage() {
       api.get<{ currency: string }>("/api/v1/settings"),
     ]).then(([nextBudgets, nextEntries, settings]) => {
       if (!active) return;
-      setBudgets(nextBudgets); setEntries(nextEntries.map(fromTx)); setCurrency(settings.currency);
+      setBudgets(nextBudgets); setEntries(nextEntries.filter(isDailySpending).map(fromTx)); setCurrency(settings.currency);
       const requested = Number(new URLSearchParams(window.location.search).get("budget"));
       const linked = nextBudgets.find(b => b.id === requested);
       setSelected(linked?.id ?? nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
@@ -201,8 +201,8 @@ export default function SpendingPage() {
   function editEntry(e: Entry) {
     setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
-    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId } = e;
-    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId });
+    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId, destinationId, toDestinationId } = e;
+    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId, destinationId, toDestinationId });
     setEntryOpen(true); setBudgetOpen(false); setError("");
   }
   function editBudget(b?: Budget) {

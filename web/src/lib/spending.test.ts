@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetEnd, cents } from "./spending.ts";
+import { budgetEnd, cents, isDailySpending } from "./spending.ts";
 
 test("end the budget before the nearest later pay date", () => {
   assert.equal(budgetEnd("2028-02-15", ["2028-03-15", "2028-02-15", "2028-03-01"]), "2028-02-29");
@@ -33,5 +33,12 @@ test("reject ambiguous or partially invalid batches", () => {
   for (const text of ["", "-1 lunch", "0 taxi", "1.111 lunch", "1,500 kape", "30 taxi, wrong",
     "20 kape cash lahat Maya", "1 a,2 b,3 c,4 d,5 e,6 f", "20 refund"]) {
     assert.equal(previewExpenses(text), null);
+  }
+});
+
+test("daily entries exclude income, transfers and linked bills even without a budget", () => {
+  for (const type of ["EXPENSE", "REFUND", "INCOME", "TRANSFER"]) {
+    assert.equal(isDailySpending({ type, routeItemId: null }), type === "EXPENSE" || type === "REFUND");
+    assert.equal(isDailySpending({ type, routeItemId: 7 }), false);
   }
 });

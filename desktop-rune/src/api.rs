@@ -176,6 +176,8 @@ pub struct Budget {
 #[allow(dead_code)]
 #[serde(rename_all = "camelCase")]
 pub struct SpendingEntry {
+    pub route_item_id: Option<i64>,
+    pub budget_id: Option<i64>,
     pub id: i64,
     #[serde(rename = "type", alias = "kind")]
     pub kind: String,
@@ -687,7 +689,7 @@ struct UpdateProfileBody<'a> {
 struct UpdateServerSettingsBody<'a> {
     server_name: &'a str,
     demo_enabled: bool,
-    registration_open: bool,
+    maintenance_mode: bool,
 }
 
 pub fn update_profile(
@@ -712,7 +714,7 @@ pub fn update_server_settings(
     token: &str,
     server_name: &str,
     demo_enabled: bool,
-    registration_open: bool,
+    maintenance_mode: bool,
 ) -> Result<(), String> {
     agent()
         .patch(&format!("{origin}/api/v1/admin/settings"))
@@ -720,7 +722,7 @@ pub fn update_server_settings(
         .send_json(&UpdateServerSettingsBody {
             server_name,
             demo_enabled,
-            registration_open,
+            maintenance_mode,
         })
         .map_err(|e| format!("Could not update server settings: {e}"))?;
     Ok(())
@@ -1243,4 +1245,58 @@ mod tests {
         assert!(is_newer_version((0, 10, 0), (0, 2, 9)));
         assert!(!is_newer_version((0, 1, 0), (0, 1, 0)));
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminSettings {
+    pub server_name: String,
+    pub demo_enabled: bool,
+    pub maintenance_mode: bool,
+}
+
+pub fn fetch_admin_settings(origin: &str, token: &str) -> Result<AdminSettings, String> {
+    agent().get(&format!("{origin}/api/v1/admin/settings"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call().map_err(|e| format!("Could not load server settings: {e}"))?
+        .body_mut().read_json().map_err(|e| format!("Invalid settings: {e}"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Backup {
+    pub filename: String,
+    pub size_bytes: u64,
+}
+
+pub fn fetch_backups(origin: &str, token: &str) -> Result<Vec<Backup>, String> {
+    agent().get(&format!("{origin}/api/v1/admin/backups"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call().map_err(|e| format!("Could not load backups: {e}"))?
+        .body_mut().read_json().map_err(|e| format!("Invalid backups: {e}"))
+}
+
+impl SpendingEntry {
+    pub fn belongs_to_spending(&self, budget: Option<i64>) -> bool {
+        self.route_item_id.is_none()
+            && matches!(self.kind.as_str(), "EXPENSE" | "REFUND")
+            && (budget.is_none() || budget == self.budget_id)
+    }
+}
+
+#[test]
+fn daily_entries_exclude_transfers_income_bills_and_other_budgets() {
+    let mut entry: SpendingEntry = serde_json::from_str(
+        r#"{"id":1,"type":"EXPENSE","category":"Food","merchant":"","amount":123,"occurredOn":"2026-04-01","budgetId":1}"#,
+    ).unwrap();
+    assert!(entry.belongs_to_spending(Some(1)));
+    assert!(!entry.belongs_to_spending(Some(2)));
+    for kind in ["TRANSFER", "INCOME"] {
+        entry.kind = kind.into();
+        assert!(!entry.belongs_to_spending(None));
+    }
+    entry.kind = "REFUND".into();
+    assert!(entry.belongs_to_spending(None));
+    entry.route_item_id = Some(4);
+    assert!(!entry.belongs_to_spending(None));
 }

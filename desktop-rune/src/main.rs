@@ -138,6 +138,22 @@ struct DefaultTemplateRow {
     icon: Option<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum UserPanel {
+    #[default]
+    List,
+    Create,
+    Details(i64),
+    Password(i64),
+    Confirm(i64, &'static str),
+}
+
+struct AdminResult {
+    users: Option<Result<Vec<api::AdminUser>, String>>,
+    generated: Option<(String, String)>,
+    message: &'static str,
+}
+
 enum WorkerEvent {
     SignedIn {
         origin: String,
@@ -147,7 +163,9 @@ enum WorkerEvent {
     },
     Refreshed(WorkspaceSnapshot),
     RecapLoaded(api::BudgetRecap),
-    AdminUsersLoaded(Vec<api::AdminUser>),
+    AdminResult(String, Result<AdminResult, String>),
+    Backups(String, Result<Vec<api::Backup>, String>),
+    ServerSettings(String, Result<api::AdminSettings, String>),
     UpdateChecked(String),
     Error(String),
 }
@@ -247,12 +265,17 @@ struct State {
     transfer_amount_input: TextEdit,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
+    user_panel: UserPanel,
+    new_demo: bool,
+    confirm_revoke: bool,
+    admin_pending: bool,
+    settings_loaded: bool,
     admin_tab: AdminTab,
     admin_users: Vec<api::AdminUser>,
     admin_rotated_pw: Option<(String, String)>,
     admin_server_name: TextEdit,
     admin_demo_enabled: bool,
-    admin_registration_open: bool,
+    admin_backups: Vec<api::Backup>,
     admin_maintenance_mode: bool,
     admin_status: String,
     admin_backup_status: String,
@@ -289,7 +312,7 @@ impl Default for State {
 
             server_input: TextEdit::new("https://kinsena.example.com"),
             user_input: TextEdit::new("admin"),
-            pass_input: TextEdit::new(""),
+            pass_input: TextEdit::new("").secure(),
             session_origin: None,
             session_token: None,
 
@@ -397,6 +420,11 @@ impl Default for State {
             transfer_amount_input: TextEdit::new(""),
             profile_username: TextEdit::new("admin"),
             profile_display_name: TextEdit::new(""),
+            user_panel: UserPanel::List,
+            new_demo: false,
+            confirm_revoke: false,
+            admin_pending: false,
+            settings_loaded: false,
             admin_tab: AdminTab::Users,
             admin_users: vec![
                 api::AdminUser {
@@ -415,15 +443,15 @@ impl Default for State {
             admin_rotated_pw: None,
             admin_server_name: TextEdit::new("Kinsena"),
             admin_demo_enabled: true,
-            admin_registration_open: false,
+            admin_backups: vec![],
             admin_maintenance_mode: false,
             admin_status: String::new(),
             admin_backup_status: String::new(),
-            admin_current_pw: TextEdit::new(""),
-            admin_new_pw: TextEdit::new(""),
+            admin_current_pw: TextEdit::new("").secure(),
+            admin_new_pw: TextEdit::new("").secure(),
             admin_pw_status: String::new(),
             admin_new_user: TextEdit::new(""),
-            admin_new_user_pw: TextEdit::new(""),
+            admin_new_user_pw: TextEdit::new("").secure(),
             admin_user_status: String::new(),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
             last_sync_at: 0.0,
@@ -627,6 +655,7 @@ impl State {
         self.expenses = snap
             .entries
             .into_iter()
+            .filter(|e| e.belongs_to_spending(self.budget_id))
             .rev()
             .map(|e| {
                 let title = if e.merchant.trim().is_empty() {
@@ -1129,6 +1158,49 @@ impl State {
         });
     }
 
+    fn close_admin_panel(&mut self) {
+        self.user_panel = UserPanel::List;
+        self.new_demo = false;
+        self.admin_new_user = TextEdit::new("");
+        self.admin_new_user_pw = TextEdit::new("").secure();
+        self.admin_rotated_pw = None;
+        self.confirm_revoke = false;
+        self.admin_user_status.clear();
+        self.error = None;
+    }
+
+    fn run_admin(&mut self, message: &'static str, reload: bool, generated: Option<(String, String)>,
+        op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
+        if self.admin_pending { return; }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
+        self.admin_pending = true;
+        self.error = None;
+        self.admin_status.clear();
+        self.admin_backup_status.clear();
+        self.admin_pw_status.clear();
+        self.admin_user_status.clear();
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = op(&origin, &token).map(|_| AdminResult {
+                users: reload.then(|| api::fetch_users(&origin, &token)), generated, message,
+            });
+            let _ = tx.send(WorkerEvent::AdminResult(token, result));
+            if let Some(w) = waker { w(); }
+        });
+    }
+
+    fn set_user_password(&mut self, id: i64) {
+        let password = self.admin_new_user_pw.text.clone();
+        if password.trim().chars().count() < 16 {
+            self.error = Some("Use at least 16 characters.".into());
+            return;
+        }
+        if self.mode == Mode::Demo { self.close_admin_panel(); return; }
+        self.run_admin("Password updated.", true, None, move |origin, token|
+            api::reset_user_password(origin, token, id, &password));
+    }
+
     fn change_admin_password(&mut self) {
         let cur = self.admin_current_pw.text.clone();
         let next = self.admin_new_pw.text.clone();
@@ -1139,19 +1211,17 @@ impl State {
         self.error = None;
         if self.mode == Mode::Demo {
             self.admin_pw_status = "Password updated (demo).".into();
-            self.admin_current_pw = TextEdit::new("");
-            self.admin_new_pw = TextEdit::new("");
+            self.admin_current_pw = TextEdit::new("").secure();
+            self.admin_new_pw = TextEdit::new("").secure();
             return;
         }
-        self.admin_pw_status = "Password updated.".into();
-        self.admin_current_pw = TextEdit::new("");
-        self.admin_new_pw = TextEdit::new("");
-        self.spawn_live(move |origin, token| {
+        self.run_admin("Password updated.", false, None, move |origin, token| {
             api::change_own_password(origin, token, &cur, &next)
         });
     }
 
     fn create_admin_user(&mut self) {
+        let role = if self.new_demo { "demo" } else { "user" };
         let username = self.admin_new_user.text.trim().to_string();
         let password = self.admin_new_user_pw.text.clone();
         if username.is_empty() {
@@ -1168,29 +1238,27 @@ impl State {
             self.admin_users.push(api::AdminUser {
                 id: next_id,
                 username: username.clone(),
-                role: "user".into(),
+                role: role.into(),
                 enabled: true,
             });
+            self.close_admin_panel();
             self.admin_user_status = format!("Created {username} (demo).");
             self.admin_new_user = TextEdit::new("");
-            self.admin_new_user_pw = TextEdit::new("");
+            self.admin_new_user_pw = TextEdit::new("").secure();
             return;
         }
-        self.admin_user_status = format!("Created {username}.");
-        self.admin_new_user = TextEdit::new("");
-        self.admin_new_user_pw = TextEdit::new("");
-        self.spawn_live(move |origin, token| {
-            api::create_user(origin, token, &username, &password, "user")
-        });
+        self.run_admin("User created.", true, None, move |origin, token|
+            api::create_user(origin, token, &username, &password, role));
     }
 
     fn toggle_admin_user_enabled(&mut self, id: i64) {
         let Some(u) = self.admin_users.iter_mut().find(|u| u.id == id) else {
             return;
         };
-        u.enabled = !u.enabled;
-        let new_enabled = u.enabled;
+        let new_enabled = !u.enabled;
         if self.mode == Mode::Demo {
+            u.enabled = new_enabled;
+            self.close_admin_panel();
             self.admin_user_status = if new_enabled {
                 "Account enabled (demo).".into()
             } else {
@@ -1198,7 +1266,7 @@ impl State {
             };
             return;
         }
-        self.spawn_live(move |origin, token| {
+        self.run_admin("Account updated.", true, None, move |origin, token| {
             api::set_user_enabled(origin, token, id, new_enabled)
         });
     }
@@ -1212,35 +1280,42 @@ impl State {
         else {
             return;
         };
-        let mut seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9e37_79b9_7f4a_7c15)
-            ^ (id as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
-        const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-        let mut generated = String::with_capacity(20);
-        for _ in 0..20 {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            let idx = ((seed >> 33) as usize) % ALPHABET.len();
-            generated.push(ALPHABET[idx] as char);
-        }
-        self.admin_rotated_pw = Some((username.clone(), generated.clone()));
-        if self.mode == Mode::Demo {
-            self.admin_user_status = format!("Rotated password for {username} (demo).");
+        let mut bytes = [0u8; 20];
+        if getrandom::fill(&mut bytes).is_err() {
+            self.error = Some("Could not generate a password.".into());
             return;
         }
-        self.spawn_live(move |origin, token| {
-            api::reset_user_password(origin, token, id, &generated)
-        });
+        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let generated: String = bytes.iter().map(|b| ALPHABET[(b & 63) as usize] as char).collect();
+        let result = Some((username, generated.clone()));
+        if self.mode == Mode::Demo {
+            self.close_admin_panel();
+            self.admin_rotated_pw = result;
+            return;
+        }
+        self.run_admin("Password updated.", true, result, move |origin, token|
+            api::reset_user_password(origin, token, id, &generated));
     }
 
     fn delete_admin_user(&mut self, id: i64) {
-        self.admin_users.retain(|u| u.id != id);
         if self.mode == Mode::Demo {
+            self.admin_users.retain(|u| u.id != id);
+            self.close_admin_panel();
             self.admin_user_status = "Deleted user (demo).".into();
             return;
         }
-        self.spawn_live(move |origin, token| api::delete_user(origin, token, id));
+        self.run_admin("User deleted.", true, None, move |origin, token| api::delete_user(origin, token, id));
+    }
+
+    fn reload_backups(&self) {
+        let (Some(o), Some(t)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::fetch_backups(&o, &t);
+            let _ = tx.send(WorkerEvent::Backups(t, result));
+            if let Some(w) = waker { w(); }
+        });
     }
 
     fn create_admin_backup(&mut self) {
@@ -1249,8 +1324,7 @@ impl State {
             self.admin_backup_status = "Backup created (demo).".into();
             return;
         }
-        self.admin_backup_status = "Backup created.".into();
-        self.spawn_live(|origin, token| api::create_backup(origin, token));
+        self.run_admin("Backup created.", false, None, |origin, token| api::create_backup(origin, token));
     }
 
     fn revoke_all_user_sessions(&mut self) {
@@ -1259,8 +1333,7 @@ impl State {
             self.admin_status = "Signed out all users (demo).".into();
             return;
         }
-        self.admin_status = "Signed out all users.".into();
-        self.spawn_live(|origin, token| api::revoke_all_sessions(origin, token));
+        self.run_admin("Signed out all users.", false, None, |origin, token| api::revoke_all_sessions(origin, token));
     }
 
     fn save_server_settings(&mut self) {
@@ -1270,15 +1343,15 @@ impl State {
             return;
         }
         let demo_enabled = self.admin_demo_enabled;
-        let registration_open = self.admin_registration_open;
+        if self.mode == Mode::Live && !self.settings_loaded { return; }
+        let maintenance = self.admin_maintenance_mode;
         self.error = None;
         if self.mode == Mode::Demo {
             self.admin_status = "Saved locally (demo).".into();
             return;
         }
-        self.admin_status = "Saved.".into();
-        self.spawn_live(move |origin, token| {
-            api::update_server_settings(origin, token, &name, demo_enabled, registration_open)
+        self.run_admin("Saved.", false, None, move |origin, token| {
+            api::update_server_settings(origin, token, &name, demo_enabled, maintenance)
         });
     }
 
@@ -1389,12 +1462,20 @@ impl State {
     }
 
     fn logout(&mut self) {
+        self.close_admin_panel();
+        self.admin_current_pw = TextEdit::new("").secure();
+        self.admin_new_pw = TextEdit::new("").secure();
+        self.admin_users.clear();
+        self.admin_pending = false;
+        self.admin_backups.clear();
+        self.settings_loaded = false;
+        self.admin_tab = AdminTab::Users;
         if let (Some(origin), Some(token)) = (self.session_origin.take(), self.session_token.take()) {
             thread::spawn(move || api::logout(&origin, &token));
         }
         self.mode = Mode::Demo;
         self.tab = Tab::Login;
-        self.pass_input = TextEdit::new("");
+        self.pass_input = TextEdit::new("").secure();
         self.status.clear();
         self.error = None;
     }
@@ -1504,7 +1585,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
             } => {
                 s.session_origin = Some(origin);
                 s.session_token = Some(token);
-                s.pass_input = TextEdit::new("");
+                s.pass_input = TextEdit::new("").secure();
                 s.mode = Mode::Live;
                 s.last_sync_at = now;
                 s.error = None;
@@ -1513,18 +1594,16 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
                 if role == "admin" {
                     s.tab = Tab::Admin;
-                    let origin = s.session_origin.clone();
-                    let token = s.session_token.clone();
-                    if let (Some(o), Some(t)) = (origin, token) {
+                    s.admin_users.clear();
+                    s.reload_backups();
+                    s.run_admin("", true, None, |_, _| Ok(()));
+                    if let (Some(o), Some(t)) = (s.session_origin.clone(), s.session_token.clone()) {
                         let tx = s.tx.clone();
                         let waker = s.waker.clone();
                         thread::spawn(move || {
-                            if let Ok(users) = api::fetch_users(&o, &t) {
-                                let _ = tx.send(WorkerEvent::AdminUsersLoaded(users));
-                                if let Some(w) = waker {
-                                    w();
-                                }
-                            }
+                            let result = api::fetch_admin_settings(&o, &t);
+                            let _ = tx.send(WorkerEvent::ServerSettings(t, result));
+                            if let Some(w) = waker { w(); }
                         });
                     }
                 } else {
@@ -1536,8 +1615,52 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.error = None;
                 s.apply_snapshot(snapshot);
             }
-            WorkerEvent::AdminUsersLoaded(users) => {
-                s.admin_users = users;
+            WorkerEvent::Backups(token, result) => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                match result {
+                    Ok(backups) => s.admin_backups = backups,
+                    Err(e) => s.admin_backup_status = e,
+                }
+            }
+            WorkerEvent::ServerSettings(token, result) => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                match result {
+                    Ok(settings) => {
+                        s.admin_server_name = TextEdit::new(&settings.server_name);
+                        s.admin_demo_enabled = settings.demo_enabled;
+                        s.admin_maintenance_mode = settings.maintenance_mode;
+                        s.settings_loaded = true;
+                    }
+                    Err(e) => s.error = Some(e),
+                }
+            }
+            WorkerEvent::AdminResult(token, result) => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                s.admin_pending = false;
+                match result {
+                    Ok(done) => {
+                        if let Some(users) = done.users {
+                            s.close_admin_panel();
+                            s.admin_rotated_pw = done.generated;
+                            s.admin_user_status = done.message.into();
+                            match users {
+                                Ok(list) => s.admin_users = list,
+                                Err(e) => { s.admin_users.clear(); s.error = Some(e); }
+                            }
+                        } else {
+                            match s.admin_tab {
+                                AdminTab::Security => {
+                                    s.admin_pw_status = done.message.into();
+                                    s.admin_current_pw = TextEdit::new("").secure();
+                                    s.admin_new_pw = TextEdit::new("").secure();
+                                }
+                                AdminTab::Backups => { s.admin_backup_status = done.message.into(); s.reload_backups(); }
+                                _ => s.admin_status = done.message.into(),
+                            }
+                        }
+                    }
+                    Err(e) => s.error = Some(e),
+                }
             }
             WorkerEvent::RecapLoaded(recap) => {
                 s.recap = Some(recap);
@@ -1551,7 +1674,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
         }
     }
     // Periodic live sync every 30s when signed in to a real server.
-    if s.mode == Mode::Live && !s.busy && now - s.last_sync_at >= 30.0 {
+    if s.tab != Tab::Admin && s.mode == Mode::Live && !s.busy && now - s.last_sync_at >= 30.0 {
         s.last_sync_at = now;
         s.refresh_workspace();
         changed = true;
@@ -1602,6 +1725,14 @@ fn main() {
                 s.settings_tab = SettingsTab::Account;
             }),
             ("admin", |s| s.tab = Tab::Admin),
+            ("admin-user", |s| {
+                s.tab = Tab::Admin;
+                s.user_panel = UserPanel::Details(s.admin_users[0].id);
+            }),
+            ("admin-create", |s| { s.tab = Tab::Admin; s.user_panel = UserPanel::Create; }),
+            ("admin-security", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Security; }),
+            ("admin-server", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Server; }),
+            ("admin-backups", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Backups; }),
             ("login", |s| s.tab = Tab::Login),
         ],
         setup: Some(setup),
@@ -1743,11 +1874,16 @@ mod tests {
 
         s.session_origin = Some("https://kinsena.example.com".into());
         s.session_token = Some("secret-token".into());
+        s.admin_rotated_pw = Some(("sample".into(), "private".into()));
+        s.admin_new_user_pw = TextEdit::new("unsaved").secure();
         s.pass_input = TextEdit::new("secret-pass");
         s.mode = Mode::Live;
         s.logout();
         assert!(s.session_origin.is_none());
         assert!(s.session_token.is_none());
+        assert!(s.admin_rotated_pw.is_none());
+        assert!(s.admin_new_user_pw.text.is_empty());
+        assert!(s.admin_users.is_empty());
         assert!(s.pass_input.text.is_empty());
         assert!(s.mode == Mode::Demo);
         assert!(s.tab == Tab::Login);

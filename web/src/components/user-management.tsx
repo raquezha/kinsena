@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ChevronRight, Plus, UserRound } from "lucide-react";
+import { ResponsiveSheet } from "./responsive-sheet";
 import { api, ApiError } from "@/lib/api";
 
 type User = { id: number; username: string; role: string; enabled: boolean };
@@ -22,6 +24,18 @@ export function UserManagement() {
   const [rotatedInfo, setRotatedInfo] = useState<{ username: string; password: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const [selected, select] = useState<User | "create" | null>(null);
+  function close() {
+    select(null);
+    setUsername("");
+    setPassword("");
+    setRole("user");
+    setNewPassword("");
+    setResetUser(null);
+    setRotatedInfo(null);
+    setError("");
+  }
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +73,7 @@ export function UserManagement() {
       await api.post("/api/v1/users", { username, password, role });
       setUsername("");
       setPassword("");
+      close();
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create user.");
@@ -70,22 +85,30 @@ export function UserManagement() {
   async function setEnabled(user: User) {
     if (user.enabled && !window.confirm(`Disable ${user.username} and sign out their sessions?`)) return;
     setError("");
+    setBusy(true);
     try {
       await api.patch(`/api/v1/users/${user.id}`, { enabled: !user.enabled });
+      close();
       await load();
     } catch {
       setError("Could not update the account.");
+    } finally {
+      setBusy(false);
     }
   }
 
   async function deleteUser(user: User) {
     if (!window.confirm(`Permanently delete ${user.username}? Their sessions will be removed.`)) return;
     setError("");
+    setBusy(true);
     try {
       await api.del(`/api/v1/users/${user.id}?permanent=true`);
+      close();
       await load();
     } catch {
       setError("Could not delete the account.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -93,8 +116,8 @@ export function UserManagement() {
     if (!window.confirm(`Generate a new password for ${user.username}? Their sessions will be signed out.`)) return;
     setError("");
     setBusy(true);
-    const generated = generatePassphrase(20);
     try {
+      const generated = generatePassphrase(20);
       await api.put(`/api/v1/users/${user.id}/password`, { password: generated });
       setRotatedInfo({ username: user.username, password: generated });
       setResetUser(null);
@@ -113,8 +136,7 @@ export function UserManagement() {
     setRotatedInfo(null);
     try {
       await api.put(`/api/v1/users/${resetUser.id}/password`, { password: newPassword });
-      setNewPassword("");
-      setResetUser(null);
+      close();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not reset password.");
     } finally {
@@ -122,149 +144,45 @@ export function UserManagement() {
     }
   }
 
-  if (!users) return error ? <p role="alert">{error}</p> : null;
-  const field = "h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
+  if (!users) return error ? <p role="alert">{error}</p> : <p role="status">Loading users…</p>;
+  const field = "h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
+
+  const user = selected === "create" ? null : selected;
+  const action = "flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left font-medium hover:bg-[var(--bg-subtle)]";
+  const roleLabel = (u: User) => u.role === "demo" ? "Demo" : "Private user";
 
   return (
-    <div className="space-y-5">
-      <section className="surface-card space-y-4 p-5">
-        <div>
-          <h2 className="text-[15px] font-semibold text-[var(--ink)]">Users</h2>
-          <p className="text-[12px] text-[var(--ink-muted)]">
-            Manage sign-ins, rotate passwords, disable accounts, or remove users.
-          </p>
-        </div>
-
-        {rotatedInfo && (
-          <div className="space-y-1.5 rounded-[12px] bg-[var(--bg-subtle)] p-3.5 text-[13px]">
-            <p className="font-medium text-[var(--ink)]">
-              New password for {rotatedInfo.username} (shown once)
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <code className="rounded bg-[var(--bg-surface)] px-2.5 py-1 text-[13px] text-[var(--ink)]">
-                {rotatedInfo.password}
-              </code>
-              <button
-                type="button"
-                onClick={() => void navigator.clipboard?.writeText(rotatedInfo.password)}
-                className="rounded-full bg-[var(--accent)] px-3 py-1 text-[12px] font-semibold text-[var(--accent-ink)]"
-              >
-                Copy
-              </button>
-              <button
-                type="button"
-                onClick={() => setRotatedInfo(null)}
-                className="rounded-full border border-[var(--line)] px-3 py-1 text-[12px] text-[var(--ink-muted)]"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
-
-        {users.length === 0 ? (
-          <p className="text-[13px] text-[var(--ink-muted)]">No user accounts created yet.</p>
-        ) : (
-          <div className="divide-y divide-[var(--line)]">
-            {users.map((user) => (
-              <div
-                key={user.id}
-                className="flex flex-col gap-3 py-3 text-[13px] sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-[var(--ink)]">{user.username}</p>
-                  <p className="text-[12px] text-[var(--ink-muted)]">
-                    {user.role} · {user.enabled ? "Active" : "Disabled"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void rotatePassword(user)}
-                    className="min-h-9 rounded-full bg-[var(--bg-subtle)] px-3 text-[12px] font-medium text-[var(--ink)] disabled:opacity-50"
-                  >
-                    Rotate password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetUser(user);
-                      setNewPassword("");
-                    }}
-                    className="min-h-9 rounded-full border border-[var(--line)] px-3 text-[12px] font-medium text-[var(--ink-secondary)]"
-                  >
-                    Set password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void setEnabled(user)}
-                    className="min-h-9 rounded-full border border-[var(--line)] px-3 text-[12px] font-medium text-[var(--ink-secondary)]"
-                  >
-                    {user.enabled ? "Disable" : "Enable"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteUser(user)}
-                    className="min-h-9 rounded-full border border-[var(--danger)] px-3 text-[12px] font-medium text-[var(--danger)]"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {resetUser && (
-          <form onSubmit={changePassword} className="space-y-3 rounded-[12px] bg-[var(--bg-subtle)] p-4">
-            <h3 className="text-[13px] font-semibold text-[var(--ink)]">
-              Set password for {resetUser.username}
-            </h3>
-            <label className="block space-y-1 text-[12px] font-medium text-[var(--ink-secondary)]">
-              <span>New password</span>
-              <input
-                className="h-10 w-full rounded-[10px] bg-[var(--bg-surface)] px-3 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                required
-                minLength={16}
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-              />
-            </label>
-            <p className="text-[12px] text-[var(--ink-muted)]">Their active sessions will be signed out.</p>
-            <div className="flex gap-2">
-              <button
-                disabled={busy}
-                className="min-h-9 rounded-full bg-[var(--accent)] px-4 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-              >
-                Save password
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setResetUser(null);
-                  setNewPassword("");
-                }}
-                className="min-h-9 rounded-full border border-[var(--line)] px-4 text-[12px] text-[var(--ink-secondary)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
-
-      <form onSubmit={create} className="surface-card space-y-4 p-5">
-        <div>
-          <h3 className="text-[15px] font-semibold text-[var(--ink)]">Add user</h3>
-          <p className="text-[12px] text-[var(--ink-muted)]">
-            Demo users start with fictional data in a separate session. Changes disappear when they sign out.
-          </p>
-        </div>
+    <section className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="text-lg font-semibold">Users</h2>
+        <button type="button" disabled={busy} onClick={() => select("create")}
+          className="flex min-h-11 items-center gap-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)]">
+          <Plus size={18} aria-hidden /> Add user
+        </button>
+      </div>
+      {!selected && error && <p role="alert">{error}</p>}
+      <div className="surface-card divide-y divide-[var(--line)]">
+        {!users.length && <p className="p-5 text-[var(--ink-secondary)]">No users yet</p>}
+        {users.map(u => (
+          <button type="button" key={u.id} disabled={busy} onClick={() => select(u)}
+            className="flex w-full items-center gap-3 first:rounded-t-2xl last:rounded-b-2xl px-4 py-4 text-left hover:bg-[var(--bg-subtle)] sm:px-5">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
+              <UserRound size={20} strokeWidth={1.8} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{u.username}</span>
+              <span className="block text-sm text-[var(--ink-secondary)]">{roleLabel(u)}{!u.enabled && " · Disabled"}</span>
+            </span>
+            <ChevronRight className="shrink-0 text-[var(--ink-secondary)]" size={18} aria-hidden />
+          </button>
+        ))}
+      </div>
+      <ResponsiveSheet open={!!selected} onOpenChange={open => { if (!open && !busy) close(); }}
+        title={user?.username ?? "Add user"} description={user ? roleLabel(user) : undefined}>
+        {selected === "create" ? (
+      <form onSubmit={create} className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <label className="block space-y-1.5 text-sm font-medium text-[var(--ink-secondary)]">
             <span>Username</span>
             <input
               className={field}
@@ -275,7 +193,7 @@ export function UserManagement() {
               autoComplete="off"
             />
           </label>
-          <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <label className="block space-y-1.5 text-sm font-medium text-[var(--ink-secondary)]">
             <span>Password</span>
             <input
               className={field}
@@ -289,21 +207,77 @@ export function UserManagement() {
             />
           </label>
         </div>
-        <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+        <label className="block space-y-1.5 text-sm font-medium text-[var(--ink-secondary)]">
           <span>Account type</span>
           <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="user">Private user</option>
             <option value="demo">Demo</option>
           </select>
         </label>
-        {error && <p role="alert" className="text-[13px] text-[var(--danger)]">{error}</p>}
+        {role === "demo" && <p>Demo data resets at sign-out.</p>}
         <button
           disabled={busy}
-          className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+          className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-base font-semibold text-[var(--accent-ink)] disabled:opacity-50"
         >
           {busy ? "Creating..." : "Create user"}
         </button>
       </form>
-    </div>
+        ) : rotatedInfo ? (
+          <div className="space-y-3">
+            <p>Save this password before closing.</p>
+            <code className="block select-all break-all">{rotatedInfo.password}</code>
+            <button className={action} onClick={async () => {
+              try { await navigator.clipboard.writeText(rotatedInfo.password); setError(""); }
+              catch { setError("Select the password and copy it manually."); }
+            }}>Copy password</button>
+            <button className={action} onClick={close}>Done</button>
+          </div>
+        ) : resetUser ? (
+          <form onSubmit={changePassword} className="space-y-3 rounded-[12px] bg-[var(--bg-subtle)] p-4">
+            <label className="block space-y-1 text-sm font-medium text-[var(--ink-secondary)]">
+              <span>New password</span>
+              <input
+                className="h-11 w-full rounded-[10px] bg-[var(--bg-surface)] px-3 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                required
+                minLength={16}
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+            </label>
+            <p className="text-sm text-[var(--ink-muted)]">Their active sessions will be signed out.</p>
+            <div className="flex gap-2">
+              <button
+                disabled={busy}
+                className="min-h-11 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              >
+                Save password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetUser(null);
+                  setNewPassword("");
+                }}
+                className="min-h-11 rounded-full border border-[var(--line)] px-4 text-sm text-[var(--ink-secondary)]"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : user && (
+          <fieldset disabled={busy}>
+            <button className={action} onClick={() => {setError(""); setResetUser(user);}}>Set password <ChevronRight size={18} aria-hidden /></button>
+            <button className={action} onClick={() => void rotatePassword(user)}>Generate password</button>
+            <button className={action} onClick={() => void setEnabled(user)}>{user.enabled ? "Disable" : "Enable"} account</button>
+            <div className="mt-3 border-t border-[var(--line)] pt-3 text-[var(--danger)]">
+              <button className={action} onClick={() => void deleteUser(user)}>Delete account</button>
+            </div>
+          </fieldset>
+        )}
+        {error && <p className="mt-3 text-[var(--danger)]" role="alert">{error}</p>}
+      </ResponsiveSheet>
+    </section>
   );
 }

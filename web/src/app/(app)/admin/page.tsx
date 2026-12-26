@@ -121,7 +121,10 @@ export default function AdminPage() {
     setError("");
     setStatus("");
     try {
-      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", settings);
+      const changes = tab === "security"
+        ? { sessionTtlDays: settings.sessionTtlDays, maxFailedLogins: settings.maxFailedLogins, maxDemoSessions: settings.maxDemoSessions }
+        : { serverName: settings.serverName, defaultCurrency: settings.defaultCurrency, demoEnabled: settings.demoEnabled, maintenanceMode: settings.maintenanceMode };
+      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", changes);
       setSettings(updated);
       setStatus("Settings saved.");
     } catch (err) {
@@ -210,7 +213,7 @@ export default function AdminPage() {
           <button
             type="button"
             onClick={() => router.replace("/")}
-            className="mt-2 min-h-10 rounded-full bg-[var(--bg-subtle)] px-5 text-[13px] font-semibold text-[var(--ink)]"
+            className="mt-2 min-h-11 rounded-full bg-[var(--bg-subtle)] px-5 text-[13px] font-semibold text-[var(--ink)]"
           >
             Back to Kinsena
           </button>
@@ -226,14 +229,13 @@ export default function AdminPage() {
           <h1 className="page-title">Admin</h1>
           <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
             Signed in as {profile?.username ?? "admin"}
-            {profile?.usingDefaultPassword ? " (default password)" : ""}
           </p>
         </div>
         <button
           type="button"
           disabled={loggingOut}
           onClick={() => void logout()}
-          className="flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-[var(--danger-soft)] px-4 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--danger-soft)] px-4 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
         >
           <LogOut className="h-4 w-4" strokeWidth={1.9} />
           {loggingOut ? "Logging out..." : "Log out"}
@@ -257,7 +259,7 @@ export default function AdminPage() {
               }}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold transition-colors",
+                "min-h-11 shrink-0 rounded-full px-3 py-2 text-sm font-semibold transition-colors",
                 active
                   ? "bg-[var(--accent)] text-[var(--accent-ink)]"
                   : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]",
@@ -277,11 +279,9 @@ export default function AdminPage() {
         <div className="space-y-5">
           <form onSubmit={(e) => void changePassword(e)} className="surface-card space-y-4 p-5">
             <div>
-              <h2 className="text-[15px] font-semibold text-[var(--ink)]">Change password</h2>
-              <p className="text-[12px] text-[var(--ink-muted)]">
-                {profile?.usingDefaultPassword
-                  ? "You are using the default password. Change it now."
-                  : "Updating the admin password signs out other admin sessions."}
+              <h2 className="text-base font-semibold text-[var(--ink)]">Change password</h2>
+              <p className="text-sm text-[var(--ink-secondary)]">
+                Changing your password signs out other admin sessions.
               </p>
             </div>
 
@@ -327,8 +327,8 @@ export default function AdminPage() {
           {settings && (
             <form onSubmit={(e) => void save(e)} className="surface-card space-y-4 p-5">
               <div>
-                <h2 className="text-[15px] font-semibold text-[var(--ink)]">Sessions & sign-in limits</h2>
-                <p className="text-[12px] text-[var(--ink-muted)]">
+                <h2 className="text-base font-semibold text-[var(--ink)]">Sessions & sign-in limits</h2>
+                <p className="text-sm text-[var(--ink-secondary)]">
                   Control how long sessions last and when failed sign-ins lock out.
                 </p>
               </div>
@@ -394,8 +394,8 @@ export default function AdminPage() {
       {tab === "server" && settings && (
         <form onSubmit={(e) => void save(e)} className="surface-card space-y-5 p-5">
           <div>
-            <h2 className="text-[15px] font-semibold text-[var(--ink)]">Server settings</h2>
-            <p className="text-[12px] text-[var(--ink-muted)]">
+            <h2 className="text-base font-semibold text-[var(--ink)]">Server settings</h2>
+            <p className="text-sm text-[var(--ink-secondary)]">
               Changes apply to this Kinsena server immediately.
             </p>
           </div>
@@ -428,11 +428,12 @@ export default function AdminPage() {
             <div className="flex items-center justify-between gap-4 py-3">
               <div>
                 <p className="text-[14px] font-medium text-[var(--ink)]">Demo access</p>
-                <p className="text-[12px] text-[var(--ink-muted)]">
+                <p className="text-sm text-[var(--ink-secondary)]">
                   Allow demo logins with isolated temporary data.
                 </p>
               </div>
               <Switch.Root
+                aria-label="Demo access"
                 checked={settings.demoEnabled}
                 onCheckedChange={(v) => setSettings({ ...settings, demoEnabled: v })}
                 className="relative h-7 w-12 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
@@ -443,28 +444,13 @@ export default function AdminPage() {
 
             <div className="flex items-center justify-between gap-4 py-3">
               <div>
-                <p className="text-[14px] font-medium text-[var(--ink)]">Open registration</p>
-                <p className="text-[12px] text-[var(--ink-muted)]">
-                  Keep off for private self-hosted servers.
-                </p>
-              </div>
-              <Switch.Root
-                checked={settings.registrationOpen}
-                onCheckedChange={(v) => setSettings({ ...settings, registrationOpen: v })}
-                className="relative h-7 w-12 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
-              >
-                <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-              </Switch.Root>
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div>
                 <p className="text-[14px] font-medium text-[var(--ink)]">Maintenance mode</p>
-                <p className="text-[12px] text-[var(--ink-muted)]">
+                <p className="text-sm text-[var(--ink-secondary)]">
                   Pause changes for regular users while Admin stays available.
                 </p>
               </div>
               <Switch.Root
+                aria-label="Maintenance mode"
                 checked={settings.maintenanceMode}
                 onCheckedChange={(v) => setSettings({ ...settings, maintenanceMode: v })}
                 className="relative h-7 w-12 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
@@ -492,19 +478,19 @@ export default function AdminPage() {
             <section aria-label="Server info" className="surface-card grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Version</p>
-                <p className="mt-1 tabular text-[15px] font-semibold text-[var(--ink)]">v{info.version}</p>
+                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">v{info.version}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Schema</p>
-                <p className="mt-1 tabular text-[15px] font-semibold text-[var(--ink)]">v{info.schemaVersion}</p>
+                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">v{info.schemaVersion}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Database</p>
-                <p className="mt-1 tabular text-[15px] font-semibold text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
+                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Sessions</p>
-                <p className="mt-1 tabular text-[15px] font-semibold text-[var(--ink)]">
+                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">
                   {info.activeSessions} ({info.demoSessions} demo)
                 </p>
               </div>
@@ -514,8 +500,8 @@ export default function AdminPage() {
           <section aria-label="Backups" className="surface-card space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-[15px] font-semibold text-[var(--ink)]">Database backups</h2>
-                <p className="text-[12px] text-[var(--ink-muted)]">
+                <h2 className="text-base font-semibold text-[var(--ink)]">Database backups</h2>
+                <p className="text-sm text-[var(--ink-secondary)]">
                   Pre-migration snapshots are created automatically. Restore with the server CLI flag.
                 </p>
               </div>
@@ -523,7 +509,7 @@ export default function AdminPage() {
                 type="button"
                 disabled={backupBusy}
                 onClick={() => void createBackupNow()}
-                className="min-h-10 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                className="min-h-11 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
               >
                 {backupBusy ? "Creating..." : "Create backup"}
               </button>

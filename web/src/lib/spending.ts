@@ -54,3 +54,8 @@ export function previewExpenses(text: string) {
   }
   return drafts;
 }
+
+// The shared ledger also contains account movements and bill payments.
+export function isDailySpending(tx: { type: string; routeItemId: number | null }) {
+  return tx.routeItemId == null && (tx.type === "EXPENSE" || tx.type === "REFUND");
+}
