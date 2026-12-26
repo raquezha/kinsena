@@ -14,7 +14,7 @@ use subtle::ConstantTimeEq;
 
 pub const MIN_PASSPHRASE_CHARS: usize = 16;
 pub const MIN_ADMIN_PASSWORD_CHARS: usize = 8;
-pub const DEFAULT_ADMIN_PASSWORD: &str = "admin";
+
 pub const SESSION_TTL_MS: i64 = 7 * 24 * 3600 * 1000;
 pub const DEMO_SESSION_TTL_MS: i64 = 3600 * 1000;
 const MAX_FAILURES_PER_WINDOW: usize = 10;
@@ -130,10 +130,7 @@ impl AuthService {
 			return Ok(bool::from(cand_digest.ct_eq(&expected)));
 		}
 
-		let expected_default: [u8; 32] =
-			Blake2b::<U32>::digest(DEFAULT_ADMIN_PASSWORD.as_bytes()).into();
-		let cand_digest: [u8; 32] = Blake2b::<U32>::digest(candidate.trim().as_bytes()).into();
-		Ok(bool::from(cand_digest.ct_eq(&expected_default)))
+		Ok(false)
 	}
 
 	pub fn change_owner_password(

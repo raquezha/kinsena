@@ -83,16 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  if (onAdmin) {
-    return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
-        <div className="ios-edge-strip" aria-hidden="true" />
-        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
-          {children}
-        </main>
-      </div>
-    );
-  }
+
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
@@ -110,16 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="flex flex-1 flex-col items-center gap-1.5" aria-label="Primary">
           {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
-            if (onAdmin) {
-    return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
-        <div className="ios-edge-strip" aria-hidden="true" />
-        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
-          {children}
-        </main>
-      </div>
-    );
-  }
+
 
   return (
               <Link
@@ -180,16 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="flex flex-1 flex-col gap-1" aria-label="Primary">
           {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
-            if (onAdmin) {
-    return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
-        <div className="ios-edge-strip" aria-hidden="true" />
-        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
-          {children}
-        </main>
-      </div>
-    );
-  }
+
 
   return (
               <Link
@@ -263,16 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {destinations.map(item => {
           if (item === "add") {
-            if (onAdmin) {
-    return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
-        <div className="ios-edge-strip" aria-hidden="true" />
-        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
-          {children}
-        </main>
-      </div>
-    );
-  }
+
 
   return (
               <button key="add" type="button"
@@ -291,16 +255,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
           const { href, label, icon: Icon } = item;
           const active = isActive(href);
-          if (onAdmin) {
-    return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
-        <div className="ios-edge-strip" aria-hidden="true" />
-        <main className="mx-auto w-full max-w-[760px] px-4 pt-[calc(1.5rem+var(--safe-top))] pb-12 sm:px-6">
-          {children}
-        </main>
-      </div>
-    );
-  }
+
 
   return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}

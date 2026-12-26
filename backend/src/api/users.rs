@@ -607,6 +607,13 @@ pub async fn disable(
 		.db
 		.with_conn(|conn| {
 			let tx = conn.transaction().map_err(|e| e.to_string())?;
+			let eligible: bool = tx.query_row(
+				"SELECT EXISTS(SELECT 1 FROM users WHERE id = ?1 AND role IN ('user','demo'))",
+				[id], |row| row.get(0),
+			).map_err(|e| e.to_string())?;
+			if !eligible {
+				return Ok(0);
+			}
 			tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])
 				.map_err(|e| e.to_string())?;
 			let n = if permanent {
@@ -678,7 +685,7 @@ pub async fn set_status(
 					rusqlite::params![input.enabled, id],
 				)
 				.map_err(|e| e.to_string())?;
-			if !input.enabled {
+			if n > 0 && !input.enabled {
 				tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])
 					.map_err(|e| e.to_string())?;
 			}

@@ -82,7 +82,7 @@ export default function AdminPage() {
 
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const [srv, prof, srvInfo, bks] = await Promise.all([
         api.get<ServerSettings>("/api/v1/admin/settings"),
@@ -90,12 +90,14 @@ export default function AdminPage() {
         api.get<ServerInfo>("/api/v1/admin/info"),
         api.get<BackupInfo[]>("/api/v1/admin/backups"),
       ]);
+      if (signal?.aborted) return;
       setSettings(srv);
       setProfile(prof);
       setInfo(srvInfo);
       setBackups(bks);
       setForbidden(false);
     } catch (err) {
+      if (signal?.aborted) return;
       if (err instanceof ApiError && err.status === 403) {
         setForbidden(true);
       } else if (err instanceof ApiError && err.status === 401) {
@@ -107,7 +109,9 @@ export default function AdminPage() {
   }, [router]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void Promise.resolve().then(() => { if (!controller.signal.aborted) return load(controller.signal); });
+    return () => controller.abort();
   }, [load]);
 
   async function save(e: FormEvent) {

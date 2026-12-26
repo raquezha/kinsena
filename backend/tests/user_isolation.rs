@@ -654,24 +654,28 @@ async fn owner_can_rename_profile_keep_data_and_admin_controls_server_settings()
 }
 
 #[tokio::test]
-async fn default_admin_login_and_password_change_flow() {
+async fn configured_admin_login_and_password_change_flow() {
 	let dir = TempDir::new().unwrap();
-	let cfg = Config {
+	let mut cfg = Config {
 		host: "127.0.0.1".into(),
 		port: 8080,
 		db_path: dir.path().join("default_admin.db"),
 		password_file: None,
 		static_dir: None,
 	};
+	assert!(init_state(&cfg).is_err());
+	let file = dir.path().join("password");
+	std::fs::write(&file, "configured-owner-password").unwrap();
+	cfg.password_file = Some(file);
 	let app = build_app(init_state(&cfg).unwrap(), None);
 
-	// Fresh server accepts default admin / admin.
+	// Configured owner can start two sessions.
 	let (st, login_a) = request(
 		&app,
 		"POST",
 		"/api/v1/auth/login",
 		None,
-		Some(json!({"username":"admin","passphrase":"admin"})),
+		Some(json!({"username":"admin","passphrase":"configured-owner-password"})),
 	)
 	.await;
 	assert_eq!(st, StatusCode::OK);
@@ -682,17 +686,17 @@ async fn default_admin_login_and_password_change_flow() {
 		"POST",
 		"/api/v1/auth/login",
 		None,
-		Some(json!({"username":"admin","passphrase":"admin"})),
+		Some(json!({"username":"admin","passphrase":"configured-owner-password"})),
 	)
 	.await;
 	assert_eq!(st, StatusCode::OK);
 	let tok_b = login_b["token"].as_str().unwrap().to_string();
 
-	// Profile reports usingDefaultPassword = true before change.
+	// Profile reports usingDefaultPassword = false before change.
 	let (st, prof) = request(&app, "GET", "/api/v1/profile", Some(&tok_a), None).await;
 	assert_eq!(st, StatusCode::OK);
 	assert_eq!(prof["username"], "admin");
-	assert_eq!(prof["usingDefaultPassword"], true);
+	assert_eq!(prof["usingDefaultPassword"], false);
 
 	// Wrong current password rejected.
 	assert_eq!(
@@ -715,7 +719,7 @@ async fn default_admin_login_and_password_change_flow() {
 			"PUT",
 			"/api/v1/profile/password",
 			Some(&tok_a),
-			Some(json!({"currentPassword":"admin","newPassword":"short"})),
+			Some(json!({"currentPassword":"configured-owner-password","newPassword":"short"})),
 		)
 		.await
 		.0,
@@ -729,7 +733,7 @@ async fn default_admin_login_and_password_change_flow() {
 			"PUT",
 			"/api/v1/profile/password",
 			Some(&tok_a),
-			Some(json!({"currentPassword":"admin","newPassword":"new-strong-password"})),
+			Some(json!({"currentPassword":"configured-owner-password","newPassword":"new-strong-password"})),
 		)
 		.await
 		.0,
@@ -748,14 +752,16 @@ async fn default_admin_login_and_password_change_flow() {
 		"other admin session must be revoked on password change"
 	);
 
-	// Old default password no longer works.
+	cfg.password_file = None;
+	let app = build_app(init_state(&cfg).unwrap(), None);
+	// Saved credentials survive restart without the bootstrap file.
 	assert_eq!(
 		request(
 			&app,
 			"POST",
 			"/api/v1/auth/login",
 			None,
-			Some(json!({"username":"admin","passphrase":"admin"})),
+			Some(json!({"username":"admin","passphrase":"configured-owner-password"})),
 		)
 		.await
 		.0,

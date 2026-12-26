@@ -134,10 +134,10 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 	{
 		return Err(AppError::bad_request("Text field exceeds maximum length"));
 	}
-	if let Some(c) = input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-		if c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()) {
-			return Err(AppError::bad_request("Currency must be a 3-letter ISO code"));
-		}
+	if let Some(c) = input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty())
+		&& (c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()))
+	{
+		return Err(AppError::bad_request("Currency must be a 3-letter ISO code"));
 	}
 	if input.tx_type == "TRANSFER" {
 		match (input.destination_id, input.to_destination_id) {
@@ -159,10 +159,10 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 			"Only expenses and refunds may attach to a spending budget",
 		));
 	}
-	if let Some(src) = &input.source {
-		if !matches!(src.as_str(), "MANUAL" | "PAYDAY" | "IMPORT" | "AI") {
-			return Err(AppError::bad_request("Invalid transaction source"));
-		}
+	if let Some(src) = &input.source
+		&& !matches!(src.as_str(), "MANUAL" | "PAYDAY" | "IMPORT" | "AI")
+	{
+		return Err(AppError::bad_request("Invalid transaction source"));
 	}
 	Ok(())
 }
@@ -396,10 +396,10 @@ pub fn record_bill_payment(
 	if !date_valid(&input.occurred_on) {
 		return Err(AppError::bad_request("Enter a valid YYYY-MM-DD date"));
 	}
-	if let Some(cat) = input.category.as_deref() {
-		if cat.chars().count() > 50 {
-			return Err(AppError::bad_request("Category exceeds maximum length"));
-		}
+	if let Some(cat) = input.category.as_deref()
+		&& cat.chars().count() > 50
+	{
+		return Err(AppError::bad_request("Category exceeds maximum length"));
 	}
 	let now = now_ms();
 	db.with_conn(|conn| {
@@ -407,7 +407,8 @@ pub fn record_bill_payment(
 			.transaction_with_behavior(TransactionBehavior::Immediate)
 			.map_err(|e| e.to_string())?;
 
-		let row: Option<(Option<i64>, String, i64, Option<i64>, String, i64, i64)> = tx
+		type PaymentItemRow = (Option<i64>, String, i64, Option<i64>, String, i64, i64);
+		let row: Option<PaymentItemRow> = tx
 			.query_row(
 				"SELECT r.payday_id, r.name, r.revision, r.destination_id, r.decision,
 				        COALESCE(p.is_closed, 0), r.is_done

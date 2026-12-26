@@ -36,6 +36,14 @@ function daysRemaining(end: string): number {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) + 1;
 }
 
+type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
+function fromTx(t: TxWire): Entry {
+  return { id: t.id, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
+}
+function toTx(e: EntryForm, amount: number) {
+  return { type: e.kind, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
+}
+
 export default function SpendingPage() {
   const [demo, setDemo] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -115,14 +123,6 @@ export default function SpendingPage() {
       setCarryingOver(false);
     }
   }
-
-type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null };
-function fromTx(t: TxWire): Entry {
-  return { id: t.id, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
-}
-function toTx(e: EntryForm, amount: number) {
-  return { type: e.kind, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
-}
 
   const load = useCallback(async () => {
     const [nextBudgets, nextEntries] = await Promise.all([

@@ -223,6 +223,9 @@ pub fn init_state(config: &config::Config) -> Result<AppState, String> {
 		Some(path) => AuthService::from_password_file(path, db.clone(), workspace_dir)?,
 		None => AuthService::from_default(db.clone(), workspace_dir),
 	};
+	if auth.owner_uses_default_password() {
+		return Err("Set KINSENA_PASSWORD_FILE before starting a server without a saved admin password".into());
+	}
 	let (sync_events, _) = tokio::sync::broadcast::channel(32);
 	Ok(AppState {
 		db,
