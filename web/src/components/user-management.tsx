@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ChevronRight, Plus, UserRound } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { ResponsiveSheet } from "./responsive-sheet";
 import { api, ApiError } from "@/lib/api";
 
@@ -145,33 +145,33 @@ export function UserManagement() {
   }
 
   if (!users) return error ? <p role="alert">{error}</p> : <p role="status">Loading users…</p>;
-  const field = "h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
+  const field = "h-12 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none";
 
   const user = selected === "create" ? null : selected;
-  const action = "flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left font-medium hover:bg-[var(--bg-subtle)]";
+  const action = "flex min-h-14 w-full items-center justify-between rounded-xl px-2 text-left font-medium hover:bg-[var(--bg-subtle)]";
   const roleLabel = (u: User) => u.role === "demo" ? "Demo" : "Private user";
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-lg font-semibold">Users</h2>
+    <section className="space-y-4 sm:space-y-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-[21px] font-bold tracking-tight">Users</h2>
         <button type="button" disabled={busy} onClick={() => select("create")}
-          className="flex min-h-11 items-center gap-1 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)]">
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] pl-4 pr-5 hover:brightness-95 text-sm font-semibold text-[var(--accent-ink)]">
           <Plus size={18} aria-hidden /> Add user
         </button>
       </div>
       {!selected && error && <p role="alert">{error}</p>}
-      <div className="surface-card divide-y divide-[var(--line)]">
+      <div className="surface-card overflow-hidden">
         {!users.length && <p className="p-5 text-[var(--ink-secondary)]">No users yet</p>}
         {users.map(u => (
           <button type="button" key={u.id} disabled={busy} onClick={() => select(u)}
-            className="flex w-full items-center gap-3 first:rounded-t-2xl last:rounded-b-2xl px-4 py-4 text-left hover:bg-[var(--bg-subtle)] sm:px-5">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
-              <UserRound size={20} strokeWidth={1.8} aria-hidden />
+            className="relative flex w-full items-center gap-4 px-5 py-5 text-left hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-3px] sm:px-6 sm:py-6 [&+button]:before:absolute [&+button]:before:inset-x-5 [&+button]:before:top-0 [&+button]:before:h-px [&+button]:before:bg-[var(--line)] sm:[&+button]:before:inset-x-6">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-base font-semibold text-[var(--ink-secondary)]">
+              <span aria-hidden>{Array.from(u.username)[0]?.toUpperCase()}</span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{u.username}</span>
-              <span className="block text-sm text-[var(--ink-secondary)]">{roleLabel(u)}{!u.enabled && " · Disabled"}</span>
+              <span className="block truncate text-base font-semibold leading-6">{u.username}</span>
+              <span className="mt-1 block text-sm leading-5 text-[var(--ink-secondary)]">{roleLabel(u)}{!u.enabled && " · Disabled"}</span>
             </span>
             <ChevronRight className="shrink-0 text-[var(--ink-secondary)]" size={18} aria-hidden />
           </button>
@@ -180,9 +180,9 @@ export function UserManagement() {
       <ResponsiveSheet open={!!selected} onOpenChange={open => { if (!open && !busy) close(); }}
         title={user?.username ?? "Add user"} description={user ? roleLabel(user) : undefined}>
         {selected === "create" ? (
-      <form onSubmit={create} className="space-y-5">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm font-medium text-[var(--ink-secondary)]">
+      <form onSubmit={create} className="space-y-6 py-2">
+        <div className="grid gap-5">
+          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
             <span>Username</span>
             <input
               className={field}
@@ -193,7 +193,7 @@ export function UserManagement() {
               autoComplete="off"
             />
           </label>
-          <label className="block space-y-1.5 text-sm font-medium text-[var(--ink-secondary)]">
+          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
             <span>Password</span>
             <input
               className={field}
@@ -207,17 +207,24 @@ export function UserManagement() {
             />
           </label>
         </div>
-        <label className="block space-y-1.5 text-sm font-medium text-[var(--ink-secondary)]">
-          <span>Account type</span>
-          <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="user">Private user</option>
-            <option value="demo">Demo</option>
-          </select>
-        </label>
-        {role === "demo" && <p>Demo data resets at sign-out.</p>}
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-medium text-[var(--ink-secondary)]">Account type</legend>
+          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[var(--bg-subtle)] p-1">
+            {["user", "demo"].map(value => (
+              <label key={value} className="cursor-pointer">
+                <input className="peer sr-only" type="radio" name="role" checked={role === value}
+                  onChange={() => setRole(value)} value={value} />
+                <span className="grid min-h-11 place-items-center rounded-xl text-sm font-medium text-[var(--ink-secondary)] peer-checked:bg-[var(--bg-surface)] peer-checked:font-semibold peer-checked:text-[var(--ink)] peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
+                  {value === "demo" ? "Demo" : "Private user"}
+                </span>
+              </label>
+            ))}
+          </div>
+          {role === "demo" && <p className="text-sm text-[var(--ink-secondary)]">Demo data resets at sign-out.</p>}
+        </fieldset>
         <button
           disabled={busy}
-          className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-base font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+          className="min-h-12 w-full rounded-full bg-[var(--accent)] px-5 text-base font-semibold text-[var(--accent-ink)] disabled:opacity-50"
         >
           {busy ? "Creating..." : "Create user"}
         </button>
@@ -233,11 +240,12 @@ export function UserManagement() {
             <button className={action} onClick={close}>Done</button>
           </div>
         ) : resetUser ? (
-          <form onSubmit={changePassword} className="space-y-3 rounded-[12px] bg-[var(--bg-subtle)] p-4">
-            <label className="block space-y-1 text-sm font-medium text-[var(--ink-secondary)]">
+          <form onSubmit={changePassword} className="space-y-5 py-2">
+            <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
               <span>New password</span>
               <input
-                className="h-11 w-full rounded-[10px] bg-[var(--bg-surface)] px-3 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                className={field}
+                placeholder="At least 16 characters"
                 required
                 minLength={16}
                 type="password"
@@ -271,7 +279,7 @@ export function UserManagement() {
             <button className={action} onClick={() => {setError(""); setResetUser(user);}}>Set password <ChevronRight size={18} aria-hidden /></button>
             <button className={action} onClick={() => void rotatePassword(user)}>Generate password</button>
             <button className={action} onClick={() => void setEnabled(user)}>{user.enabled ? "Disable" : "Enable"} account</button>
-            <div className="mt-3 border-t border-[var(--line)] pt-3 text-[var(--danger)]">
+            <div className="mt-4 border-t border-[var(--line)] pt-4 text-[var(--danger)]">
               <button className={action} onClick={() => void deleteUser(user)}>Delete account</button>
             </div>
           </fieldset>

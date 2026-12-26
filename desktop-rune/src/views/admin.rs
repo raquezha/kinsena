@@ -1,15 +1,37 @@
-use crate::views::{error_banner, pill_action};
+use crate::views::error_banner;
 use crate::{AdminTab, KinsenaTheme, State, UserPanel, icons, theme};
 use rune::{El, Tx, col, el, row, text, text_input};
 
-fn admin_tab_pill(label: &'static str, target: AdminTab, active: bool, t: &KinsenaTheme) -> El {
-    row()
-        .key(format!("admin-tab-{label}"))
-        .h(34.0)
-        .px(16.0)
+fn admin_action(
+    key: &'static str,
+    label: &'static str,
+    primary: bool,
+    t: &KinsenaTheme,
+    on_click: impl Fn(&mut State) + 'static,
+) -> El {
+    let fg = if primary { t.accent_ink } else { t.ink_secondary };
+    let mut button = row()
+        .key(key)
+        .h(44.0)
+        .px(20.0)
+        .gap(8.0)
         .items_center()
-        .radius(17.0)
-        .fill(if active { t.accent } else { theme::transparent() })
+        .radius(22.0)
+        .fill(if primary { t.accent } else { t.subtle })
+        .focusable(true)
+        .on_press(on_click);
+    if key == "add-user" {
+        button = button.child(icons::render(&icons::PLUS, 18.0, fg));
+    }
+    button.child(text(label).font(theme::BUTTON_LABEL).color(fg))
+}
+
+fn admin_tab(label: &'static str, target: AdminTab, active: bool, t: &KinsenaTheme) -> El {
+    col()
+        .key(format!("admin-tab-{label}"))
+        .h(36.0)
+        .w(82.0)
+        .items_center()
         .focusable(true)
         .on_press(move |s: &mut State| {
             if s.admin_pending {
@@ -22,8 +44,33 @@ fn admin_tab_pill(label: &'static str, target: AdminTab, active: bool, t: &Kinse
         })
         .child(
             text(label)
-                .font(theme::CHIP_LABEL)
-                .color(if active { t.accent_ink } else { t.ink_secondary }),
+                .font(theme::BUTTON_LABEL)
+                .color(if active { t.ink } else { t.ink_secondary }),
+        )
+        .child(el().grow(1.0))
+        .child(
+            el().w_full()
+                .h(2.0)
+                .fill(if active { t.ink } else { theme::transparent() }),
+        )
+}
+
+fn account_type(label: &'static str, demo: bool, selected: bool, t: &KinsenaTheme) -> El {
+    let active = demo == selected;
+    row()
+        .key(label)
+        .grow(1.0)
+        .w(0.0)
+        .h(44.0)
+        .center()
+        .radius(12.0)
+        .fill(if active { t.surface } else { theme::transparent() })
+        .focusable(true)
+        .on_press(move |s: &mut State| s.new_demo = demo)
+        .child(
+            text(label)
+                .font(theme::BUTTON_LABEL)
+                .color(if active { t.ink } else { t.ink_secondary }),
         )
 }
 
@@ -46,9 +93,9 @@ fn toggle_row(
         .child(
             col()
                 .grow(1.0)
-                .gap(2.0)
+                .gap(6.0)
                 .child(text(title).font(theme::ENTRY_NAME).color(t.ink))
-                .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
+                .child(text(subtitle).font(theme::FORM_LABEL).color(t.ink_muted)),
         )
         .child(
             row()
@@ -66,31 +113,21 @@ fn toggle_row(
 
 pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
     let tab_bar = row()
-        .gap(4.0)
-        .px(4.0)
-        .py(4.0)
-        .radius(22.0)
-        .fill(t.surface)
-        .border(1.0, t.line)
-        .child(admin_tab_pill(
-            "Users",
-            AdminTab::Users,
-            s.admin_tab == AdminTab::Users,
-            t,
-        ))
-        .child(admin_tab_pill(
+        .gap(18.0)
+        .child(admin_tab("Users", AdminTab::Users, s.admin_tab == AdminTab::Users, t))
+        .child(admin_tab(
             "Security",
             AdminTab::Security,
             s.admin_tab == AdminTab::Security,
             t,
         ))
-        .child(admin_tab_pill(
+        .child(admin_tab(
             "Server",
             AdminTab::Server,
             s.admin_tab == AdminTab::Server,
             t,
         ))
-        .child(admin_tab_pill(
+        .child(admin_tab(
             "Backups",
             AdminTab::Backups,
             s.admin_tab == AdminTab::Backups,
@@ -99,8 +136,8 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
 
     let mut page = col()
         .w_full()
-        .max_w(780.0)
-        .gap(16.0)
+        .max_w(720.0)
+        .gap(28.0)
         .child(
             row()
                 .w_full()
@@ -109,7 +146,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .child(icons::render(&icons::SHIELD, 24.0, t.ink))
                 .child(text("Admin").font(theme::PAGE_TITLE).color(t.ink))
                 .child(el().grow(1.0))
-                .child(pill_action("admin-payday", "Payday", false, t, |s| {
+                .child(admin_action("admin-payday", "Payday", false, t, |s| {
                     if s.mode == crate::Mode::Demo {
                         s.tab = crate::Tab::Payday;
                     } else {
@@ -119,16 +156,16 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .child(
                     row()
                         .key("admin-logout-btn")
-                        .h(36.0)
+                        .h(44.0)
                         .px(14.0)
                         .items_center()
                         .gap(6.0)
-                        .radius(18.0)
-                        .fill(t.danger_soft)
+                        .radius(22.0)
+                        .fill(t.surface)
                         .focusable(true)
                         .on_press(|s: &mut State| s.logout())
-                        .child(icons::render(&icons::LOG_OUT, 15.0, t.danger))
-                        .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
+                        .child(icons::render(&icons::LOG_OUT, 16.0, t.ink_secondary))
+                        .child(text("Log out").font(theme::BUTTON_LABEL).color(t.ink_secondary)),
                 ),
         )
         .child(tab_bar);
@@ -141,14 +178,14 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         AdminTab::Users => {
             let mut card = col()
                 .w_full()
-                .px(20.0)
-                .py(18.0)
+                .px(26.0)
+                .py(24.0)
                 .gap(14.0)
                 .radius(22.0)
                 .fill(t.surface)
                 .border(1.0, t.line);
             if s.admin_pending {
-                card = card.child(text("Loading…").font(theme::ENTRY_META).color(t.ink_secondary));
+                card = card.child(text("Loading…").font(theme::FORM_LABEL).color(t.ink_secondary));
             } else if let Some((name, pw)) = &s.admin_rotated_pw {
                 card = card
                     .child(
@@ -158,7 +195,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     )
                     .child(
                         text("Copy before closing.")
-                            .font(theme::ENTRY_META)
+                            .font(theme::FORM_LABEL)
                             .color(t.ink_secondary),
                     )
                     .child(text(pw.clone()).font(theme::ENTRY_NAME).color(t.ink).selectable(true))
@@ -175,33 +212,37 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             })
                             .child(text("Copy password").font(theme::ENTRY_NAME).color(t.ink)),
                     )
-                    .child(pill_action("dismiss", "Done", false, t, State::close_admin_panel));
+                    .child(admin_action("dismiss", "Done", false, t, State::close_admin_panel));
             } else {
                 match s.user_panel {
                     UserPanel::List => {
-                        card = card.child(
+                        page = page.child(
                             row()
                                 .w_full()
                                 .items_center()
-                                .child(text("Users").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text("Users").font(theme::ADMIN_HEADING).color(t.ink))
                                 .child(el().grow(1.0))
-                                .child(pill_action("add-user", "Add user", true, t, |s| {
+                                .child(admin_action("add-user", "Add user", true, t, |s| {
                                     s.close_admin_panel();
                                     s.user_panel = UserPanel::Create;
                                 })),
                         );
                         if s.admin_users.is_empty() {
-                            card = card.child(text("No users yet").font(theme::ENTRY_META).color(t.ink_secondary));
+                            card = card.child(text("No users yet").font(theme::FORM_LABEL).color(t.ink_secondary));
                         }
-                        for user in &s.admin_users {
+                        for (index, user) in s.admin_users.iter().enumerate() {
                             let uid = user.id;
                             let role = if user.role == "demo" { "Demo" } else { "Private user" };
                             let status = if user.enabled { "" } else { " · Disabled" };
-                            card = card.child(el().w_full().h(1.0).fill(t.line)).child(
+                            if index > 0 {
+                                card = card.child(el().w_full().h(1.0).fill(t.line));
+                            }
+                            let initial = user.username.chars().next().unwrap_or('?').to_uppercase().to_string();
+                            card = card.child(
                                 row()
                                     .w_full()
                                     .key(format!("user-{uid}"))
-                                    .py(8.0)
+                                    .py(5.0)
                                     .items_center()
                                     .gap(14.0)
                                     .focusable(true)
@@ -210,13 +251,22 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         s.user_panel = UserPanel::Details(uid);
                                     })
                                     .child(
+                                        row()
+                                            .w(44.0)
+                                            .h(44.0)
+                                            .center()
+                                            .radius(22.0)
+                                            .fill(t.subtle)
+                                            .child(text(initial).font(theme::ENTRY_NAME).color(t.ink_secondary)),
+                                    )
+                                    .child(
                                         col()
                                             .grow(1.0)
-                                            .gap(4.0)
+                                            .gap(5.0)
                                             .child(text(user.username.clone()).font(theme::ENTRY_NAME).color(t.ink))
                                             .child(
                                                 text(format!("{role}{status}"))
-                                                    .font(theme::ENTRY_META)
+                                                    .font(theme::FORM_LABEL)
                                                     .color(t.ink_secondary),
                                             ),
                                     )
@@ -226,7 +276,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         if !s.admin_user_status.is_empty() {
                             card = card.child(
                                 text(s.admin_user_status.clone())
-                                    .font(theme::ENTRY_META)
+                                    .font(theme::FORM_LABEL)
                                     .color(t.ink_secondary),
                             );
                         }
@@ -248,10 +298,10 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                             } else {
                                                 "Current sessions will end."
                                             })
-                                            .font(theme::ENTRY_META)
+                                            .font(theme::FORM_LABEL)
                                             .color(t.ink_secondary),
                                         )
-                                        .child(pill_action(
+                                        .child(admin_action(
                                             "confirm-user",
                                             "Confirm",
                                             true,
@@ -281,23 +331,27 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         )
                                         .child(
                                             text("Current sessions will end.")
-                                                .font(theme::ENTRY_META)
+                                                .font(theme::FORM_LABEL)
                                                 .color(t.ink_secondary),
                                         )
-                                        .child(pill_action("set-password-btn", "Save password", true, t, move |s| {
-                                            s.set_user_password(id)
-                                        }));
+                                        .child(admin_action(
+                                            "set-password-btn",
+                                            "Save password",
+                                            true,
+                                            t,
+                                            move |s| s.set_user_password(id),
+                                        ));
                                 }
                                 _ => {
                                     let enabled = user.enabled;
                                     card = card
-                                        .child(pill_action("set", "Set password", false, t, move |s| {
+                                        .child(admin_action("set", "Set password", false, t, move |s| {
                                             s.user_panel = UserPanel::Password(id)
                                         }))
-                                        .child(pill_action("generate", "Generate password", false, t, move |s| {
+                                        .child(admin_action("generate", "Generate password", false, t, move |s| {
                                             s.user_panel = UserPanel::Confirm(id, "Generate password")
                                         }))
-                                        .child(pill_action(
+                                        .child(admin_action(
                                             "toggle",
                                             if enabled { "Disable account" } else { "Enable account" },
                                             false,
@@ -327,7 +381,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 }
                             }
                         }
-                        card = card.child(pill_action(
+                        card = card.child(admin_action(
                             "cancel-user",
                             "Back to users",
                             false,
@@ -338,81 +392,88 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     UserPanel::Create => {
                         card = col()
                             .w_full()
-                            .px(20.0)
-                            .py(18.0)
-                            .gap(12.0)
+                            .px(26.0)
+                            .py(24.0)
+                            .gap(22.0)
                             .radius(22.0)
                             .fill(t.surface)
                             .border(1.0, t.line)
                             .child(
                                 col()
-                                    .gap(2.0)
-                                    .child(text("Add user").font(theme::ENTRY_NAME).color(t.ink))
-                                    .child(
-                                        text("Use at least 16 characters for the password.")
-                                            .font(theme::ENTRY_META)
-                                            .color(t.ink_muted),
-                                    ),
+                                    .gap(6.0)
+                                    .child(text("Add user").font(theme::ADMIN_HEADING).color(t.ink)),
                             )
                             .child(
-                                row()
+                                col()
                                     .w_full()
-                                    .gap(10.0)
+                                    .gap(8.0)
+                                    .child(text("Username").font(theme::FORM_LABEL).color(t.ink_secondary))
                                     .child(
                                         text_input(&s.admin_new_user, theme::INPUT_TEXT)
                                             .key("admin-new-user")
                                             .label("Username")
-                                            .placeholder("Username", t.ink_muted)
-                                            .color(t.ink)
-                                            .grow(1.0)
-                                            .h(40.0)
-                                            .px(12.0)
-                                            .py(10.0)
-                                            .radius(12.0)
+                                            .w_full()
+                                            .h(48.0)
+                                            .px(14.0)
+                                            .py(12.0)
+                                            .radius(14.0)
                                             .fill(t.subtle)
-                                            .border(1.0, t.line)
+                                            .color(t.ink)
                                             .focus_border(t.accent)
                                             .on_edit(|s: &mut State| &mut s.admin_new_user),
-                                    )
+                                    ),
+                            )
+                            .child(
+                                col()
+                                    .w_full()
+                                    .gap(8.0)
+                                    .child(text("Password").font(theme::FORM_LABEL).color(t.ink_secondary))
                                     .child(
                                         text_input(&s.admin_new_user_pw, theme::INPUT_TEXT)
                                             .key("admin-new-user-pw")
                                             .label("Password")
-                                            .placeholder("Password (16+ chars)", t.ink_muted)
-                                            .color(t.ink)
-                                            .grow(1.0)
-                                            .h(40.0)
-                                            .px(12.0)
-                                            .py(10.0)
-                                            .radius(12.0)
+                                            .placeholder("At least 16 characters", t.ink_muted)
+                                            .w_full()
+                                            .h(48.0)
+                                            .px(14.0)
+                                            .py(12.0)
+                                            .radius(14.0)
                                             .fill(t.subtle)
-                                            .border(1.0, t.line)
+                                            .color(t.ink)
                                             .focus_border(t.accent)
                                             .on_edit(|s: &mut State| &mut s.admin_new_user_pw)
                                             .on_submit(|s: &mut State, _: &mut Tx| s.create_admin_user()),
                                     ),
                             )
-                            .child(toggle_row(
-                                "demo-user",
-                                "Demo",
-                                "Demo data resets at sign-out.",
-                                s.new_demo,
-                                t,
-                                |s| s.new_demo = !s.new_demo,
-                            ))
+                            .child(
+                                col()
+                                    .w_full()
+                                    .gap(8.0)
+                                    .child(text("Account type").font(theme::FORM_LABEL).color(t.ink_secondary))
+                                    .child(
+                                        row()
+                                            .w_full()
+                                            .px(4.0)
+                                            .py(4.0)
+                                            .radius(16.0)
+                                            .fill(t.subtle)
+                                            .child(account_type("Private user", false, s.new_demo, t))
+                                            .child(account_type("Demo", true, s.new_demo, t)),
+                                    ),
+                            )
                             .child(
                                 row()
                                     .w_full()
                                     .items_center()
                                     .gap(12.0)
-                                    .child(pill_action(
+                                    .child(admin_action(
                                         "admin-create-user-btn",
                                         "Create user",
                                         true,
                                         t,
                                         State::create_admin_user,
                                     ))
-                                    .child(pill_action(
+                                    .child(admin_action(
                                         "cancel-create",
                                         "Cancel",
                                         false,
@@ -428,19 +489,19 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         AdminTab::Security => {
             let pw_card = col()
                 .w_full()
-                .px(20.0)
-                .py(18.0)
-                .gap(12.0)
+                .px(26.0)
+                .py(24.0)
+                .gap(22.0)
                 .radius(22.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
                     col()
-                        .gap(2.0)
-                        .child(text("Change password").font(theme::ENTRY_NAME).color(t.ink))
+                        .gap(6.0)
+                        .child(text("Change password").font(theme::ADMIN_HEADING).color(t.ink))
                         .child(
                             text("Updating the admin password signs out other admin sessions.")
-                                .font(theme::ENTRY_META)
+                                .font(theme::FORM_LABEL)
                                 .color(t.ink_muted),
                         ),
                 )
@@ -449,37 +510,50 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .w_full()
                         .gap(10.0)
                         .child(
-                            text_input(&s.admin_current_pw, theme::INPUT_TEXT)
-                                .key("admin-cur-pw")
-                                .label("Current password")
-                                .placeholder("Current password", t.ink_muted)
-                                .color(t.ink)
+                            col()
                                 .grow(1.0)
-                                .h(40.0)
-                                .px(12.0)
-                                .py(10.0)
-                                .radius(12.0)
-                                .fill(t.subtle)
-                                .border(1.0, t.line)
-                                .focus_border(t.accent)
-                                .on_edit(|s: &mut State| &mut s.admin_current_pw),
+                                .w(0.0)
+                                .gap(8.0)
+                                .child(text("Current password").font(theme::FORM_LABEL).color(t.ink_secondary))
+                                .child(
+                                    text_input(&s.admin_current_pw, theme::INPUT_TEXT)
+                                        .key("admin-cur-pw")
+                                        .label("Current password")
+                                        .color(t.ink)
+                                        .w_full()
+                                        .h(48.0)
+                                        .px(12.0)
+                                        .py(10.0)
+                                        .radius(12.0)
+                                        .fill(t.subtle)
+                                        .border(1.0, t.line)
+                                        .focus_border(t.accent)
+                                        .on_edit(|s: &mut State| &mut s.admin_current_pw),
+                                ),
                         )
                         .child(
-                            text_input(&s.admin_new_pw, theme::INPUT_TEXT)
-                                .key("admin-new-pw")
-                                .label("New password")
-                                .placeholder("New password (8+ chars)", t.ink_muted)
-                                .color(t.ink)
+                            col()
                                 .grow(1.0)
-                                .h(40.0)
-                                .px(12.0)
-                                .py(10.0)
-                                .radius(12.0)
-                                .fill(t.subtle)
-                                .border(1.0, t.line)
-                                .focus_border(t.accent)
-                                .on_edit(|s: &mut State| &mut s.admin_new_pw)
-                                .on_submit(|s: &mut State, _: &mut Tx| s.change_admin_password()),
+                                .w(0.0)
+                                .gap(8.0)
+                                .child(text("New password").font(theme::FORM_LABEL).color(t.ink_secondary))
+                                .child(
+                                    text_input(&s.admin_new_pw, theme::INPUT_TEXT)
+                                        .key("admin-new-pw")
+                                        .label("New password")
+                                        .placeholder("At least 8 characters", t.ink_muted)
+                                        .color(t.ink)
+                                        .w_full()
+                                        .h(48.0)
+                                        .px(12.0)
+                                        .py(10.0)
+                                        .radius(12.0)
+                                        .fill(t.subtle)
+                                        .border(1.0, t.line)
+                                        .focus_border(t.accent)
+                                        .on_edit(|s: &mut State| &mut s.admin_new_pw)
+                                        .on_submit(|s: &mut State, _: &mut Tx| s.change_admin_password()),
+                                ),
                         ),
                 )
                 .child(
@@ -487,10 +561,10 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .w_full()
                         .items_center()
                         .gap(10.0)
-                        .child(pill_action("admin-pw-btn", "Update password", true, t, |s| {
+                        .child(admin_action("admin-pw-btn", "Update password", true, t, |s| {
                             s.change_admin_password();
                         }))
-                        .child(pill_action(
+                        .child(admin_action(
                             "admin-revoke-btn",
                             if s.confirm_revoke {
                                 "Confirm sign out all users"
@@ -509,7 +583,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .child(el().grow(1.0))
                         .child(
                             text(s.admin_pw_status.clone())
-                                .font(theme::ENTRY_META)
+                                .font(theme::FORM_LABEL)
                                 .color(t.ink_muted),
                         ),
                 );
@@ -518,38 +592,44 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         AdminTab::Server => {
             let settings_card = col()
                 .w_full()
-                .px(20.0)
-                .py(18.0)
-                .gap(12.0)
+                .px(26.0)
+                .py(24.0)
+                .gap(22.0)
                 .radius(22.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
                     col()
-                        .gap(2.0)
-                        .child(text("Server settings").font(theme::ENTRY_NAME).color(t.ink))
+                        .gap(6.0)
+                        .child(text("Server settings").font(theme::ADMIN_HEADING).color(t.ink))
                         .child(
                             text("Changes apply to this Kinsena server immediately.")
-                                .font(theme::ENTRY_META)
+                                .font(theme::FORM_LABEL)
                                 .color(t.ink_muted),
                         ),
                 )
                 .child(
-                    text_input(&s.admin_server_name, theme::INPUT_TEXT)
-                        .key("admin-server-name")
-                        .label("Server name")
-                        .placeholder("Kinsena", t.ink_muted)
-                        .color(t.ink)
+                    col()
                         .w_full()
-                        .h(40.0)
-                        .px(12.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(t.subtle)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.admin_server_name)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.save_server_settings()),
+                        .gap(8.0)
+                        .child(text("Server name").font(theme::FORM_LABEL).color(t.ink_secondary))
+                        .child(
+                            text_input(&s.admin_server_name, theme::INPUT_TEXT)
+                                .key("admin-server-name")
+                                .label("Server name")
+                                .placeholder("Kinsena", t.ink_muted)
+                                .color(t.ink)
+                                .w_full()
+                                .h(48.0)
+                                .px(12.0)
+                                .py(10.0)
+                                .radius(12.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.admin_server_name)
+                                .on_submit(|s: &mut State, _: &mut Tx| s.save_server_settings()),
+                        ),
                 )
                 .child(toggle_row(
                     "admin-demo-toggle",
@@ -571,18 +651,18 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .items_center()
-                        .child(pill_action("admin-save-btn", "Save server settings", true, t, |s| {
+                        .child(admin_action("admin-save-btn", "Save server settings", true, t, |s| {
                             s.save_server_settings();
                         }))
                         .child(el().grow(1.0))
-                        .child(text(s.admin_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+                        .child(text(s.admin_status.clone()).font(theme::FORM_LABEL).color(t.ink_muted)),
                 );
             if s.mode == crate::Mode::Demo || s.settings_loaded {
                 page = page.child(settings_card);
             } else {
                 page = page.child(
                     text("Server settings unavailable")
-                        .font(theme::ENTRY_META)
+                        .font(theme::FORM_LABEL)
                         .color(t.ink_secondary),
                 );
             }
@@ -590,9 +670,9 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         AdminTab::Backups => {
             let mut backup_card = col()
                 .w_full()
-                .px(20.0)
-                .py(18.0)
-                .gap(12.0)
+                .px(26.0)
+                .py(24.0)
+                .gap(22.0)
                 .radius(22.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
@@ -603,23 +683,23 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .child(
                             col()
                                 .grow(1.0)
-                                .gap(2.0)
-                                .child(text("Database backups").font(theme::ENTRY_NAME).color(t.ink))
+                                .gap(6.0)
+                                .child(text("Database backups").font(theme::ADMIN_HEADING).color(t.ink))
                                 .child(
                                     text("Pre-migration snapshots are created automatically. Restore with the server CLI flag.")
-                                        .font(theme::ENTRY_META)
+                                        .font(theme::FORM_LABEL)
                                         .color(t.ink_muted),
                                 ),
                         )
-                        .child(pill_action("admin-backup-btn", "Create backup", true, t, |s| {
+                        .child(admin_action("admin-backup-btn", "Create backup", true, t, |s| {
                             s.create_admin_backup();
                         })),
                 )
-                .child(text(s.admin_backup_status.clone()).font(theme::ENTRY_META).color(t.ink_muted));
+                .child(text(s.admin_backup_status.clone()).font(theme::FORM_LABEL).color(t.ink_muted));
             for backup in s.admin_backups.iter().take(12) {
                 backup_card = backup_card.child(el().w_full().h(1.0).fill(t.line)).child(
                     text(format!("{} · {} KB", backup.filename, backup.size_bytes.div_ceil(1024)))
-                        .font(theme::ENTRY_META)
+                        .font(theme::FORM_LABEL)
                         .color(t.ink_secondary),
                 );
             }
@@ -630,6 +710,8 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
     col()
         .w_full()
         .h_full()
+        .key("admin-scroll")
+        .scroll(rune::ScrollSpec { stick_bottom: false })
         .fill(t.canvas)
         .px(28.0)
         .py(24.0)

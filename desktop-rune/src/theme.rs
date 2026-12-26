@@ -122,6 +122,7 @@ pub const FONT: rune::tok::Family = rune::tok::Family::Named("Google Sans Flex")
 pub const DISPLAY: rune::tok::Family = FONT;
 pub const UI_SANS: rune::tok::Family = FONT;
 
+pub const ADMIN_HEADING: TextStyle = TextStyle::new(20.0, 650.0).family(DISPLAY).tracking(-0.35);
 pub const PAGE_TITLE: TextStyle = TextStyle::new(32.0, 700.0).family(DISPLAY).tracking(-0.5);
 pub const BRAND_WORDMARK: TextStyle = TextStyle::new(17.0, 700.0).family(DISPLAY).tracking(-0.2);
 pub const SUMMARY_LABEL: TextStyle = TextStyle::new(11.0, 600.0).family(UI_SANS).tracking(0.66);

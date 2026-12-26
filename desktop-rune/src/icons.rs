@@ -11,6 +11,12 @@ const fn stroke(body: &'static str) -> &'static str {
     body
 }
 
+pub const PLUS: Icon = Icon {
+    name: "plus",
+    view: 24.0,
+    body: stroke(r#"<path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#),
+};
+
 pub const CHECK_SQUARE: Icon = Icon {
     name: "check-square",
     view: 24.0,

@@ -224,12 +224,12 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7 sm:space-y-9 sm:pt-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="page-title">Admin</h1>
-          <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-            Signed in as {profile?.username ?? "admin"}
+          <p className="mt-1 truncate text-sm text-[var(--ink-secondary)]">
+            {profile ? `@${profile.username}` : null}
           </p>
         </div>
         <Link className="ml-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold hover:bg-[var(--bg-subtle)]" href="/">Payday</Link>
@@ -237,7 +237,7 @@ export default function AdminPage() {
           type="button"
           disabled={loggingOut}
           onClick={() => void logout()}
-          className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--danger-soft)] px-4 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-surface)] px-4 text-sm font-medium text-[var(--ink-secondary)] ring-1 ring-[var(--line)] hover:text-[var(--danger)] disabled:opacity-50"
         >
           <LogOut className="h-4 w-4" strokeWidth={1.9} />
           {loggingOut ? "Logging out..." : "Log out"}
@@ -246,7 +246,7 @@ export default function AdminPage() {
 
       <nav
         aria-label="Admin sections"
-        className="inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-[var(--bg-surface)] p-1 ring-1 ring-[var(--line)]"
+        className="flex justify-between gap-3 overflow-x-auto border-b border-[var(--line-strong)] sm:justify-start sm:gap-9"
       >
         {TABS.map((item) => {
           const active = tab === item.id;
@@ -261,10 +261,10 @@ export default function AdminPage() {
               }}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "min-h-11 shrink-0 rounded-full px-3 py-2 text-sm font-semibold transition-colors",
+                "min-h-12 shrink-0 border-b-2 px-0.5 text-sm font-semibold transition-colors sm:text-[15px]",
                 active
-                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]",
+                  ? "border-[var(--ink)] text-[var(--ink)]"
+                  : "border-transparent text-[var(--ink-secondary)] hover:border-[var(--line-strong)]",
               )}
             >
               {item.label}
@@ -279,16 +279,16 @@ export default function AdminPage() {
 
       {tab === "security" && (
         <div className="space-y-5">
-          <form onSubmit={(e) => void changePassword(e)} className="surface-card space-y-4 p-5">
+          <form onSubmit={(e) => void changePassword(e)} className="surface-card space-y-6 p-5 sm:p-7">
             <div>
-              <h2 className="text-base font-semibold text-[var(--ink)]">Change password</h2>
-              <p className="text-sm text-[var(--ink-secondary)]">
+              <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Change password</h2>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
                 Changing your password signs out other admin sessions.
               </p>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
                 <span>Current password</span>
                 <input
                   type="password"
@@ -296,10 +296,10 @@ export default function AdminPage() {
                   autoComplete="current-password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                  className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                 />
               </label>
-              <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
                 <span>New password</span>
                 <input
                   type="password"
@@ -309,7 +309,7 @@ export default function AdminPage() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="At least 8 characters"
-                  className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                  className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                 />
               </label>
             </div>
@@ -327,15 +327,15 @@ export default function AdminPage() {
           </form>
 
           {settings && (
-            <form onSubmit={(e) => void save(e)} className="surface-card space-y-4 p-5">
+            <form onSubmit={(e) => void save(e)} className="surface-card space-y-6 p-5 sm:p-7">
               <div>
-                <h2 className="text-base font-semibold text-[var(--ink)]">Sessions & sign-in limits</h2>
-                <p className="text-sm text-[var(--ink-secondary)]">
+                <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Sessions & sign-in limits</h2>
+                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
                   Control how long sessions last and when failed sign-ins lock out.
                 </p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <div className="grid gap-5 sm:grid-cols-3">
+                <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
                   <span>Session days</span>
                   <input
                     type="number"
@@ -343,10 +343,10 @@ export default function AdminPage() {
                     max={365}
                     value={settings.sessionTtlDays}
                     onChange={(e) => setSettings({ ...settings, sessionTtlDays: Number(e.target.value) || 7 })}
-                    className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                    className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                   />
                 </label>
-                <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
                   <span>Max failed logins</span>
                   <input
                     type="number"
@@ -354,10 +354,10 @@ export default function AdminPage() {
                     max={100}
                     value={settings.maxFailedLogins}
                     onChange={(e) => setSettings({ ...settings, maxFailedLogins: Number(e.target.value) || 10 })}
-                    className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                    className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                   />
                 </label>
-                <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
                   <span>Max demo sessions</span>
                   <input
                     type="number"
@@ -365,7 +365,7 @@ export default function AdminPage() {
                     max={200}
                     value={settings.maxDemoSessions}
                     onChange={(e) => setSettings({ ...settings, maxDemoSessions: Number(e.target.value) || 32 })}
-                    className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                    className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 tabular text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                   />
                 </label>
               </div>
@@ -394,26 +394,26 @@ export default function AdminPage() {
       )}
 
       {tab === "server" && settings && (
-        <form onSubmit={(e) => void save(e)} className="surface-card space-y-5 p-5">
+        <form onSubmit={(e) => void save(e)} className="surface-card space-y-6 p-5 sm:p-7">
           <div>
-            <h2 className="text-base font-semibold text-[var(--ink)]">Server settings</h2>
-            <p className="text-sm text-[var(--ink-secondary)]">
+            <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Server settings</h2>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
               Changes apply to this Kinsena server immediately.
             </p>
           </div>
 
-          <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
             <span>Server name</span>
             <input
               required
               maxLength={64}
               value={settings.serverName}
               onChange={(e) => setSettings({ ...settings, serverName: e.target.value })}
-              className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+              className="h-12 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
             />
           </label>
 
-          <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+          <label className="grid gap-2 text-sm font-medium text-[var(--ink-secondary)]">
             <span>Default currency</span>
             <Select
               value={settings.defaultCurrency}
@@ -430,7 +430,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between gap-4 py-3">
               <div>
                 <p className="text-[14px] font-medium text-[var(--ink)]">Demo access</p>
-                <p className="text-sm text-[var(--ink-secondary)]">
+                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
                   Allow demo logins with isolated temporary data.
                 </p>
               </div>
@@ -447,7 +447,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between gap-4 py-3">
               <div>
                 <p className="text-[14px] font-medium text-[var(--ink)]">Maintenance mode</p>
-                <p className="text-sm text-[var(--ink-secondary)]">
+                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
                   Pause changes for regular users while Admin stays available.
                 </p>
               </div>
@@ -480,38 +480,38 @@ export default function AdminPage() {
             <section aria-label="Server info" className="surface-card grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Version</p>
-                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">v{info.version}</p>
+                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">v{info.version}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Schema</p>
-                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">v{info.schemaVersion}</p>
+                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">v{info.schemaVersion}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Database</p>
-                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
+                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Sessions</p>
-                <p className="mt-1 tabular text-base font-semibold text-[var(--ink)]">
+                <p className="mt-1 tabular text-lg font-semibold tracking-tight text-[var(--ink)]">
                   {info.activeSessions} ({info.demoSessions} demo)
                 </p>
               </div>
             </section>
           )}
 
-          <section aria-label="Backups" className="surface-card space-y-4 p-5">
+          <section aria-label="Backups" className="surface-card space-y-6 p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-[var(--ink)]">Database backups</h2>
-                <p className="text-sm text-[var(--ink-secondary)]">
-                  Pre-migration snapshots are created automatically. Restore with the server CLI flag.
+                <h2 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Database backups</h2>
+                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  Backups run before migrations. Restore from the server CLI.
                 </p>
               </div>
               <button
                 type="button"
                 disabled={backupBusy}
                 onClick={() => void createBackupNow()}
-                className="min-h-11 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
               >
                 {backupBusy ? "Creating..." : "Create backup"}
               </button>
