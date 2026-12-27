@@ -23,8 +23,6 @@ export function UserManagement() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("user");
-  const [resetUser, setResetUser] = useState<User | null>(null);
-  const [newPassword, setNewPassword] = useState("");
   const [rotatedInfo, setRotatedInfo] = useState<{ username: string; password: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,8 +33,6 @@ export function UserManagement() {
     setUsername("");
     setPassword("");
     setRole("user");
-    setNewPassword("");
-    setResetUser(null);
     setRotatedInfo(null);
     setError("");
   }
@@ -169,25 +165,8 @@ export function UserManagement() {
       const generated = generatePassphrase(20);
       await api.put(`/api/v1/users/${user.id}/password`, { password: generated });
       setRotatedInfo({ username: user.username, password: generated });
-      setResetUser(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not rotate password.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function changePassword(event: FormEvent) {
-    event.preventDefault();
-    if (!resetUser) return;
-    setError("");
-    setBusy(true);
-    setRotatedInfo(null);
-    try {
-      await api.put(`/api/v1/users/${resetUser.id}/password`, { password: newPassword });
-      close();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reset password.");
     } finally {
       setBusy(false);
     }
@@ -467,53 +446,9 @@ export function UserManagement() {
               Done
             </button>
           </div>
-        ) : resetUser ? (
-          <form onSubmit={changePassword} className="space-y-4 py-2">
-            <label className="grid gap-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
-              <span>New password</span>
-              <input
-                className={field}
-                placeholder="At least 8 characters"
-                required
-                minLength={8}
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-              />
-            </label>
-            <p className="text-[12px] text-[var(--ink-muted)]">Their active sessions will be signed out.</p>
-            <div className="flex gap-2">
-              <button
-                disabled={busy}
-                className="h-9 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-              >
-                Save password
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setResetUser(null);
-                  setNewPassword("");
-                }}
-                className="h-9 rounded-[10px] border border-[var(--line)] px-4 text-[13px] text-[var(--ink-secondary)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
         ) : (
           user && (
             <fieldset disabled={busy} className="space-y-1">
-              <button
-                className={action}
-                onClick={() => {
-                  setError("");
-                  setResetUser(user);
-                }}
-              >
-                Set password <ChevronRight size={16} aria-hidden />
-              </button>
               <button className={action} onClick={() => void rotatePassword(user)}>
                 Generate password
               </button>

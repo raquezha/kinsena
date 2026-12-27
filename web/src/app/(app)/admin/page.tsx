@@ -286,7 +286,7 @@ export default function AdminPage() {
   return (
     <div className="flex min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--ink)]">
       {/* Desktop & tablet sidebar (md+) */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[var(--line)] bg-[var(--bg-surface)] md:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[var(--line)] bg-[var(--bg-surface)] lg:flex">
         <div className="flex h-14 items-center justify-between gap-2 border-b border-[var(--line)] px-4">
           <div className="flex items-center gap-2.5">
             <BrandLogo size={24} />
@@ -347,9 +347,9 @@ export default function AdminPage() {
       </aside>
 
       {/* Main content area */}
-      <div className="flex min-h-dvh w-full flex-col md:pl-[232px]">
-        {/* Desktop & tablet top breadcrumb bar */}
-        <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] px-8 md:flex">
+      <div className="flex min-h-dvh w-full flex-col lg:pl-[232px]">
+        {/* Desktop top breadcrumb bar */}
+        <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] px-8 lg:flex">
           <p className="text-[13.5px] text-[var(--ink-muted)]">
             Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
             <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
@@ -357,7 +357,7 @@ export default function AdminPage() {
         </header>
 
         {/* Mobile compact header */}
-        <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3 md:hidden">
+        <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
           <div className="flex items-center gap-2.5">
             <BrandLogo size={26} />
             <div className="leading-tight">
@@ -367,7 +367,12 @@ export default function AdminPage() {
           </div>
         </header>
 
-        <main className="w-full max-w-[1040px] flex-1 px-4 pt-6 pb-28 sm:px-8 md:py-7">
+        <main
+          className={cn(
+            "mx-auto w-full flex-1 px-4 pt-6 pb-28 sm:px-8 lg:py-7",
+            tab === "users" || tab === "backups" ? "max-w-[1200px]" : "max-w-[820px]",
+          )}
+        >
           {error && (
             <p role="alert" className="mb-5 rounded-[10px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger)]">
               {error}
@@ -867,13 +872,13 @@ export default function AdminPage() {
         {/* Soft fade scrim under mobile floating dock */}
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent md:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent lg:hidden"
         />
 
-        {/* Mobile floating bottom dock (icons only) */}
+        {/* Mobile and tablet floating bottom dock (icons only) */}
         <nav
           aria-label="Admin navigation"
-          className="surface-dock fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto grid h-14 max-w-[380px] grid-cols-6 items-center rounded-[26px] px-1.5 text-[var(--ink-secondary)] md:hidden"
+          className="surface-dock fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto grid h-14 max-w-[380px] grid-cols-6 items-center rounded-full p-1.5 text-[var(--ink-secondary)] lg:hidden"
         >
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const active = tab === id;
@@ -886,7 +891,7 @@ export default function AdminPage() {
                 title={label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-11 min-w-0 items-center justify-center rounded-2xl transition-colors duration-150",
+                  "flex h-11 min-w-0 items-center justify-center rounded-full transition-colors duration-150",
                   active && "bg-[var(--bg-subtle)] text-[var(--ink)]",
                 )}
               >
@@ -900,7 +905,7 @@ export default function AdminPage() {
             onClick={() => void logout()}
             aria-label="Log out"
             title="Log out"
-            className="flex h-11 min-w-0 items-center justify-center rounded-2xl text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--danger)] disabled:opacity-50"
+            className="flex h-11 min-w-0 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--danger)] disabled:opacity-50"
           >
             <LogOut className="size-5" strokeWidth={1.85} />
           </button>

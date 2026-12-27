@@ -145,7 +145,6 @@ enum UserPanel {
     List,
     Create,
     Details(i64),
-    Password(i64),
     Confirm(i64, &'static str),
 }
 
@@ -1197,17 +1196,6 @@ impl State {
             let _ = tx.send(WorkerEvent::AdminResult(token, result));
             if let Some(w) = waker { w(); }
         });
-    }
-
-    fn set_user_password(&mut self, id: i64) {
-        let password = self.admin_new_user_pw.text.clone();
-        if password.trim().chars().count() < 8 {
-            self.error = Some("Use at least 8 characters.".into());
-            return;
-        }
-        if self.mode == Mode::Demo { self.close_admin_panel(); return; }
-        self.run_admin("Password updated.", true, None, move |origin, token|
-            api::reset_user_password(origin, token, id, &password));
     }
 
     fn change_admin_password(&mut self) {

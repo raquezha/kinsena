@@ -247,7 +247,12 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(el().w_full().h(1.0).fill(t.line));
 
-    let mut page = col().w_full().max_w(1040.0).gap(20.0);
+    let max_w = if matches!(s.admin_tab, AdminTab::Users | AdminTab::Backups) {
+        1200.0
+    } else {
+        820.0
+    };
+    let mut page = col().w_full().max_w(max_w).gap(20.0);
 
     if let Some(err) = &s.error {
         page = page.child(error_banner(err.clone(), t));
@@ -403,15 +408,20 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             );
                         } else {
                             card = card.child(
-                                row()
+                                col()
                                     .w_full()
-                                    .px(20.0)
-                                    .py(10.0)
                                     .fill(t.subtle)
-                                    .child(text("NAME").font(theme::FORM_LABEL).color(t.ink_muted).grow(2.0))
-                                    .child(text("ROLE").font(theme::FORM_LABEL).color(t.ink_muted).grow(1.0))
-                                    .child(text("STATUS").font(theme::FORM_LABEL).color(t.ink_muted).grow(1.0))
-                                    .child(row().w(64.0).child(el().grow(1.0)).child(text("ACTIONS").font(theme::FORM_LABEL).color(t.ink_muted))),
+                                    .radius(13.0)
+                                    .child(
+                                        row()
+                                            .w_full()
+                                            .px(20.0)
+                                            .py(10.0)
+                                            .child(text("NAME").font(theme::FORM_LABEL).color(t.ink_muted).grow(2.0))
+                                            .child(text("ROLE").font(theme::FORM_LABEL).color(t.ink_muted).grow(1.0))
+                                            .child(text("STATUS").font(theme::FORM_LABEL).color(t.ink_muted).grow(1.0))
+                                            .child(row().w(64.0).child(el().grow(1.0)).child(text("ACTIONS").font(theme::FORM_LABEL).color(t.ink_muted))),
+                                    ),
                             );
                             for user in &filtered {
                                 let uid = user.id;
@@ -524,7 +534,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             );
                         }
                     }
-                    UserPanel::Details(id) | UserPanel::Password(id) | UserPanel::Confirm(id, _) => {
+                    UserPanel::Details(id) | UserPanel::Confirm(id, _) => {
                         if let Some(user) = s.admin_users.iter().find(|u| u.id == id) {
                             card = card.child(text(user.username.clone()).font(theme::ENTRY_NAME).color(t.ink));
                             match s.user_panel {
@@ -558,41 +568,10 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                             },
                                         ));
                                 }
-                                UserPanel::Password(_) => {
-                                    card = card
-                                        .child(
-                                            text_input(&s.admin_new_user_pw, theme::INPUT_TEXT)
-                                                .key("set-password")
-                                                .label("New password")
-                                                .placeholder("At least 8 characters", t.ink_muted)
-                                                .w_full()
-                                                .h(44.0)
-                                                .px(12.0)
-                                                .radius(12.0)
-                                                .fill(t.subtle)
-                                                .color(t.ink)
-                                                .on_edit(|s: &mut State| &mut s.admin_new_user_pw),
-                                        )
-                                        .child(
-                                            text("Current sessions will end.")
-                                                .font(theme::FORM_LABEL)
-                                                .color(t.ink_secondary),
-                                        )
-                                        .child(admin_action(
-                                            "set-password-btn",
-                                            "Save password",
-                                            true,
-                                            t,
-                                            move |s| s.set_user_password(id),
-                                        ));
-                                }
                                 _ => {
                                     let enabled = user.enabled;
                                     let banned = user.banned;
                                     card = card
-                                        .child(admin_action("set", "Set password", false, t, move |s| {
-                                            s.user_panel = UserPanel::Password(id)
-                                        }))
                                         .child(admin_action("generate", "Generate password", false, t, move |s| {
                                             s.user_panel = UserPanel::Confirm(id, "Generate password")
                                         }))
@@ -992,6 +971,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             col()
                 .grow(1.0)
                 .w_full()
+                .items_center()
                 .key("admin-scroll")
                 .scroll(rune::ScrollSpec { stick_bottom: false })
                 .px(32.0)

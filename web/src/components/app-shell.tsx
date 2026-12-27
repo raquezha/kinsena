@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     : [activePage, history, "add", defaults, settings] as const;
 
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 768px)");
+    const desktop = window.matchMedia("(min-width: 1024px)");
     const close = () => setMoreOpen(false);
     desktop.addEventListener("change", close);
     window.addEventListener("popstate", close);
@@ -114,8 +114,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
   const moreActive = moreLinks.some(link => isActive(link.href));
-  const dockItem = "flex h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl text-[10px] font-medium leading-none transition-colors duration-150";
-  const selected = "bg-[var(--bg-subtle)] font-bold text-[var(--ink)]";
+  const dockItem = "flex h-11 min-w-0 items-center justify-center rounded-full transition-colors duration-150";
+  const selected = "bg-[var(--bg-subtle)] text-[var(--ink)]";
 
   if (onAdmin) {
     return (
@@ -135,79 +135,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       {maintenance && (
         <div
           role="status"
-          className="fixed inset-x-0 top-0 z-40 border-b border-[var(--line)] bg-[var(--warn-soft)] px-4 py-2 text-center text-[12.5px] font-medium text-[var(--ink)] md:pl-[74px] lg:pl-[238px]"
+          className="fixed inset-x-0 top-0 z-40 border-b border-[var(--line)] bg-[var(--warn-soft)] px-4 py-2 text-center text-[12.5px] font-medium text-[var(--ink)] lg:pl-[238px]"
         >
           Maintenance mode is active. Your data is read-only until the admin turns it off.
         </div>
       )}
-      {/* Tablet icon rail (768px to 1023px) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[74px] flex-col items-center border-r border-[var(--line)] bg-[var(--bg-surface)] py-5 md:flex lg:hidden">
-        <Link
-          href="/"
-          aria-label="Kinsena home"
-          className="mb-6 flex h-10 w-10 items-center justify-center"
-        >
-          <BrandLogo size={38} />
-        </Link>
-        <nav className="flex flex-1 flex-col items-center gap-1.5" aria-label="Primary">
-          {NAV_ITEMS.filter(visible).map(({ href, label, icon: Icon }) => {
-            const active = isActive(href);
-
-
-  return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? "page" : undefined}
-                aria-label={label}
-                className={cn(
-                  "relative flex h-11 w-11 items-center justify-center rounded-[14px] transition-colors",
-                  active
-                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]",
-                )}
-              >
-                <Icon className="relative z-10 h-[19px] w-[19px]" strokeWidth={1.9} />
-              </Link>
-            );
-          })}
-        </nav>
-        {tobyOn && (
-          <div data-toby-dock="rail" aria-hidden="true" className="h-[60px] w-full shrink-0" />
-        )}
-        <div className="mt-2 flex w-full flex-col items-center gap-1.5 border-t border-[var(--line)] pt-3">
-          <Link
-            href="/settings?tab=account"
-            aria-label={`Account: ${displayName}${appVersion ? ` (v${appVersion})` : ""}`}
-            title={`${displayName}${appVersion ? ` · v${appVersion}` : ""}`}
-            className="grid h-9 w-9 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)]"
-          >
-            {initial}
-          </Link>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={loggingOut}
-              onClick={() => void logout()}
-              aria-label="Log out"
-              title="Log out"
-              className="flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-50"
-            >
-              <LogOut className="h-4 w-4" strokeWidth={1.9} />
-            </button>
-          </div>
-          {appVersion && (
-            <Link
-              href="/settings?tab=account"
-              title={`Updates (v${appVersion})`}
-              className="text-[10px] font-medium tabular text-[var(--ink-muted)] hover:text-[var(--ink)]"
-            >
-              v{appVersion}
-            </Link>
-          )}
-        </div>
-      </aside>
-
       {/* Desktop collapsible sidebar (>= 1024px) */}
       <aside
         className={cn(
@@ -351,66 +283,73 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main content centered inside remaining viewport */}
       <div
         className={cn(
-          "min-h-dvh w-full transition-[padding] duration-200 md:pl-[74px]",
+          "min-h-dvh w-full transition-[padding] duration-200",
           collapsed ? "lg:pl-[74px]" : "lg:pl-[238px]",
         )}
       >
-        <main className="mx-auto w-full max-w-[840px] px-4 pt-[calc(1.25rem+var(--safe-top))] pb-28 sm:px-6 md:pt-8 md:pb-12">
+        <main className="mx-auto w-full max-w-[840px] px-4 pt-[calc(1.25rem+var(--safe-top))] pb-28 sm:px-6 lg:pt-8 lg:pb-12">
           <PullToRefresh />
           {children}
         </main>
       </div>
 
-      {/* Soft fade scrim under mobile floating dock */}
+      {/* Soft fade scrim under mobile and tablet floating dock */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent md:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent lg:hidden"
       />
 
-      <nav
-        aria-label="Mobile navigation"
-        className="surface-dock fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto grid h-16 max-w-[400px] grid-cols-5 items-center rounded-[26px] px-1.5 text-[var(--ink-secondary)] md:hidden"
-      >
-        {destinations.map(item => {
-          if (item === "add") {
-
-
-  return (
-              <button key="add" type="button"
-                aria-label={onSpending ? "Add expense" : "Quick add item"}
-                title={onSpending ? "Add expense" : "Add item"}
-                onClick={() => {
-                  if (onSpending) window.dispatchEvent(new CustomEvent("kinsena:add-expense"));
-                  else if (pathname === "/") window.dispatchEvent(new CustomEvent("kinsena:quick-add"));
-                  else router.push("/?add=1");
-                }}
-                className="flex size-11 items-center justify-center justify-self-center rounded-full bg-[var(--brand-mint)] text-[var(--brand-accent-ink)] transition-colors active:brightness-95"
-              >
-                <Plus className="size-6" strokeWidth={2.3} />
-              </button>
-            );
-          }
-          const { href, label, icon: Icon } = item;
-          const active = isActive(href);
-
-
-  return (
-            <Link key={href} href={href} aria-current={active ? "page" : undefined}
-              className={cn(dockItem, active && selected)}>
-              <Icon className="size-5" strokeWidth={active ? 2.3 : 1.85} />
-              {label}
-            </Link>
-          );
-        })}
-        {enabled && (
-          <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen}
-            onClick={() => setMoreOpen(true)}
-            className={cn(dockItem, (moreActive || moreOpen) && selected)}>
-            <Ellipsis className="size-5" />
-            More
-          </button>
-        )}
-      </nav>
+      <div className="fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto flex max-w-[360px] items-center justify-center gap-3 md:max-w-[320px] lg:hidden">
+        <nav
+          aria-label="Navigation"
+          className="surface-dock grid h-14 flex-1 grid-cols-4 items-center rounded-full p-1.5 text-[var(--ink-secondary)]"
+        >
+          {destinations
+            .filter((item): item is Exclude<(typeof destinations)[number], "add"> => item !== "add")
+            .map(({ href, label, icon: Icon }) => {
+              const active = isActive(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-label={label}
+                  title={label}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(dockItem, active && selected)}
+                >
+                  <Icon className="size-5" strokeWidth={active ? 2.3 : 1.85} />
+                </Link>
+              );
+            })}
+          {enabled && (
+            <button
+              type="button"
+              aria-label="More"
+              title="More"
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(true)}
+              className={cn(dockItem, (moreActive || moreOpen) && selected)}
+            >
+              <Ellipsis className="size-5" />
+            </button>
+          )}
+        </nav>
+        <button
+          key="add"
+          type="button"
+          aria-label={onSpending ? "Add expense" : "Quick add item"}
+          title={onSpending ? "Add expense" : "Add item"}
+          onClick={() => {
+            if (onSpending) window.dispatchEvent(new CustomEvent("kinsena:add-expense"));
+            else if (pathname === "/") window.dispatchEvent(new CustomEvent("kinsena:quick-add"));
+            else router.push("/?add=1");
+          }}
+          className="surface-dock flex size-14 shrink-0 items-center justify-center rounded-full bg-[var(--brand-mint)] text-[var(--brand-accent-ink)] transition-transform active:scale-95 active:brightness-95 md:fixed md:right-6 md:bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] md:z-30"
+        >
+          <Plus className="size-6" strokeWidth={2.3} />
+        </button>
+      </div>
       {enabled && (
         <ResponsiveSheet title="More" open={moreOpen} onOpenChange={setMoreOpen}>
           <nav
