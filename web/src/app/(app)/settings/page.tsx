@@ -1064,38 +1064,6 @@ export default function SettingsPage() {
             </form>
           </section>}
 
-          <section aria-label="Updates" className="surface-card space-y-3 p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="font-semibold">Updates</h2>
-                <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
-              </div>
-              <button type="button" disabled={checking} onClick={checkUpdates}
-                className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
-                {checking ? "Checking…" : "Check for updates"}
-              </button>
-            </div>
-            <div role="status" className="space-y-2 text-sm">
-              {webChanged === true && (
-                <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
-                  onClick={() => { if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) window.location.reload(); }}>
-                  Reload updated app
-                </button>
-              )}
-              {webChanged === false && <p>Web app is current</p>}
-              {webChanged === null && <p>Web check unavailable</p>}
-              {owner && release === null && <p>Release check unavailable</p>}
-              {owner && release && (release.order > 0 ? (
-                <a className="block underline" href={releases + "/tag/" + release.tag} target="_blank" rel="noreferrer">
-                  Server {release.tag} available · Release notes
-                </a>
-              ) : <p>{release.order === 0 ? "Server is current" : "Server is ahead of the latest release"}</p>)}
-            </div>
-            <p className="text-xs text-[var(--ink-muted)]">
-              {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
-            </p>
-          </section>
-
           {profileRole && profileRole !== "demo" && (
             <section aria-label="Change password" className="surface-card space-y-4 p-5">
               <div>
@@ -1143,6 +1111,38 @@ export default function SettingsPage() {
               </form>
             </section>
           )}
+
+          <section aria-label="Updates" className="surface-card space-y-3 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Updates</h2>
+                <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
+              </div>
+              <button type="button" disabled={checking} onClick={checkUpdates}
+                className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
+                {checking ? "Checking…" : "Check for updates"}
+              </button>
+            </div>
+            <div role="status" className="space-y-2 text-sm">
+              {webChanged === true && (
+                <button className="min-h-11 w-full rounded-full bg-[var(--ink)] text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none"
+                  onClick={() => { if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) window.location.reload(); }}>
+                  Reload updated app
+                </button>
+              )}
+              {webChanged === false && <p>Web app is current</p>}
+              {webChanged === null && <p>Web check unavailable</p>}
+              {owner && release === null && <p>Release check unavailable</p>}
+              {owner && release && (release.order > 0 ? (
+                <a className="block underline" href={releases + "/tag/" + release.tag} target="_blank" rel="noreferrer">
+                  Server {release.tag} available · Release notes
+                </a>
+              ) : <p>{release.order === 0 ? "Server is current" : "Server is ahead of the latest release"}</p>)}
+            </div>
+            <p className="text-xs text-[var(--ink-muted)]">
+              {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
+            </p>
+          </section>
         </motion.div>
       )}
 
