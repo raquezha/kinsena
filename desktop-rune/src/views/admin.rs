@@ -310,75 +310,94 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 true
                             })
                             .collect();
-                        let subtitle = if total == 1 {
-                            "Manage accounts and roles. 1 account total.".to_string()
-                        } else {
-                            format!("Manage accounts and roles. {total} accounts total.")
-                        };
+                        let subtitle = "Manage accounts on this server.";
                         page = page.child(
-                            row()
+                            col()
                                 .w_full()
-                                .items_end()
-                                .gap(10.0)
+                                .gap(16.0)
                                 .child(
                                     col()
-                                        .gap(2.0)
-                                        .child(text("Users").font(theme::PAGE_TITLE).color(t.ink))
+                                        .gap(4.0)
+                                        .child(
+                                            row()
+                                                .items_center()
+                                                .gap(10.0)
+                                                .child(text("Users").font(theme::PAGE_TITLE).color(t.ink))
+                                                .child(
+                                                    row()
+                                                        .h(22.0)
+                                                        .px(8.0)
+                                                        .center()
+                                                        .radius(11.0)
+                                                        .fill(t.subtle)
+                                                        .child(
+                                                            text(total.to_string())
+                                                                .font(rune::tok::TextStyle::new(12.0, 600.0))
+                                                                .color(t.ink_secondary),
+                                                        ),
+                                                ),
+                                        )
                                         .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
                                 )
-                                .child(el().grow(1.0))
                                 .child(
                                     row()
-                                        .w(210.0)
-                                        .h(36.0)
-                                        .px(10.0)
-                                        .gap(6.0)
+                                        .w_full()
                                         .items_center()
-                                        .radius(9.0)
-                                        .fill(t.surface)
-                                        .border(1.0, t.line)
-                                        .child(icons::render(&icons::SEARCH, 14.0, t.ink_muted))
+                                        .gap(8.0)
                                         .child(
-                                            text_input(&s.admin_user_search, theme::INPUT_TEXT)
-                                                .key("admin-user-search")
-                                                .label("Search users")
-                                                .placeholder("Search users...", t.ink_muted)
-                                                .color(t.ink)
-                                                .grow(1.0)
-                                                .on_edit(|s: &mut State| &mut s.admin_user_search),
-                                        ),
-                                )
-                                .child(
-                                    row()
-                                        .key("admin-role-filter")
-                                        .h(36.0)
-                                        .px(11.0)
-                                        .center()
-                                        .radius(9.0)
-                                        .fill(if s.admin_role_filter == "all" { t.surface } else { t.subtle })
-                                        .border(1.0, if s.admin_role_filter == "all" { t.line } else { t.accent })
-                                        .focusable(true)
-                                        .on_press(|s: &mut State| {
-                                            s.admin_role_filter = match s.admin_role_filter {
-                                                "all" => "user",
-                                                "user" => "demo",
-                                                _ => "all",
-                                            };
-                                        })
+                                            row()
+                                                .w(240.0)
+                                                .h(40.0)
+                                                .px(12.0)
+                                                .gap(8.0)
+                                                .items_center()
+                                                .radius(8.0)
+                                                .fill(t.surface)
+                                                .border(1.0, t.line)
+                                                .child(icons::render(&icons::SEARCH, 15.0, t.ink_muted))
+                                                .child(
+                                                    text_input(&s.admin_user_search, theme::INPUT_TEXT)
+                                                        .key("admin-user-search")
+                                                        .label("Search users")
+                                                        .placeholder("Search users...", t.ink_muted)
+                                                        .color(t.ink)
+                                                        .grow(1.0)
+                                                        .on_edit(|s: &mut State| &mut s.admin_user_search),
+                                                ),
+                                        )
                                         .child(
-                                            text(match s.admin_role_filter {
-                                                "user" => "Private",
-                                                "demo" => "Demo",
-                                                _ => "All",
-                                            })
-                                            .font(theme::ENTRY_META)
-                                            .color(t.ink_secondary),
-                                        ),
-                                )
-                                .child(admin_action("add-user", "Add user", true, t, |s| {
-                                    s.close_admin_panel();
-                                    s.user_panel = UserPanel::Create;
-                                })),
+                                            row()
+                                                .key("admin-role-filter")
+                                                .h(40.0)
+                                                .px(12.0)
+                                                .center()
+                                                .radius(8.0)
+                                                .fill(if s.admin_role_filter == "all" { t.surface } else { t.subtle })
+                                                .border(1.0, if s.admin_role_filter == "all" { t.line } else { t.accent })
+                                                .focusable(true)
+                                                .on_press(|s: &mut State| {
+                                                    s.admin_role_filter = match s.admin_role_filter {
+                                                        "all" => "user",
+                                                        "user" => "demo",
+                                                        _ => "all",
+                                                    };
+                                                })
+                                                .child(
+                                                    text(match s.admin_role_filter {
+                                                        "user" => "Private",
+                                                        "demo" => "Demo",
+                                                        _ => "Filter",
+                                                    })
+                                                    .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                                    .color(t.ink_secondary),
+                                                ),
+                                        )
+                                        .child(el().grow(1.0))
+                                        .child(admin_action("add-user", "Add user", true, t, |s| {
+                                            s.close_admin_panel();
+                                            s.user_panel = UserPanel::Create;
+                                        })),
+                                ),
                         );
                         card = col()
                             .w_full()
@@ -411,11 +430,11 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         row()
                                             .w_full()
                                             .px(20.0)
-                                            .py(10.0)
-                                            .child(text("NAME").font(theme::FORM_LABEL).color(t.ink_muted).grow(2.0))
-                                            .child(text("ROLE").font(theme::FORM_LABEL).color(t.ink_muted).grow(1.0))
-                                            .child(text("STATUS").font(theme::FORM_LABEL).color(t.ink_muted).grow(1.0))
-                                            .child(row().w(64.0).child(el().grow(1.0)).child(text("ACTIONS").font(theme::FORM_LABEL).color(t.ink_muted))),
+                                            .py(12.0)
+                                            .child(text("Username").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(2.0))
+                                            .child(text("Account type").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
+                                            .child(text("Status").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
+                                            .child(row().w(64.0).child(el().grow(1.0)).child(text("Actions").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary))),
                                     ),
                             );
                             for user in &filtered {
