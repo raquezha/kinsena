@@ -441,7 +441,9 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
         grid = grid.child(r);
     }
 
-    let detail_panel = match s.calendar_list_mode {
+    let sheet_open = s.calendar_list_mode != CalendarListMode::None || s.calendar_selected_iso.is_some();
+
+    let sheet_panel: Option<El> = match s.calendar_list_mode {
         CalendarListMode::Holidays => {
             let year_prefix = format!("{}-", s.calendar_year);
             let year_holidays: Vec<&api::Holiday> = s
@@ -449,60 +451,91 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .iter()
                 .filter(|h| h.date.starts_with(&year_prefix))
                 .collect();
-            let mut body = col()
-                .key("cal-holidays-panel")
-                .w_full()
-                .px(16.0)
-                .py(12.0)
-                .gap(8.0)
-                .radius(16.0)
-                .fill(t.surface)
-                .border(1.0, blue)
-                .child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(8.0)
-                        .child(el().size(7.0, 7.0).radius(4.0).fill(blue))
-                        .child(
-                            text(format!("Holidays in {} ({})", s.calendar_year, year_holidays.len()))
-                                .font(theme::SMALL_LABEL)
-                                .color(t.ink),
-                        )
-                        .child(el().grow(1.0))
-                        .child(pill_action("cal-close-list", "Close", false, t, |s| {
-                            s.calendar_list_mode = CalendarListMode::None;
-                        })),
-                );
+            let mut list = col().w_full().grow(1.0).scroll(rune::ScrollSpec { stick_bottom: false });
             if year_holidays.is_empty() {
-                body = body.child(
-                    text(format!("No holidays for {}. Add local holidays in Settings.", s.calendar_year))
-                        .font(theme::ENTRY_META)
-                        .color(t.ink_muted),
+                list = list.child(
+                    col()
+                        .w_full()
+                        .px(16.0)
+                        .py(24.0)
+                        .items_center()
+                        .gap(4.0)
+                        .child(text(format!("No holidays for {}", s.calendar_year)).font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text("Add local holidays in Settings.").font(theme::ENTRY_META).color(t.ink_muted)),
                 );
             } else {
-                for pair in year_holidays.chunks(2) {
-                    let mut r = row().w_full().gap(24.0);
-                    for h in pair {
-                        let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
-                        r = r.child(
-                            row()
-                                .grow(1.0)
-                                .items_center()
-                                .gap(8.0)
-                                .child(text(h.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text(kind_label).font(theme::ENTRY_META).color(t.ink_muted))
-                                .child(el().grow(1.0))
-                                .child(text(h.date.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
-                        );
+                for (i, h) in year_holidays.iter().enumerate() {
+                    if i > 0 {
+                        list = list.child(el().w_full().h(1.0).fill(t.line));
                     }
-                    if pair.len() == 1 {
-                        r = r.child(el().grow(1.0));
-                    }
-                    body = body.child(r);
+                    let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
+                    list = list.child(
+                        row()
+                            .w_full()
+                            .px(16.0)
+                            .py(11.0)
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(1.0)
+                                    .child(text(h.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                    .child(text(kind_label).font(theme::ENTRY_META).color(t.ink_muted)),
+                            )
+                            .child(text(h.date.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
+                    );
                 }
             }
-            Some(body)
+            Some(
+                col()
+                    .key("cal-holidays-sheet")
+                    .w_full()
+                    .h_full()
+                    .radius(22.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .child(
+                        row()
+                            .w_full()
+                            .px(16.0)
+                            .py(14.0)
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(1.0)
+                                    .child(text(format!("Holidays in {}", s.calendar_year)).font(theme::SMALL_LABEL).color(t.ink))
+                                    .child(
+                                        text(format!(
+                                            "{} {} scheduled",
+                                            year_holidays.len(),
+                                            if year_holidays.len() == 1 { "holiday" } else { "holidays" }
+                                        ))
+                                        .font(theme::ENTRY_META)
+                                        .color(t.ink_muted),
+                                    ),
+                            )
+                            .child(
+                                row()
+                                    .key("cal-close-sheet")
+                                    .size(28.0, 28.0)
+                                    .center()
+                                    .radius(14.0)
+                                    .fill(t.subtle)
+                                    .focusable(true)
+                                    .label("Close")
+                                    .on_press(|s: &mut State| {
+                                        s.calendar_list_mode = CalendarListMode::None;
+                                        s.calendar_selected_iso = None;
+                                    })
+                                    .child(icons::render(&icons::X, 14.0, t.ink_muted)),
+                            ),
+                    )
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(list),
+            )
         }
         CalendarListMode::Paydays | CalendarListMode::Shifted => {
             let shifted_only = s.calendar_list_mode == CalendarListMode::Shifted;
@@ -510,173 +543,228 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .iter()
                 .filter(|sl| !shifted_only || sl.shifted)
                 .collect();
-            let accent_col = if shifted_only { warning } else { t.positive_bar_soft };
-            let heading = if shifted_only {
-                format!("Shifted paydays in {} ({})", s.calendar_year, list_slots.len())
+            let title = if shifted_only {
+                format!("Shifted paydays in {}", s.calendar_year)
             } else {
-                format!("Paydays in {} ({})", s.calendar_year, list_slots.len())
+                format!("Paydays in {}", s.calendar_year)
             };
-            let mut body = col()
-                .key(if shifted_only { "cal-shifted-panel" } else { "cal-paydays-panel" })
-                .w_full()
-                .px(16.0)
-                .py(12.0)
-                .gap(8.0)
-                .radius(16.0)
-                .fill(t.surface)
-                .border(1.0, accent_col)
-                .child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(8.0)
-                        .child(el().size(7.0, 7.0).radius(4.0).fill(accent_col))
-                        .child(text(heading).font(theme::SMALL_LABEL).color(t.ink))
-                        .child(el().grow(1.0))
-                        .child(pill_action("cal-close-list", "Close", false, t, |s| {
-                            s.calendar_list_mode = CalendarListMode::None;
-                        })),
-                );
+            let desc = if shifted_only {
+                format!(
+                    "{} {} moved from original date",
+                    list_slots.len(),
+                    if list_slots.len() == 1 { "payday" } else { "paydays" }
+                )
+            } else {
+                format!(
+                    "{} {} in {}",
+                    list_slots.len(),
+                    if list_slots.len() == 1 { "payday" } else { "paydays" },
+                    s.calendar_year
+                )
+            };
+            let mut list = col().w_full().grow(1.0).scroll(rune::ScrollSpec { stick_bottom: false });
             if list_slots.is_empty() {
-                body = body.child(
-                    text(if shifted_only {
-                        format!("No shifted paydays in {}.", s.calendar_year)
-                    } else {
-                        format!("No paydays in {}.", s.calendar_year)
-                    })
-                    .font(theme::ENTRY_META)
-                    .color(t.ink_muted),
+                list = list.child(
+                    col().w_full().px(16.0).py(24.0).items_center().child(
+                        text(if shifted_only {
+                            format!("No shifted paydays in {}.", s.calendar_year)
+                        } else {
+                            format!("No paydays in {}.", s.calendar_year)
+                        })
+                        .font(theme::ENTRY_META)
+                        .color(t.ink_muted),
+                    ),
                 );
             } else {
-                for pair in list_slots.chunks(2) {
-                    let mut r = row().w_full().gap(24.0);
-                    for sl in pair {
-                        let date_label = format!(
-                            "{}, {} {}",
-                            weekday_short(sl.weekday),
-                            MONTHS_SHORT[(sl.pay_month - 1) as usize],
-                            sl.pay_day
+                for (i, sl) in list_slots.iter().enumerate() {
+                    if i > 0 {
+                        list = list.child(el().w_full().h(1.0).fill(t.line));
+                    }
+                    let date_label = format!(
+                        "{}, {} {}",
+                        weekday_short(sl.weekday),
+                        MONTHS_SHORT[(sl.pay_month - 1) as usize],
+                        sl.pay_day
+                    );
+                    let pay_iso = format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day);
+                    let sched_iso = format!("{:04}-{:02}-{:02}", s.calendar_year, sl.month_num, sl.sched_day);
+                    let mut item = col()
+                        .w_full()
+                        .px(16.0)
+                        .py(11.0)
+                        .gap(2.0)
+                        .child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(6.0)
+                                .child(text(date_label).font(theme::ENTRY_NAME).color(t.ink))
+                                .child(el().grow(1.0))
+                                .child(if sl.shifted {
+                                    row()
+                                        .px(6.0)
+                                        .py(1.0)
+                                        .radius(999.0)
+                                        .fill(warning_soft)
+                                        .child(text("Shifted").font(rune::tok::TextStyle::new(9.5, 600.0)).color(warning))
+                                } else {
+                                    el()
+                                }),
                         );
-                        let pay_iso = format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day);
-                        let sched_iso = format!("{:04}-{:02}-{:02}", s.calendar_year, sl.month_num, sl.sched_day);
-                        let mut cell = col()
-                            .grow(1.0)
-                            .gap(1.0)
-                            .child(
-                                row()
-                                    .w_full()
-                                    .items_center()
-                                    .gap(6.0)
-                                    .child(text(date_label).font(theme::ENTRY_NAME).color(t.ink))
-                                    .child(if sl.shifted {
-                                        row()
-                                            .px(6.0)
-                                            .py(1.0)
-                                            .radius(999.0)
-                                            .fill(warning_soft)
-                                            .child(text("Shifted").font(rune::tok::TextStyle::new(9.0, 600.0)).color(warning))
-                                    } else {
-                                        el()
-                                    }),
-                            );
-                        if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
-                            cell = cell.child(
-                                text(payday_summary_line(hist, &s.currency))
-                                    .font(rune::tok::TextStyle::new(10.0, 500.0))
-                                    .color(t.positive_bar_soft),
-                            );
-                        }
-                        if let Some(reason) = &sl.reason {
-                            cell = cell.child(
-                                text(reason.clone())
-                                    .font(rune::tok::TextStyle::new(9.5, 400.0))
-                                    .color(t.ink_muted),
-                            );
-                        }
-                        r = r.child(cell);
+                    if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
+                        item = item.child(
+                            text(payday_summary_line(hist, &s.currency))
+                                .font(rune::tok::TextStyle::new(11.0, 500.0))
+                                .color(t.positive_bar_soft),
+                        );
                     }
-                    if pair.len() == 1 {
-                        r = r.child(el().grow(1.0));
+                    if let Some(reason) = &sl.reason {
+                        item = item.child(
+                            text(reason.clone())
+                                .font(rune::tok::TextStyle::new(10.0, 400.0))
+                                .color(t.ink_muted),
+                        );
                     }
-                    body = body.child(r);
+                    list = list.child(item);
                 }
             }
-            Some(body)
+            Some(
+                col()
+                    .key(if shifted_only { "cal-shifted-sheet" } else { "cal-paydays-sheet" })
+                    .w_full()
+                    .h_full()
+                    .radius(22.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .child(
+                        row()
+                            .w_full()
+                            .px(16.0)
+                            .py(14.0)
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(1.0)
+                                    .child(text(title).font(theme::SMALL_LABEL).color(t.ink))
+                                    .child(text(desc).font(theme::ENTRY_META).color(t.ink_muted)),
+                            )
+                            .child(
+                                row()
+                                    .key("cal-close-sheet")
+                                    .size(28.0, 28.0)
+                                    .center()
+                                    .radius(14.0)
+                                    .fill(t.subtle)
+                                    .focusable(true)
+                                    .label("Close")
+                                    .on_press(|s: &mut State| {
+                                        s.calendar_list_mode = CalendarListMode::None;
+                                        s.calendar_selected_iso = None;
+                                    })
+                                    .child(icons::render(&icons::X, 14.0, t.ink_muted)),
+                            ),
+                    )
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(list),
+            )
         }
         CalendarListMode::None => s.calendar_selected_iso.as_ref().and_then(|sel_iso| {
-        let slot = slots.iter().find(|sl| {
-            format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day) == *sel_iso
-        });
-        let day_holidays: Vec<&api::Holiday> =
-            s.holidays.iter().filter(|h| h.date == *sel_iso).collect();
-        if slot.is_none() && day_holidays.is_empty() {
-            return None;
-        }
-        let header_date = if let Some(sl) = slot {
-            format!(
-                "{}, {} {}",
-                weekday_short(sl.weekday),
-                MONTHS_SHORT[(sl.pay_month - 1) as usize],
-                sl.pay_day
-            )
-        } else {
-            sel_iso.clone()
-        };
-        let mut body = col()
-            .key("cal-day-detail")
-            .w_full()
-            .px(16.0)
-            .py(12.0)
-            .gap(4.0)
-            .radius(16.0)
-            .fill(t.surface)
-            .border(1.0, t.accent)
-            .child(
-                row()
-                    .w_full()
-                    .items_center()
-                    .gap(8.0)
-                    .child(text(header_date).font(theme::SMALL_LABEL).color(t.ink))
-                    .child(if slot.is_some_and(|sl| sl.shifted) {
-                        row()
-                            .px(7.0)
-                            .py(2.0)
-                            .radius(999.0)
-                            .fill(warning_soft)
-                            .child(text("Shifted").font(rune::tok::TextStyle::new(9.5, 600.0)).color(warning))
-                    } else {
-                        el()
-                    })
-                    .child(el().grow(1.0))
-                    .child(pill_action("cal-close-detail", "Close", false, t, |s| {
-                        s.calendar_selected_iso = None;
-                    })),
-            );
-        if let Some(sl) = slot {
-            let pay_iso = format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day);
-            let sched_iso = format!("{:04}-{:02}-{:02}", s.calendar_year, sl.month_num, sl.sched_day);
-            if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
+            let slot = slots.iter().find(|sl| {
+                format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day) == *sel_iso
+            });
+            let day_holidays: Vec<&api::Holiday> =
+                s.holidays.iter().filter(|h| h.date == *sel_iso).collect();
+            if slot.is_none() && day_holidays.is_empty() {
+                return None;
+            }
+            let header_date = if let Some(sl) = slot {
+                format!(
+                    "{}, {} {}",
+                    weekday_short(sl.weekday),
+                    MONTHS_SHORT[(sl.pay_month - 1) as usize],
+                    sl.pay_day
+                )
+            } else {
+                sel_iso.clone()
+            };
+            let mut body = col()
+                .w_full()
+                .px(16.0)
+                .py(16.0)
+                .gap(10.0);
+            if let Some(sl) = slot {
+                let pay_iso = format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day);
+                let sched_iso = format!("{:04}-{:02}-{:02}", s.calendar_year, sl.month_num, sl.sched_day);
+                if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
+                    body = body.child(
+                        text(payday_summary_line(hist, &s.currency))
+                            .font(theme::ENTRY_NAME)
+                            .color(t.positive_bar_soft),
+                    );
+                }
+                if let Some(reason) = &sl.reason {
+                    body = body.child(text(reason.clone()).font(theme::ENTRY_META).color(t.ink_muted));
+                }
+            }
+            for h in day_holidays {
                 body = body.child(
-                    text(payday_summary_line(hist, &s.currency))
-                        .font(theme::ENTRY_NAME)
-                        .color(t.positive_bar_soft),
+                    row()
+                        .items_center()
+                        .gap(6.0)
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(blue))
+                        .child(text(h.name.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
                 );
             }
-            if let Some(reason) = &sl.reason {
-                body = body.child(text(reason.clone()).font(theme::ENTRY_META).color(t.ink_muted));
-            }
-        }
-        for h in day_holidays {
-            body = body.child(
-                row()
-                    .items_center()
-                    .gap(6.0)
-                    .child(el().size(6.0, 6.0).radius(3.0).fill(blue))
-                    .child(text(h.name.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
-            );
-        }
-        Some(body)
-    })
+            Some(
+                col()
+                    .key("cal-day-sheet")
+                    .w_full()
+                    .h_full()
+                    .radius(22.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .child(
+                        row()
+                            .w_full()
+                            .px(16.0)
+                            .py(14.0)
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(1.0)
+                                    .child(text(header_date).font(theme::SMALL_LABEL).color(t.ink))
+                                    .child(if slot.is_some_and(|sl| sl.shifted) {
+                                        text("Shifted payday").font(theme::ENTRY_META).color(warning)
+                                    } else if slot.is_some() {
+                                        text("Payday").font(theme::ENTRY_META).color(t.ink_muted)
+                                    } else {
+                                        text("Holiday").font(theme::ENTRY_META).color(blue)
+                                    }),
+                            )
+                            .child(
+                                row()
+                                    .key("cal-close-sheet")
+                                    .size(28.0, 28.0)
+                                    .center()
+                                    .radius(14.0)
+                                    .fill(t.subtle)
+                                    .focusable(true)
+                                    .label("Close")
+                                    .on_press(|s: &mut State| {
+                                        s.calendar_list_mode = CalendarListMode::None;
+                                        s.calendar_selected_iso = None;
+                                    })
+                                    .child(icons::render(&icons::X, 14.0, t.ink_muted)),
+                            ),
+                    )
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(body),
+            )
+        }),
     };
 
     let mut controls = row().gap(6.0).items_center();
@@ -724,10 +812,10 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
         );
     controls = controls.child(switcher);
 
-    col()
+    let content = col()
         .grow(1.0)
         .h_full()
-        .px(28.0)
+        .px(if sheet_open { 18.0 } else { 28.0 })
         .py(18.0)
         .gap(12.0)
         .child(
@@ -749,10 +837,16 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .child(controls),
         )
         .child(summary_card)
-        .child(if s.calendar_list_mode != CalendarListMode::None {
-            detail_panel.unwrap_or_else(el)
-        } else {
-            col().key("cal-grid-wrap").w_full().gap(12.0).child(detail_panel.unwrap_or_else(el)).child(grid)
-        })
+        .child(grid);
+
+    if let Some(sheet) = sheet_panel {
+        return row()
+            .grow(1.0)
+            .h_full()
+            .gap(8.0)
+            .child(content)
+            .child(col().w(300.0).h_full().py(12.0).pr(12.0).child(sheet));
+    }
+    content
 }
 
