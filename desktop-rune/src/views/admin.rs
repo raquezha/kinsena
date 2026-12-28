@@ -726,107 +726,251 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             page = page.child(card);
         }
         AdminTab::Security => {
-            let pw_card = col()
+            let section_label = |label: &'static str| {
+                text(label)
+                    .font(rune::tok::TextStyle::new(11.0, 600.0))
+                    .color(t.ink_muted)
+            };
+
+            let auth_card = col()
                 .w_full()
-                .px(26.0)
-                .py(24.0)
-                .gap(22.0)
-                .radius(22.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
+                .gap(10.0)
+                .child(section_label("AUTHENTICATION"))
                 .child(
                     col()
-                        .gap(6.0)
-                        .child(text("Change password").font(theme::ADMIN_HEADING).color(t.ink))
-                        .child(
-                            text("Updating the admin password signs out other admin sessions.")
-                                .font(theme::FORM_LABEL)
-                                .color(t.ink_muted),
-                        ),
-                )
-                .child(
-                    row()
                         .w_full()
-                        .gap(10.0)
+                        .radius(14.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
                         .child(
-                            col()
-                                .grow(1.0)
-                                .w(0.0)
-                                .gap(8.0)
-                                .child(text("Current password").font(theme::FORM_LABEL).color(t.ink_secondary))
+                            row()
+                                .w_full()
+                                .px(20.0)
+                                .py(16.0)
+                                .items_center()
+                                .gap(16.0)
                                 .child(
-                                    text_input(&s.admin_current_pw, theme::INPUT_TEXT)
-                                        .key("admin-cur-pw")
-                                        .label("Current password")
-                                        .color(t.ink)
-                                        .w_full()
-                                        .h(48.0)
-                                        .px(12.0)
-                                        .py(10.0)
-                                        .radius(12.0)
-                                        .fill(t.subtle)
-                                        .border(1.0, t.line)
-                                        .focus_border(t.accent)
-                                        .on_edit(|s: &mut State| &mut s.admin_current_pw),
-                                ),
-                        )
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .w(0.0)
-                                .gap(8.0)
-                                .child(text("New password").font(theme::FORM_LABEL).color(t.ink_secondary))
-                                .child(
-                                    text_input(&s.admin_new_pw, theme::INPUT_TEXT)
-                                        .key("admin-new-pw")
-                                        .label("New password")
-                                        .placeholder("At least 8 characters", t.ink_muted)
-                                        .color(t.ink)
-                                        .w_full()
-                                        .h(48.0)
-                                        .px(12.0)
-                                        .py(10.0)
-                                        .radius(12.0)
-                                        .fill(t.subtle)
-                                        .border(1.0, t.line)
-                                        .focus_border(t.accent)
-                                        .on_edit(|s: &mut State| &mut s.admin_new_pw)
-                                        .on_submit(|s: &mut State, _: &mut Tx| s.change_admin_password()),
-                                ),
-                        ),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(10.0)
-                        .child(admin_action("admin-pw-btn", "Update password", true, t, |s| {
-                            s.change_admin_password();
-                        }))
-                        .child(admin_action(
-                            "admin-revoke-btn",
-                            if s.confirm_revoke {
-                                "Confirm sign out all users"
-                            } else {
-                                "Sign out all users"
-                            },
-                            false,
-                            t,
-                            |s| {
-                                if s.confirm_revoke {
-                                    s.revoke_all_user_sessions();
-                                }
-                                s.confirm_revoke = !s.confirm_revoke;
-                            },
-                        ))
-                        .child(el().grow(1.0))
-                        .child(
-                            text(s.admin_pw_status.clone())
-                                .font(theme::FORM_LABEL)
-                                .color(t.ink_muted),
+                                    col()
+                                        .grow(1.0)
+                                        .gap(3.0)
+                                        .child(
+                                            text("Admin password")
+                                                .font(rune::tok::TextStyle::new(14.5, 500.0))
+                                                .color(t.ink),
+                                        )
+                                        .child(
+                                            text("Manage your administrator credentials.")
+                                                .font(theme::ENTRY_META)
+                                                .color(t.ink_muted),
+                                        ),
+                                )
+                                .child(admin_action("sec-change-pw", "Change", false, t, |s| {
+                                    s.admin_current_pw = rune::TextEdit::new("").secure();
+                                    s.admin_new_pw = rune::TextEdit::new("").secure();
+                                    s.security_sheet = Some(crate::SecuritySheet::Password);
+                                })),
                         ),
                 );
-            page = page.child(pw_card);
+
+            let mgmt_card = col()
+                .w_full()
+                .gap(10.0)
+                .child(section_label("SESSION MANAGEMENT"))
+                .child(
+                    col()
+                        .w_full()
+                        .radius(14.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .child(
+                            row()
+                                .w_full()
+                                .px(20.0)
+                                .py(16.0)
+                                .items_center()
+                                .gap(16.0)
+                                .child(
+                                    col()
+                                        .grow(1.0)
+                                        .gap(3.0)
+                                        .child(
+                                            text("Revoke all user sessions")
+                                                .font(rune::tok::TextStyle::new(14.5, 500.0))
+                                                .color(t.ink),
+                                        )
+                                        .child(
+                                            text("Sign out all regular and demo users. Your admin session stays active.")
+                                                .font(theme::ENTRY_META)
+                                                .color(t.ink_muted),
+                                        ),
+                                )
+                                .child(
+                                    row()
+                                        .key("sec-revoke-open")
+                                        .h(36.0)
+                                        .px(14.0)
+                                        .center()
+                                        .radius(8.0)
+                                        .fill(t.danger_soft)
+                                        .focusable(true)
+                                        .on_press(|s: &mut State| {
+                                            s.security_sheet = Some(crate::SecuritySheet::RevokeConfirm);
+                                        })
+                                        .child(
+                                            text("Sign out all")
+                                                .font(rune::tok::TextStyle::new(13.0, 600.0))
+                                                .color(t.danger),
+                                        ),
+                                ),
+                        ),
+                );
+
+            page = page.child(auth_card).child(mgmt_card);
+
+            if !s.admin_pw_status.is_empty() {
+                page = page.child(
+                    text(s.admin_pw_status.clone())
+                        .font(theme::FORM_LABEL)
+                        .color(t.ink_secondary),
+                );
+            }
+
+            if s.security_sheet == Some(crate::SecuritySheet::Password) {
+                let sheet = col()
+                    .w_full()
+                    .px(22.0)
+                    .py(20.0)
+                    .gap(16.0)
+                    .radius(14.0)
+                    .fill(t.surface)
+                    .border(1.0, t.accent)
+                    .child(
+                        col()
+                            .gap(4.0)
+                            .child(text("Admin password").font(theme::ADMIN_HEADING).color(t.ink))
+                            .child(
+                                text("Updating the admin password signs out other admin sessions.")
+                                    .font(theme::ENTRY_META)
+                                    .color(t.ink_muted),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(12.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .w(0.0)
+                                    .gap(6.0)
+                                    .child(text("Current password").font(theme::FORM_LABEL).color(t.ink_secondary))
+                                    .child(
+                                        text_input(&s.admin_current_pw, theme::INPUT_TEXT)
+                                            .key("admin-cur-pw")
+                                            .label("Current password")
+                                            .color(t.ink)
+                                            .w_full()
+                                            .h(44.0)
+                                            .px(12.0)
+                                            .py(10.0)
+                                            .radius(8.0)
+                                            .fill(t.subtle)
+                                            .border(1.0, t.line)
+                                            .focus_border(t.accent)
+                                            .on_edit(|s: &mut State| &mut s.admin_current_pw),
+                                    ),
+                            )
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .w(0.0)
+                                    .gap(6.0)
+                                    .child(text("New password").font(theme::FORM_LABEL).color(t.ink_secondary))
+                                    .child(
+                                        text_input(&s.admin_new_pw, theme::INPUT_TEXT)
+                                            .key("admin-new-pw")
+                                            .label("New password")
+                                            .placeholder("At least 8 characters", t.ink_muted)
+                                            .color(t.ink)
+                                            .w_full()
+                                            .h(44.0)
+                                            .px(12.0)
+                                            .py(10.0)
+                                            .radius(8.0)
+                                            .fill(t.subtle)
+                                            .border(1.0, t.line)
+                                            .focus_border(t.accent)
+                                            .on_edit(|s: &mut State| &mut s.admin_new_pw)
+                                            .on_submit(|s: &mut State, _: &mut Tx| {
+                                                s.change_admin_password();
+                                                s.security_sheet = None;
+                                            }),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(10.0)
+                            .child(el().grow(1.0))
+                            .child(admin_action("sec-pw-cancel", "Cancel", false, t, |s| {
+                                s.security_sheet = None;
+                            }))
+                            .child(admin_action("admin-pw-btn", "Save changes", true, t, |s| {
+                                s.change_admin_password();
+                                s.security_sheet = None;
+                            })),
+                    );
+                page = page.child(sheet);
+            } else if s.security_sheet == Some(crate::SecuritySheet::RevokeConfirm) {
+                let confirm = col()
+                    .w_full()
+                    .px(22.0)
+                    .py(20.0)
+                    .gap(14.0)
+                    .radius(14.0)
+                    .fill(t.surface)
+                    .border(1.0, t.danger)
+                    .child(
+                        col()
+                            .gap(4.0)
+                            .child(text("Sign out all users?").font(theme::ADMIN_HEADING).color(t.ink))
+                            .child(
+                                text("All regular and demo users will be signed out of their active sessions and will need to sign in again. Your current admin session stays active. This action cannot be undone.")
+                                    .font(theme::ENTRY_META)
+                                    .color(t.ink_muted),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(10.0)
+                            .child(el().grow(1.0))
+                            .child(admin_action("sec-revoke-cancel", "Cancel", false, t, |s| {
+                                s.security_sheet = None;
+                            }))
+                            .child(
+                                row()
+                                    .key("admin-revoke-btn")
+                                    .h(38.0)
+                                    .px(16.0)
+                                    .center()
+                                    .radius(8.0)
+                                    .fill(t.danger)
+                                    .focusable(true)
+                                    .on_press(|s: &mut State| {
+                                        s.revoke_all_user_sessions();
+                                        s.security_sheet = None;
+                                    })
+                                    .child(
+                                        text("Sign out all users")
+                                            .font(rune::tok::TextStyle::new(13.0, 600.0))
+                                            .color(t.canvas),
+                                    ),
+                            ),
+                    );
+                page = page.child(confirm);
+            }
         }
         AdminTab::Server => {
             let settings_card = col()

@@ -181,6 +181,12 @@ enum WorkerEvent {
 
 const EXPENSE_CATEGORIES: &[&str] = &["Food", "Transport", "Bills", "Shopping", "Other"];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SecuritySheet {
+    Password,
+    RevokeConfirm,
+}
+
 struct State {
     theme_pref: ThemePref,
     dark: bool,
@@ -282,6 +288,7 @@ struct State {
     user_panel: UserPanel,
     new_demo: bool,
     confirm_revoke: bool,
+    security_sheet: Option<SecuritySheet>,
     admin_pending: bool,
     settings_loaded: bool,
     admin_tab: AdminTab,
@@ -464,6 +471,7 @@ impl Default for State {
             user_panel: UserPanel::List,
             new_demo: false,
             confirm_revoke: false,
+            security_sheet: None,
             admin_pending: false,
             settings_loaded: false,
             admin_tab: AdminTab::Users,

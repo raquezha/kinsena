@@ -1,5 +1,6 @@
 "use client";
 
+import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
 import { ChevronRight, Database, LogOut, Monitor, Moon, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -96,13 +97,20 @@ export default function AdminPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
-  const [pwStatus, setPwStatus] = useState("");
   const [pwError, setPwError] = useState("");
+
+  const [securitySheet, setSecuritySheet] = useState<
+    "password" | "sessionTtl" | "maxFailed" | "revokeConfirm" | null
+  >(null);
+  const [draftSessionTtl, setDraftSessionTtl] = useState("");
+  const [draftMaxFailed, setDraftMaxFailed] = useState("");
+  const [policyBusy, setPolicyBusy] = useState(false);
+  const [policyError, setPolicyError] = useState("");
+  const [securityNotice, setSecurityNotice] = useState("");
 
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupStatus, setBackupStatus] = useState("");
   const [revokeBusy, setRevokeBusy] = useState(false);
-  const [revokeStatus, setRevokeStatus] = useState("");
 
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -147,20 +155,13 @@ export default function AdminPage() {
     setError("");
     setStatus("");
     try {
-      const changes =
-        tab === "security"
-          ? {
-              sessionTtlDays: settings.sessionTtlDays,
-              maxFailedLogins: settings.maxFailedLogins,
-              maxDemoSessions: settings.maxDemoSessions,
-            }
-          : {
-              serverName: settings.serverName,
-              defaultCurrency: settings.defaultCurrency,
-              demoEnabled: settings.demoEnabled,
-              maintenanceMode: settings.maintenanceMode,
-            };
-      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", changes);
+      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", {
+        serverName: settings.serverName,
+        defaultCurrency: settings.defaultCurrency,
+        demoEnabled: settings.demoEnabled,
+        maxDemoSessions: settings.maxDemoSessions,
+        maintenanceMode: settings.maintenanceMode,
+      });
       setSettings(updated);
       setStatus("Settings saved.");
     } catch (err) {
@@ -170,18 +171,52 @@ export default function AdminPage() {
     }
   }
 
+  async function saveSessionPolicy(e: FormEvent, kind: "sessionTtl" | "maxFailed") {
+    e.preventDefault();
+    if (!settings || policyBusy) return;
+    setPolicyError("");
+    const parsed = Number(kind === "sessionTtl" ? draftSessionTtl : draftMaxFailed);
+    if (kind === "sessionTtl" && (!Number.isInteger(parsed) || parsed < 1 || parsed > 365)) {
+      setPolicyError("Enter a whole number between 1 and 365 days.");
+      return;
+    }
+    if (kind === "maxFailed" && (!Number.isInteger(parsed) || parsed < 3 || parsed > 100)) {
+      setPolicyError("Enter a whole number between 3 and 100 attempts.");
+      return;
+    }
+    setPolicyBusy(true);
+    setSecurityNotice("");
+    try {
+      const payload =
+        kind === "sessionTtl" ? { sessionTtlDays: parsed } : { maxFailedLogins: parsed };
+      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", payload);
+      setSettings(updated);
+      setSecuritySheet(null);
+      setSecurityNotice(
+        kind === "sessionTtl"
+          ? `Session lifetime updated to ${updated.sessionTtlDays} ${updated.sessionTtlDays === 1 ? "day" : "days"}.`
+          : `Failed sign-in limit updated to ${updated.maxFailedLogins} attempts.`,
+      );
+    } catch (err) {
+      setPolicyError(err instanceof Error ? err.message : "Could not save setting.");
+    } finally {
+      setPolicyBusy(false);
+    }
+  }
+
   async function changePassword(e: FormEvent) {
     e.preventDefault();
     if (pwBusy) return;
     setPwBusy(true);
     setPwError("");
-    setPwStatus("");
+    setSecurityNotice("");
     try {
       await api.put("/api/v1/profile/password", { currentPassword, newPassword });
       setCurrentPassword("");
       setNewPassword("");
       setProfile((prev) => (prev ? { ...prev, usingDefaultPassword: false } : prev));
-      setPwStatus("Password updated. Other admin sessions were signed out.");
+      setSecuritySheet(null);
+      setSecurityNotice("Admin password updated. Other admin sessions were signed out.");
     } catch (err) {
       setPwError(err instanceof Error ? err.message : "Could not update password.");
     } finally {
@@ -208,15 +243,16 @@ export default function AdminPage() {
 
   async function revokeAllUsers() {
     if (revokeBusy) return;
-    if (!window.confirm("Sign out all non-admin users and demo sessions now?")) return;
     setRevokeBusy(true);
-    setRevokeStatus("");
+    setSecurityNotice("");
     setError("");
     try {
       const res = await api.post<{ revoked: number }>("/api/v1/admin/sessions/revoke-all");
-      setRevokeStatus(`Signed out ${res.revoked} session${res.revoked === 1 ? "" : "s"}.`);
+      setSecuritySheet(null);
+      setSecurityNotice(`Signed out ${res.revoked} session${res.revoked === 1 ? "" : "s"}.`);
       void load();
     } catch (err) {
+      setSecuritySheet(null);
       setError(err instanceof Error ? err.message : "Could not revoke sessions.");
     } finally {
       setRevokeBusy(false);
@@ -392,135 +428,127 @@ export default function AdminPage() {
           {tab === "users" && <UserManagement />}
 
           {tab === "security" && (
-            <div className="space-y-6">
+            <div className="space-y-7">
               <div>
                 <h1 className="page-title">Security</h1>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Admin password, session lifetimes, and sign-in limits.
+                  Manage authentication and session policies.
                 </p>
               </div>
 
-              <form onSubmit={(e) => void changePassword(e)} className="surface-card space-y-4 p-5">
-                <div>
-                  <h2 className="text-[15px] font-semibold text-[var(--ink)]">Change password</h2>
-                  <p className="text-[12px] text-[var(--ink-muted)]">
-                    Updating the admin password signs out other admin sessions.
-                  </p>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                    <span>Current password</span>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className={field}
-                    />
-                  </label>
-                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                    <span>New password</span>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="At least 8 characters"
-                      className={field}
-                    />
-                  </label>
-                </div>
-
-                {pwError && <p role="alert" className="text-[13px] text-[var(--danger)]">{pwError}</p>}
-                {pwStatus && <p role="status" className="text-[13px] text-[var(--positive)]">{pwStatus}</p>}
-
-                <button
-                  type="submit"
-                  disabled={pwBusy}
-                  className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              {securityNotice && (
+                <p
+                  role="status"
+                  className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] text-[var(--positive)]"
                 >
-                  {pwBusy ? "Updating..." : "Update password"}
-                </button>
-              </form>
+                  {securityNotice}
+                </p>
+              )}
+
+              <section aria-label="Authentication" className="space-y-2.5">
+                <h2 className="px-1 text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
+                  Authentication
+                </h2>
+                <div className="surface-card divide-y divide-[var(--line)]">
+                  <div className="flex items-center justify-between gap-4 px-5 py-4">
+                    <div>
+                      <p className="text-[14.5px] font-medium text-[var(--ink)]">Admin password</p>
+                      <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">
+                        Manage your administrator credentials.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentPassword("");
+                        setNewPassword("");
+                        setPwError("");
+                        setSecuritySheet("password");
+                      }}
+                      className="inline-flex h-9 shrink-0 items-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-subtle)] px-3.5 text-[13px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
+                    >
+                      Change
+                    </button>
+                  </div>
+                </div>
+              </section>
 
               {settings && (
-                <form onSubmit={(e) => void save(e)} className="surface-card space-y-4 p-5">
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-[var(--ink)]">Sessions and limits</h2>
-                    <p className="text-[12px] text-[var(--ink-muted)]">
-                      Control session length and failed sign-in thresholds.
-                    </p>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                      <span>Session days</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={365}
-                        value={settings.sessionTtlDays}
-                        onChange={(e) =>
-                          setSettings({ ...settings, sessionTtlDays: Number(e.target.value) || 7 })
-                        }
-                        className={cn(field, "tabular")}
-                      />
-                    </label>
-                    <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                      <span>Max failed logins</span>
-                      <input
-                        type="number"
-                        min={3}
-                        max={100}
-                        value={settings.maxFailedLogins}
-                        onChange={(e) =>
-                          setSettings({ ...settings, maxFailedLogins: Number(e.target.value) || 10 })
-                        }
-                        className={cn(field, "tabular")}
-                      />
-                    </label>
-                    <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                      <span>Max demo sessions</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={200}
-                        value={settings.maxDemoSessions}
-                        onChange={(e) =>
-                          setSettings({ ...settings, maxDemoSessions: Number(e.target.value) || 32 })
-                        }
-                        className={cn(field, "tabular")}
-                      />
-                    </label>
-                  </div>
-                  {status && <p role="status" className="text-[13px] text-[var(--positive)]">{status}</p>}
-                  <div className="flex flex-wrap items-center gap-2.5">
+                <section aria-label="Session policy" className="space-y-2.5">
+                  <h2 className="px-1 text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
+                    Session policy
+                  </h2>
+                  <div className="surface-card divide-y divide-[var(--line)]">
                     <button
-                      type="submit"
-                      disabled={saving}
-                      className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                      type="button"
+                      onClick={() => {
+                        setDraftSessionTtl(String(settings.sessionTtlDays));
+                        setPolicyError("");
+                        setSecuritySheet("sessionTtl");
+                      }}
+                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
                     >
-                      {saving ? "Saving..." : "Save security settings"}
+                      <div>
+                        <p className="text-[14.5px] font-medium text-[var(--ink)]">Session lifetime</p>
+                        <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">
+                          How long new sessions remain signed in.
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)] tabular">
+                        {settings.sessionTtlDays} {settings.sessionTtlDays === 1 ? "day" : "days"}
+                        <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                      </span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftMaxFailed(String(settings.maxFailedLogins));
+                        setPolicyError("");
+                        setSecuritySheet("maxFailed");
+                      }}
+                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
+                    >
+                      <div>
+                        <p className="text-[14.5px] font-medium text-[var(--ink)]">Failed sign-in limit</p>
+                        <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">
+                          Maximum failed attempts before sign-in is rate limited.
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)] tabular">
+                        {settings.maxFailedLogins} attempts
+                        <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              <section aria-label="Session management" className="space-y-2.5">
+                <h2 className="px-1 text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
+                  Session management
+                </h2>
+                <div className="surface-card divide-y divide-[var(--line)]">
+                  <div className="flex items-center justify-between gap-4 px-5 py-4">
+                    <div>
+                      <p className="text-[14.5px] font-medium text-[var(--ink)]">
+                        Revoke all user sessions
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">
+                        Sign out all regular and demo users. Your admin session stays active.
+                      </p>
+                    </div>
                     <button
                       type="button"
                       disabled={revokeBusy}
-                      onClick={() => void revokeAllUsers()}
-                      className="inline-flex h-9 items-center rounded-[10px] bg-[var(--danger-soft)] px-4 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
+                      onClick={() => setSecuritySheet("revokeConfirm")}
+                      className="inline-flex h-9 shrink-0 items-center rounded-[8px] bg-[var(--danger-soft)] px-3.5 text-[13px] font-semibold text-[var(--danger)] transition-opacity disabled:opacity-50"
                     >
-                      {revokeBusy ? "Signing out..." : "Sign out all users"}
+                      {revokeBusy ? "Signing out..." : "Sign out all"}
                     </button>
-                    {revokeStatus && (
-                      <span role="status" className="text-[12.5px] text-[var(--ink-muted)]">
-                        {revokeStatus}
-                      </span>
-                    )}
                   </div>
-                </form>
-              )}
+                </div>
+              </section>
             </div>
           )}
 
@@ -534,7 +562,7 @@ export default function AdminPage() {
               </div>
 
               <form onSubmit={(e) => void save(e)} className="surface-card space-y-5 p-5">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
                     <span>Server name</span>
                     <input
@@ -556,6 +584,19 @@ export default function AdminPage() {
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </Select>
+                  </label>
+                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                    <span>Max demo sessions</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={settings.maxDemoSessions}
+                      onChange={(e) =>
+                        setSettings({ ...settings, maxDemoSessions: Number(e.target.value) || 32 })
+                      }
+                      className={cn(field, "tabular")}
+                    />
                   </label>
                 </div>
 
@@ -905,6 +946,218 @@ export default function AdminPage() {
             <LogOut className="size-5" strokeWidth={1.85} />
           </button>
         </nav>
+
+        <ResponsiveSheet
+          open={securitySheet === "password"}
+          onOpenChange={(open) => {
+            if (!open) setSecuritySheet(null);
+          }}
+          title="Admin password"
+          description="Updating the admin password signs out other admin sessions."
+        >
+          <form onSubmit={(e) => void changePassword(e)} className="space-y-4">
+            <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span>Current password</span>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span>New password</span>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                className={field}
+              />
+            </label>
+            {pwError && (
+              <p role="alert" className="text-[13px] text-[var(--danger)]">
+                {pwError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setSecuritySheet(null)}
+                className="inline-flex h-10 items-center rounded-[8px] border border-[var(--line)] px-4 text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={pwBusy || !currentPassword || newPassword.length < 8}
+                className="inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              >
+                {pwBusy ? "Updating..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </ResponsiveSheet>
+
+        <ResponsiveSheet
+          open={securitySheet === "sessionTtl"}
+          onOpenChange={(open) => {
+            if (!open) setSecuritySheet(null);
+          }}
+          title="Session lifetime"
+          description="Applies only to newly created sessions. Existing sessions keep their expiration."
+        >
+          <form onSubmit={(e) => void saveSessionPolicy(e, "sessionTtl")} className="space-y-4">
+            <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span>Days before expiry</span>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                required
+                value={draftSessionTtl}
+                onChange={(e) => {
+                  setDraftSessionTtl(e.target.value);
+                  setPolicyError("");
+                }}
+                className={cn(field, "tabular")}
+              />
+            </label>
+            {settings && (
+              <p className="text-[12.5px] text-[var(--ink-muted)] tabular">
+                Current setting: {settings.sessionTtlDays}{" "}
+                {settings.sessionTtlDays === 1 ? "day" : "days"}
+              </p>
+            )}
+            {policyError && (
+              <p role="alert" className="text-[13px] text-[var(--danger)]">
+                {policyError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setSecuritySheet(null)}
+                className="inline-flex h-10 items-center rounded-[8px] border border-[var(--line)] px-4 text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  policyBusy ||
+                  !settings ||
+                  Number(draftSessionTtl) === settings.sessionTtlDays ||
+                  !draftSessionTtl.trim()
+                }
+                className="inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              >
+                {policyBusy ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </ResponsiveSheet>
+
+        <ResponsiveSheet
+          open={securitySheet === "maxFailed"}
+          onOpenChange={(open) => {
+            if (!open) setSecuritySheet(null);
+          }}
+          title="Failed sign-in limit"
+          description="Takes effect immediately for new sign-in attempts."
+        >
+          <form onSubmit={(e) => void saveSessionPolicy(e, "maxFailed")} className="space-y-4">
+            <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span>Maximum attempts</span>
+              <input
+                type="number"
+                min={3}
+                max={100}
+                required
+                value={draftMaxFailed}
+                onChange={(e) => {
+                  setDraftMaxFailed(e.target.value);
+                  setPolicyError("");
+                }}
+                className={cn(field, "tabular")}
+              />
+            </label>
+            {settings && (
+              <p className="text-[12.5px] text-[var(--ink-muted)] tabular">
+                Current setting: {settings.maxFailedLogins} attempts
+              </p>
+            )}
+            {policyError && (
+              <p role="alert" className="text-[13px] text-[var(--danger)]">
+                {policyError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setSecuritySheet(null)}
+                className="inline-flex h-10 items-center rounded-[8px] border border-[var(--line)] px-4 text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  policyBusy ||
+                  !settings ||
+                  Number(draftMaxFailed) === settings.maxFailedLogins ||
+                  !draftMaxFailed.trim()
+                }
+                className="inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              >
+                {policyBusy ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </ResponsiveSheet>
+
+        <Dialog.Root
+          open={securitySheet === "revokeConfirm"}
+          onOpenChange={(open) => {
+            if (!open) setSecuritySheet(null);
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
+            <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-32px)] max-w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 shadow-2xl focus:outline-none">
+              <Dialog.Title className="text-[17px] font-semibold text-[var(--ink)]">
+                Sign out all users?
+              </Dialog.Title>
+              <Dialog.Description className="mt-2 text-[13.5px] leading-relaxed text-[var(--ink-secondary)]">
+                All regular and demo users will be signed out of their active sessions and will need
+                to sign in again. Your current admin session stays active. This action cannot be
+                undone.
+              </Dialog.Description>
+              <div className="mt-6 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSecuritySheet(null)}
+                  className="inline-flex h-10 items-center rounded-[8px] border border-[var(--line)] px-4 text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={revokeBusy}
+                  onClick={() => void revokeAllUsers()}
+                  className="inline-flex h-10 items-center rounded-[8px] bg-[var(--danger)] px-4 text-[13.5px] font-semibold text-white disabled:opacity-50"
+                >
+                  {revokeBusy ? "Signing out..." : "Sign out all users"}
+                </button>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
     </div>
   );
