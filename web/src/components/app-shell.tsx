@@ -69,7 +69,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       api
         .get<{ username: string; displayName: string; role: string }>("/api/v1/profile")
         .then((p) => {
-          if (alive) setUserProfile(p);
+          if (!alive) return;
+          if (p.role === "admin") {
+            router.replace("/admin");
+            return;
+          }
+          setUserProfile(p);
         })
         .catch(() => {});
     };
@@ -79,7 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       alive = false;
       window.removeEventListener("focus", check);
     };
-  }, [onAdmin]);
+  }, [onAdmin, router]);
 
   async function logout() {
     if (loggingOut) return;
@@ -127,6 +132,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
 
+
+  if (!onAdmin && userProfile?.role === "admin") {
+    return null;
+  }
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink)]">
