@@ -466,9 +466,9 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .iter()
                 .filter(|h| h.date.starts_with(&year_prefix))
                 .collect();
-            let mut list = col().w_full().grow(1.0).scroll(rune::ScrollSpec { stick_bottom: false });
+            let mut card = col().w_full().radius(14.0).border(1.0, t.line);
             if year_holidays.is_empty() {
-                list = list.child(
+                card = card.child(
                     col()
                         .w_full()
                         .px(16.0)
@@ -481,7 +481,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             } else {
                 for (i, h) in year_holidays.iter().enumerate() {
                     if i > 0 {
-                        list = list.child(el().w_full().h(1.0).fill(t.line));
+                        card = card.child(el().w_full().h(1.0).fill(t.line));
                     }
                     let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
                     let dot_col = if h.date == today {
@@ -491,10 +491,19 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                     } else {
                         hol_future
                     };
-                    list = list.child(
+                    let date_short = match (
+                        h.date.get(5..7).and_then(|v| v.parse::<usize>().ok()),
+                        h.date.get(8..10).and_then(|v| v.parse::<u32>().ok()),
+                    ) {
+                        (Some(m), Some(d)) if (1..=12).contains(&m) => {
+                            format!("{} {d}", MONTHS_SHORT[m - 1])
+                        }
+                        _ => h.date.clone(),
+                    };
+                    card = card.child(
                         row()
                             .w_full()
-                            .px(16.0)
+                            .px(14.0)
                             .py(11.0)
                             .items_center()
                             .gap(10.0)
@@ -506,10 +515,17 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                                     .child(text(h.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
                                     .child(text(kind_label).font(theme::ENTRY_META).color(t.ink_muted)),
                             )
-                            .child(text(h.date.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
+                            .child(text(date_short).font(theme::ENTRY_META).color(t.ink_secondary)),
                     );
                 }
             }
+            let list = col()
+                .w_full()
+                .grow(1.0)
+                .px(16.0)
+                .py(16.0)
+                .scroll(rune::ScrollSpec { stick_bottom: false })
+                .child(card);
             Some(
                 col()
                     .key("cal-holidays-sheet")
