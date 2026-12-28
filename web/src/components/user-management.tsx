@@ -402,12 +402,12 @@ export function UserManagement() {
         }
         footer={
           selected === "create" ? (
-            <div className="flex items-center justify-end gap-2.5">
+            <div className="flex items-center gap-3 md:gap-2.5 lg:justify-end">
               <button
                 type="button"
                 disabled={busy}
                 onClick={close}
-                className="hidden h-11 items-center rounded-[8px] border border-[var(--line)] px-4 text-[14px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50 md:inline-flex"
+                className="hidden h-11 flex-1 items-center justify-center rounded-[8px] border border-[var(--line)] px-4 text-[14px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50 md:inline-flex lg:flex-none"
               >
                 Cancel
               </button>
@@ -415,7 +415,7 @@ export function UserManagement() {
                 type="submit"
                 form="create-user-form"
                 disabled={!canCreate}
-                className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-opacity disabled:opacity-50 md:w-auto"
+                className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-opacity disabled:opacity-50 md:flex-[1.35] lg:w-auto lg:flex-none"
               >
                 {busy ? "Creating..." : "Create user"}
               </button>
