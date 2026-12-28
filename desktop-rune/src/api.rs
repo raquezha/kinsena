@@ -802,6 +802,8 @@ pub struct AdminUser {
     pub enabled: bool,
     #[serde(default)]
     pub banned: bool,
+    #[serde(default)]
+    pub ban_reason: String,
 }
 
 #[derive(Serialize)]

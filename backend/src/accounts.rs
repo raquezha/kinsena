@@ -25,6 +25,24 @@ pub fn verify_password(db: &Db, username: &str, password: &str) -> Result<bool, 
 		.is_ok())
 }
 
+/// Verifies password regardless of enabled/banned flags so login can return 403 only after proof.
+pub fn verify_password_any_status(db: &Db, username: &str, password: &str) -> Result<bool, String> {
+	let hash = db.with_conn(|conn| {
+		conn.query_row(
+			"SELECT password_hash FROM users WHERE username = ?1",
+			[username.trim()],
+			|row| row.get::<_, String>(0),
+		)
+		.optional()
+		.map_err(|e| e.to_string())
+	})?;
+	let Some(hash) = hash else { return Ok(false) };
+	let parsed = PasswordHash::new(&hash).map_err(|e| e.to_string())?;
+	Ok(Argon2::default()
+		.verify_password(password.as_bytes(), &parsed)
+		.is_ok())
+}
+
 /// Provisioning is invoked only by an authenticated owner.
 pub fn create_user(
 	db: &Db,

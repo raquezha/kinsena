@@ -285,6 +285,21 @@ impl AuthService {
 			.is_none()
 	}
 
+	pub fn remove_user_workspace(&self, user_id: i64) {
+		if let Ok(mut spaces) = self.workspaces.lock() {
+			spaces.remove(&format!("user:{user_id}"));
+		}
+		let base = self.workspace_dir.join(format!("{user_id}.db"));
+		for suffix in ["", "-wal", "-shm"] {
+			let path = if suffix.is_empty() {
+				base.clone()
+			} else {
+				PathBuf::from(format!("{}{suffix}", base.display()))
+			};
+			let _ = std::fs::remove_file(path);
+		}
+	}
+
 	pub fn demo_enabled(&self) -> bool {
 		use rusqlite::OptionalExtension;
 		self.db
@@ -395,8 +410,7 @@ impl AuthService {
 		let account = if owner_login {
 			None
 		} else {
-			let found = self
-				.db
+			self.db
 				.with_conn(|conn| {
 					use rusqlite::OptionalExtension;
 					conn.query_row(
@@ -414,32 +428,13 @@ impl AuthService {
 					.optional()
 					.map_err(|e| e.to_string())
 				})
-				.map_err(AppError::internal)?;
-			if let Some((_, _, true, _)) = found {
-				return Err(AppError {
-					status: axum::http::StatusCode::FORBIDDEN,
-					message: "This account has been banned.".into(),
-				});
-			}
-			let found = found.and_then(|(id, role, _, enabled)| {
-				if enabled { Some((id, role)) } else { None }
-			});
-			if let Some((_, ref role)) = found
-				&& role == "demo"
-				&& !self.demo_enabled()
-			{
-				return Err(AppError {
-					status: axum::http::StatusCode::FORBIDDEN,
-					message: "Demo access is disabled by the server administrator.".into(),
-				});
-			}
-			found
+				.map_err(AppError::internal)?
 		};
 		let matches = if owner_login {
 			self.verify_owner_password(candidate)
 				.map_err(AppError::internal)?
 		} else if account.is_some() {
-			crate::accounts::verify_password(&self.db, username.unwrap(), candidate)
+			crate::accounts::verify_password_any_status(&self.db, username.unwrap(), candidate)
 				.map_err(AppError::internal)?
 		} else {
 			crate::accounts::verify_unknown(candidate).map_err(AppError::internal)?;
@@ -450,6 +445,27 @@ impl AuthService {
 			self.record_failure(&bucket);
 			return Err(AppError::unauthorized("Wrong passphrase"));
 		}
+
+		let account = if let Some((id, role, banned, enabled)) = account {
+			if banned {
+				return Err(AppError {
+					status: axum::http::StatusCode::FORBIDDEN,
+					message: "This account has been banned.".into(),
+				});
+			}
+			if !enabled {
+				return Err(AppError::unauthorized("Wrong passphrase"));
+			}
+			if role == "demo" && !self.demo_enabled() {
+				return Err(AppError {
+					status: axum::http::StatusCode::FORBIDDEN,
+					message: "Demo access is disabled by the server administrator.".into(),
+				});
+			}
+			Some((id, role))
+		} else {
+			None
+		};
 
 		self.reset_failures(&bucket);
 		self.issue_session(account)

@@ -472,6 +472,7 @@ impl Default for State {
                     role: "user".into(),
                     enabled: true,
                     banned: false,
+                    ban_reason: String::new(),
                 },
                 api::AdminUser {
                     id: 2,
@@ -479,6 +480,7 @@ impl Default for State {
                     role: "demo".into(),
                     enabled: true,
                     banned: false,
+                    ban_reason: String::new(),
                 },
             ],
             admin_rotated_pw: None,
@@ -1279,6 +1281,7 @@ impl State {
                 role: role.into(),
                 enabled: true,
                 banned: false,
+                ban_reason: String::new(),
             });
             self.close_admin_panel();
             self.admin_user_status = format!("Created {username} (demo).");

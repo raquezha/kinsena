@@ -532,6 +532,13 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     UserPanel::Details(id) | UserPanel::Confirm(id, _) => {
                         if let Some(user) = s.admin_users.iter().find(|u| u.id == id) {
                             card = card.child(text(user.username.clone()).font(theme::ENTRY_NAME).color(t.ink));
+                            if user.banned && !user.ban_reason.is_empty() {
+                                card = card.child(
+                                    text(format!("Ban reason: {}", user.ban_reason))
+                                        .font(theme::ENTRY_META)
+                                        .color(t.danger),
+                                );
+                            }
                             match s.user_panel {
                                 UserPanel::Confirm(_, action) => {
                                     card = card

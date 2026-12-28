@@ -408,6 +408,13 @@ pub async fn update_server_settings(
 				],
 			)
 			.map_err(|e| e.to_string())?;
+			if !demo_enabled {
+				conn.execute(
+					"DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'demo')",
+					[],
+				)
+				.map_err(|e| e.to_string())?;
+			}
 			Ok(ServerSettingsResponse {
 				server_name,
 				demo_enabled,
@@ -644,6 +651,9 @@ pub async fn disable(
 	if changed == 0 {
 		return Err(AppError::not_found("Account not found"));
 	}
+	if permanent {
+		state.auth.remove_user_workspace(id);
+	}
 	Ok(StatusCode::NO_CONTENT)
 }
 
@@ -712,6 +722,16 @@ pub async fn set_status(
 					let Some(en) = input.enabled else {
 						return Ok(0);
 					};
+					let is_banned: Option<bool> = tx
+						.query_row(
+							"SELECT COALESCE(banned, 0) FROM users WHERE id = ?1 AND role IN ('user','demo')",
+							[id],
+							|r| Ok(r.get::<_, i64>(0)? != 0),
+						)
+						.ok();
+					if en && is_banned == Some(true) {
+						return Err("BANNED".into());
+					}
 					tx.execute(
 						"UPDATE users SET enabled = ?1 WHERE id = ?2 AND role IN ('user','demo') AND COALESCE(banned, 0) = 0",
 						rusqlite::params![en, id],
@@ -727,7 +747,16 @@ pub async fn set_status(
 			tx.commit().map_err(|e| e.to_string())?;
 			Ok(n)
 		})
-		.map_err(AppError::internal)?;
+		.map_err(|e| {
+			if e == "BANNED" {
+				AppError {
+					status: StatusCode::CONFLICT,
+					message: "Unban the account before enabling it.".into(),
+				}
+			} else {
+				AppError::internal(e)
+			}
+		})?;
 	if changed == 0 {
 		return Err(AppError::not_found("Account not found"));
 	}

@@ -23,7 +23,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -65,7 +65,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           setMaintenance(Boolean(h.maintenanceMode));
           if (h.version) setAppVersion(h.version);
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (!alive) return;
+          if (err instanceof ApiError && err.status === 401) {
+            router.replace("/login");
+          }
+        });
       api
         .get<{ username: string; displayName: string; role: string }>("/api/v1/profile")
         .then((p) => {
@@ -76,7 +81,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
           setUserProfile(p);
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (!alive) return;
+          if (err instanceof ApiError && err.status === 401) {
+            router.replace("/login");
+          }
+        });
     };
     check();
     window.addEventListener("focus", check);
