@@ -14,6 +14,7 @@ import { PALETTES } from "@/lib/palettes";
 import { cn } from "@/lib/utils";
 
 const REPO_URL = "https://github.com/raquezha/kinsena";
+const LANDSCAPE_SRC = "/backgrounds/dusk-slate-honey/landscape.webp";
 
 function GithubMark({ className }: { className?: string }) {
   return (
@@ -80,16 +81,16 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
-      {/* Balanced top utility bar */}
-      <header className="flex w-full items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-5">
+    <main className="relative flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--ink)] lg:flex-row">
+      {/* Top utility bar overlaid cleanly across the full viewport */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-5 lg:absolute">
         <a
           href={REPO_URL}
           target="_blank"
           rel="noreferrer"
           aria-label="Kinsena on GitHub"
           title="View source on GitHub"
-          className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]"
+          className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white"
         >
           <GithubMark className="h-4 w-4 shrink-0" />
           {version ? (
@@ -99,7 +100,7 @@ export default function LoginPage() {
           )}
         </a>
 
-        <div className="flex items-center gap-1">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-[10px] bg-black/25 p-0.5 backdrop-blur-sm lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           {(
             [
               { id: "light", label: "Light mode", Icon: Sun },
@@ -119,30 +120,65 @@ export default function LoginPage() {
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
                   active
-                    ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
-                    : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
+                    ? "bg-white/20 text-white lg:bg-[var(--bg-subtle)] lg:text-[var(--ink)]"
+                    : "text-white/75 hover:bg-white/10 hover:text-white lg:text-[var(--ink-muted)] lg:hover:bg-[var(--bg-subtle)]/70 lg:hover:text-[var(--ink)]",
                 )}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.85} />
               </button>
             );
           })}
-          <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
+          <span
+            className="mx-1 h-4 w-px bg-white/25 lg:bg-[var(--line)]"
+            aria-hidden="true"
+          />
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Change color palette"
             title={`Palette: ${mounted ? activePalette.personality : "Palette"}`}
-            className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]"
+            className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white lg:text-[var(--ink-muted)] lg:hover:bg-[var(--bg-subtle)]/70 lg:hover:text-[var(--ink)]"
           >
             <Palette className="h-4 w-4" strokeWidth={1.85} />
-            <span className="hidden sm:inline">{mounted ? activePalette.personality : "Palette"}</span>
+            <span className="hidden sm:inline">
+              {mounted ? activePalette.personality : "Palette"}
+            </span>
           </button>
         </div>
       </header>
 
-      {/* Centered open-canvas sign-in */}
-      <div className="flex flex-1 items-center justify-center px-5 pt-8 pb-16">
+      {/* Isolated scenic background artwork + separate interface gradient overlay */}
+      <div
+        aria-hidden="true"
+        className="relative h-[215px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[360px] lg:h-auto lg:min-h-dvh lg:w-[54%] xl:w-[58%]"
+      >
+        <img
+          src={LANDSCAPE_SRC}
+          alt=""
+          className="h-full w-full object-cover object-[22%_62%] sm:object-[20%_56%] lg:object-[18%_60%]"
+        />
+        {/* Subtle top scrim for top-bar readability on portrait/mobile */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/50 via-black/20 to-transparent" />
+        {/* Bottom fade into canvas on mobile and tablet (dark mode melts seamlessly; light mode stays crisp) */}
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-28 dark:block lg:hidden dark:lg:hidden"
+          style={{
+            background:
+              "linear-gradient(to top, var(--bg-canvas) 0%, color-mix(in srgb, var(--bg-canvas) 75%, transparent) 42%, transparent 100%)",
+          }}
+        />
+        {/* Right-edge fade into canvas on desktop (dark mode melts seamlessly; light mode stays crisp) */}
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 hidden w-56 dark:lg:block"
+          style={{
+            background:
+              "linear-gradient(to left, var(--bg-canvas) 0%, color-mix(in srgb, var(--bg-canvas) 82%, transparent) 38%, transparent 100%)",
+          }}
+        />
+      </div>
+
+      {/* Open-canvas sign-in form */}
+      <div className="relative z-10 flex flex-1 items-start justify-center px-5 pt-6 pb-14 sm:pt-14 lg:items-center lg:px-10 lg:py-16">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}

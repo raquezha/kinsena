@@ -1620,7 +1620,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
     let t = theme::theme(&s.palette_id, effective_dark);
     if s.tab == Tab::Login {
-        return views::view_login(s, &t);
+        return views::view_login(s, &t, cx.window_size().0);
     }
     if s.tab == Tab::Admin {
         return views::view_admin(s, &t);
@@ -1851,19 +1851,19 @@ mod tests {
         let (dx, dy) = rt.find("demo-btn").unwrap();
         rt.pointer_down(dx, dy);
         rt.pointer_up(dx, dy);
-        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
 
         let (sx, sy) = rt.find("nav-Spending").unwrap();
         rt.pointer_down(sx, sy);
         rt.pointer_up(sx, sy);
-        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
 
         rt.state.exp_name_input = TextEdit::new("Lunch");
         rt.state.exp_amount_input = TextEdit::new("180.00");
         let (ax, ay) = rt.find("add-expense-btn").unwrap();
         rt.pointer_down(ax, ay);
         rt.pointer_up(ax, ay);
-        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
 
         assert_eq!(rt.state.spending_left_cents(), 697_100);
         assert_eq!(rt.state.daily_allowance_cents(), 58_091);
