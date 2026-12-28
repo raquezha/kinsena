@@ -81,50 +81,68 @@ export default function LoginPage() {
 
   return (
     <main className="relative flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
-      {/* Corner appearance controls */}
-      <div className="fixed top-4 right-4 z-10 flex items-center gap-1">
-        {(
-          [
-            { id: "light", label: "Light mode", Icon: Sun },
-            { id: "dark", label: "Dark mode", Icon: Moon },
-            { id: "system", label: "System theme", Icon: Monitor },
-          ] as const
-        ).map(({ id, label, Icon }) => {
-          const active = mounted && theme === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTheme(id)}
-              aria-label={label}
-              aria-pressed={active}
-              title={label}
-              className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
-                active
-                  ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
-                  : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
-              )}
-            >
-              <Icon className="h-4 w-4" strokeWidth={1.85} />
-            </button>
-          );
-        })}
-        <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
-        <button
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-          aria-label="Change color palette"
-          title={`Palette: ${mounted ? activePalette.personality : "Palette"}`}
-          className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]"
+      {/* Balanced top utility bar */}
+      <header className="flex w-full items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-5">
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Kinsena on GitHub"
+          title="View source on GitHub"
+          className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]"
         >
-          <Palette className="h-4 w-4" strokeWidth={1.85} />
-          <span className="hidden sm:inline">{mounted ? activePalette.personality : "Palette"}</span>
-        </button>
-      </div>
+          <GithubMark className="h-4 w-4 shrink-0" />
+          {version ? (
+            <span className="tabular">v{version}</span>
+          ) : (
+            <span>GitHub</span>
+          )}
+        </a>
+
+        <div className="flex items-center gap-1">
+          {(
+            [
+              { id: "light", label: "Light mode", Icon: Sun },
+              { id: "dark", label: "Dark mode", Icon: Moon },
+              { id: "system", label: "System theme", Icon: Monitor },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = mounted && theme === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTheme(id)}
+                aria-label={label}
+                aria-pressed={active}
+                title={label}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
+                  active
+                    ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
+                    : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
+                )}
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.85} />
+              </button>
+            );
+          })}
+          <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Change color palette"
+            title={`Palette: ${mounted ? activePalette.personality : "Palette"}`}
+            className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]"
+          >
+            <Palette className="h-4 w-4" strokeWidth={1.85} />
+            <span className="hidden sm:inline">{mounted ? activePalette.personality : "Palette"}</span>
+          </button>
+        </div>
+      </header>
 
       {/* Centered open-canvas sign-in */}
-      <div className="flex flex-1 items-center justify-center px-5 py-16">
+      <div className="flex flex-1 items-center justify-center px-5 pt-8 pb-16">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -223,24 +241,6 @@ export default function LoginPage() {
           </form>
         </motion.div>
       </div>
-
-      {/* Single understated bottom line */}
-      <footer className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 pb-6 text-[12px] text-[var(--ink-muted)]">
-        {version && <span className="tabular">v{version}</span>}
-        {version && <span aria-hidden="true">·</span>}
-        <span>Self-hosted</span>
-        <span aria-hidden="true">·</span>
-        <a
-          href={REPO_URL}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="GitHub repository"
-          className="inline-flex items-center gap-1 text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)]"
-        >
-          <GithubMark className="h-3.5 w-3.5" />
-          <span>GitHub</span>
-        </a>
-      </footer>
 
       <ResponsiveSheet
         open={paletteOpen}

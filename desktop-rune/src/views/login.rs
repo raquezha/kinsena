@@ -30,9 +30,20 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme) -> El {
 
     let top_bar = row()
         .w_full()
-        .px(20.0)
-        .pt(16.0)
+        .px(24.0)
+        .pt(18.0)
         .items_center()
+        .child(
+            row()
+                .h(30.0)
+                .px(8.0)
+                .gap(7.0)
+                .items_center()
+                .radius(8.0)
+                .child(text("GitHub").font(rune::tok::TextStyle::new(12.0, 500.0)).color(t.ink_secondary))
+                .child(text("·").font(rune::tok::TextStyle::new(12.0, 500.0)).color(t.ink_muted))
+                .child(text(version_str).font(rune::tok::TextStyle::new(12.0, 500.0)).color(t.ink_muted)),
+        )
         .child(el().grow(1.0))
         .child(
             row()
@@ -232,23 +243,11 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme) -> El {
         );
     }
 
-    let footer = row()
-        .w_full()
-        .pb(20.0)
-        .center()
-        .gap(8.0)
-        .child(text(version_str).font(theme::ENTRY_META).color(t.ink_muted))
-        .child(text("·").font(theme::ENTRY_META).color(t.ink_muted))
-        .child(text("Self-hosted").font(theme::ENTRY_META).color(t.ink_muted))
-        .child(text("·").font(theme::ENTRY_META).color(t.ink_muted))
-        .child(text("github.com/raquezha/kinsena").font(theme::ENTRY_META).color(t.ink_secondary));
-
     col()
         .w_full()
         .h_full()
         .fill(t.canvas)
         .child(top_bar)
-        .child(col().grow(1.0).w_full().center().px(28.0).child(form))
-        .child(footer)
+        .child(col().grow(1.0).w_full().center().px(28.0).pb(28.0).child(form))
 }
 
