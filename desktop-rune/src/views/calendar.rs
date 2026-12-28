@@ -444,10 +444,11 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             .filter(|h| h.date.starts_with(&year_prefix))
             .collect();
         let mut body = col()
+            .key("cal-holidays-panel")
             .w_full()
             .px(16.0)
             .py(12.0)
-            .gap(6.0)
+            .gap(8.0)
             .radius(16.0)
             .fill(t.surface)
             .border(1.0, blue)
@@ -474,18 +475,25 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                     .color(t.ink_muted),
             );
         } else {
-            for h in year_holidays {
-                let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
-                body = body.child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(8.0)
-                        .child(text(h.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                        .child(text(kind_label).font(theme::ENTRY_META).color(t.ink_muted))
-                        .child(el().grow(1.0))
-                        .child(text(h.date.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
-                );
+            for pair in year_holidays.chunks(2) {
+                let mut r = row().w_full().gap(24.0);
+                for h in pair {
+                    let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
+                    r = r.child(
+                        row()
+                            .grow(1.0)
+                            .items_center()
+                            .gap(8.0)
+                            .child(text(h.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                            .child(text(kind_label).font(theme::ENTRY_META).color(t.ink_muted))
+                            .child(el().grow(1.0))
+                            .child(text(h.date.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
+                    );
+                }
+                if pair.len() == 1 {
+                    r = r.child(el().grow(1.0));
+                }
+                body = body.child(r);
             }
         }
         Some(body)
@@ -510,6 +518,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             sel_iso.clone()
         };
         let mut body = col()
+            .key("cal-day-detail")
             .w_full()
             .px(16.0)
             .py(12.0)
@@ -635,7 +644,10 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .child(controls),
         )
         .child(summary_card)
-        .child(detail_panel.unwrap_or_else(el))
-        .child(grid)
+        .child(if s.calendar_show_holidays {
+            detail_panel.unwrap_or_else(el)
+        } else {
+            col().key("cal-grid-wrap").w_full().gap(12.0).child(detail_panel.unwrap_or_else(el)).child(grid)
+        })
 }
 
