@@ -410,9 +410,9 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         None => None,
     };
 
-    // Fetch up to 12 most recent closed paydays for History & Insights.
+    // Fetch up to 60 most recent closed paydays so History, Insights, and Calendar cover full years.
     let mut history = Vec::new();
-    for p in paydays.iter().filter(|p| p.is_closed).take(12) {
+    for p in paydays.iter().filter(|p| p.is_closed).take(60) {
         if let Ok(mut res) = client
             .get(&format!("{origin}/api/v1/paydays/{}", p.id))
             .header("Authorization", &auth)

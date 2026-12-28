@@ -598,7 +598,14 @@ impl State {
                         .as_ref()
                         .map(|s| s.money_in)
                         .filter(|&v| v > 0)
-                        .unwrap_or_else(|| h.incomes.iter().map(|i| i.amount).sum());
+                        .unwrap_or_else(|| {
+                            let sum: i64 = h.incomes.iter().map(|i| i.amount).sum();
+                            if sum > 0 {
+                                sum
+                            } else {
+                                h.payday.received_amount.unwrap_or(0)
+                            }
+                        });
                     let routed_cents = h
                         .summary
                         .as_ref()

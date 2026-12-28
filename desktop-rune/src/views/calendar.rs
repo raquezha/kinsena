@@ -36,6 +36,7 @@ fn weekday_short(wd: u32) -> &'static str {
 
 struct CalSlot {
     month_num: u32,
+    sched_day: u8,
     pay_year: i32,
     pay_month: u32,
     pay_day: u8,
@@ -125,6 +126,7 @@ fn build_year_slots(year: i32, d1: u8, d2: u8, holidays: &[api::Holiday]) -> Vec
             let (py, pm, pd, wd, shifted, reason) = shift_prev_working_day(year, m, sched_d, holidays);
             out.push(CalSlot {
                 month_num: m,
+                sched_day: sched_d,
                 pay_year: py,
                 pay_month: pm,
                 pay_day: pd,
@@ -135,6 +137,39 @@ fn build_year_slots(year: i32, d1: u8, d2: u8, holidays: &[api::Holiday]) -> Vec
         }
     }
     out
+}
+
+fn day_ordinal(iso: &str) -> Option<i32> {
+    let mut parts = iso.get(0..10)?.split('-');
+    let y: i32 = parts.next()?.parse().ok()?;
+    let m: i32 = parts.next()?.parse().ok()?;
+    let d: i32 = parts.next()?.parse().ok()?;
+    let (y, m) = if m <= 2 { (y - 1, m + 12) } else { (y, m) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m - 3) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146097 + doe - 719468)
+}
+
+fn find_history_for_slot<'a>(
+    history: &'a [HistoryRow],
+    pay_iso: &str,
+    sched_iso: &str,
+) -> Option<&'a HistoryRow> {
+    if let Some(exact) = history.iter().find(|h| h.pay_date == pay_iso || h.pay_date == sched_iso) {
+        return Some(exact);
+    }
+    let target = day_ordinal(sched_iso)?;
+    history
+        .iter()
+        .filter_map(|h| {
+            let ord = day_ordinal(&h.pay_date)?;
+            let dist = (ord - target).abs();
+            if dist <= 3 { Some((dist, h)) } else { None }
+        })
+        .min_by_key(|(dist, _)| *dist)
+        .map(|(_, h)| h)
 }
 
 fn payday_summary_line(row: &HistoryRow, currency: &str) -> String {
@@ -375,9 +410,9 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                                 el()
                             }),
                     );
-                if let Some(hist) = s.history.iter().find(|h| {
-                    h.pay_date == format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day)
-                }) {
+                let pay_iso = format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day);
+                let sched_iso = format!("{:04}-{:02}-{:02}", s.calendar_year, sl.month_num, sl.sched_day);
+                if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
                     slot_col = slot_col.child(
                         text(payday_summary_line(hist, &s.currency))
                             .font(rune::tok::TextStyle::new(10.5, 500.0))
