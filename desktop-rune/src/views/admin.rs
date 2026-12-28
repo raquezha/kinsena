@@ -247,12 +247,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(el().w_full().h(1.0).fill(t.line));
 
-    let max_w = if matches!(s.admin_tab, AdminTab::Users | AdminTab::Backups) {
-        1200.0
-    } else {
-        820.0
-    };
-    let mut page = col().w_full().max_w(max_w).gap(20.0);
+    let mut page = col().w_full().max_w(1200.0).gap(20.0);
 
     if let Some(err) = &s.error {
         page = page.child(error_banner(err.clone(), t));

@@ -367,12 +367,7 @@ export default function AdminPage() {
           </div>
         </header>
 
-        <main
-          className={cn(
-            "mx-auto w-full flex-1 px-4 pt-6 pb-28 sm:px-8 lg:py-7",
-            tab === "users" || tab === "backups" ? "max-w-[1200px]" : "max-w-[820px]",
-          )}
-        >
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-6 pb-28 sm:px-8 lg:py-7">
           {error && (
             <p role="alert" className="mb-5 rounded-[10px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger)]">
               {error}
