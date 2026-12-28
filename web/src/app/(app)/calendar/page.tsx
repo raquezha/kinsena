@@ -72,6 +72,8 @@ interface HoverPreview {
   holidays: Holiday[];
 }
 
+type SummaryListMode = "paydays" | "shifted" | "holidays" | null;
+
 export default function CalendarPage() {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
@@ -80,7 +82,7 @@ export default function CalendarPage() {
   const [paydays, setPaydays] = useState<Payday[]>([]);
   const [detailsById, setDetailsById] = useState<Record<number, PaydayDetail>>({});
   const [selectedDetail, setSelectedDetail] = useState<PaydayDetail | null>(null);
-  const [holidaysOpen, setHolidaysOpen] = useState(false);
+  const [listMode, setListMode] = useState<SummaryListMode>(null);
   const [hoverPreview, setHoverPreview] = useState<HoverPreview | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -299,39 +301,57 @@ export default function CalendarPage() {
         <>
           <div className="surface-card overflow-hidden">
             <div className="grid grid-cols-3 divide-x divide-[var(--line)]">
-              <div className="px-4 py-4 sm:px-5">
-                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
-                  Paydays
-                </p>
-                <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                  {slots.length}
-                </p>
-              </div>
-              <div className="px-4 py-4 sm:px-5">
-                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
-                  Shifted
-                </p>
-                <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
-                  {shiftedCount}
-                </p>
-              </div>
               <button
                 type="button"
-                onClick={() => setHolidaysOpen(true)}
-                className="group px-4 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5"
+                onClick={() => setListMode("paydays")}
+                className="group px-3.5 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-4"
               >
-                <p className="flex items-center justify-between gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
+                    Paydays
+                  </span>
+                  <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
+                    View list
+                  </span>
+                </p>
+                <p className="font-display tabular mt-1.5 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                  {slots.length}
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setListMode("shifted")}
+                className="group px-3.5 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-4"
+              >
+                <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                    Shifted
+                  </span>
+                  <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
+                    View list
+                  </span>
+                </p>
+                <p className="font-display tabular mt-1.5 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                  {shiftedCount}
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setListMode("holidays")}
+                className="group px-3.5 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-4"
+              >
+                <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
                   <span className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
                     Holidays
                   </span>
-                  <span className="text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)]">
+                  <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
                     View list
                   </span>
                 </p>
-                <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                <p className="font-display tabular mt-1.5 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
                   {yearHolidays.length}
                 </p>
               </button>
@@ -600,42 +620,138 @@ export default function CalendarPage() {
       )}
 
       <ResponsiveSheet
-        open={holidaysOpen}
-        onOpenChange={setHolidaysOpen}
-        title={`Holidays in ${year}`}
-        description={`${yearHolidays.length} ${yearHolidays.length === 1 ? "holiday" : "holidays"} scheduled`}
+        open={listMode !== null}
+        onOpenChange={(open) => !open && setListMode(null)}
+        title={
+          listMode === "holidays"
+            ? `Holidays in ${year}`
+            : listMode === "shifted"
+              ? `Shifted paydays in ${year}`
+              : `Paydays in ${year}`
+        }
+        description={
+          listMode === "holidays"
+            ? `${yearHolidays.length} ${yearHolidays.length === 1 ? "holiday" : "holidays"} scheduled`
+            : listMode === "shifted"
+              ? `${shiftedCount} ${shiftedCount === 1 ? "payday" : "paydays"} moved from original date`
+              : `${slots.length} ${slots.length === 1 ? "payday" : "paydays"} in ${year}`
+        }
       >
-        {yearHolidays.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
-            <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
-              <Calendar className="h-5 w-5" strokeWidth={1.9} />
+        {listMode === "holidays" ? (
+          yearHolidays.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
+              <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                <Calendar className="h-5 w-5" strokeWidth={1.9} />
+              </div>
+              <p className="text-[14px] font-semibold text-[var(--ink)]">No holidays for {year}</p>
+              <p className="text-[13px] text-[var(--ink-muted)]">
+                Add custom local holidays in Settings.
+              </p>
             </div>
-            <p className="text-[14px] font-semibold text-[var(--ink)]">No holidays for {year}</p>
-            <p className="text-[13px] text-[var(--ink-muted)]">
-              Add custom local holidays in Settings.
-            </p>
-          </div>
+          ) : (
+            <div className="divide-y divide-[var(--line)] rounded-[14px] border border-[var(--line)]">
+              {yearHolidays.map((h) => (
+                <div
+                  key={`${h.id}-${h.date}`}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-[var(--ink)]">
+                      {h.name}
+                    </p>
+                    <p className="text-[11px] text-[var(--ink-muted)]">
+                      {h.kind === "NATIONAL" ? "National" : "Local"}
+                    </p>
+                  </div>
+                  <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
+                    {formatShortDate(h.date)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )
         ) : (
-          <div className="divide-y divide-[var(--line)] rounded-[14px] border border-[var(--line)]">
-            {yearHolidays.map((h) => (
-              <div
-                key={`${h.id}-${h.date}`}
-                className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-[var(--ink)]">
-                    {h.name}
-                  </p>
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    {h.kind === "NATIONAL" ? "National" : "Local"}
+          (() => {
+            const listSlots = listMode === "shifted" ? slots.filter((s) => s.shifted) : slots;
+            if (listSlots.length === 0) {
+              return (
+                <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
+                  <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                    <Calendar className="h-5 w-5" strokeWidth={1.9} />
+                  </div>
+                  <p className="text-[14px] font-semibold text-[var(--ink)]">
+                    {listMode === "shifted" ? `No shifted paydays in ${year}` : `No paydays in ${year}`}
                   </p>
                 </div>
-                <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
-                  {formatShortDate(h.date)}
-                </span>
+              );
+            }
+            return (
+              <div className="divide-y divide-[var(--line)] rounded-[14px] border border-[var(--line)]">
+                {listSlots.map((slot) => {
+                  const isOpen = slot.paydayId !== null && openIds.has(slot.paydayId);
+                  const detail = slot.paydayId !== null ? detailsById[slot.paydayId] : undefined;
+                  const summaryLine = detail ? oneLineSummary(detail, currency) : null;
+                  const slotKey = slot.paydayId !== null ? `p-${slot.paydayId}` : slot.scheduledDate;
+                  const inner = (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="tabular text-[13.5px] font-semibold text-[var(--ink)]">
+                          {formatWeekdayDate(slot.payDate)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {slot.locked && (
+                            <Lock className="h-3 w-3 text-[var(--ink-muted)]" aria-label="Closed payday" />
+                          )}
+                          {isOpen && (
+                            <span className="rounded-full bg-[var(--pastel-mint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-mint-ink)]">
+                              Open
+                            </span>
+                          )}
+                          {!isOpen && slot.shifted && (
+                            <span className="rounded-full bg-[var(--pastel-butter)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-butter-ink)]">
+                              Shifted
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {slot.extra && detail && (
+                        <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--ink-secondary)]">
+                          {detail.payday.title}
+                        </p>
+                      )}
+                      {summaryLine && (
+                        <p className="tabular mt-0.5 text-[12px] font-medium leading-snug text-[var(--positive)]">
+                          {summaryLine}
+                        </p>
+                      )}
+                      {slot.reason && (
+                        <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                          {slot.reason}
+                        </p>
+                      )}
+                    </>
+                  );
+                  return detail ? (
+                    <button
+                      key={slotKey}
+                      type="button"
+                      onClick={() => {
+                        setListMode(null);
+                        setSelectedDetail(detail);
+                      }}
+                      className="block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/55"
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div key={slotKey} className="px-3.5 py-2.5">
+                      {inner}
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            );
+          })()
         )}
       </ResponsiveSheet>
 
