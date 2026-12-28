@@ -210,8 +210,12 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
 
     let warning = t.warning;
     let warning_soft = t.warning_soft;
-    let blue = rune::Color::srgb_u8(148, 163, 184);
-    let holiday_soft = rune::Color::srgba_u8(100, 116, 139, 46);
+    let hol_future = t.info;
+    let hol_future_soft = rune::Color::srgba_u8(96, 165, 250, 40);
+    let hol_today = t.danger;
+    let hol_today_soft = t.danger_soft;
+    let hol_past = t.ink_muted;
+    let hol_past_soft = t.subtle;
 
     let stat_btn = |key_id: &'static str,
                     dot: rune::Color,
@@ -294,7 +298,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .child(el().w(1.0).h(62.0).fill(t.line))
                 .child(stat_btn(
                     "cal-holidays-btn",
-                    blue,
+                    hol_future,
                     "Holidays",
                     s.holidays
                         .iter()
@@ -343,6 +347,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                     let day_hol = s.holidays.iter().find(|h| h.date == iso);
                     let is_holiday = day_hol.is_some();
                     let is_today = s.calendar_year == cur_year && m == cur_month && day == cur_day;
+                    let is_past_day = (s.calendar_year, m, day) < (cur_year, cur_month, cur_day);
                     let is_selected = s.calendar_selected_iso.as_deref() == Some(iso.as_str());
                     let is_weekend = cell_idx % 7 == 0 || cell_idx % 7 == 6;
 
@@ -353,7 +358,13 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                             (t.positive_bar_soft, t.ink)
                         }
                     } else if is_holiday {
-                        (holiday_soft, blue)
+                        if is_today {
+                            (hol_today_soft, hol_today)
+                        } else if is_past_day {
+                            (hol_past_soft, hol_past)
+                        } else {
+                            (hol_future_soft, hol_future)
+                        }
                     } else {
                         (
                             rune::Color::srgba_u8(0, 0, 0, 0),
@@ -376,10 +387,12 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         );
                     if is_selected {
                         pill = pill.border(1.5, t.accent);
+                    } else if is_today && is_holiday {
+                        pill = pill.border(1.5, hol_today);
                     } else if is_today {
                         pill = pill.border(1.5, t.ink);
                     } else if slot.is_some() && is_holiday {
-                        pill = pill.border(1.5, blue);
+                        pill = pill.border(1.5, if is_past_day { hol_past } else { hol_future });
                     }
 
                     let interactive = slot.is_some() || is_holiday;
@@ -471,7 +484,13 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         list = list.child(el().w_full().h(1.0).fill(t.line));
                     }
                     let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
-                    let dot_col = blue;
+                    let dot_col = if h.date == today {
+                        hol_today
+                    } else if h.date < today {
+                        hol_past
+                    } else {
+                        hol_future
+                    };
                     list = list.child(
                         row()
                             .w_full()
@@ -713,11 +732,18 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 }
             }
             for h in day_holidays {
+                let h_dot = if h.date == today {
+                    hol_today
+                } else if h.date < today {
+                    hol_past
+                } else {
+                    hol_future
+                };
                 body = body.child(
                     row()
                         .items_center()
                         .gap(6.0)
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(blue))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(h_dot))
                         .child(text(h.name.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
                 );
             }
@@ -746,7 +772,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                                     } else if slot.is_some() {
                                         text("Payday").font(theme::ENTRY_META).color(t.ink_muted)
                                     } else {
-                                        text("Holiday").font(theme::ENTRY_META).color(blue)
+                                        text("Holiday").font(theme::ENTRY_META).color(hol_future)
                                     }),
                             )
                             .child(

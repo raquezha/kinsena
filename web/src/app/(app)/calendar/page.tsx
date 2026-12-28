@@ -344,7 +344,7 @@ export default function CalendarPage() {
               >
                 <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#64748b]" aria-hidden="true" />
+                    <span className="h-2 w-2 rounded-full bg-[var(--pastel-sky-ink)]" aria-hidden="true" />
                     Holidays
                   </span>
                   <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
@@ -404,8 +404,12 @@ export default function CalendarPage() {
                     Shifted
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#64748b]" aria-hidden="true" />
+                    <span className="h-2 w-2 rounded-full bg-[var(--pastel-sky-ink)]" aria-hidden="true" />
                     Holiday
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--danger)]" aria-hidden="true" />
+                    Holiday today
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full ring-1.5 ring-[var(--ink)]" aria-hidden="true" />
@@ -473,6 +477,7 @@ export default function CalendarPage() {
                             : undefined;
                         const hasHover = slot !== undefined || dayHolidays.length > 0;
 
+                        const isPastHoliday = iso < today;
                         let pillClass = isWeekend
                           ? "text-[var(--ink-muted)]/65"
                           : "text-[var(--ink-secondary)]";
@@ -488,11 +493,18 @@ export default function CalendarPage() {
                               "bg-[var(--pastel-mint)] font-semibold text-[var(--pastel-mint-ink)]";
                           }
                           if (dayHolidays.length > 0) {
-                            pillClass += " ring-1.5 ring-[#64748b]";
+                            pillClass += isToday
+                              ? " ring-1.5 ring-[var(--danger)]"
+                              : isPastHoliday
+                                ? " ring-1.5 ring-[var(--ink-muted)]"
+                                : " ring-1.5 ring-[var(--pastel-sky-ink)]/60";
                           }
                         } else if (dayHolidays.length > 0) {
-                          pillClass =
-                            "bg-[#64748b]/16 font-semibold text-[#475569] dark:text-[#cbd5e1]";
+                          pillClass = isToday
+                            ? "bg-[var(--danger-soft)] font-bold text-[var(--danger)]"
+                            : isPastHoliday
+                              ? "bg-[var(--bg-subtle)] font-medium text-[var(--ink-muted)]"
+                              : "bg-[var(--pastel-sky)] font-semibold text-[var(--pastel-sky-ink)]";
                         }
                         if (isToday) {
                           pillClass += " ring-1.5 ring-[var(--ink)] font-bold";
@@ -603,7 +615,13 @@ export default function CalendarPage() {
               {hoverPreview.holidays.length > 0 && (
                 <p className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
                   <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#64748b]"
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      hoverPreview.iso === today
+                        ? "bg-[var(--danger)]"
+                        : hoverPreview.iso < today
+                          ? "bg-[var(--ink-muted)]"
+                          : "bg-[var(--pastel-sky-ink)]"
+                    }`}
                     aria-hidden="true"
                   />
                   <span className="truncate">
@@ -660,7 +678,13 @@ export default function CalendarPage() {
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className="h-2 w-2 shrink-0 rounded-full bg-[#64748b]"
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        h.date === today
+                          ? "bg-[var(--danger)]"
+                          : h.date < today
+                            ? "bg-[var(--ink-muted)]"
+                            : "bg-[var(--pastel-sky-ink)]"
+                      }`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
