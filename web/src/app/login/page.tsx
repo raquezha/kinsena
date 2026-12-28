@@ -150,7 +150,7 @@ export default function LoginPage() {
       {/* Isolated scenic background artwork + separate interface gradient overlay */}
       <div
         aria-hidden="true"
-        className="relative h-[160px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[340px] lg:h-auto lg:min-h-dvh lg:w-[54%] xl:w-[58%]"
+        className="relative h-[160px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[340px] lg:h-auto lg:min-h-dvh lg:w-1/2"
       >
         <img
           src={LANDSCAPE_SRC}
@@ -178,12 +178,12 @@ export default function LoginPage() {
       </div>
 
       {/* Open-canvas sign-in form */}
-      <div className="relative z-10 flex flex-1 items-start justify-center px-6 pt-8 pb-12 sm:pt-14 lg:items-center lg:px-10 lg:py-16">
+      <div className="relative z-10 flex flex-1 items-start justify-center px-6 pt-8 pb-12 sm:pt-14 lg:w-1/2 lg:items-center lg:px-12 lg:py-16">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-[360px]"
+          className="w-full max-w-[420px]"
         >
           <div className="mb-10 flex flex-col items-start">
             <div className="mb-8 flex items-center gap-3.5">
@@ -192,7 +192,7 @@ export default function LoginPage() {
                 {serverName}
               </span>
             </div>
-            <h1 className="font-display text-[28px] leading-[1.15] font-bold tracking-[-0.03em] text-[var(--ink)]">
+            <h1 className="font-display text-[28px] leading-[1.15] font-bold tracking-[-0.03em] text-[var(--ink)] lg:text-[32px]">
               Your payday, organized.
             </h1>
             <p className="mt-2 text-[15px] leading-relaxed text-[var(--ink-secondary)]">
@@ -211,7 +211,7 @@ export default function LoginPage() {
 
           <form onSubmit={onSubmit} className="space-y-6">
             <label className="block">
-              <span className="mb-2 block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span className="mb-2 block text-[14px] font-medium text-[var(--ink-secondary)]">
                 Username
               </span>
               <input
@@ -225,7 +225,7 @@ export default function LoginPage() {
               />
             </label>
             <label className="block">
-              <span className="mb-2 block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span className="mb-2 block text-[14px] font-medium text-[var(--ink-secondary)]">
                 Password
               </span>
               <div className="relative">
@@ -270,6 +270,20 @@ export default function LoginPage() {
               <span>{busy ? "Signing in..." : "Sign in"}</span>
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </button>
+
+            <div className="flex items-center justify-between gap-6 pt-0">
+              <span className="text-[13px] text-[var(--ink-muted)]">
+                Need an account? Ask your server admin.
+              </span>
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 text-[13px] font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)]"
+              >
+                Self-hosted
+              </a>
+            </div>
           </form>
         </motion.div>
       </div>

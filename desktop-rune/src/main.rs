@@ -199,6 +199,7 @@ struct State {
     server_settings_open: bool,
     user_input: TextEdit,
     pass_input: TextEdit,
+    show_password: bool,
     session_origin: Option<String>,
     session_token: Option<String>,
 
@@ -329,6 +330,7 @@ impl Default for State {
             server_settings_open: false,
             user_input: TextEdit::new(""),
             pass_input: TextEdit::new("").secure(),
+            show_password: false,
             session_origin: None,
             session_token: None,
 

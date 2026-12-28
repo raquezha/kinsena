@@ -21,35 +21,25 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
     let wide = window_w >= 960.0;
     let active_pal = palettes::palette_by_id(&s.palette_id);
     let version_str = format!("v{}", env!("CARGO_PKG_VERSION"));
-
-    let on_art_ink = Color::srgba_u8(255, 255, 255, 222);
-    let on_art_muted = Color::srgba_u8(255, 255, 255, 185);
-    let on_art_active = Color::srgba_u8(255, 255, 255, 48);
+    let field_label_style = rune::tok::TextStyle::new(14.0, 500.0);
+    let body_style = rune::tok::TextStyle::new(15.0, 400.0);
+    let is_dark = t.canvas.r < 0.5;
 
     let corner_theme_btn = |key_id: &'static str,
                             pref: ThemePref,
                             ic: &'static rune::Icon,
-                            label: &'static str,
-                            on_art: bool| {
+                            label: &'static str| {
         let active = s.theme_pref == pref;
-        let bg = if active {
-            if on_art { on_art_active } else { t.subtle }
-        } else {
-            Color::srgba_u8(0, 0, 0, 0)
-        };
-        let fg = if active {
-            if on_art { on_art_ink } else { t.ink }
-        } else if on_art {
-            on_art_muted
-        } else {
-            t.ink_muted
-        };
         row()
             .key(key_id)
             .size(30.0, 30.0)
             .center()
             .radius(8.0)
-            .fill(bg)
+            .fill(if active {
+                t.subtle
+            } else {
+                Color::srgba_u8(0, 0, 0, 0)
+            })
             .focusable(true)
             .label(label)
             .on_press(move |s: &mut State| {
@@ -60,71 +50,29 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                     s.dark = true;
                 }
             })
-            .child(icons::render(ic, 14.0, fg))
+            .child(icons::render(ic, 14.0, if active { t.ink } else { t.ink_muted }))
     };
 
-    let github_badge = |on_art: bool| {
-        row()
-            .h(30.0)
-            .px(8.0)
-            .gap(7.0)
-            .items_center()
-            .radius(8.0)
-            .fill(if on_art {
-                Color::srgba_u8(11, 17, 24, 90)
-            } else {
-                Color::srgba_u8(0, 0, 0, 0)
-            })
-            .child(icons::render(
-                &icons::GITHUB,
-                15.0,
-                if on_art { on_art_ink } else { t.ink_secondary },
-            ))
-            .child(
-                text(version_str.clone())
-                    .font(rune::tok::TextStyle::new(12.0, 500.0))
-                    .color(if on_art { on_art_muted } else { t.ink_muted }),
-            )
-    };
+    let github_badge = row()
+        .h(30.0)
+        .px(6.0)
+        .gap(7.0)
+        .items_center()
+        .radius(8.0)
+        .child(icons::render(&icons::GITHUB, 15.0, t.ink_secondary))
+        .child(
+            text(version_str)
+                .font(rune::tok::TextStyle::new(12.0, 500.0))
+                .color(t.ink_muted),
+        );
 
-    let on_art_controls = false;
     let controls_group = row()
         .gap(4.0)
         .items_center()
-        .px(if on_art_controls { 4.0 } else { 0.0 })
-        .py(if on_art_controls { 2.0 } else { 0.0 })
-        .radius(10.0)
-        .fill(if on_art_controls {
-            Color::srgba_u8(11, 17, 24, 90)
-        } else {
-            Color::srgba_u8(0, 0, 0, 0)
-        })
-        .child(corner_theme_btn(
-            "login-theme-light",
-            ThemePref::Light,
-            &icons::SUN,
-            "Light mode",
-            on_art_controls,
-        ))
-        .child(corner_theme_btn(
-            "login-theme-dark",
-            ThemePref::Dark,
-            &icons::MOON,
-            "Dark mode",
-            on_art_controls,
-        ))
-        .child(corner_theme_btn(
-            "login-theme-system",
-            ThemePref::System,
-            &icons::MONITOR,
-            "System theme",
-            on_art_controls,
-        ))
-        .child(el().w(1.0).h(14.0).fill(if on_art_controls {
-            Color::srgba_u8(255, 255, 255, 70)
-        } else {
-            t.line
-        }))
+        .child(corner_theme_btn("login-theme-light", ThemePref::Light, &icons::SUN, "Light mode"))
+        .child(corner_theme_btn("login-theme-dark", ThemePref::Dark, &icons::MOON, "Dark mode"))
+        .child(corner_theme_btn("login-theme-system", ThemePref::System, &icons::MONITOR, "System theme"))
+        .child(el().w(1.0).h(14.0).fill(t.line))
         .child(
             row()
                 .key("login-palette-next")
@@ -145,16 +93,73 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                 .child(
                     text(active_pal.name)
                         .font(rune::tok::TextStyle::new(11.5, 500.0))
-                        .color(if on_art_controls {
-                            on_art_ink
-                        } else {
-                            t.ink_muted
-                        }),
+                        .color(t.ink_muted),
                 ),
         );
 
+    let form_w = if wide {
+        ((window_w * 0.5) - 96.0).clamp(320.0, 420.0)
+    } else {
+        (window_w - 48.0).clamp(280.0, 420.0)
+    };
+
+    let pass_input = text_input(&s.pass_input, theme::INPUT_TEXT);
+
+    let password_field = row()
+        .w_full()
+        .h(52.0)
+        .items_center()
+        .radius(8.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(
+            pass_input
+                .key("pass-input")
+                .label("Password")
+                .placeholder("Enter your password", t.ink_muted)
+                .color(t.ink)
+                .grow(1.0)
+                .h(50.0)
+                .px(16.0)
+                .py(14.0)
+                .on_edit(|s: &mut State| &mut s.pass_input)
+                .on_submit(|s: &mut State, _: &mut Tx| s.start_login()),
+        )
+        .child(
+            row()
+                .key("toggle-password-btn")
+                .size(40.0, 40.0)
+                .center()
+                .radius(6.0)
+                .focusable(true)
+                .label(if s.show_password {
+                    "Hide password"
+                } else {
+                    "Show password"
+                })
+                .on_press(|s: &mut State| {
+                    s.show_password = !s.show_password;
+                    let current = s.pass_input.text.clone();
+                    s.pass_input = if s.show_password {
+                        rune::TextEdit::new(&current)
+                    } else {
+                        rune::TextEdit::new(&current).secure()
+                    };
+                })
+                .child(icons::render(
+                    if s.show_password {
+                        &icons::EYE_OFF
+                    } else {
+                        &icons::EYE
+                    },
+                    16.0,
+                    t.ink_muted,
+                )),
+        )
+        .pr(6.0);
+
     let mut form = col()
-        .w(360.0)
+        .w(form_w)
         .gap(24.0)
         .child(
             col()
@@ -174,19 +179,19 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                 )
                 .child(
                     text("Your payday, organized.")
-                        .font(rune::tok::TextStyle::new(28.0, 700.0))
+                        .font(rune::tok::TextStyle::new(if wide { 32.0 } else { 28.0 }, 700.0))
                         .color(t.ink),
                 )
                 .child(
                     text("Give every paycheck a plan.")
-                        .font(rune::tok::TextStyle::new(15.0, 400.0))
+                        .font(body_style)
                         .color(t.ink_secondary),
                 ),
         )
         .child(
             col()
                 .gap(8.0)
-                .child(text("Username").font(theme::FORM_LABEL).color(t.ink_secondary))
+                .child(text("Username").font(field_label_style).color(t.ink_secondary))
                 .child(
                     text_input(&s.user_input, theme::INPUT_TEXT)
                         .key("user-input")
@@ -207,24 +212,8 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         .child(
             col()
                 .gap(8.0)
-                .child(text("Password").font(theme::FORM_LABEL).color(t.ink_secondary))
-                .child(
-                    text_input(&s.pass_input, theme::INPUT_TEXT)
-                        .key("pass-input")
-                        .label("Password")
-                        .placeholder("Enter your password", t.ink_muted)
-                        .color(t.ink)
-                        .w_full()
-                        .h(52.0)
-                        .px(16.0)
-                        .py(14.0)
-                        .radius(8.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.pass_input)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.start_login()),
-                ),
+                .child(text("Password").font(field_label_style).color(t.ink_secondary))
+                .child(password_field),
         );
 
     if let Some(err) = &s.error {
@@ -245,7 +234,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         .on_press(|s: &mut State| s.start_login())
         .child(
             text(if s.busy { "Signing in..." } else { "Sign in" })
-                .font(theme::BUTTON_LABEL)
+                .font(rune::tok::TextStyle::new(15.0, 600.0))
                 .color(t.accent_ink),
         )
         .child(icons::render(&icons::ARROW_RIGHT, 15.0, t.accent_ink));
@@ -253,9 +242,8 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
     form = form.child(el().pt(8.0).w_full().child(sign_in_btn)).child(
         row()
             .w_full()
-            .pt(2.0)
             .items_center()
-            .gap(16.0)
+            .gap(24.0)
             .child(
                 row()
                     .key("demo-btn")
@@ -275,7 +263,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                     })
                     .child(
                         text("Try offline demo")
-                            .font(rune::tok::TextStyle::new(12.5, 500.0))
+                            .font(rune::tok::TextStyle::new(13.0, 500.0))
                             .color(t.ink_secondary),
                     ),
             )
@@ -292,7 +280,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                         } else {
                             "Connection settings"
                         })
-                        .font(rune::tok::TextStyle::new(12.5, 500.0))
+                        .font(rune::tok::TextStyle::new(13.0, 500.0))
                         .color(t.ink_muted),
                     ),
             ),
@@ -301,9 +289,8 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
     if s.server_settings_open {
         form = form.child(
             col()
-                .gap(6.0)
-                .pt(4.0)
-                .child(text("Server address").font(theme::FORM_LABEL).color(t.ink_muted))
+                .gap(8.0)
+                .child(text("Server address").font(field_label_style).color(t.ink_muted))
                 .child(
                     text_input(&s.server_input, theme::INPUT_TEXT)
                         .key("server-input")
@@ -311,9 +298,9 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                         .placeholder("https://kinsena.example.com", t.ink_muted)
                         .color(t.ink)
                         .w_full()
-                        .h(40.0)
-                        .px(12.0)
-                        .py(10.0)
+                        .h(44.0)
+                        .px(14.0)
+                        .py(11.0)
                         .radius(8.0)
                         .fill(t.surface)
                         .border(1.0, t.line)
@@ -326,7 +313,6 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
     let bg_pixels = login_landscape();
 
     if wide {
-        // Desktop split layout: full-height landscape on the left, clean utility bar + form on the right.
         let mut art = el().w_full().h_full();
         if let Some(px) = bg_pixels {
             art = art
@@ -335,11 +321,16 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         } else {
             art = art.fill(Color::srgba_u8(18, 26, 36, 255));
         }
+        let art_layer = if is_dark {
+            art.mask_fade_x(0.0, 0.34)
+        } else {
+            art
+        };
 
         let left_panel = el()
-            .w((window_w * 0.56).round().max(460.0))
+            .w((window_w * 0.5).round())
             .h_full()
-            .child(art.mask_fade_x(0.0, 0.36));
+            .child(art_layer);
 
         let right_panel = col()
             .grow(1.0)
@@ -347,14 +338,14 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
             .child(
                 row()
                     .w_full()
-                    .px(24.0)
-                    .pt(18.0)
+                    .px(32.0)
+                    .pt(20.0)
                     .items_center()
-                    .child(github_badge(false))
+                    .child(github_badge)
                     .child(el().grow(1.0))
                     .child(controls_group),
             )
-            .child(col().grow(1.0).w_full().center().px(28.0).pb(36.0).child(form));
+            .child(col().grow(1.0).w_full().center().px(48.0).pb(36.0).child(form));
 
         row()
             .w_full()
@@ -363,7 +354,6 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
             .child(left_panel)
             .child(right_panel)
     } else {
-        // Narrow/compact layout: top utility bar, scenic header, then open-canvas form.
         let mut art = el().w_full().h_full();
         if let Some(px) = bg_pixels {
             art = art
@@ -372,6 +362,11 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         } else {
             art = art.fill(Color::srgba_u8(18, 26, 36, 255));
         }
+        let art_layer = if is_dark {
+            art.mask_fade_y(0.0, 0.42)
+        } else {
+            art
+        };
 
         col()
             .w_full()
@@ -380,15 +375,15 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
             .child(
                 row()
                     .w_full()
-                    .px(18.0)
+                    .px(24.0)
                     .pt(14.0)
                     .pb(10.0)
                     .items_center()
-                    .child(github_badge(false))
+                    .child(github_badge)
                     .child(el().grow(1.0))
                     .child(controls_group),
             )
-            .child(el().w_full().h(160.0).child(art.mask_fade_y(0.0, 0.42)))
-            .child(col().grow(1.0).w_full().center().px(24.0).pb(28.0).child(form))
+            .child(el().w_full().h(160.0).child(art_layer))
+            .child(col().grow(1.0).w_full().center().px(24.0).pb(32.0).child(form))
     }
 }
