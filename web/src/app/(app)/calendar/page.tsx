@@ -643,7 +643,7 @@ export default function CalendarPage() {
       <ResponsiveSheet
         open={listMode !== null}
         onOpenChange={(open) => !open && setListMode(null)}
-        mobileFullHeight={listMode === "paydays"}
+        mobileDialog
         title={
           listMode === "holidays"
             ? `Holidays in ${year}`

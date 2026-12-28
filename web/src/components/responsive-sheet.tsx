@@ -13,7 +13,7 @@ interface ResponsiveSheetProps {
   children: ReactNode;
   footer?: ReactNode;
   focusOnMobile?: boolean;
-  mobileFullHeight?: boolean;
+  mobileDialog?: boolean;
 }
 
 // Last element that received focus anywhere in the app. Used as a fallback
@@ -62,7 +62,7 @@ export function ResponsiveSheet({
   children,
   footer,
   focusOnMobile = false,
-  mobileFullHeight = false,
+  mobileDialog = false,
 }: ResponsiveSheetProps) {
   const mode = useViewportMode();
   // Sheets are opened from state (no Dialog.Trigger), so remember the opener
@@ -96,11 +96,13 @@ export function ResponsiveSheet({
     });
   }, [opener]);
 
-  if (mode === "desktop" || mode === "tablet") {
+  if (mode === "desktop" || mode === "tablet" || mobileDialog) {
     const contentClass =
       mode === "desktop"
         ? "surface-popover fixed inset-y-3 right-3 z-50 flex w-[420px] max-w-[calc(100vw-24px)] flex-col overflow-hidden outline-none"
-        : "surface-popover fixed top-1/2 left-1/2 z-50 flex max-h-[86dvh] w-[520px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden outline-none";
+        : mode === "tablet"
+          ? "surface-popover fixed top-1/2 left-1/2 z-50 flex max-h-[86dvh] w-[520px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden outline-none"
+          : "surface-popover fixed inset-3 z-50 flex flex-col overflow-hidden rounded-[22px] outline-none";
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
@@ -142,9 +144,7 @@ export function ResponsiveSheet({
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
         <Drawer.Content
           onCloseAutoFocus={restoreFocus}
-          className={`surface-popover fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-b-none rounded-t-[24px] outline-none ${
-            mobileFullHeight ? "h-[96dvh] max-h-[96dvh]" : "max-h-[92dvh]"
-          }`}
+          className="surface-popover fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-b-none rounded-t-[24px] outline-none"
         >
           <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-[var(--line-strong)]" />
           <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 pt-3 pb-3.5">
