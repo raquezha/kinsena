@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, CalendarDays, ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { api, effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
@@ -80,6 +80,7 @@ export default function CalendarPage() {
   const [paydays, setPaydays] = useState<Payday[]>([]);
   const [detailsById, setDetailsById] = useState<Record<number, PaydayDetail>>({});
   const [selectedDetail, setSelectedDetail] = useState<PaydayDetail | null>(null);
+  const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [hoverPreview, setHoverPreview] = useState<HoverPreview | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -316,15 +317,24 @@ export default function CalendarPage() {
                   {shiftedCount}
                 </p>
               </div>
-              <div className="px-4 py-4 sm:px-5">
-                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
-                  Holidays
+              <button
+                type="button"
+                onClick={() => setHolidaysOpen(true)}
+                className="group px-4 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5"
+              >
+                <p className="flex items-center justify-between gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                    Holidays
+                  </span>
+                  <span className="text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)]">
+                    View list
+                  </span>
                 </p>
                 <p className="font-display tabular mt-1.5 text-[26px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
                   {yearHolidays.length}
                 </p>
-              </div>
+              </button>
             </div>
 
             {slots.length > 0 && (
@@ -586,53 +596,48 @@ export default function CalendarPage() {
             </div>
           )}
 
-          <section className="space-y-3">
-            <div className="flex items-center gap-2 px-1">
-              <CalendarDays className="h-4 w-4 text-[var(--ink-muted)]" />
-              <h2 className="text-[15px] font-semibold text-[var(--ink)]">
-                Holidays in {year}{" "}
-                <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
-                  {yearHolidays.length}
-                </span>
-              </h2>
-            </div>
-            <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
-              {yearHolidays.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
-                  <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
-                    <Calendar className="h-5 w-5" strokeWidth={1.9} />
-                  </div>
-                  <p className="text-[14px] font-semibold text-[var(--ink)]">No holidays for {year}</p>
-                  <p className="text-[13px] text-[var(--ink-muted)]">
-                    Add custom local holidays in Settings.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid divide-y divide-[var(--line)] sm:grid-cols-2 sm:divide-y-0">
-                  {yearHolidays.map((h) => (
-                    <div
-                      key={`${h.id}-${h.date}`}
-                      className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3 last:border-b-0 sm:odd:border-r"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-[var(--ink)]">
-                          {h.name}
-                        </p>
-                        <p className="text-[11px] text-[var(--ink-muted)]">
-                          {h.kind === "NATIONAL" ? "National" : "Local"}
-                        </p>
-                      </div>
-                      <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
-                        {formatShortDate(h.date)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
         </>
       )}
+
+      <ResponsiveSheet
+        open={holidaysOpen}
+        onOpenChange={setHolidaysOpen}
+        title={`Holidays in ${year}`}
+        description={`${yearHolidays.length} ${yearHolidays.length === 1 ? "holiday" : "holidays"} scheduled`}
+      >
+        {yearHolidays.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
+            <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+              <Calendar className="h-5 w-5" strokeWidth={1.9} />
+            </div>
+            <p className="text-[14px] font-semibold text-[var(--ink)]">No holidays for {year}</p>
+            <p className="text-[13px] text-[var(--ink-muted)]">
+              Add custom local holidays in Settings.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--line)] rounded-[14px] border border-[var(--line)]">
+            {yearHolidays.map((h) => (
+              <div
+                key={`${h.id}-${h.date}`}
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium text-[var(--ink)]">
+                    {h.name}
+                  </p>
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    {h.kind === "NATIONAL" ? "National" : "Local"}
+                  </p>
+                </div>
+                <span className="tabular shrink-0 text-[12px] font-medium text-[var(--ink-secondary)]">
+                  {formatShortDate(h.date)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </ResponsiveSheet>
 
       <ResponsiveSheet
         open={selectedDetail !== null}

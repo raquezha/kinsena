@@ -256,15 +256,47 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                 .child(el().w(1.0).h(62.0).fill(t.line))
                 .child(stat_col(warning, "Shifted", shifted_count.to_string()))
                 .child(el().w(1.0).h(62.0).fill(t.line))
-                .child(stat_col(
-                    blue,
-                    "Holidays",
-                    s.holidays
-                        .iter()
-                        .filter(|h| h.date.starts_with(&format!("{}-", s.calendar_year)))
-                        .count()
-                        .to_string(),
-                )),
+                .child(
+                    col()
+                        .key("cal-holidays-btn")
+                        .grow(1.0)
+                        .px(16.0)
+                        .py(12.0)
+                        .gap(4.0)
+                        .focusable(true)
+                        .label("View holidays list")
+                        .on_press(|s: &mut State| {
+                            s.calendar_show_holidays = !s.calendar_show_holidays;
+                            if s.calendar_show_holidays {
+                                s.calendar_selected_iso = None;
+                            }
+                        })
+                        .child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(6.0)
+                                .child(el().size(7.0, 7.0).radius(4.0).fill(blue))
+                                .child(text("Holidays").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(el().grow(1.0))
+                                .child(
+                                    text(if s.calendar_show_holidays { "Hide" } else { "View list" })
+                                        .font(rune::tok::TextStyle::new(10.0, 500.0))
+                                        .color(t.ink_muted),
+                                ),
+                        )
+                        .child(
+                            text(
+                                s.holidays
+                                    .iter()
+                                    .filter(|h| h.date.starts_with(&format!("{}-", s.calendar_year)))
+                                    .count()
+                                    .to_string(),
+                            )
+                            .font(theme::PAGE_TITLE)
+                            .color(t.ink),
+                        ),
+                ),
         )
         .child(el().w_full().h(1.0).fill(t.line))
         .child(row().w_full().px(16.0).py(10.0).child(timeline));
@@ -357,6 +389,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                             .focusable(true)
                             .label(format!("View {iso}"))
                             .on_press(move |s: &mut State| {
+                                s.calendar_show_holidays = false;
                                 if s.calendar_selected_iso.as_deref() == Some(iso_click.as_str()) {
                                     s.calendar_selected_iso = None;
                                 } else {
@@ -403,7 +436,61 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
         grid = grid.child(r);
     }
 
-    let detail_panel = s.calendar_selected_iso.as_ref().and_then(|sel_iso| {
+    let detail_panel = if s.calendar_show_holidays {
+        let year_prefix = format!("{}-", s.calendar_year);
+        let year_holidays: Vec<&api::Holiday> = s
+            .holidays
+            .iter()
+            .filter(|h| h.date.starts_with(&year_prefix))
+            .collect();
+        let mut body = col()
+            .w_full()
+            .px(16.0)
+            .py(12.0)
+            .gap(6.0)
+            .radius(16.0)
+            .fill(t.surface)
+            .border(1.0, blue)
+            .child(
+                row()
+                    .w_full()
+                    .items_center()
+                    .gap(8.0)
+                    .child(el().size(7.0, 7.0).radius(4.0).fill(blue))
+                    .child(
+                        text(format!("Holidays in {} ({})", s.calendar_year, year_holidays.len()))
+                            .font(theme::SMALL_LABEL)
+                            .color(t.ink),
+                    )
+                    .child(el().grow(1.0))
+                    .child(pill_action("cal-close-holidays", "Close", false, t, |s| {
+                        s.calendar_show_holidays = false;
+                    })),
+            );
+        if year_holidays.is_empty() {
+            body = body.child(
+                text(format!("No holidays for {}. Add local holidays in Settings.", s.calendar_year))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+            );
+        } else {
+            for h in year_holidays {
+                let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
+                body = body.child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(8.0)
+                        .child(text(h.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text(kind_label).font(theme::ENTRY_META).color(t.ink_muted))
+                        .child(el().grow(1.0))
+                        .child(text(h.date.clone()).font(theme::ENTRY_META).color(t.ink_secondary)),
+                );
+            }
+        }
+        Some(body)
+    } else {
+        s.calendar_selected_iso.as_ref().and_then(|sel_iso| {
         let slot = slots.iter().find(|sl| {
             format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day) == *sel_iso
         });
@@ -475,7 +562,8 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             );
         }
         Some(body)
-    });
+    })
+    };
 
     let mut controls = row().gap(6.0).items_center();
     if s.calendar_year != cur_year {

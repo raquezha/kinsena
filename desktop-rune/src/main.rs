@@ -244,6 +244,7 @@ struct State {
     // Calendar state.
     calendar_year: i32,
     calendar_selected_iso: Option<String>,
+    calendar_show_holidays: bool,
     holidays: Vec<api::Holiday>,
     shift_on_non_working: bool,
 
@@ -411,6 +412,7 @@ impl Default for State {
 
             calendar_year: 2026,
             calendar_selected_iso: None,
+            calendar_show_holidays: false,
             holidays: vec![
                 api::Holiday { id: 1, date: "2026-01-01".into(), name: "New Year's Day".into(), kind: "NATIONAL".into() },
                 api::Holiday { id: 2, date: "2026-04-09".into(), name: "Araw ng Kagitingan".into(), kind: "NATIONAL".into() },
