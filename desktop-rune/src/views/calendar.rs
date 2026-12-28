@@ -211,6 +211,8 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
     let warning = t.warning;
     let warning_soft = t.warning_soft;
     let blue = t.info;
+    let local_hol = rune::Color::srgb_u8(45, 212, 191);
+    let local_hol_soft = rune::Color::srgba_u8(20, 184, 166, 46);
 
     let stat_btn = |key_id: &'static str,
                     dot: rune::Color,
@@ -339,7 +341,9 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                     let slot = slots
                         .iter()
                         .find(|sl| sl.pay_year == s.calendar_year && sl.pay_month == m && sl.pay_day == day);
-                    let is_holiday = s.holidays.iter().any(|h| h.date == iso);
+                    let day_hol = s.holidays.iter().find(|h| h.date == iso);
+                    let is_holiday = day_hol.is_some();
+                    let is_local_hol = day_hol.is_some_and(|h| h.kind != "NATIONAL");
                     let is_today = s.calendar_year == cur_year && m == cur_month && day == cur_day;
                     let is_selected = s.calendar_selected_iso.as_deref() == Some(iso.as_str());
                     let is_weekend = cell_idx % 7 == 0 || cell_idx % 7 == 6;
@@ -351,7 +355,11 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                             (t.positive_bar_soft, t.ink)
                         }
                     } else if is_holiday {
-                        (rune::Color::srgba_u8(59, 130, 246, 46), blue)
+                        if is_local_hol {
+                            (local_hol_soft, local_hol)
+                        } else {
+                            (rune::Color::srgba_u8(59, 130, 246, 46), blue)
+                        }
                     } else {
                         (
                             rune::Color::srgba_u8(0, 0, 0, 0),
@@ -377,7 +385,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                     } else if is_today {
                         pill = pill.border(1.5, t.ink);
                     } else if slot.is_some() && is_holiday {
-                        pill = pill.border(1.5, blue);
+                        pill = pill.border(1.5, if is_local_hol { local_hol } else { blue });
                     }
 
                     let interactive = slot.is_some() || is_holiday;
@@ -469,6 +477,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         list = list.child(el().w_full().h(1.0).fill(t.line));
                     }
                     let kind_label = if h.kind == "NATIONAL" { "National" } else { "Local" };
+                    let dot_col = if h.kind == "NATIONAL" { blue } else { local_hol };
                     list = list.child(
                         row()
                             .w_full()
@@ -476,6 +485,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                             .py(11.0)
                             .items_center()
                             .gap(10.0)
+                            .child(el().size(7.0, 7.0).radius(4.0).fill(dot_col))
                             .child(
                                 col()
                                     .grow(1.0)
