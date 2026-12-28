@@ -1,7 +1,7 @@
 "use client";
 
 import { Calendar, CalendarDays, ChevronLeft, ChevronRight, Lock } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { api, effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
 import { buildYearSchedule, formatWeekdayDate, type ScheduleSlot } from "@/lib/pay-calendar";
@@ -63,6 +63,15 @@ function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+interface HoverPreview {
+  iso: string;
+  x: number;
+  y: number;
+  slot?: ScheduleSlot;
+  detail?: PaydayDetail;
+  holidays: Holiday[];
+}
+
 export default function CalendarPage() {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
@@ -71,7 +80,36 @@ export default function CalendarPage() {
   const [paydays, setPaydays] = useState<Payday[]>([]);
   const [detailsById, setDetailsById] = useState<Record<number, PaydayDetail>>({});
   const [selectedDetail, setSelectedDetail] = useState<PaydayDetail | null>(null);
+  const [hoverPreview, setHoverPreview] = useState<HoverPreview | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const scheduleHover = useCallback(
+    (e: React.MouseEvent<HTMLElement>, data: Omit<HoverPreview, "x" | "y">) => {
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top;
+      hoverTimerRef.current = window.setTimeout(() => {
+        setHoverPreview({ ...data, x, y });
+      }, 150);
+    },
+    [],
+  );
+
+  const clearHover = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setHoverPreview(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
 
   const loadYearDetails = useCallback(async (allPaydays: Payday[], targetYear: number) => {
     const matching = allPaydays.filter(
@@ -348,7 +386,7 @@ export default function CalendarPage() {
             )}
           </div>
 
-          <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {months.map(([monthNum, group]) => {
               const isCurrentMonth =
                 year === currentYear && monthNum === new Date().getMonth() + 1;
@@ -364,7 +402,7 @@ export default function CalendarPage() {
                     isCurrentMonth ? "ring-2 ring-[var(--accent)]" : ""
                   }`}
                 >
-                  <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
+                  <div className="flex items-center justify-between border-b border-[var(--line)] px-3.5 py-2">
                     <span className="text-[13px] font-semibold text-[var(--ink)]">
                       {group.name}
                     </span>
@@ -374,7 +412,7 @@ export default function CalendarPage() {
                       </span>
                     )}
                   </div>
-                  <div className="px-3 pb-2.5 pt-2">
+                  <div className="px-2.5 pb-2.5 pt-2">
                     <div className="grid grid-cols-7 text-center">
                       {WEEKDAY_INITIALS.map((ch, idx) => (
                         <span
@@ -390,7 +428,7 @@ export default function CalendarPage() {
                       ))}
                       {cells.map((day, idx) => {
                         if (day === null) {
-                          return <span key={`${monthNum}-empty-${idx}`} className="h-7" />;
+                          return <span key={`${monthNum}-empty-${idx}`} className="h-8" />;
                         }
                         const iso = isoFor(year, monthNum, day);
                         const slot = slotsByDate.get(iso);
@@ -403,6 +441,7 @@ export default function CalendarPage() {
                           slot !== undefined && slot.paydayId !== null
                             ? detailsById[slot.paydayId]
                             : undefined;
+                        const hasHover = slot !== undefined || dayHolidays.length > 0;
 
                         let pillClass = isWeekend
                           ? "text-[var(--ink-muted)]/65"
@@ -423,25 +462,12 @@ export default function CalendarPage() {
                           pillClass += " ring-1.5 ring-[var(--ink)] font-bold";
                         }
 
-                        const tooltipParts: string[] = [];
-                        if (slot) {
-                          tooltipParts.push(
-                            slot.extra && detail
-                              ? detail.payday.title
-                              : isOpen
-                                ? "Open payday"
-                                : slot.shifted
-                                  ? "Shifted payday"
-                                  : "Payday",
-                          );
-                        }
-                        for (const h of dayHolidays) tooltipParts.push(h.name);
-                        const tooltip = tooltipParts.join(" · ") || undefined;
-
                         const inner = (
                           <>
                             <span
-                              className={`tabular flex h-6 w-6 items-center justify-center rounded-full text-[11px] leading-none ${pillClass}`}
+                              className={`tabular flex h-6 w-6 items-center justify-center rounded-full text-[11px] leading-none transition-transform ${pillClass} ${
+                                detail ? "group-hover:scale-105" : ""
+                              }`}
                             >
                               {day}
                             </span>
@@ -458,18 +484,34 @@ export default function CalendarPage() {
                           <button
                             key={iso}
                             type="button"
-                            title={tooltip}
-                            aria-label={`${formatWeekdayDate(iso)}${tooltip ? `, ${tooltip}` : ""}`}
-                            onClick={() => setSelectedDetail(detail)}
-                            className="flex h-7 flex-col items-center justify-start pt-0.5 transition-opacity hover:opacity-80"
+                            aria-label={`${formatWeekdayDate(iso)}${detail.payday.title ? `, ${detail.payday.title}` : ""}`}
+                            onClick={() => {
+                              clearHover();
+                              setSelectedDetail(detail);
+                            }}
+                            onMouseEnter={(e) =>
+                              scheduleHover(e, { iso, slot, detail, holidays: dayHolidays })
+                            }
+                            onMouseLeave={clearHover}
+                            className="group flex h-8 flex-col items-center justify-start pt-0.5 focus:outline-none"
                           >
                             {inner}
                           </button>
+                        ) : hasHover ? (
+                          <span
+                            key={iso}
+                            onMouseEnter={(e) =>
+                              scheduleHover(e, { iso, slot, holidays: dayHolidays })
+                            }
+                            onMouseLeave={clearHover}
+                            className="flex h-8 cursor-default flex-col items-center justify-start pt-0.5"
+                          >
+                            {inner}
+                          </span>
                         ) : (
                           <span
                             key={iso}
-                            title={tooltip}
-                            className="flex h-7 flex-col items-center justify-start pt-0.5"
+                            className="flex h-8 flex-col items-center justify-start pt-0.5"
                           >
                             {inner}
                           </span>
@@ -477,81 +519,74 @@ export default function CalendarPage() {
                       })}
                     </div>
                   </div>
-                  <div className="mt-auto divide-y divide-[var(--line)] border-t border-[var(--line)]">
-                    {group.items.map((slot) => {
-                      const isOpen = slot.paydayId !== null && openIds.has(slot.paydayId);
-                      const isPast = slot.payDate < today && !isOpen;
-                      const detail = slot.paydayId !== null ? detailsById[slot.paydayId] : undefined;
-                      const summaryLine = detail ? oneLineSummary(detail, currency) : null;
-
-                      const content = (
-                        <>
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`tabular text-[14px] font-semibold ${
-                                isPast ? "text-[var(--ink-muted)]" : "text-[var(--ink)]"
-                              }`}
-                            >
-                              {formatWeekdayDate(slot.payDate)}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {slot.locked && (
-                                <Lock
-                                  className="h-3 w-3 text-[var(--ink-muted)]"
-                                  aria-label="Closed payday"
-                                />
-                              )}
-                              {isOpen && (
-                                <span className="rounded-full bg-[var(--pastel-mint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-mint-ink)]">
-                                  Open
-                                </span>
-                              )}
-                              {!isOpen && slot.shifted && (
-                                <span className="rounded-full bg-[var(--pastel-butter)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pastel-butter-ink)]">
-                                  Shifted
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          {slot.extra && detail && (
-                            <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--ink-secondary)]">
-                              {detail.payday.title}
-                            </p>
-                          )}
-                          {summaryLine && (
-                            <p className="tabular mt-1 text-[12px] font-medium leading-snug text-[var(--positive)]">
-                              {summaryLine}
-                            </p>
-                          )}
-                          {slot.reason && (
-                            <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
-                              {slot.reason}
-                            </p>
-                          )}
-                        </>
-                      );
-
-                      const slotKey = slot.paydayId !== null ? `p-${slot.paydayId}` : slot.scheduledDate;
-                      return detail ? (
-                        <button
-                          key={slotKey}
-                          type="button"
-                          onClick={() => setSelectedDetail(detail)}
-                          className="block w-full px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/55"
-                        >
-                          {content}
-                        </button>
-                      ) : (
-                        <div key={slotKey} className="px-4 py-3">
-                          {content}
-                        </div>
-                      );
-                    })}
-                  </div>
                 </div>
               );
             })}
           </section>
+
+          {hoverPreview && (
+            <div
+              role="tooltip"
+              style={{
+                left: `${hoverPreview.x}px`,
+                top: `${Math.max(12, hoverPreview.y - 10)}px`,
+              }}
+              className="pointer-events-none fixed z-50 w-56 -translate-x-1/2 -translate-y-full rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-lg"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="tabular text-[12.5px] font-semibold text-[var(--ink)]">
+                  {formatWeekdayDate(hoverPreview.iso)}
+                </span>
+                {hoverPreview.slot && (
+                  <div className="flex items-center gap-1">
+                    {hoverPreview.slot.locked && (
+                      <Lock className="h-3 w-3 text-[var(--ink-muted)]" aria-hidden="true" />
+                    )}
+                    {hoverPreview.slot.paydayId !== null && openIds.has(hoverPreview.slot.paydayId) ? (
+                      <span className="rounded-full bg-[var(--pastel-mint)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--pastel-mint-ink)]">
+                        Open
+                      </span>
+                    ) : hoverPreview.slot.shifted ? (
+                      <span className="rounded-full bg-[var(--pastel-butter)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--pastel-butter-ink)]">
+                        Shifted
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+              {hoverPreview.slot?.extra && hoverPreview.detail && (
+                <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+                  {hoverPreview.detail.payday.title}
+                </p>
+              )}
+              {hoverPreview.detail && (() => {
+                const line = oneLineSummary(hoverPreview.detail, currency);
+                return line ? (
+                  <p className="tabular mt-1 text-[11.5px] font-medium leading-snug text-[var(--positive)]">
+                    {line}
+                  </p>
+                ) : null;
+              })()}
+              {hoverPreview.slot?.reason && (
+                <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--ink-muted)]">
+                  {hoverPreview.slot.reason}
+                </p>
+              )}
+              {hoverPreview.holidays.length > 0 && (
+                <p className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                  <span className="truncate">
+                    {hoverPreview.holidays.map((h) => h.name).join(", ")}
+                  </span>
+                </p>
+              )}
+              {hoverPreview.detail && (
+                <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
+                  Click for full breakdown
+                </p>
+              )}
+            </div>
+          )}
 
           <section className="space-y-3">
             <div className="flex items-center gap-2 px-1">
