@@ -313,6 +313,8 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         } else {
                             (t.positive_bar_soft, t.ink)
                         }
+                    } else if is_holiday {
+                        (rune::Color::srgba_u8(59, 130, 246, 46), blue)
                     } else {
                         (
                             rune::Color::srgba_u8(0, 0, 0, 0),
@@ -329,7 +331,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                             text(day.to_string())
                                 .font(rune::tok::TextStyle::new(
                                     9.5,
-                                    if slot.is_some() || is_today { 700.0 } else { 400.0 },
+                                    if slot.is_some() || is_holiday || is_today { 700.0 } else { 400.0 },
                                 ))
                                 .color(ink_col),
                         );
@@ -337,6 +339,8 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         pill = pill.border(1.5, t.accent);
                     } else if is_today {
                         pill = pill.border(1.5, t.ink);
+                    } else if slot.is_some() && is_holiday {
+                        pill = pill.border(1.5, blue);
                     }
 
                     let interactive = slot.is_some() || is_holiday;
@@ -346,9 +350,6 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         .items_center()
                         .justify_center()
                         .child(pill);
-                    if is_holiday {
-                        cell = cell.child(el().size(3.0, 3.0).radius(2.0).fill(blue));
-                    }
                     if interactive {
                         let iso_click = iso.clone();
                         cell = cell

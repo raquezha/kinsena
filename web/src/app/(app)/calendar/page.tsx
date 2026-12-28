@@ -457,27 +457,25 @@ export default function CalendarPage() {
                             pillClass =
                               "bg-[var(--pastel-mint)] font-semibold text-[var(--pastel-mint-ink)]";
                           }
+                          if (dayHolidays.length > 0) {
+                            pillClass += " ring-1.5 ring-[#3b82f6]";
+                          }
+                        } else if (dayHolidays.length > 0) {
+                          pillClass =
+                            "bg-[#3b82f6]/15 font-semibold text-[#2563eb] dark:text-[#60a5fa]";
                         }
                         if (isToday) {
                           pillClass += " ring-1.5 ring-[var(--ink)] font-bold";
                         }
 
                         const inner = (
-                          <>
-                            <span
-                              className={`tabular flex h-6 w-6 items-center justify-center rounded-full text-[11px] leading-none transition-transform ${pillClass} ${
-                                detail ? "group-hover:scale-105" : ""
-                              }`}
-                            >
-                              {day}
-                            </span>
-                            {dayHolidays.length > 0 && (
-                              <span
-                                className="mt-0.5 h-1 w-1 rounded-full bg-[#3b82f6]"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </>
+                          <span
+                            className={`tabular flex h-6 w-6 items-center justify-center rounded-full text-[11px] leading-none transition-transform ${pillClass} ${
+                              detail ? "group-hover:scale-105" : ""
+                            }`}
+                          >
+                            {day}
+                          </span>
                         );
 
                         return detail ? (
@@ -493,7 +491,7 @@ export default function CalendarPage() {
                               scheduleHover(e, { iso, slot, detail, holidays: dayHolidays })
                             }
                             onMouseLeave={clearHover}
-                            className="group flex h-8 flex-col items-center justify-start pt-0.5 focus:outline-none"
+                            className="group flex h-7 items-center justify-center focus:outline-none"
                           >
                             {inner}
                           </button>
@@ -504,14 +502,14 @@ export default function CalendarPage() {
                               scheduleHover(e, { iso, slot, holidays: dayHolidays })
                             }
                             onMouseLeave={clearHover}
-                            className="flex h-8 cursor-default flex-col items-center justify-start pt-0.5"
+                            className="flex h-7 cursor-default items-center justify-center"
                           >
                             {inner}
                           </span>
                         ) : (
                           <span
                             key={iso}
-                            className="flex h-8 flex-col items-center justify-start pt-0.5"
+                            className="flex h-7 items-center justify-center"
                           >
                             {inner}
                           </span>
