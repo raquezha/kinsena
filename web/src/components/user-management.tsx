@@ -221,7 +221,7 @@ export function UserManagement() {
 
       {/* Separated toolbar */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
+        <div className="relative min-w-[180px] flex-1">
           <Search
             size={15}
             className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
@@ -243,7 +243,7 @@ export function UserManagement() {
           aria-label={filterTitle}
           aria-pressed={roleFilter !== "all"}
           className={cn(
-            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[8px] border px-3 text-[13px] font-medium transition-colors",
+            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[8px] border px-3.5 text-[13px] font-medium transition-colors",
             roleFilter === "all"
               ? "border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
               : "border-[var(--accent)] bg-[var(--bg-subtle)] text-[var(--ink)]",
@@ -252,7 +252,6 @@ export function UserManagement() {
           <SlidersHorizontal size={14} strokeWidth={2} aria-hidden />
           <span>{filterLabel}</span>
         </button>
-        <div className="hidden flex-1 sm:block" />
         <button
           type="button"
           disabled={busy}
@@ -408,7 +407,7 @@ export function UserManagement() {
                 type="button"
                 disabled={busy}
                 onClick={close}
-                className="inline-flex h-11 items-center rounded-[8px] border border-[var(--line)] px-4 text-[14px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+                className="hidden h-11 items-center rounded-[8px] border border-[var(--line)] px-4 text-[14px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50 md:inline-flex"
               >
                 Cancel
               </button>
@@ -416,7 +415,7 @@ export function UserManagement() {
                 type="submit"
                 form="create-user-form"
                 disabled={!canCreate}
-                className="inline-flex h-11 items-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-opacity disabled:opacity-50"
+                className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-opacity disabled:opacity-50 md:w-auto"
               >
                 {busy ? "Creating..." : "Create user"}
               </button>

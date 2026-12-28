@@ -346,7 +346,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         .gap(8.0)
                                         .child(
                                             row()
-                                                .w(240.0)
+                                                .grow(1.0)
                                                 .h(40.0)
                                                 .px(12.0)
                                                 .gap(8.0)
@@ -369,7 +369,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                             row()
                                                 .key("admin-role-filter")
                                                 .h(40.0)
-                                                .px(12.0)
+                                                .px(14.0)
                                                 .center()
                                                 .radius(8.0)
                                                 .fill(if s.admin_role_filter == "all" { t.surface } else { t.subtle })
@@ -392,7 +392,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                                     .color(t.ink_secondary),
                                                 ),
                                         )
-                                        .child(el().grow(1.0))
                                         .child(admin_action("add-user", "Add user", true, t, |s| {
                                             s.close_admin_panel();
                                             s.user_panel = UserPanel::Create;
@@ -401,7 +400,8 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         );
                         card = col()
                             .w_full()
-                            .radius(14.0)
+                            .radius(12.0)
+                            .clip_rounded(12.0)
                             .fill(t.surface)
                             .border(1.0, t.line);
                         if filtered.is_empty() {
@@ -425,7 +425,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 col()
                                     .w_full()
                                     .fill(t.subtle)
-                                    .radius(13.0)
                                     .child(
                                         row()
                                             .w_full()
