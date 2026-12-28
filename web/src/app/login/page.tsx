@@ -36,6 +36,7 @@ export default function LoginPage() {
   const [serverName, setServerName] = useState("Kinsena");
   const [version, setVersion] = useState<string | null>(null);
   const [maintenance, setMaintenance] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -48,12 +49,18 @@ export default function LoginPage() {
   useEffect(() => {
     let alive = true;
     api
-      .get<{ serverName?: string; version?: string; maintenanceMode?: boolean }>("/api/v1/health")
+      .get<{
+        serverName?: string;
+        version?: string;
+        maintenanceMode?: boolean;
+        demoEnabled?: boolean;
+      }>("/api/v1/health")
       .then((h) => {
         if (!alive) return;
         if (h.serverName) setServerName(h.serverName);
         if (h.version) setVersion(h.version);
         setMaintenance(Boolean(h.maintenanceMode));
+        setDemoEnabled(Boolean(h.demoEnabled));
       })
       .catch(() => {});
     return () => {
@@ -74,6 +81,21 @@ export default function LoginPage() {
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not sign in. Try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onTryDemo() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post("/api/v1/auth/demo", {});
+      router.replace("/");
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not start demo. Try again.",
       );
     } finally {
       setBusy(false);
@@ -272,14 +294,25 @@ export default function LoginPage() {
             </button>
 
             <div className="flex items-center justify-between gap-6 pt-0">
-              <span className="text-[13px] text-[var(--ink-muted)]">
-                Need an account? Ask your server admin.
-              </span>
+              {demoEnabled ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onTryDemo}
+                  className="text-[13.5px] font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)] disabled:opacity-60"
+                >
+                  Try demo
+                </button>
+              ) : (
+                <span className="text-[13px] text-[var(--ink-muted)]">
+                  Need an account? Ask your server admin.
+                </span>
+              )}
               <a
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 text-[13px] font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)]"
+                className="shrink-0 text-[13px] font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
               >
                 Self-hosted
               </a>

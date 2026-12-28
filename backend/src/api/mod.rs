@@ -23,6 +23,7 @@ pub struct HealthResponse {
 	pub version: &'static str,
 	pub server_name: String,
 	pub maintenance_mode: bool,
+	pub demo_enabled: bool,
 }
 
 #[utoipa::path(
@@ -40,6 +41,7 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
 		version: env!("CARGO_PKG_VERSION"),
 		server_name: state.auth.server_name(),
 		maintenance_mode,
+		demo_enabled: state.auth.demo_enabled(),
 	})
 }
 

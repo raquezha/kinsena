@@ -471,6 +471,30 @@ impl AuthService {
 		self.issue_session(account)
 	}
 
+	pub fn login_demo(&self) -> Result<String, AppError> {
+		use rusqlite::OptionalExtension;
+		if !self.demo_enabled() {
+			return Err(AppError {
+				status: axum::http::StatusCode::FORBIDDEN,
+				message: "Demo access is disabled by the server administrator.".into(),
+			});
+		}
+		let demo_id = self
+			.db
+			.with_conn(|conn| {
+				conn.query_row(
+					"SELECT id FROM users WHERE role = 'demo' AND enabled = 1 AND COALESCE(banned, 0) = 0 ORDER BY id ASC LIMIT 1",
+					[],
+					|row| row.get::<_, i64>(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())
+			})
+			.map_err(AppError::internal)?
+			.ok_or_else(|| AppError::not_found("No demo account is configured on this server."))?;
+		self.issue_session(Some((demo_id, "demo".into())))
+	}
+
 	pub fn session_identity(&self, token: &str) -> Option<(Option<i64>, String)> {
 		use rusqlite::OptionalExtension;
 		let token_hash = hash_token(token);

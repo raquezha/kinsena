@@ -1,4 +1,6 @@
-use crate::auth::{extract_token_from_parts, needs_secure_cookie, AuthSession, SESSION_TTL_MS};
+use crate::auth::{
+	extract_token_from_parts, needs_secure_cookie, AuthSession, DEMO_SESSION_TTL_MS, SESSION_TTL_MS,
+};
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::extract::State;
@@ -133,6 +135,51 @@ pub async fn session(auth: AuthSession) -> Json<SessionResponse> {
 }
 
 
+#[utoipa::path(
+	post,
+	path = "/auth/demo",
+	tag = "auth",
+	responses(
+		(status = 200, description = "Started isolated demo session", body = LoginResponse),
+		(status = 403, description = "Demo access is disabled"),
+		(status = 404, description = "No demo account configured"),
+		(status = 429, description = "Demo is busy")
+	)
+)]
+pub async fn start_demo(
+	State(state): State<AppState>,
+	req: Request<axum::body::Body>,
+) -> Result<impl IntoResponse, AppError> {
+	let (parts, _) = req.into_parts();
+	let token = state.auth.login_demo()?;
+	let max_age = DEMO_SESSION_TTL_MS / 1000;
+	let secure = if needs_secure_cookie(&parts) {
+		"; Secure"
+	} else {
+		""
+	};
+	let cookie = format!(
+		"{}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}{}",
+		state.auth.cookie_name(),
+		token,
+		max_age,
+		secure
+	);
+	let mut headers = HeaderMap::new();
+	if let Ok(val) = HeaderValue::from_str(&cookie) {
+		headers.insert(SET_COOKIE, val);
+	}
+	Ok((
+		StatusCode::OK,
+		headers,
+		Json(LoginResponse {
+			token,
+			token_type: "Bearer",
+			expires_in_seconds: max_age,
+		}),
+	))
+}
+
 #[utoipa::path(post, path = "/auth/demo/reset", tag = "auth", security(("bearer_auth" = [])), responses((status = 204, description = "Demo data restored")))]
 pub async fn reset_demo(auth: AuthSession, State(state): State<AppState>) -> Result<StatusCode, AppError> {
     state.auth.reset_demo(&auth.token)?;
@@ -142,6 +189,7 @@ pub async fn reset_demo(auth: AuthSession, State(state): State<AppState>) -> Res
 pub fn router() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(login))
+		.routes(routes!(start_demo))
 		.routes(routes!(logout))
 		.routes(routes!(session))
         .routes(routes!(reset_demo))
