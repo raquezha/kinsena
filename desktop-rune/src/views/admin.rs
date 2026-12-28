@@ -1146,42 +1146,200 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             }
         }
         AdminTab::Backups => {
-            let mut backup_card = col()
-                .w_full()
-                .px(26.0)
-                .py(24.0)
-                .gap(22.0)
-                .radius(22.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
+            let classify = |name: &str| -> (String, &'static str) {
+                if name.contains(".manual-") {
+                    ("Manual backup".to_string(), "Manual")
+                } else if name.contains("-pre-move-") {
+                    ("Pre-move snapshot".to_string(), "Pre-move")
+                } else if let Some(rest) = name.split(".pre-v").nth(1) {
+                    if let Some((from, after)) = rest.split_once("-to-v") {
+                        let to = after.split('-').next().unwrap_or("");
+                        if !from.is_empty() && !to.is_empty() {
+                            return (format!("Schema v{from} to v{to}"), "Migration");
+                        }
+                    }
+                    ("Schema migration".to_string(), "Migration")
+                } else {
+                    ("Database snapshot".to_string(), "Snapshot")
+                }
+            };
+
+            page = page
                 .child(
                     row()
                         .w_full()
-                        .items_center()
+                        .items_end()
+                        .gap(12.0)
                         .child(
                             col()
-                                .grow(1.0)
-                                .gap(6.0)
-                                .child(text("Database backups").font(theme::ADMIN_HEADING).color(t.ink))
+                                .gap(4.0)
+                                .child(text("Backups").font(theme::PAGE_TITLE).color(t.ink))
                                 .child(
-                                    text("Snapshots cover the main database (kinsena.db). Private user workspaces live in kinsena.workspaces/.")
-                                        .font(theme::FORM_LABEL)
+                                    text("Manage database snapshots.")
+                                        .font(theme::ENTRY_META)
                                         .color(t.ink_muted),
                                 ),
                         )
+                        .child(el().grow(1.0))
                         .child(admin_action("admin-backup-btn", "Create backup", true, t, |s| {
                             s.create_admin_backup();
                         })),
                 )
-                .child(text(s.admin_backup_status.clone()).font(theme::FORM_LABEL).color(t.ink_muted));
-            for backup in s.admin_backups.iter().take(12) {
-                backup_card = backup_card.child(el().w_full().h(1.0).fill(t.line)).child(
-                    text(format!("{} · {} KB", backup.filename, backup.size_bytes.div_ceil(1024)))
+                .child(
+                    row()
+                        .w_full()
+                        .px(16.0)
+                        .py(14.0)
+                        .gap(12.0)
+                        .items_center()
+                        .radius(12.0)
+                        .fill(t.warning_soft)
+                        .border(1.0, t.line)
+                        .child(
+                            col()
+                                .gap(2.0)
+                                .child(
+                                    text("Backup coverage")
+                                        .font(rune::tok::TextStyle::new(13.5, 600.0))
+                                        .color(t.ink),
+                                )
+                                .child(
+                                    text("Snapshots cover the main database only. Private user workspaces are not included.")
+                                        .font(theme::ENTRY_META)
+                                        .color(t.ink_secondary),
+                                ),
+                        ),
+                );
+
+            if !s.admin_backup_status.is_empty() {
+                page = page.child(
+                    text(s.admin_backup_status.clone())
                         .font(theme::FORM_LABEL)
                         .color(t.ink_secondary),
                 );
             }
-            page = page.child(backup_card);
+
+            let count = s.admin_backups.len();
+            let count_label = if count == 1 {
+                "1 backup".to_string()
+            } else {
+                format!("{count} backups")
+            };
+
+            let mut table = col()
+                .w_full()
+                .radius(12.0)
+                .clip_rounded(12.0)
+                .fill(t.surface)
+                .border(1.0, t.line);
+
+            if s.admin_backups.is_empty() {
+                table = table.child(
+                    row().w_full().px(20.0).py(24.0).child(
+                        text("No backups saved yet.")
+                            .font(theme::FORM_LABEL)
+                            .color(t.ink_muted),
+                    ),
+                );
+            } else {
+                table = table.child(
+                    row()
+                        .w_full()
+                        .px(20.0)
+                        .py(12.0)
+                        .fill(t.subtle)
+                        .child(
+                            text("Backup")
+                                .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                .color(t.ink_secondary)
+                                .grow(2.0),
+                        )
+                        .child(
+                            text("Type")
+                                .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                .color(t.ink_secondary)
+                                .w(110.0),
+                        )
+                        .child(
+                            row().w(90.0).child(el().grow(1.0)).child(
+                                text("Size")
+                                    .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                    .color(t.ink_secondary),
+                            ),
+                        ),
+                );
+                for backup in s.admin_backups.iter().take(12) {
+                    let (label, kind) = classify(&backup.filename);
+                    let kb = backup.size_bytes.div_ceil(1024);
+                    table = table.child(el().w_full().h(1.0).fill(t.line)).child(
+                        row()
+                            .w_full()
+                            .px(20.0)
+                            .py(14.0)
+                            .items_center()
+                            .gap(12.0)
+                            .child(
+                                col()
+                                    .grow(2.0)
+                                    .gap(2.0)
+                                    .child(
+                                        text(label)
+                                            .font(rune::tok::TextStyle::new(14.0, 600.0))
+                                            .color(t.ink),
+                                    )
+                                    .child(
+                                        text(backup.filename.clone())
+                                            .font(rune::tok::TextStyle::new(12.0, 400.0))
+                                            .color(t.ink_muted),
+                                    ),
+                            )
+                            .child(
+                                row().w(110.0).child(
+                                    row()
+                                        .px(10.0)
+                                        .py(3.0)
+                                        .radius(6.0)
+                                        .fill(t.subtle)
+                                        .border(1.0, t.line)
+                                        .child(
+                                            text(kind)
+                                                .font(rune::tok::TextStyle::new(12.0, 500.0))
+                                                .color(t.ink_secondary),
+                                        ),
+                                ),
+                            )
+                            .child(
+                                row().w(90.0).child(el().grow(1.0)).child(
+                                    text(format!("{kb} KB"))
+                                        .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                        .color(t.ink),
+                                ),
+                            ),
+                    );
+                }
+            }
+
+            page = page.child(
+                col()
+                    .w_full()
+                    .gap(10.0)
+                    .child(
+                        row()
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                text("Snapshots")
+                                    .font(rune::tok::TextStyle::new(18.0, 600.0))
+                                    .color(t.ink),
+                            )
+                            .child(
+                                text(count_label)
+                                    .font(theme::ENTRY_META)
+                                    .color(t.ink_muted),
+                            ),
+                    )
+                    .child(table),
+            );
         }
         AdminTab::Settings => {
             page = page

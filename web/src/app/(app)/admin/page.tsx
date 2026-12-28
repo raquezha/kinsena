@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { ChevronRight, Database, LogOut, Monitor, Moon, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -64,6 +64,31 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function classifyBackup(filename: string): { label: string; type: string } {
+  if (filename.includes(".manual-")) {
+    return { label: "Manual backup", type: "Manual" };
+  }
+  if (filename.includes("-pre-move-")) {
+    return { label: "Pre-move snapshot", type: "Pre-move" };
+  }
+  const mig = filename.match(/\.pre-v(\d+)-to-v(\d+)-/);
+  if (mig) {
+    return { label: `Schema v${mig[1]} to v${mig[2]}`, type: "Migration" };
+  }
+  return { label: "Database snapshot", type: "Snapshot" };
+}
+
+function formatBackupDate(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "Unknown";
+  return new Date(ms).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export default function AdminPage() {
@@ -706,74 +731,165 @@ export default function AdminPage() {
 
           {tab === "backups" && (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <h1 className="page-title">Backups</h1>
-                  <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                    Snapshots cover the main database (kinsena.db). Private user workspaces live in kinsena.workspaces/.
+                  <h1 className="font-display text-[32px] leading-tight font-bold tracking-[-0.03em] text-[var(--ink)]">
+                    Backups
+                  </h1>
+                  <p className="mt-1.5 text-[14px] text-[var(--ink-muted)]">
+                    Manage database snapshots.
                   </p>
                 </div>
                 <button
                   type="button"
                   disabled={backupBusy}
                   onClick={() => void createBackupNow()}
-                  className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                  className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50 sm:w-auto"
                 >
-                  {backupBusy ? "Creating..." : "Create backup"}
+                  <Plus className="h-4 w-4" strokeWidth={2.3} aria-hidden />
+                  {backupBusy ? "Creating backup..." : "Create backup"}
                 </button>
               </div>
 
+              {backupStatus && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] text-[var(--ink)]"
+                >
+                  <span>{backupStatus}</span>
+                  <button
+                    type="button"
+                    onClick={() => setBackupStatus("")}
+                    className="text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
               {info && (
-                <section aria-label="Server info" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="surface-card p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Version</p>
-                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">v{info.version}</p>
-                  </div>
-                  <div className="surface-card p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Schema</p>
-                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">v{info.schemaVersion}</p>
-                  </div>
-                  <div className="surface-card p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Database</p>
-                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">{formatBytes(info.databaseSizeBytes)}</p>
-                  </div>
-                  <div className="surface-card p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Sessions</p>
-                    <p className="mt-1 tabular text-[16px] font-semibold text-[var(--ink)]">
-                      {info.activeSessions} <span className="text-[12px] font-normal text-[var(--ink-muted)]">({info.demoSessions} demo)</span>
+                <section
+                  aria-label="Main database information"
+                  className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]"
+                >
+                  <div className="flex items-center justify-between gap-4 border-b border-[var(--line)] px-6 py-4">
+                    <div className="flex items-center gap-3">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
+                        <Database className="h-4 w-4" strokeWidth={1.85} aria-hidden />
+                      </span>
+                      <div>
+                        <p className="text-[14.5px] font-semibold text-[var(--ink)]">Main database</p>
+                        <p className="text-[12.5px] text-[var(--ink-muted)]">kinsena.db</p>
+                      </div>
+                    </div>
+                    <p className="text-[18px] font-semibold text-[var(--ink)] tabular">
+                      {formatBytes(info.databaseSizeBytes)}
                     </p>
+                  </div>
+                  <div className="divide-y divide-[var(--line)] px-6 text-[13.5px]">
+                    <div className="flex items-center justify-between py-3">
+                      <span className="text-[var(--ink-muted)]">Application version</span>
+                      <span className="font-medium text-[var(--ink)] tabular">v{info.version}</span>
+                    </div>
+                    <div className="flex items-center justify-between py-3">
+                      <span className="text-[var(--ink-muted)]">Database schema</span>
+                      <span className="font-medium text-[var(--ink)] tabular">v{info.schemaVersion}</span>
+                    </div>
                   </div>
                 </section>
               )}
 
-              <section aria-label="Snapshots" className="surface-card overflow-hidden">
-                {backupStatus && (
-                  <p role="status" className="border-b border-[var(--line)] px-5 py-3 text-[13px] text-[var(--positive)]">
-                    {backupStatus}
+              <div
+                role="note"
+                className="flex items-start gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--warn-soft)] px-4 py-3.5"
+              >
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" strokeWidth={2} aria-hidden />
+                <div className="text-[13px] leading-relaxed">
+                  <p className="font-semibold text-[var(--ink)]">Backup coverage</p>
+                  <p className="text-[var(--ink-secondary)]">
+                    Snapshots cover the main database only. Private user workspaces are not included.
                   </p>
-                )}
-                {backups.length === 0 ? (
-                  <p className="p-5 text-[13px] text-[var(--ink-muted)]">No backups saved yet.</p>
-                ) : (
-                  <table className="w-full text-left text-[13px]">
-                    <thead className="border-b border-[var(--line)] bg-[var(--bg-subtle)]/60 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                      <tr>
-                        <th className="px-5 py-2.5">Snapshot</th>
-                        <th className="px-5 py-2.5 text-right">Size</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--line)]">
-                      {backups.slice(0, 12).map((b) => (
-                        <tr key={b.filename}>
-                          <td className="truncate px-5 py-3 font-medium text-[var(--ink)]">{b.filename}</td>
-                          <td className="whitespace-nowrap px-5 py-3 text-right tabular text-[var(--ink-muted)]">
-                            {formatBytes(b.sizeBytes)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                </div>
+              </div>
+
+              <section aria-label="Snapshots" className="space-y-3">
+                <div className="flex items-baseline gap-2.5">
+                  <h2 className="text-[18px] font-semibold text-[var(--ink)]">Snapshots</h2>
+                  <span className="text-[13px] text-[var(--ink-muted)] tabular">
+                    {backups.length} {backups.length === 1 ? "backup" : "backups"}
+                  </span>
+                </div>
+
+                <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
+                  {backups.length === 0 ? (
+                    <p className="p-6 text-[13.5px] text-[var(--ink-muted)]">
+                      No backups saved yet.
+                    </p>
+                  ) : (
+                    <>
+                      {/* Desktop & tablet table */}
+                      <table className="hidden w-full text-left text-[13.5px] sm:table">
+                        <thead className="border-b border-[var(--line)] bg-[var(--bg-subtle)]/40 text-[13px] font-medium text-[var(--ink-secondary)]">
+                          <tr>
+                            <th className="px-5 py-3">Backup</th>
+                            <th className="px-5 py-3">Created</th>
+                            <th className="px-5 py-3">Type</th>
+                            <th className="px-5 py-3 text-right">Size</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--line)]">
+                          {backups.slice(0, 12).map((b) => {
+                            const meta = classifyBackup(b.filename);
+                            return (
+                              <tr key={b.filename} className="min-h-16">
+                                <td className="max-w-[340px] px-5 py-3.5">
+                                  <p className="font-semibold text-[var(--ink)]">{meta.label}</p>
+                                  <p className="mt-0.5 truncate text-[12px] text-[var(--ink-muted)]">
+                                    {b.filename}
+                                  </p>
+                                </td>
+                                <td className="whitespace-nowrap px-5 py-3.5 text-[var(--ink-secondary)]">
+                                  {formatBackupDate(b.modifiedMs)}
+                                </td>
+                                <td className="whitespace-nowrap px-5 py-3.5">
+                                  <span className="inline-flex items-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-subtle)]/70 px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
+                                    {meta.type}
+                                  </span>
+                                </td>
+                                <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-[var(--ink)] tabular">
+                                  {formatBytes(b.sizeBytes)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+
+                      {/* Mobile stacked rows */}
+                      <div className="divide-y divide-[var(--line)] sm:hidden">
+                        {backups.slice(0, 12).map((b) => {
+                          const meta = classifyBackup(b.filename);
+                          return (
+                            <div key={b.filename} className="flex items-start justify-between gap-3 px-4 py-3.5">
+                              <div className="min-w-0">
+                                <p className="text-[14px] font-semibold text-[var(--ink)]">{meta.label}</p>
+                                <p className="mt-0.5 truncate text-[12px] text-[var(--ink-muted)]">
+                                  {b.filename}
+                                </p>
+                                <p className="mt-1 text-[12px] text-[var(--ink-secondary)]">
+                                  {meta.type} · {formatBackupDate(b.modifiedMs)}
+                                </p>
+                              </div>
+                              <span className="shrink-0 text-[13px] font-medium text-[var(--ink)] tabular">
+                                {formatBytes(b.sizeBytes)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
               </section>
             </div>
           )}
