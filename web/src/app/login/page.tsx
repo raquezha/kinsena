@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Eye, EyeOff, Lock, Monitor, Moon, Palette, Sun } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { motion } from "motion/react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
@@ -150,7 +150,7 @@ export default function LoginPage() {
       {/* Isolated scenic background artwork + separate interface gradient overlay */}
       <div
         aria-hidden="true"
-        className="relative h-[180px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[340px] lg:h-auto lg:min-h-dvh lg:w-[54%] xl:w-[58%]"
+        className="relative h-[160px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[340px] lg:h-auto lg:min-h-dvh lg:w-[54%] xl:w-[58%]"
       >
         <img
           src={LANDSCAPE_SRC}
@@ -178,25 +178,25 @@ export default function LoginPage() {
       </div>
 
       {/* Open-canvas sign-in form */}
-      <div className="relative z-10 flex flex-1 items-start justify-center px-6 pt-10 pb-16 sm:pt-14 lg:items-center lg:px-10 lg:py-16">
+      <div className="relative z-10 flex flex-1 items-start justify-center px-6 pt-8 pb-12 sm:pt-14 lg:items-center lg:px-10 lg:py-16">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
           className="w-full max-w-[360px]"
         >
-          <div className="mb-9 flex flex-col items-start">
-            <div className="mb-5 flex items-center gap-3.5">
+          <div className="mb-10 flex flex-col items-start">
+            <div className="mb-8 flex items-center gap-3.5">
               <BrandLogo size={52} />
               <span className="font-display text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)]">
                 {serverName}
               </span>
             </div>
-            <h1 className="font-display text-[32px] leading-[1.12] font-bold tracking-[-0.03em] text-[var(--ink)]">
+            <h1 className="font-display text-[28px] leading-[1.15] font-bold tracking-[-0.03em] text-[var(--ink)]">
               Your payday, organized.
             </h1>
-            <p className="mt-2 text-[14.5px] leading-relaxed text-[var(--ink-muted)]">
-              Sign in to plan where every paycheck goes before it disappears.
+            <p className="mt-2 text-[15px] leading-relaxed text-[var(--ink-secondary)]">
+              Give every paycheck a plan.
             </p>
           </div>
 
@@ -209,9 +209,9 @@ export default function LoginPage() {
             </p>
           )}
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-6">
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span className="mb-2 block text-[13px] font-medium text-[var(--ink-secondary)]">
                 Username
               </span>
               <input
@@ -221,18 +221,14 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username"
-                className="h-11 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
+                className="h-[52px] w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span className="mb-2 block text-[13px] font-medium text-[var(--ink-secondary)]">
                 Password
               </span>
               <div className="relative">
-                <Lock
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]"
-                  strokeWidth={1.85}
-                />
                 <input
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
@@ -240,13 +236,13 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="h-11 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-10 pl-10 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
+                  className="h-[52px] w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-11 pl-4 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+                  className="absolute top-1/2 right-2.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" strokeWidth={1.85} />
@@ -269,7 +265,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 text-[14.5px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] focus-visible:outline-none disabled:opacity-60"
+              className="mt-8 flex h-[52px] w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 text-[15px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] focus-visible:outline-none disabled:opacity-60"
             >
               <span>{busy ? "Signing in..." : "Sign in"}</span>
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />

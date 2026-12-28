@@ -155,13 +155,14 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
 
     let mut form = col()
         .w(360.0)
-        .gap(14.0)
+        .gap(24.0)
         .child(
             col()
-                .gap(10.0)
-                .pb(10.0)
+                .gap(8.0)
+                .pb(16.0)
                 .child(
                     row()
+                        .pb(24.0)
                         .items_center()
                         .gap(14.0)
                         .child(brand_logo(52.0, t))
@@ -173,18 +174,18 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                 )
                 .child(
                     text("Your payday, organized.")
-                        .font(rune::tok::TextStyle::new(30.0, 700.0))
+                        .font(rune::tok::TextStyle::new(28.0, 700.0))
                         .color(t.ink),
                 )
                 .child(
-                    text("Sign in to plan where every paycheck goes before it disappears.")
-                        .font(theme::ENTRY_META)
-                        .color(t.ink_muted),
+                    text("Give every paycheck a plan.")
+                        .font(rune::tok::TextStyle::new(15.0, 400.0))
+                        .color(t.ink_secondary),
                 ),
         )
         .child(
             col()
-                .gap(6.0)
+                .gap(8.0)
                 .child(text("Username").font(theme::FORM_LABEL).color(t.ink_secondary))
                 .child(
                     text_input(&s.user_input, theme::INPUT_TEXT)
@@ -193,9 +194,9 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                         .placeholder("Enter your username", t.ink_muted)
                         .color(t.ink)
                         .w_full()
-                        .h(44.0)
-                        .px(14.0)
-                        .py(12.0)
+                        .h(52.0)
+                        .px(16.0)
+                        .py(14.0)
                         .radius(8.0)
                         .fill(t.surface)
                         .border(1.0, t.line)
@@ -205,7 +206,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         )
         .child(
             col()
-                .gap(6.0)
+                .gap(8.0)
                 .child(text("Password").font(theme::FORM_LABEL).color(t.ink_secondary))
                 .child(
                     text_input(&s.pass_input, theme::INPUT_TEXT)
@@ -214,9 +215,9 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                         .placeholder("Enter your password", t.ink_muted)
                         .color(t.ink)
                         .w_full()
-                        .h(44.0)
-                        .px(14.0)
-                        .py(12.0)
+                        .h(52.0)
+                        .px(16.0)
+                        .py(14.0)
                         .radius(8.0)
                         .fill(t.surface)
                         .border(1.0, t.line)
@@ -235,7 +236,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
     let sign_in_btn = row()
         .key("signin-btn")
         .w_full()
-        .h(44.0)
+        .h(52.0)
         .center()
         .gap(8.0)
         .radius(8.0)
@@ -249,7 +250,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         )
         .child(icons::render(&icons::ARROW_RIGHT, 15.0, t.accent_ink));
 
-    form = form.child(sign_in_btn).child(
+    form = form.child(el().pt(8.0).w_full().child(sign_in_btn)).child(
         row()
             .w_full()
             .pt(2.0)
@@ -387,7 +388,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                     .child(el().grow(1.0))
                     .child(controls_group),
             )
-            .child(el().w_full().h(200.0).child(art.mask_fade_y(0.0, 0.42)))
+            .child(el().w_full().h(160.0).child(art.mask_fade_y(0.0, 0.42)))
             .child(col().grow(1.0).w_full().center().px(24.0).pb(28.0).child(form))
     }
 }
