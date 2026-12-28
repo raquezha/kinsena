@@ -1,4 +1,4 @@
-use crate::{api, icons, theme, KinsenaTheme, State};
+use crate::{api, format_money, icons, theme, HistoryRow, KinsenaTheme, State};
 use crate::views::pill_action;
 use rune::{El, col, el, row, text};
 
@@ -135,6 +135,23 @@ fn build_year_slots(year: i32, d1: u8, d2: u8, holidays: &[api::Holiday]) -> Vec
         }
     }
     out
+}
+
+fn payday_summary_line(row: &HistoryRow, currency: &str) -> String {
+    if row.routed_cents > 0 {
+        let mut s = format!("Routed {}", format_money(row.routed_cents, currency));
+        if row.money_in_cents > row.routed_cents {
+            s.push_str(&format!(
+                " · {} left",
+                format_money(row.money_in_cents - row.routed_cents, currency)
+            ));
+        }
+        s
+    } else if row.money_in_cents > 0 {
+        format!("{} in", format_money(row.money_in_cents, currency))
+    } else {
+        "Finished payday".to_string()
+    }
 }
 
 pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
@@ -358,6 +375,15 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                                 el()
                             }),
                     );
+                if let Some(hist) = s.history.iter().find(|h| {
+                    h.pay_date == format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day)
+                }) {
+                    slot_col = slot_col.child(
+                        text(payday_summary_line(hist, &s.currency))
+                            .font(rune::tok::TextStyle::new(10.5, 500.0))
+                            .color(t.positive_bar_soft),
+                    );
+                }
                 if let Some(reason) = &sl.reason {
                     slot_col = slot_col.child(
                         text(reason.clone())

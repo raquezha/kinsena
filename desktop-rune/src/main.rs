@@ -102,6 +102,7 @@ struct ExpenseRow {
 #[derive(Clone)]
 struct HistoryRow {
     year: u16,
+    pay_date: String,
     title: String,
     date_label: String,
     money_in_cents: i64,
@@ -363,12 +364,12 @@ impl Default for State {
             exp_name_input: TextEdit::new(""),
 
             history: vec![
-                HistoryRow { year: 2026, title: "June 30 Payday".into(), date_label: "Paid Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, title: "June 15 Payday".into(), date_label: "Paid Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, title: "May 30 Payday".into(), date_label: "Paid May 30".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000 },
-                HistoryRow { year: 2026, title: "May 15 Payday".into(), date_label: "Paid May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000 },
-                HistoryRow { year: 2025, title: "December 30 Payday".into(), date_label: "Paid Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
-                HistoryRow { year: 2025, title: "December 15 Payday".into(), date_label: "Paid Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
+                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Paid Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000 },
+                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Paid Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
+                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Paid May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000 },
+                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Paid May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000 },
+                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Paid Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
+                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Paid Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
             ],
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
@@ -605,6 +606,7 @@ impl State {
                         .unwrap_or_else(|| h.items.iter().filter(|i| i.is_done).map(|i| i.effective_amount()).sum());
                     HistoryRow {
                         year,
+                        pay_date: h.payday.pay_date.clone(),
                         title: h.payday.title,
                         date_label: format!("Paid {}", h.payday.pay_date),
                         money_in_cents,
