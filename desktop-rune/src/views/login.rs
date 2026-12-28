@@ -1,4 +1,4 @@
-use crate::{State, Tab, icons, theme, KinsenaTheme};
+use crate::{State, Tab, ThemePref, icons, palettes, theme, KinsenaTheme};
 use crate::views::{brand_logo, error_banner};
 use rune::{El, Tx, col, el, row, text, text_input};
 
@@ -134,6 +134,91 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme) -> El {
             ),
     );
 
-    col().w_full().h_full().center().fill(t.canvas).px(28.0).py(28.0).child(card)
+    let active_pal = palettes::palette_by_id(&s.palette_id);
+    let version_str = format!("v{}", env!("CARGO_PKG_VERSION"));
+
+    let theme_btn = |key_id: &'static str, pref: ThemePref, ic: &'static rune::Icon, label: &'static str| {
+        let active = s.theme_pref == pref;
+        row()
+            .key(key_id)
+            .size(28.0, 28.0)
+            .center()
+            .radius(14.0)
+            .fill(if active { t.cta_bg } else { rune::Color::srgba_u8(0, 0, 0, 0) })
+            .focusable(true)
+            .label(label)
+            .on_press(move |s: &mut State| {
+                s.theme_pref = pref;
+                if pref == ThemePref::Light {
+                    s.dark = false;
+                } else if pref == ThemePref::Dark {
+                    s.dark = true;
+                }
+            })
+            .child(icons::render(ic, 14.0, if active { t.cta_ink } else { t.ink_muted }))
+    };
+
+    let controls = row()
+        .gap(4.0)
+        .px(5.0)
+        .py(4.0)
+        .items_center()
+        .radius(999.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(theme_btn("login-theme-light", ThemePref::Light, &icons::SUN, "Light mode"))
+        .child(theme_btn("login-theme-dark", ThemePref::Dark, &icons::MOON, "Dark mode"))
+        .child(theme_btn("login-theme-system", ThemePref::System, &icons::MONITOR, "System theme"))
+        .child(el().w(1.0).h(16.0).fill(t.line))
+        .child(
+            row()
+                .key("login-palette-next")
+                .h(28.0)
+                .px(10.0)
+                .gap(6.0)
+                .items_center()
+                .radius(14.0)
+                .focusable(true)
+                .label("Cycle palette")
+                .on_press(|s: &mut State| {
+                    let list = palettes::PALETTES;
+                    let idx = list.iter().position(|p| p.id == s.palette_id).unwrap_or(0);
+                    let next = &list[(idx + 1) % list.len()];
+                    s.palette_id = next.id.to_string();
+                })
+                .child(el().size(12.0, 12.0).radius(6.0).fill(t.accent).border(1.0, t.line_strong))
+                .child(text(active_pal.name).font(rune::tok::TextStyle::new(11.5, 500.0)).color(t.ink_secondary)),
+        );
+
+    let footer = col()
+        .items_center()
+        .gap(8.0)
+        .child(controls)
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(text(version_str).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text("·").font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text("Open source").font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text("·").font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text("github.com/raquezha/kinsena").font(theme::ENTRY_META).color(t.ink_secondary)),
+        )
+        .child(
+            text("Self-hosted. Your data stays on your server.")
+                .font(rune::tok::TextStyle::new(10.5, 400.0))
+                .color(t.ink_muted),
+        );
+
+    col()
+        .w_full()
+        .h_full()
+        .center()
+        .gap(16.0)
+        .fill(t.canvas)
+        .px(28.0)
+        .py(28.0)
+        .child(card)
+        .child(footer)
 }
 

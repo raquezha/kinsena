@@ -1824,7 +1824,7 @@ mod tests {
         let (dx, dy) = rt.find("demo-btn").unwrap();
         rt.pointer_down(dx, dy);
         rt.pointer_up(dx, dy);
-        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
 
         assert_eq!(rt.state.spending_left_cents(), 715_100);
         assert_eq!(rt.state.daily_allowance_cents(), 59_591);
@@ -1832,7 +1832,7 @@ mod tests {
         let (x, y) = rt.find("bill-4").unwrap();
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
-        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
 
         assert!(rt.state.bills.iter().find(|b| b.id == 4).unwrap().paid);
         assert_eq!(rt.state.spending_left_cents(), 715_100);
