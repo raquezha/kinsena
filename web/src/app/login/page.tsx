@@ -27,7 +27,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const { paletteId, setPaletteId } = usePalette();
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,30 +80,76 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-10">
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-[380px]"
-      >
-        <div className="surface-popover p-7">
-          <div className="mb-6 flex items-center gap-3">
-            <BrandLogo size={40} />
-            <div>
-              <h1 className="text-[20px] font-semibold text-[var(--ink)]">
+    <main className="relative flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
+      {/* Corner appearance controls */}
+      <div className="fixed top-4 right-4 z-10 flex items-center gap-1">
+        {(
+          [
+            { id: "light", label: "Light mode", Icon: Sun },
+            { id: "dark", label: "Dark mode", Icon: Moon },
+            { id: "system", label: "System theme", Icon: Monitor },
+          ] as const
+        ).map(({ id, label, Icon }) => {
+          const active = mounted && theme === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTheme(id)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
+                active
+                  ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
+                  : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
+              )}
+            >
+              <Icon className="h-4 w-4" strokeWidth={1.85} />
+            </button>
+          );
+        })}
+        <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Change color palette"
+          title={`Palette: ${mounted ? activePalette.personality : "Palette"}`}
+          className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]"
+        >
+          <Palette className="h-4 w-4" strokeWidth={1.85} />
+          <span className="hidden sm:inline">{mounted ? activePalette.personality : "Palette"}</span>
+        </button>
+      </div>
+
+      {/* Centered open-canvas sign-in */}
+      <div className="flex flex-1 items-center justify-center px-5 py-16">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-[360px]"
+        >
+          <div className="mb-8 flex flex-col items-start">
+            <div className="mb-5 flex items-center gap-3.5">
+              <BrandLogo size={52} />
+              <span className="font-display text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)]">
                 {serverName}
-              </h1>
-              <p className="text-[13px] text-[var(--ink-muted)]">
-                Payday routing checklist
-              </p>
+              </span>
             </div>
+            <h1 className="font-display text-[32px] leading-[1.12] font-bold tracking-[-0.03em] text-[var(--ink)]">
+              Your payday, organized.
+            </h1>
+            <p className="mt-2 text-[14.5px] leading-relaxed text-[var(--ink-muted)]">
+              Sign in to plan where every paycheck goes before it disappears.
+            </p>
           </div>
 
           {maintenance && (
             <p
               role="status"
-              className="mb-4 rounded-[10px] bg-[var(--warn-soft)] px-3 py-2 text-[13px] text-[var(--ink)]"
+              className="mb-5 rounded-[8px] border border-[var(--line)] bg-[var(--warn-soft)] px-3.5 py-2.5 text-[13px] text-[var(--ink)]"
             >
               Maintenance mode is active. Regular accounts are read-only right now.
             </p>
@@ -120,7 +166,8 @@ export default function LoginPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                placeholder="Enter your username"
+                className="h-11 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
               />
             </label>
             <label className="block">
@@ -139,13 +186,13 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your passphrase"
-                  className="h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] pr-10 pl-10 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                  className="h-11 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-10 pl-10 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Hide passphrase" : "Show passphrase"}
-                  className="absolute top-1/2 right-2.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                  className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" strokeWidth={1.85} />
@@ -159,7 +206,7 @@ export default function LoginPage() {
             {error && (
               <p
                 role="alert"
-                className="rounded-[10px] bg-[var(--danger-soft)] px-3 py-2 text-[13px] text-[var(--danger)]"
+                className="rounded-[8px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger)]"
               >
                 {error}
               </p>
@@ -168,78 +215,32 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={busy}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-60"
+              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 text-[14.5px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] focus-visible:outline-none disabled:opacity-60"
             >
               <span>{busy ? "Signing in..." : "Sign in"}</span>
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
             </button>
           </form>
-        </div>
+        </motion.div>
+      </div>
 
-        <div className="mt-5 flex flex-col items-center gap-3">
-          <div className="flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] p-1">
-            {(
-              [
-                { id: "light", label: "Light mode", Icon: Sun },
-                { id: "dark", label: "Dark mode", Icon: Moon },
-                { id: "system", label: "System theme", Icon: Monitor },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const active = mounted && theme === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTheme(id)}
-                  aria-label={label}
-                  aria-pressed={active}
-                  title={label}
-                  className={cn(
-                    "flex h-7 w-7 items-center justify-center rounded-full transition-colors",
-                    active
-                      ? "bg-[var(--ink)] text-[var(--bg-canvas)]"
-                      : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]",
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={2} />
-                </button>
-              );
-            })}
-            <span className="mx-0.5 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Change color palette"
-              title="Change color palette"
-              className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
-            >
-              <Palette className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>{mounted ? activePalette.personality : "Palette"}</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2.5 text-[12px] text-[var(--ink-muted)]">
-            {version && <span className="tabular">v{version}</span>}
-            {version && <span aria-hidden="true">·</span>}
-            <span>Open source</span>
-            <span aria-hidden="true">·</span>
-            <a
-              href={REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHub repository"
-              title="View source on GitHub"
-              className="inline-flex items-center gap-1 text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)]"
-            >
-              <GithubMark className="h-3.5 w-3.5" />
-              <span>GitHub</span>
-            </a>
-          </div>
-          <p className="text-[11px] text-[var(--ink-muted)]">
-            Self-hosted. Your data stays on your server.
-          </p>
-        </div>
-      </motion.div>
+      {/* Single understated bottom line */}
+      <footer className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 pb-6 text-[12px] text-[var(--ink-muted)]">
+        {version && <span className="tabular">v{version}</span>}
+        {version && <span aria-hidden="true">·</span>}
+        <span>Self-hosted</span>
+        <span aria-hidden="true">·</span>
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="GitHub repository"
+          className="inline-flex items-center gap-1 text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)]"
+        >
+          <GithubMark className="h-3.5 w-3.5" />
+          <span>GitHub</span>
+        </a>
+      </footer>
 
       <ResponsiveSheet
         open={paletteOpen}
@@ -264,7 +265,7 @@ export default function LoginPage() {
                 onClick={() => setPaletteId(p.id)}
                 style={{ background: p.hero }}
                 className={cn(
-                  "group relative flex aspect-square items-center justify-center rounded-[14px] transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]",
+                  "group relative flex aspect-square items-center justify-center rounded-[12px] transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]",
                   selected
                     ? "scale-[1.05] ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg-surface)]"
                     : "ring-1 ring-inset ring-black/10 dark:ring-white/10",

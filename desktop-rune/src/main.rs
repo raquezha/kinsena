@@ -196,6 +196,7 @@ struct State {
 
     // Connection / sign-in fields (token lives in memory only).
     server_input: TextEdit,
+    server_settings_open: bool,
     user_input: TextEdit,
     pass_input: TextEdit,
     session_origin: Option<String>,
@@ -325,7 +326,8 @@ impl Default for State {
             spending_enabled: true,
 
             server_input: TextEdit::new("https://kinsena.example.com"),
-            user_input: TextEdit::new("admin"),
+            server_settings_open: false,
+            user_input: TextEdit::new(""),
             pass_input: TextEdit::new("").secure(),
             session_origin: None,
             session_token: None,
