@@ -75,16 +75,11 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
             } else {
                 Color::srgba_u8(0, 0, 0, 0)
             })
-            .child(
-                text("GitHub")
-                    .font(rune::tok::TextStyle::new(12.0, 500.0))
-                    .color(if on_art { on_art_ink } else { t.ink_secondary }),
-            )
-            .child(
-                text("·")
-                    .font(rune::tok::TextStyle::new(12.0, 500.0))
-                    .color(if on_art { on_art_muted } else { t.ink_muted }),
-            )
+            .child(icons::render(
+                &icons::GITHUB,
+                15.0,
+                if on_art { on_art_ink } else { t.ink_secondary },
+            ))
             .child(
                 text(version_str.clone())
                     .font(rune::tok::TextStyle::new(12.0, 500.0))
@@ -211,12 +206,12 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
         .child(
             col()
                 .gap(6.0)
-                .child(text("Passphrase").font(theme::FORM_LABEL).color(t.ink_secondary))
+                .child(text("Password").font(theme::FORM_LABEL).color(t.ink_secondary))
                 .child(
                     text_input(&s.pass_input, theme::INPUT_TEXT)
                         .key("pass-input")
-                        .label("Passphrase")
-                        .placeholder("Enter your passphrase", t.ink_muted)
+                        .label("Password")
+                        .placeholder("Enter your password", t.ink_muted)
                         .color(t.ink)
                         .w_full()
                         .h(44.0)

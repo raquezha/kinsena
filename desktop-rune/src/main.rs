@@ -741,7 +741,7 @@ impl State {
         let username = self.user_input.text.clone();
         let passphrase = self.pass_input.text.clone();
         if passphrase.is_empty() {
-            self.error = Some("Enter your passphrase.".into());
+            self.error = Some("Enter your password.".into());
             return;
         }
         self.busy = true;

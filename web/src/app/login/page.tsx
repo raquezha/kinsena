@@ -150,7 +150,7 @@ export default function LoginPage() {
       {/* Isolated scenic background artwork + separate interface gradient overlay */}
       <div
         aria-hidden="true"
-        className="relative h-[215px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[360px] lg:h-auto lg:min-h-dvh lg:w-[54%] xl:w-[58%]"
+        className="relative h-[180px] w-full shrink-0 overflow-hidden bg-[#121a24] sm:h-[340px] lg:h-auto lg:min-h-dvh lg:w-[54%] xl:w-[58%]"
       >
         <img
           src={LANDSCAPE_SRC}
@@ -178,14 +178,14 @@ export default function LoginPage() {
       </div>
 
       {/* Open-canvas sign-in form */}
-      <div className="relative z-10 flex flex-1 items-start justify-center px-5 pt-6 pb-14 sm:pt-14 lg:items-center lg:px-10 lg:py-16">
+      <div className="relative z-10 flex flex-1 items-start justify-center px-6 pt-10 pb-16 sm:pt-14 lg:items-center lg:px-10 lg:py-16">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
           className="w-full max-w-[360px]"
         >
-          <div className="mb-8 flex flex-col items-start">
+          <div className="mb-9 flex flex-col items-start">
             <div className="mb-5 flex items-center gap-3.5">
               <BrandLogo size={52} />
               <span className="font-display text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)]">
@@ -226,7 +226,7 @@ export default function LoginPage() {
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
-                Passphrase
+                Password
               </span>
               <div className="relative">
                 <Lock
@@ -239,13 +239,13 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your passphrase"
+                  placeholder="Enter your password"
                   className="h-11 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-10 pl-10 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide passphrase" : "Show passphrase"}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
                 >
                   {showPassword ? (
@@ -269,7 +269,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 text-[14.5px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] focus-visible:outline-none disabled:opacity-60"
+              className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 text-[14.5px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] focus-visible:outline-none disabled:opacity-60"
             >
               <span>{busy ? "Signing in..." : "Sign in"}</span>
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
