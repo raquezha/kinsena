@@ -102,7 +102,7 @@ export function ResponsiveSheet({
         ? "surface-popover fixed inset-y-3 right-3 z-50 flex w-[420px] max-w-[calc(100vw-24px)] flex-col overflow-hidden outline-none"
         : mode === "tablet"
           ? "surface-popover fixed top-1/2 left-1/2 z-50 flex max-h-[86dvh] w-[520px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden outline-none"
-          : "surface-popover fixed inset-3 z-50 flex flex-col overflow-hidden rounded-[22px] outline-none";
+          : "surface-popover fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[22px] outline-none";
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
