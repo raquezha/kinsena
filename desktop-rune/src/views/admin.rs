@@ -973,29 +973,117 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             }
         }
         AdminTab::Server => {
-            let settings_card = col()
-                .w_full()
-                .px(26.0)
-                .py(24.0)
-                .gap(22.0)
-                .radius(22.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .child(
-                    col()
-                        .gap(6.0)
-                        .child(text("Server settings").font(theme::ADMIN_HEADING).color(t.ink))
-                        .child(
-                            text("Changes apply to this Kinsena server immediately.")
-                                .font(theme::FORM_LABEL)
-                                .color(t.ink_muted),
-                        ),
-                )
-                .child(
-                    col()
+            if s.mode == crate::Mode::Demo || s.settings_loaded {
+                if s.admin_maintenance_mode {
+                    page = page.child(
+                        row()
+                            .w_full()
+                            .px(18.0)
+                            .py(12.0)
+                            .radius(10.0)
+                            .fill(t.warning_soft)
+                            .border(1.0, t.line)
+                            .child(
+                                text("Maintenance mode is active. Regular accounts are read-only while Admin stays available.")
+                                    .font(theme::FORM_LABEL)
+                                    .color(t.ink),
+                            ),
+                    );
+                }
+
+                let server_card = col()
+                    .w_full()
+                    .radius(16.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .child(
+                        row()
+                            .key("server-name-row")
+                            .w_full()
+                            .px(24.0)
+                            .py(20.0)
+                            .items_center()
+                            .gap(16.0)
+                            .focusable(true)
+                            .on_press(|s: &mut State| {
+                                s.server_name_sheet = !s.server_name_sheet;
+                            })
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(4.0)
+                                    .child(
+                                        text("Server name")
+                                            .font(rune::tok::TextStyle::new(14.5, 500.0))
+                                            .color(t.ink),
+                                    )
+                                    .child(
+                                        text("Display name of this server.")
+                                            .font(theme::ENTRY_META)
+                                            .color(t.ink_muted),
+                                    ),
+                            )
+                            .child(
+                                text(s.admin_server_name.text.clone())
+                                    .font(rune::tok::TextStyle::new(13.5, 500.0))
+                                    .color(t.ink_secondary),
+                            )
+                            .child(icons::render(&icons::CHEVRON_RIGHT, 15.0, t.ink_muted)),
+                    )
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(el().w_full().px(24.0).py(12.0).child(toggle_row(
+                        "admin-demo-toggle",
+                        "Demo access",
+                        "Allow demo logins with isolated temporary data.",
+                        s.admin_demo_enabled,
+                        t,
+                        |s| {
+                            s.admin_demo_enabled = !s.admin_demo_enabled;
+                            s.save_server_settings();
+                        },
+                    )))
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(el().w_full().px(24.0).py(12.0).child(toggle_row(
+                        "admin-maint-toggle",
+                        "Maintenance mode",
+                        "Pause changes for regular users while Admin stays available.",
+                        s.admin_maintenance_mode,
+                        t,
+                        |s| {
+                            s.admin_maintenance_mode = !s.admin_maintenance_mode;
+                            s.save_server_settings();
+                        },
+                    )));
+
+                page = page.child(server_card);
+
+                if !s.admin_status.is_empty() {
+                    page = page.child(
+                        text(s.admin_status.clone())
+                            .font(theme::FORM_LABEL)
+                            .color(t.ink_secondary),
+                    );
+                }
+
+                if s.server_name_sheet {
+                    let sheet = col()
                         .w_full()
-                        .gap(8.0)
-                        .child(text("Server name").font(theme::FORM_LABEL).color(t.ink_secondary))
+                        .px(22.0)
+                        .py(20.0)
+                        .gap(16.0)
+                        .radius(14.0)
+                        .fill(t.surface)
+                        .border(1.0, t.accent)
+                        .child(
+                            col()
+                                .gap(4.0)
+                                .child(text("Server name").font(theme::ADMIN_HEADING).color(t.ink))
+                                .child(
+                                    text("Shown on the sign-in screen and header.")
+                                        .font(theme::ENTRY_META)
+                                        .color(t.ink_muted),
+                                ),
+                        )
                         .child(
                             text_input(&s.admin_server_name, theme::INPUT_TEXT)
                                 .key("admin-server-name")
@@ -1003,45 +1091,34 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 .placeholder("Kinsena", t.ink_muted)
                                 .color(t.ink)
                                 .w_full()
-                                .h(48.0)
-                                .px(12.0)
+                                .h(44.0)
+                                .px(14.0)
                                 .py(10.0)
-                                .radius(12.0)
+                                .radius(8.0)
                                 .fill(t.subtle)
                                 .border(1.0, t.line)
                                 .focus_border(t.accent)
                                 .on_edit(|s: &mut State| &mut s.admin_server_name)
-                                .on_submit(|s: &mut State, _: &mut Tx| s.save_server_settings()),
-                        ),
-                )
-                .child(toggle_row(
-                    "admin-demo-toggle",
-                    "Demo access",
-                    "Allow demo logins with isolated temporary data.",
-                    s.admin_demo_enabled,
-                    t,
-                    |s| s.admin_demo_enabled = !s.admin_demo_enabled,
-                ))
-                .child(toggle_row(
-                    "admin-maint-toggle",
-                    "Maintenance mode",
-                    "Pause changes for regular users while Admin stays available.",
-                    s.admin_maintenance_mode,
-                    t,
-                    |s| s.admin_maintenance_mode = !s.admin_maintenance_mode,
-                ))
-                .child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .child(admin_action("admin-save-btn", "Save server settings", true, t, |s| {
-                            s.save_server_settings();
-                        }))
-                        .child(el().grow(1.0))
-                        .child(text(s.admin_status.clone()).font(theme::FORM_LABEL).color(t.ink_muted)),
-                );
-            if s.mode == crate::Mode::Demo || s.settings_loaded {
-                page = page.child(settings_card);
+                                .on_submit(|s: &mut State, _: &mut Tx| {
+                                    s.save_server_settings();
+                                    s.server_name_sheet = false;
+                                }),
+                        )
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(10.0)
+                                .child(el().grow(1.0))
+                                .child(admin_action("server-name-cancel", "Cancel", false, t, |s| {
+                                    s.server_name_sheet = false;
+                                }))
+                                .child(admin_action("admin-save-btn", "Save changes", true, t, |s| {
+                                    s.save_server_settings();
+                                    s.server_name_sheet = false;
+                                })),
+                        );
+                    page = page.child(sheet);
+                }
             } else {
                 page = page.child(
                     text("Server settings unavailable")

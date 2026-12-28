@@ -90,8 +90,6 @@ export default function AdminPage() {
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -107,6 +105,14 @@ export default function AdminPage() {
   const [policyBusy, setPolicyBusy] = useState(false);
   const [policyError, setPolicyError] = useState("");
   const [securityNotice, setSecurityNotice] = useState("");
+
+  const [serverSheet, setServerSheet] = useState<"name" | "currency" | null>(null);
+  const [draftServerName, setDraftServerName] = useState("");
+  const [draftCurrency, setDraftCurrency] = useState("PHP");
+  const [serverSheetBusy, setServerSheetBusy] = useState(false);
+  const [serverSheetError, setServerSheetError] = useState("");
+  const [serverNotice, setServerNotice] = useState("");
+  const [toggleBusy, setToggleBusy] = useState<"demo" | "maintenance" | null>(null);
 
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupStatus, setBackupStatus] = useState("");
@@ -148,26 +154,64 @@ export default function AdminPage() {
     return () => controller.abort();
   }, [load]);
 
-  async function save(e: FormEvent) {
+  async function saveServerField(e: FormEvent, kind: "name" | "currency") {
     e.preventDefault();
-    if (!settings || saving) return;
-    setSaving(true);
-    setError("");
-    setStatus("");
+    if (!settings || serverSheetBusy) return;
+    setServerSheetError("");
+    const trimmed = draftServerName.trim();
+    if (kind === "name" && !trimmed) {
+      setServerSheetError("Enter a server name.");
+      return;
+    }
+    setServerSheetBusy(true);
+    setServerNotice("");
     try {
-      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", {
-        serverName: settings.serverName,
-        defaultCurrency: settings.defaultCurrency,
-        demoEnabled: settings.demoEnabled,
-        maxDemoSessions: settings.maxDemoSessions,
-        maintenanceMode: settings.maintenanceMode,
-      });
+      const payload =
+        kind === "name" ? { serverName: trimmed } : { defaultCurrency: draftCurrency };
+      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", payload);
       setSettings(updated);
-      setStatus("Settings saved.");
+      setServerSheet(null);
+      setServerNotice(
+        kind === "name"
+          ? `Server name updated to ${updated.serverName}.`
+          : `Default currency updated to ${updated.defaultCurrency}.`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save server settings.");
+      setServerSheetError(err instanceof Error ? err.message : "Could not save setting.");
     } finally {
-      setSaving(false);
+      setServerSheetBusy(false);
+    }
+  }
+
+  async function toggleServerSetting(kind: "demo" | "maintenance", next: boolean) {
+    if (!settings || toggleBusy) return;
+    const prev = settings;
+    setToggleBusy(kind);
+    setServerNotice("");
+    setError("");
+    setSettings(
+      kind === "demo"
+        ? { ...settings, demoEnabled: next }
+        : { ...settings, maintenanceMode: next },
+    );
+    try {
+      const payload = kind === "demo" ? { demoEnabled: next } : { maintenanceMode: next };
+      const updated = await api.patch<ServerSettings>("/api/v1/admin/settings", payload);
+      setSettings(updated);
+      setServerNotice(
+        kind === "demo"
+          ? next
+            ? "Demo access enabled."
+            : "Demo access disabled."
+          : next
+            ? "Maintenance mode enabled."
+            : "Maintenance mode disabled.",
+      );
+    } catch (err) {
+      setSettings(prev);
+      setError(err instanceof Error ? err.message : "Could not update server setting.");
+    } finally {
+      setToggleBusy(null);
     }
   }
 
@@ -312,7 +356,6 @@ export default function AdminPage() {
   function selectTab(next: AdminTab) {
     setTab(next);
     setError("");
-    setStatus("");
   }
 
   const activeLabel = NAV_ITEMS.find((n) => n.id === tab)?.label ?? "Users";
@@ -556,94 +599,108 @@ export default function AdminPage() {
             <div className="space-y-6">
               <div>
                 <h1 className="page-title">Server</h1>
-                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Changes apply to this Kinsena server immediately.
+                <p className="mt-2 text-[13.5px] text-[var(--ink-muted)]">
+                  Manage this Kinsena server.
                 </p>
               </div>
 
-              <form onSubmit={(e) => void save(e)} className="surface-card space-y-5 p-5">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                    <span>Server name</span>
-                    <input
-                      required
-                      maxLength={64}
-                      value={settings.serverName}
-                      onChange={(e) => setSettings({ ...settings, serverName: e.target.value })}
-                      className={field}
-                    />
-                  </label>
-                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                    <span>Default currency</span>
-                    <Select
-                      value={settings.defaultCurrency}
-                      onChange={(e) => setSettings({ ...settings, defaultCurrency: e.target.value })}
-                      className="h-10 rounded-[10px] text-[14px]"
-                    >
-                      {CURRENCIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </Select>
-                  </label>
-                  <label className="block space-y-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                    <span>Max demo sessions</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={200}
-                      value={settings.maxDemoSessions}
-                      onChange={(e) =>
-                        setSettings({ ...settings, maxDemoSessions: Number(e.target.value) || 32 })
-                      }
-                      className={cn(field, "tabular")}
-                    />
-                  </label>
-                </div>
+              {settings.maintenanceMode && (
+                <p
+                  role="status"
+                  className="rounded-[10px] border border-[var(--line)] bg-[var(--warn-soft)] px-4 py-3 text-[13px] text-[var(--ink)]"
+                >
+                  Maintenance mode is active. Regular accounts are read-only while Admin stays available.
+                </p>
+              )}
 
-                <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
-                  <div className="flex items-center justify-between gap-4 py-3.5">
-                    <div>
-                      <p className="text-[14px] font-medium text-[var(--ink)]">Demo access</p>
-                      <p className="text-[12px] text-[var(--ink-muted)]">
-                        Allow demo logins with isolated temporary data.
-                      </p>
-                    </div>
-                    <Switch.Root
-                      checked={settings.demoEnabled}
-                      onCheckedChange={(v) => setSettings({ ...settings, demoEnabled: v })}
-                      className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
-                    >
-                      <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-                    </Switch.Root>
+              {serverNotice && (
+                <p
+                  role="status"
+                  className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] text-[var(--positive)]"
+                >
+                  {serverNotice}
+                </p>
+              )}
+
+              <div className="surface-card divide-y divide-[var(--line)] overflow-hidden rounded-[16px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftServerName(settings.serverName);
+                    setServerSheetError("");
+                    setServerSheet("name");
+                  }}
+                  className="flex min-h-[72px] w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
+                >
+                  <div>
+                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Server name</p>
+                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                      Display name of this server.
+                    </p>
                   </div>
-
-                  <div className="flex items-center justify-between gap-4 py-3.5">
-                    <div>
-                      <p className="text-[14px] font-medium text-[var(--ink)]">Maintenance mode</p>
-                      <p className="text-[12px] text-[var(--ink-muted)]">
-                        Pause changes for regular users while Admin stays available.
-                      </p>
-                    </div>
-                    <Switch.Root
-                      checked={settings.maintenanceMode}
-                      onCheckedChange={(v) => setSettings({ ...settings, maintenanceMode: v })}
-                      className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors data-[state=checked]:bg-[var(--accent)]"
-                    >
-                      <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-                    </Switch.Root>
-                  </div>
-                </div>
-
-                {status && <p role="status" className="text-[13px] text-[var(--positive)]">{status}</p>}
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
+                    {settings.serverName}
+                    <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                  </span>
+                </button>
 
                 <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                  type="button"
+                  onClick={() => {
+                    setDraftCurrency(settings.defaultCurrency);
+                    setServerSheetError("");
+                    setServerSheet("currency");
+                  }}
+                  className="flex min-h-[72px] w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
                 >
-                  {saving ? "Saving..." : "Save server settings"}
+                  <div>
+                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Default currency</p>
+                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                      Used for newly created user workspaces.
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
+                    {settings.defaultCurrency}
+                    <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                  </span>
                 </button>
-              </form>
+
+                <div className="flex min-h-[72px] items-center justify-between gap-4 px-6 py-5">
+                  <div>
+                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Demo access</p>
+                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                      Allow demo logins with isolated temporary data.
+                    </p>
+                  </div>
+                  <Switch.Root
+                    checked={settings.demoEnabled}
+                    disabled={toggleBusy !== null}
+                    onCheckedChange={(v) => void toggleServerSetting("demo", v)}
+                    aria-label="Demo access"
+                    className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 data-[state=checked]:bg-[var(--accent)]"
+                  >
+                    <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
+                  </Switch.Root>
+                </div>
+
+                <div className="flex min-h-[72px] items-center justify-between gap-4 px-6 py-5">
+                  <div>
+                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Maintenance mode</p>
+                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                      Pause changes for regular users while Admin stays available.
+                    </p>
+                  </div>
+                  <Switch.Root
+                    checked={settings.maintenanceMode}
+                    disabled={toggleBusy !== null}
+                    onCheckedChange={(v) => void toggleServerSetting("maintenance", v)}
+                    aria-label="Maintenance mode"
+                    className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 data-[state=checked]:bg-[var(--accent)]"
+                  >
+                    <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
+                  </Switch.Root>
+                </div>
+              </div>
             </div>
           )}
 
@@ -946,6 +1003,122 @@ export default function AdminPage() {
             <LogOut className="size-5" strokeWidth={1.85} />
           </button>
         </nav>
+
+        <ResponsiveSheet
+          open={serverSheet === "name"}
+          onOpenChange={(open) => {
+            if (!open) setServerSheet(null);
+          }}
+          title="Server name"
+          description="Shown on the sign-in screen and header."
+        >
+          <form onSubmit={(e) => void saveServerField(e, "name")} className="space-y-4">
+            <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span>Display name</span>
+              <input
+                type="text"
+                required
+                maxLength={64}
+                value={draftServerName}
+                onChange={(e) => {
+                  setDraftServerName(e.target.value);
+                  setServerSheetError("");
+                }}
+                className={field}
+              />
+            </label>
+            {settings && (
+              <p className="text-[12.5px] text-[var(--ink-muted)]">
+                Current setting: {settings.serverName}
+              </p>
+            )}
+            {serverSheetError && (
+              <p role="alert" className="text-[13px] text-[var(--danger)]">
+                {serverSheetError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setServerSheet(null)}
+                className="inline-flex h-10 items-center rounded-[8px] border border-[var(--line)] px-4 text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  serverSheetBusy ||
+                  !settings ||
+                  !draftServerName.trim() ||
+                  draftServerName.trim() === settings.serverName
+                }
+                className="inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              >
+                {serverSheetBusy ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </ResponsiveSheet>
+
+        <ResponsiveSheet
+          open={serverSheet === "currency"}
+          onOpenChange={(open) => {
+            if (!open) setServerSheet(null);
+          }}
+          title="Default currency"
+          description="Applies when initializing new user workspaces. Existing accounts keep their currency."
+        >
+          <form onSubmit={(e) => void saveServerField(e, "currency")} className="space-y-4">
+            <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <span>Currency</span>
+              <Select
+                value={draftCurrency}
+                onChange={(e) => {
+                  setDraftCurrency(e.target.value);
+                  setServerSheetError("");
+                }}
+                className="h-11 rounded-[10px] text-[14px]"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            {settings && (
+              <p className="text-[12.5px] text-[var(--ink-muted)]">
+                Current setting: {settings.defaultCurrency}
+              </p>
+            )}
+            {serverSheetError && (
+              <p role="alert" className="text-[13px] text-[var(--danger)]">
+                {serverSheetError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setServerSheet(null)}
+                className="inline-flex h-10 items-center rounded-[8px] border border-[var(--line)] px-4 text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  serverSheetBusy ||
+                  !settings ||
+                  draftCurrency === settings.defaultCurrency
+                }
+                className="inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+              >
+                {serverSheetBusy ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </ResponsiveSheet>
 
         <ResponsiveSheet
           open={securitySheet === "password"}
