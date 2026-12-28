@@ -344,7 +344,7 @@ export default function CalendarPage() {
               >
                 <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                    <span className="h-2 w-2 rounded-full bg-[#64748b]" aria-hidden="true" />
                     Holidays
                   </span>
                   <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
@@ -404,7 +404,7 @@ export default function CalendarPage() {
                     Shifted
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                    <span className="h-2 w-2 rounded-full bg-[#64748b]" aria-hidden="true" />
                     Holiday
                   </span>
                   <span className="inline-flex items-center gap-1.5">
@@ -473,7 +473,6 @@ export default function CalendarPage() {
                             : undefined;
                         const hasHover = slot !== undefined || dayHolidays.length > 0;
 
-                        const hasLocalHoliday = dayHolidays.some((h) => h.kind !== "NATIONAL");
                         let pillClass = isWeekend
                           ? "text-[var(--ink-muted)]/65"
                           : "text-[var(--ink-secondary)]";
@@ -489,14 +488,11 @@ export default function CalendarPage() {
                               "bg-[var(--pastel-mint)] font-semibold text-[var(--pastel-mint-ink)]";
                           }
                           if (dayHolidays.length > 0) {
-                            pillClass += hasLocalHoliday
-                              ? " ring-1.5 ring-[#0d9488]"
-                              : " ring-1.5 ring-[#3b82f6]";
+                            pillClass += " ring-1.5 ring-[#64748b]";
                           }
                         } else if (dayHolidays.length > 0) {
-                          pillClass = hasLocalHoliday
-                            ? "bg-[#14b8a6]/15 font-semibold text-[#0f766e] dark:text-[#2dd4bf]"
-                            : "bg-[#3b82f6]/15 font-semibold text-[#2563eb] dark:text-[#60a5fa]";
+                          pillClass =
+                            "bg-[#64748b]/16 font-semibold text-[#475569] dark:text-[#cbd5e1]";
                         }
                         if (isToday) {
                           pillClass += " ring-1.5 ring-[var(--ink)] font-bold";
@@ -607,11 +603,7 @@ export default function CalendarPage() {
               {hoverPreview.holidays.length > 0 && (
                 <p className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
                   <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      hoverPreview.holidays.some((h) => h.kind !== "NATIONAL")
-                        ? "bg-[#0d9488]"
-                        : "bg-[#3b82f6]"
-                    }`}
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#64748b]"
                     aria-hidden="true"
                   />
                   <span className="truncate">
@@ -668,9 +660,7 @@ export default function CalendarPage() {
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        h.kind === "NATIONAL" ? "bg-[#3b82f6]" : "bg-[#0d9488]"
-                      }`}
+                      className="h-2 w-2 shrink-0 rounded-full bg-[#64748b]"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
