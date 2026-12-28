@@ -13,6 +13,21 @@ function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+const WEEKDAY_INITIALS = ["S", "M", "T", "W", "T", "F", "S"] as const;
+
+function buildMonthGrid(year: number, month: number): (number | null)[] {
+  const firstWeekday = new Date(year, month - 1, 1).getDay();
+  const totalDays = new Date(year, month, 0).getDate();
+  const cells: (number | null)[] = Array(firstWeekday).fill(null);
+  for (let d = 1; d <= totalDays; d += 1) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+  return cells;
+}
+
+function isoFor(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
   const s = detail.summary;
   const note = detail.payday.note?.trim();
@@ -27,10 +42,14 @@ function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
 
   if (detail.payday.isClosed) {
     const parts: string[] = [];
-    if (routed > 0) parts.push(`Routed ${formatMoney(routed, currency)}`);
-    if (done > 0) parts.push(`${done} ${done === 1 ? "bill" : "bills"}`);
-    if (moneyIn > 0 && moneyIn > routed) {
-      parts.push(`${formatMoney(moneyIn - routed, currency)} left`);
+    if (routed > 0) {
+      parts.push(`Routed ${formatMoney(routed, currency)}`);
+      if (done > 0) parts.push(`${done} ${done === 1 ? "bill" : "bills"}`);
+      if (moneyIn > routed) {
+        parts.push(`${formatMoney(moneyIn - routed, currency)} left`);
+      }
+    } else if (moneyIn > 0) {
+      parts.push(`${formatMoney(moneyIn, currency)} in`);
     }
     if (note) parts.unshift(note);
     return parts.length > 0 ? parts.join(" · ") : "Finished payday";
@@ -146,11 +165,26 @@ export default function CalendarPage() {
     [holidays, year],
   );
 
+  const holidaysByDate = useMemo(() => {
+    const map = new Map<string, Holiday[]>();
+    for (const h of yearHolidays) {
+      const list = map.get(h.date) ?? [];
+      list.push(h);
+      map.set(h.date, list);
+    }
+    return map;
+  }, [yearHolidays]);
+
   const slots = useMemo(() => {
     if (!settings) return [];
     const byDate = new Map<string, { id: number; payDate: string; isClosed: boolean }>();
     for (const p of paydays) {
       byDate.set(p.scheduledDate, { id: p.id, payDate: p.payDate, isClosed: p.isClosed });
+    }
+    for (const p of paydays) {
+      if (!byDate.has(p.payDate)) {
+        byDate.set(p.payDate, { id: p.id, payDate: p.payDate, isClosed: p.isClosed });
+      }
     }
     return buildYearSchedule(year, settings.payRule, holidays, byDate);
   }, [year, settings, holidays, paydays]);
@@ -269,9 +303,10 @@ export default function CalendarPage() {
                           ? "bg-[var(--warning)]"
                           : "bg-[var(--bg-hover)]";
                     const title = `${formatWeekdayDate(slot.payDate)}${slot.locked ? " · Finished" : isOpen ? " · Open" : slot.shifted ? " · Shifted" : ""}`;
+                    const slotKey = slot.paydayId !== null ? `p-${slot.paydayId}` : slot.scheduledDate;
                     return detail ? (
                       <button
-                        key={slot.payDate}
+                        key={slotKey}
                         type="button"
                         title={title}
                         aria-label={title}
@@ -280,12 +315,34 @@ export default function CalendarPage() {
                       />
                     ) : (
                       <span
-                        key={slot.payDate}
+                        key={slotKey}
                         title={title}
                         className={`h-2.5 flex-1 rounded-full ${colorClass}`}
                       />
                     );
                   })}
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] font-medium text-[var(--ink-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
+                    Finished
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                    Open
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                    Shifted
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                    Holiday
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full ring-1.5 ring-[var(--ink)]" aria-hidden="true" />
+                    Today
+                  </span>
                 </div>
               </div>
             )}
@@ -295,10 +352,15 @@ export default function CalendarPage() {
             {months.map(([monthNum, group]) => {
               const isCurrentMonth =
                 year === currentYear && monthNum === new Date().getMonth() + 1;
+              const cells = buildMonthGrid(year, monthNum);
+              const slotsByDate = new Map<string, ScheduleSlot>();
+              for (const item of group.items) {
+                slotsByDate.set(item.payDate, item);
+              }
               return (
                 <div
                   key={monthNum}
-                  className={`surface-card overflow-hidden ${
+                  className={`surface-card flex flex-col overflow-hidden ${
                     isCurrentMonth ? "ring-2 ring-[var(--accent)]" : ""
                   }`}
                 >
@@ -312,7 +374,110 @@ export default function CalendarPage() {
                       </span>
                     )}
                   </div>
-                  <div className="divide-y divide-[var(--line)]">
+                  <div className="px-3 pb-2.5 pt-2">
+                    <div className="grid grid-cols-7 text-center">
+                      {WEEKDAY_INITIALS.map((ch, idx) => (
+                        <span
+                          key={`${monthNum}-wd-${idx}`}
+                          className={`pb-1 text-[10px] font-semibold uppercase tracking-[0.04em] ${
+                            idx === 0 || idx === 6
+                              ? "text-[var(--ink-muted)]/60"
+                              : "text-[var(--ink-muted)]"
+                          }`}
+                        >
+                          {ch}
+                        </span>
+                      ))}
+                      {cells.map((day, idx) => {
+                        if (day === null) {
+                          return <span key={`${monthNum}-empty-${idx}`} className="h-7" />;
+                        }
+                        const iso = isoFor(year, monthNum, day);
+                        const slot = slotsByDate.get(iso);
+                        const dayHolidays = holidaysByDate.get(iso) ?? [];
+                        const isToday = iso === today;
+                        const isWeekend = idx % 7 === 0 || idx % 7 === 6;
+                        const isOpen =
+                          slot !== undefined && slot.paydayId !== null && openIds.has(slot.paydayId);
+                        const detail =
+                          slot !== undefined && slot.paydayId !== null
+                            ? detailsById[slot.paydayId]
+                            : undefined;
+
+                        let pillClass = isWeekend
+                          ? "text-[var(--ink-muted)]/65"
+                          : "text-[var(--ink-secondary)]";
+                        if (slot) {
+                          if (isOpen) {
+                            pillClass =
+                              "bg-[var(--accent)] font-bold text-[var(--accent-ink)] shadow-sm";
+                          } else if (slot.shifted) {
+                            pillClass =
+                              "bg-[var(--pastel-butter)] font-semibold text-[var(--pastel-butter-ink)]";
+                          } else {
+                            pillClass =
+                              "bg-[var(--pastel-mint)] font-semibold text-[var(--pastel-mint-ink)]";
+                          }
+                        }
+                        if (isToday) {
+                          pillClass += " ring-1.5 ring-[var(--ink)] font-bold";
+                        }
+
+                        const tooltipParts: string[] = [];
+                        if (slot) {
+                          tooltipParts.push(
+                            slot.extra && detail
+                              ? detail.payday.title
+                              : isOpen
+                                ? "Open payday"
+                                : slot.shifted
+                                  ? "Shifted payday"
+                                  : "Payday",
+                          );
+                        }
+                        for (const h of dayHolidays) tooltipParts.push(h.name);
+                        const tooltip = tooltipParts.join(" · ") || undefined;
+
+                        const inner = (
+                          <>
+                            <span
+                              className={`tabular flex h-6 w-6 items-center justify-center rounded-full text-[11px] leading-none ${pillClass}`}
+                            >
+                              {day}
+                            </span>
+                            {dayHolidays.length > 0 && (
+                              <span
+                                className="mt-0.5 h-1 w-1 rounded-full bg-[#3b82f6]"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </>
+                        );
+
+                        return detail ? (
+                          <button
+                            key={iso}
+                            type="button"
+                            title={tooltip}
+                            aria-label={`${formatWeekdayDate(iso)}${tooltip ? `, ${tooltip}` : ""}`}
+                            onClick={() => setSelectedDetail(detail)}
+                            className="flex h-7 flex-col items-center justify-start pt-0.5 transition-opacity hover:opacity-80"
+                          >
+                            {inner}
+                          </button>
+                        ) : (
+                          <span
+                            key={iso}
+                            title={tooltip}
+                            className="flex h-7 flex-col items-center justify-start pt-0.5"
+                          >
+                            {inner}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="mt-auto divide-y divide-[var(--line)] border-t border-[var(--line)]">
                     {group.items.map((slot) => {
                       const isOpen = slot.paydayId !== null && openIds.has(slot.paydayId);
                       const isPast = slot.payDate < today && !isOpen;
@@ -348,8 +513,13 @@ export default function CalendarPage() {
                               )}
                             </div>
                           </div>
+                          {slot.extra && detail && (
+                            <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--ink-secondary)]">
+                              {detail.payday.title}
+                            </p>
+                          )}
                           {summaryLine && (
-                            <p className="tabular mt-1 truncate text-[12px] font-medium text-[var(--positive)]">
+                            <p className="tabular mt-1 text-[12px] font-medium leading-snug text-[var(--positive)]">
                               {summaryLine}
                             </p>
                           )}
@@ -361,9 +531,10 @@ export default function CalendarPage() {
                         </>
                       );
 
+                      const slotKey = slot.paydayId !== null ? `p-${slot.paydayId}` : slot.scheduledDate;
                       return detail ? (
                         <button
-                          key={slot.scheduledDate}
+                          key={slotKey}
                           type="button"
                           onClick={() => setSelectedDetail(detail)}
                           className="block w-full px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/55"
@@ -371,7 +542,7 @@ export default function CalendarPage() {
                           {content}
                         </button>
                       ) : (
-                        <div key={slot.scheduledDate} className="px-4 py-3">
+                        <div key={slotKey} className="px-4 py-3">
                           {content}
                         </div>
                       );

@@ -27,6 +27,7 @@ export interface ScheduleSlot {
   reason: string | null;
   locked: boolean;
   paydayId: number | null;
+  extra?: boolean;
 }
 
 function parseIso(iso: string): { y: number; m: number; d: number } {
@@ -96,7 +97,7 @@ function moveReason(
   if (scheduled === actual) return null;
   const names: string[] = [];
   let weekend = false;
-  const step = rule.shift === "NEXT" ? 1 : -1;
+  const step = actual > scheduled ? 1 : -1;
   let current = scheduled;
   for (let i = 0; i < 366 && current !== actual; i += 1) {
     if (rule.weekendDays.includes(weekdayOf(current))) weekend = true;
@@ -121,6 +122,30 @@ export function buildYearSchedule(
 ): ScheduleSlot[] {
   const [d1, d2] = [...rule.daysOfMonth].sort((a, b) => a - b);
   const slots: ScheduleSlot[] = [];
+  const usedIds = new Set<number>();
+  const allEntriesById = new Map<number, { id: number; payDate: string; isClosed: boolean }>();
+  for (const entry of byScheduledDate.values()) {
+    allEntriesById.set(entry.id, entry);
+  }
+  const allEntries = Array.from(allEntriesById.values());
+  const findNearby = (target: string, fallback: string) => {
+    const exact = byScheduledDate.get(target);
+    if (exact && !usedIds.has(exact.id)) return exact;
+    const shifted = byScheduledDate.get(fallback);
+    if (shifted && !usedIds.has(shifted.id)) return shifted;
+    const targetMs = Date.parse(`${target}T00:00:00Z`);
+    let best: { id: number; payDate: string; isClosed: boolean } | undefined;
+    let bestDist = 4 * 86_400_000;
+    for (const p of allEntries) {
+      if (usedIds.has(p.id)) continue;
+      const dist = Math.abs(Date.parse(`${p.payDate}T00:00:00Z`) - targetMs);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = p;
+      }
+    }
+    return best;
+  };
 
   for (let month = 1; month <= 12; month += 1) {
     const last = lastDayOfMonth(year, month);
@@ -135,10 +160,16 @@ export function buildYearSchedule(
           ];
 
     for (const item of raw) {
-      const existing = byScheduledDate.get(item.date);
       const computed = computePayDate(item.date, rule, holidays);
+      const existing = findNearby(item.date, computed);
+      if (existing) usedIds.add(existing.id);
       const finalDate = existing?.payDate ?? computed;
-      const reason = moveReason(item.date, finalDate, rule, holidays);
+      const reason =
+        finalDate === item.date
+          ? null
+          : finalDate === computed
+            ? moveReason(item.date, finalDate, rule, holidays)
+            : `Scheduled ${WEEKDAY_SHORT[weekdayOf(item.date)]} ${shortDate(item.date)}`;
       slots.push({
         year,
         month,
@@ -153,6 +184,28 @@ export function buildYearSchedule(
       });
     }
   }
+
+  for (const entry of allEntries) {
+    if (usedIds.has(entry.id)) continue;
+    if (!entry.payDate.startsWith(`${year}-`)) continue;
+    const { m } = parseIso(entry.payDate);
+    if (m < 1 || m > 12) continue;
+    slots.push({
+      year,
+      month: m,
+      monthName: MONTH_NAMES[m - 1],
+      cadence: "MONTH_END",
+      scheduledDate: entry.payDate,
+      payDate: entry.payDate,
+      shifted: false,
+      reason: null,
+      locked: entry.isClosed,
+      paydayId: entry.id,
+      extra: true,
+    });
+  }
+
+  slots.sort((a, b) => a.month - b.month || a.payDate.localeCompare(b.payDate));
   return slots;
 }
 

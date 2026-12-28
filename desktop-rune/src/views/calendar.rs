@@ -44,34 +44,73 @@ struct CalSlot {
     reason: Option<String>,
 }
 
-fn shift_prev_working_day(year: i32, month: u32, day: u8) -> (i32, u32, u8, u32, bool, Option<String>) {
+fn shift_prev_working_day(
+    year: i32,
+    month: u32,
+    day: u8,
+    holidays: &[api::Holiday],
+) -> (i32, u32, u8, u32, bool, Option<String>) {
     const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let orig_wd = weekday_of(year, month, day as u32);
-    if orig_wd != 0 && orig_wd != 6 {
+    let mut y = year;
+    let mut m = month;
+    let mut d = day as i32;
+    let mut hit_weekend = false;
+    let mut holiday_names: Vec<String> = Vec::new();
+
+    for _ in 0..366 {
+        let wd = weekday_of(y, m, d as u32);
+        let iso = format!("{y:04}-{m:02}-{d:02}");
+        let hol = holidays.iter().find(|h| h.date == iso);
+        let is_weekend = wd == 0 || wd == 6;
+        if !is_weekend && hol.is_none() {
+            break;
+        }
+        if is_weekend {
+            hit_weekend = true;
+        }
+        if let Some(h) = hol {
+            if !holiday_names.contains(&h.name) {
+                holiday_names.push(h.name.clone());
+            }
+        }
+        d -= 1;
+        if d < 1 {
+            if m == 1 {
+                y -= 1;
+                m = 12;
+            } else {
+                m -= 1;
+            }
+            d = days_in_month(y, m) as i32;
+        }
+    }
+
+    let new_wd = weekday_of(y, m, d as u32);
+    if y == year && m == month && d == day as i32 {
         return (year, month, day, orig_wd, false, None);
     }
-    let back = if orig_wd == 6 { 1 } else { 2 };
-    let (mut y, mut m, mut d) = (year, month, day as i32 - back);
-    if d < 1 {
-        if m == 1 {
-            y -= 1;
-            m = 12;
-        } else {
-            m -= 1;
-        }
-        d += days_in_month(y, m) as i32;
+    let mut causes: Vec<String> = Vec::new();
+    if hit_weekend {
+        causes.push("weekend".to_string());
     }
-    let new_wd = weekday_of(y, m, d as u32);
+    causes.extend(holiday_names);
+    let cause_text = if causes.is_empty() {
+        "non-working day".to_string()
+    } else {
+        causes.join(", ")
+    };
     let reason = format!(
-        "From {}, {} {}",
+        "Moved from {} {} {} ({})",
         weekday_short(orig_wd),
         MONTHS_SHORT[(month - 1) as usize],
-        day
+        day,
+        cause_text
     );
     (y, m, d as u8, new_wd, true, Some(reason))
 }
 
-fn build_year_slots(year: i32, d1: u8, d2: u8) -> Vec<CalSlot> {
+fn build_year_slots(year: i32, d1: u8, d2: u8, holidays: &[api::Holiday]) -> Vec<CalSlot> {
     let mut out = Vec::with_capacity(24);
     for m in 1..=12u32 {
         let max_d = days_in_month(year, m);
@@ -83,7 +122,7 @@ fn build_year_slots(year: i32, d1: u8, d2: u8) -> Vec<CalSlot> {
         }
         days.sort_unstable();
         for sched_d in days {
-            let (py, pm, pd, wd, shifted, reason) = shift_prev_working_day(year, m, sched_d);
+            let (py, pm, pd, wd, shifted, reason) = shift_prev_working_day(year, m, sched_d, holidays);
             out.push(CalSlot {
                 month_num: m,
                 pay_year: py,
@@ -113,7 +152,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
     let cur_month: u32 = today.get(5..7).and_then(|v| v.parse().ok()).unwrap_or(1);
     let cur_day: u8 = today.get(8..10).and_then(|v| v.parse().ok()).unwrap_or(1);
 
-    let slots = build_year_slots(s.calendar_year, s.first_payday_day, s.second_payday_day);
+    let slots = build_year_slots(s.calendar_year, s.first_payday_day, s.second_payday_day, &s.holidays);
     let shifted_count = slots.iter().filter(|sl| sl.shifted).count();
     let total_paydays = slots.len();
 
@@ -184,6 +223,75 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
         for &m in triple {
             let is_current_month = s.calendar_year == cur_year && m == cur_month;
             let month_slots: Vec<&CalSlot> = slots.iter().filter(|sl| sl.month_num == m).collect();
+            let first_wd = weekday_of(s.calendar_year, m, 1) as usize;
+            let max_d = days_in_month(s.calendar_year, m) as usize;
+            let total_cells = ((first_wd + max_d) + 6) / 7 * 7;
+
+            let mut wd_row = row().w_full();
+            for (idx, lbl) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {
+                wd_row = wd_row.child(
+                    row().grow(1.0).h(16.0).center().child(
+                        text(*lbl)
+                            .font(rune::tok::TextStyle::new(9.5, 600.0))
+                            .color(if idx == 0 || idx == 6 { t.ink_muted } else { t.ink_secondary }),
+                    ),
+                );
+            }
+
+            let mut month_grid = col().w_full().px(10.0).py(6.0).gap(2.0).child(wd_row);
+            for week in (0..total_cells).collect::<Vec<usize>>().chunks(7) {
+                let mut wk_row = row().w_full();
+                for &cell_idx in week {
+                    if cell_idx < first_wd || cell_idx >= first_wd + max_d {
+                        wk_row = wk_row.child(row().grow(1.0).h(22.0));
+                        continue;
+                    }
+                    let day = (cell_idx - first_wd + 1) as u8;
+                    let iso = format!("{:04}-{m:02}-{day:02}", s.calendar_year);
+                    let slot = slots
+                        .iter()
+                        .find(|sl| sl.pay_year == s.calendar_year && sl.pay_month == m && sl.pay_day == day);
+                    let is_holiday = s.holidays.iter().any(|h| h.date == iso);
+                    let is_today = s.calendar_year == cur_year && m == cur_month && day == cur_day;
+                    let is_weekend = cell_idx % 7 == 0 || cell_idx % 7 == 6;
+
+                    let (fill_col, ink_col) = if let Some(sl) = slot {
+                        if sl.shifted {
+                            (warning_soft, warning)
+                        } else {
+                            (t.positive_bar_soft, t.ink)
+                        }
+                    } else {
+                        (
+                            rune::Color::srgba_u8(0, 0, 0, 0),
+                            if is_weekend { t.ink_muted } else { t.ink_secondary },
+                        )
+                    };
+
+                    let mut pill = row()
+                        .size(20.0, 20.0)
+                        .center()
+                        .radius(10.0)
+                        .fill(fill_col)
+                        .child(
+                            text(day.to_string())
+                                .font(rune::tok::TextStyle::new(
+                                    9.5,
+                                    if slot.is_some() || is_today { 700.0 } else { 400.0 },
+                                ))
+                                .color(ink_col),
+                        );
+                    if is_today {
+                        pill = pill.border(1.5, t.ink);
+                    }
+                    let mut cell = col().grow(1.0).h(22.0).items_center().justify_center().child(pill);
+                    if is_holiday {
+                        cell = cell.child(el().size(3.0, 3.0).radius(2.0).fill(blue));
+                    }
+                    wk_row = wk_row.child(cell);
+                }
+                month_grid = month_grid.child(wk_row);
+            }
 
             let mut card = col()
                 .grow(1.0)
@@ -211,7 +319,9 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         } else {
                             el()
                         }),
-                );
+                )
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(month_grid);
 
             for sl in month_slots {
                 let is_past = (sl.pay_year, sl.pay_month, sl.pay_day) < (cur_year, cur_month, cur_day);
