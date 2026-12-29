@@ -1274,17 +1274,51 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             }
 
             let active_pal = crate::palettes::palette_by_id(&s.palette_id);
+            let pal_hero = rune::Color::srgba_u8(
+                active_pal.hero[0],
+                active_pal.hero[1],
+                active_pal.hero[2],
+                active_pal.hero[3],
+            );
+            let pal_accent = rune::Color::srgba_u8(
+                active_pal.accent[0],
+                active_pal.accent[1],
+                active_pal.accent[2],
+                active_pal.accent[3],
+            );
+            let theme_subtitle = match s.theme_pref {
+                crate::ThemePref::System => "System",
+                crate::ThemePref::Light => "Light",
+                crate::ThemePref::Dark => "Dark",
+            };
             let theme_row = row()
                 .w_full()
+                .h(72.0)
                 .px(20.0)
-                .py(16.0)
                 .items_center()
                 .gap(12.0)
                 .child(
-                    text("Theme")
-                        .font(rune::tok::TextStyle::new(14.0, 600.0))
-                        .color(t.ink)
-                        .grow(1.0),
+                    row()
+                        .size(40.0, 40.0)
+                        .center()
+                        .radius(10.0)
+                        .fill(pal_hero)
+                        .child(icons::render(&icons::CONTRAST, 20.0, pal_accent)),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(
+                            text("Theme")
+                                .font(rune::tok::TextStyle::new(14.0, 600.0))
+                                .color(t.ink),
+                        )
+                        .child(
+                            text(theme_subtitle)
+                                .font(rune::tok::TextStyle::new(12.5, 400.0))
+                                .color(t.ink_muted),
+                        ),
                 )
                 .child(
                     row()
@@ -1375,8 +1409,8 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             let pal_row = row()
                 .key("admin-palette-row")
                 .w_full()
+                .h(72.0)
                 .px(20.0)
-                .py(16.0)
                 .gap(12.0)
                 .items_center()
                 .focusable(true)
@@ -1388,20 +1422,8 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .size(40.0, 40.0)
                         .center()
                         .radius(10.0)
-                        .fill(rune::Color::srgba_u8(
-                            active_pal.hero[0],
-                            active_pal.hero[1],
-                            active_pal.hero[2],
-                            active_pal.hero[3],
-                        ))
-                        .child(
-                            el().size(14.0, 14.0).radius(7.0).fill(rune::Color::srgba_u8(
-                                active_pal.accent[0],
-                                active_pal.accent[1],
-                                active_pal.accent[2],
-                                active_pal.accent[3],
-                            )),
-                        ),
+                        .fill(pal_hero)
+                        .child(el().size(14.0, 14.0).radius(7.0).fill(pal_accent)),
                 )
                 .child(
                     col()
@@ -1418,7 +1440,15 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 .color(t.ink_muted),
                         ),
                 )
-                .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted));
+                .child(
+                    row()
+                        .gap(6.0)
+                        .items_center()
+                        .child(el().size(14.0, 14.0).radius(7.0).fill(pal_hero).border(1.0, t.line_strong))
+                        .child(el().size(14.0, 14.0).radius(7.0).fill(pal_accent))
+                        .child(el().w(4.0))
+                        .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted)),
+                );
 
             let appearance_card = col()
                 .w_full()

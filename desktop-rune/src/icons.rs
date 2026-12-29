@@ -254,6 +254,12 @@ pub const MONITOR: Icon = Icon {
     body: stroke(r#"<rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
+pub const CONTRAST: Icon = Icon {
+    name: "contrast",
+    view: 24.0,
+    body: stroke(r#"<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 18a6 6 0 0 0 0-12v12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
+};
+
 pub const MORE_HORIZONTAL: Icon = Icon {
     name: "ellipsis",
     view: 24.0,

@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { AlertTriangle, ArrowUpRight, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronRight, Contrast, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -1006,10 +1006,36 @@ export default function AdminPage() {
                   Appearance
                 </h2>
                 <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
-                  <div className="flex items-center justify-between gap-4 px-5 py-4">
-                    <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
+                  <div className="flex min-h-[72px] items-center justify-between gap-3 px-5 py-4">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
+                        style={{ background: activePalette.hero }}
+                        aria-hidden="true"
+                      >
+                        <Contrast
+                          className="h-5 w-5"
+                          style={{ color: activePalette.accent }}
+                          strokeWidth={1.9}
+                        />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                          Theme
+                        </span>
+                        <span className="block truncate text-[12.5px] text-[var(--ink-muted)]">
+                          {mounted
+                            ? theme === "light"
+                              ? "Light"
+                              : theme === "dark"
+                                ? "Dark"
+                                : "System"
+                            : "System"}
+                        </span>
+                      </span>
+                    </span>
                     {mounted && (
-                      <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
+                      <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
                         {(
                           [
                             { id: "system", icon: Monitor, label: "System" },
@@ -1047,7 +1073,7 @@ export default function AdminPage() {
                     aria-expanded={paletteSheetOpen}
                     aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
                     onClick={() => setPaletteSheetOpen(true)}
-                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                    className="flex min-h-[72px] w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
                   >
                     <span className="flex min-w-0 items-center gap-3">
                       <span
