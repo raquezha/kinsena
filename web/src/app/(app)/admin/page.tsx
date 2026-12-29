@@ -454,11 +454,13 @@ export default function AdminPage() {
       {/* Main content area */}
       <div className="flex min-h-dvh w-full flex-col lg:pl-[232px]">
         {/* Desktop top breadcrumb bar */}
-        <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] px-8 lg:flex">
-          <p className="text-[13.5px] text-[var(--ink-muted)]">
-            Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
-            <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
-          </p>
+        <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] lg:flex">
+          <div className="mx-auto w-full max-w-[1200px] px-8">
+            <p className="text-[13.5px] text-[var(--ink-muted)]">
+              Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
+              <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
+            </p>
+          </div>
         </header>
 
         {/* Mobile & tablet compact header with Admin account menu */}
