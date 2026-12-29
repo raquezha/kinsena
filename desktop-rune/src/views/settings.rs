@@ -620,7 +620,8 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
             page = page.child(card);
         }
         SettingsTab::Account => {
-            let profile_card = col()
+            let is_demo = s.mode == Mode::Demo || s.session_role == "demo";
+            let mut profile_card = col()
                 .w_full()
                 .px(20.0)
                 .py(16.0)
@@ -637,17 +638,18 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                 .gap(2.0)
                                 .child(text("Profile").font(theme::ENTRY_NAME).color(t.ink))
                                 .child(
-                                    text(if s.session_role == "demo" {
+                                    text(if is_demo {
                                         "Demo profile cannot be changed."
                                     } else {
                                         "Change your sign-in username. Your data stays attached."
                                     })
-                                        .font(theme::ENTRY_META)
-                                        .color(t.ink_muted),
+                                    .font(theme::ENTRY_META)
+                                    .color(t.ink_muted),
                                 ),
                         ),
-                )
-                .child(
+                );
+            if !is_demo {
+                profile_card = profile_card.child(
                     row()
                         .w_full()
                         .gap(10.0)
@@ -688,6 +690,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                             s.save_profile();
                         })),
                 );
+            }
 
             let mut password_card = col()
                 .w_full()
@@ -811,7 +814,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 }));
             }
             page = page.child(profile_card);
-            if s.session_role != "demo" {
+            if !is_demo {
                 page = page.child(password_card);
             }
             page = page.child(updates_card).child(session_card);

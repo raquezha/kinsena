@@ -1392,6 +1392,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                     theme::transparent()
                                 })
                                 .focusable(true)
+                                .label("System")
                                 .on_press(|s: &mut State| {
                                     s.set_theme_pref(crate::ThemePref::System);
                                 })
@@ -1417,6 +1418,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                     theme::transparent()
                                 })
                                 .focusable(true)
+                                .label("Light")
                                 .on_press(|s: &mut State| {
                                     s.set_theme_pref(crate::ThemePref::Light);
                                 })
@@ -1442,6 +1444,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                     theme::transparent()
                                 })
                                 .focusable(true)
+                                .label("Dark")
                                 .on_press(|s: &mut State| {
                                     s.set_theme_pref(crate::ThemePref::Dark);
                                 })
