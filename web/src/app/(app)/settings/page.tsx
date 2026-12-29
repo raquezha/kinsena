@@ -60,6 +60,22 @@ export default function SettingsPage() {
   const [savingPref, setSavingPref] = useState(false);
   const tobyOn = useTobyEnabled();
   const [tab, setTab] = useState<SettingsTab>(readInitialTab);
+
+  useEffect(() => {
+    const onSettingsTab = (event: Event) => {
+      const next = (event as CustomEvent<string>).detail;
+      if (
+        next === "pay-rule" ||
+        next === "destinations" ||
+        next === "appearance" ||
+        next === "account"
+      ) {
+        setTab(next);
+      }
+    };
+    window.addEventListener("kinsena:settings-tab", onSettingsTab);
+    return () => window.removeEventListener("kinsena:settings-tab", onSettingsTab);
+  }, []);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [owner, setOwner] = useState(false);
   const [checking, setChecking] = useState(false);

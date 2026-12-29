@@ -248,6 +248,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex flex-col items-center gap-1.5">
               <Link
                 href="/settings?tab=account"
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent("kinsena:settings-tab", { detail: "account" }),
+                  );
+                }}
                 aria-label={`Account: ${displayName}`}
                 title={`${displayName}${appVersion ? ` · v${appVersion}` : ""}`}
                 className="grid h-8 w-8 place-items-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)]"
@@ -269,6 +274,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <>
               <Link
                 href="/settings?tab=account"
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent("kinsena:settings-tab", { detail: "account" }),
+                  );
+                }}
                 className="mb-1 flex items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 transition-colors hover:bg-[var(--bg-subtle)]"
               >
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)]">
@@ -376,10 +386,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="divide-y divide-[var(--line)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           >
             {moreLinks.map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} onClick={() => setMoreOpen(false)}
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMoreOpen(false)}
                 aria-current={isActive(href) ? "page" : undefined}
-                className="flex min-h-14 items-center gap-3 px-1 text-[15px] aria-[current=page]:font-bold">
-                <Icon className="size-5" />{label}
+                className="flex min-h-14 items-center gap-3 rounded-[10px] px-2.5 text-[15px] text-[var(--ink)] transition-colors hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle)] aria-[current=page]:font-bold"
+              >
+                <Icon className="size-5" />
+                {label}
                 <ChevronRight className="ml-auto size-4 text-[var(--ink-muted)]" />
               </Link>
             ))}
@@ -390,7 +405,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 setMoreOpen(false);
                 void logout();
               }}
-              className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
+              className="flex min-h-14 w-full items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] active:bg-[var(--danger-soft)] disabled:opacity-50"
             >
               <LogOut className="size-5" strokeWidth={1.9} />
               <span>{loggingOut ? "Logging out..." : "Log out"}</span>
