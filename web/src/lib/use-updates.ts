@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { releases, serverUpdate, webUpdate } from "@/lib/updates";
+import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 
 const CACHE_KEY = "kinsena-update-cache-v1";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -14,6 +14,7 @@ export interface UpdateRelease {
 
 interface CachedUpdateState {
   checkedAtMs: number;
+  build?: string;
   webChanged: boolean | null;
   release: UpdateRelease | null;
 }
@@ -25,7 +26,10 @@ function readCache(): CachedUpdateState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedUpdateState;
     if (typeof parsed?.checkedAtMs !== "number") return null;
-    if (Date.now() - parsed.checkedAtMs > CACHE_TTL_MS) return null;
+    const age = Date.now() - parsed.checkedAtMs;
+    if (age < 0 || age > CACHE_TTL_MS) return null;
+    // Invalidate cache immediately if the running web bundle changed (e.g. after updating).
+    if (build && parsed.build !== build) return null;
     return parsed;
   } catch {
     return null;
@@ -70,6 +74,16 @@ export function useUpdateStatus({ checkServer }: { checkServer: boolean }) {
         checkServer ? serverUpdate().catch(() => null) : Promise.resolve(undefined),
       ]);
       const now = Date.now();
+      const cachedBefore = readCache();
+      const mergedWeb =
+        nextWeb === null ? (cachedBefore?.webChanged === true ? true : null) : nextWeb;
+      const mergedRelease =
+        nextServer === null || nextServer === undefined
+          ? cachedBefore?.release && cachedBefore.release.order > 0
+            ? cachedBefore.release
+            : null
+          : nextServer;
+
       setWebChanged((prev) => (nextWeb === null ? (prev === true ? true : null) : nextWeb));
       if (checkServer) {
         setRelease((prev) =>
@@ -89,8 +103,9 @@ export function useUpdateStatus({ checkServer }: { checkServer: boolean }) {
       if (checkServer && (nextWeb !== null || (nextServer !== null && nextServer !== undefined))) {
         writeCache({
           checkedAtMs: now,
-          webChanged: nextWeb,
-          release: nextServer ?? null,
+          build: build || undefined,
+          webChanged: mergedWeb,
+          release: mergedRelease,
         });
       }
     } finally {

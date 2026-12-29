@@ -1925,6 +1925,7 @@ fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker);
     let headless = std::env::args().any(|a| a == "--scene" || a == "--snap");
     if !headless {
+        updater::cleanup_old_binary();
         s.load_appearance_prefs();
         s.check_for_updates();
     }

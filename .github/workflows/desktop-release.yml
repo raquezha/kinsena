@@ -129,6 +129,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DESKTOP_SIGNING_PRIVATE_KEY: ${{ secrets.DESKTOP_SIGNING_PRIVATE_KEY }}
+          KINSENA_UPDATE_PUBLIC_KEY: ${{ vars.KINSENA_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           if [[ -z "$DESKTOP_SIGNING_PRIVATE_KEY" ]]; then
@@ -154,6 +155,15 @@ jobs:
             const priv = crypto.createPrivateKey(fs.readFileSync(process.argv[1]));
             const pub = crypto.createPublicKey(priv).export({ format: "pem", type: "spki" });
             fs.writeFileSync(process.argv[2], pub, { mode: 0o600 });
+            const configured = (process.env.KINSENA_UPDATE_PUBLIC_KEY || "").trim();
+            if (!configured) {
+              console.error("Missing KINSENA_UPDATE_PUBLIC_KEY repository variable.");
+              process.exit(1);
+            }
+            if (configured !== pub.trim()) {
+              console.error("KINSENA_UPDATE_PUBLIC_KEY does not match DESKTOP_SIGNING_PRIVATE_KEY.");
+              process.exit(1);
+            }
           ' "$key_file" "$pub_file"
 
           platforms=(linux-x64 darwin-arm64 darwin-x64 windows-x64)

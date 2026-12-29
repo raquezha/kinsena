@@ -537,6 +537,24 @@ pub fn extract_and_swap(archive_path: &Path, target_exe: &Path) -> Result<(), St
     Ok(())
 }
 
+/// Removes any leftover `.old` backup binary created during a previous self-update
+/// (especially on Windows, where a running `.exe` cannot be deleted until exit).
+pub fn cleanup_old_binary() {
+    let Ok(target_exe) = std::env::current_exe() else {
+        return;
+    };
+    let (Some(parent), Some(file_name)) = (
+        target_exe.parent(),
+        target_exe.file_name().and_then(|n| n.to_str()),
+    ) else {
+        return;
+    };
+    let backup = parent.join(format!(".{file_name}.old"));
+    if backup.exists() {
+        let _ = fs::remove_file(backup);
+    }
+}
+
 /// Launches the updated executable as a detached process so the current instance can exit.
 pub fn restart_app(target_exe: &Path) -> Result<(), String> {
     std::process::Command::new(target_exe)

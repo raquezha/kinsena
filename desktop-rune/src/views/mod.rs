@@ -130,7 +130,11 @@ pub(crate) fn pill_action(key: impl Into<String>, label: &'static str, primary: 
 }
 
 pub(crate) fn open_url(url: &str) {
-    if !url.starts_with("https://") && !url.starts_with("http://") {
+    if (!url.starts_with("https://") && !url.starts_with("http://"))
+        || url.chars().any(|c| {
+            c.is_whitespace() || matches!(c, '&' | '|' | '^' | '<' | '>' | '"' | '\n' | '\r')
+        })
+    {
         return;
     }
     #[cfg(target_os = "macos")]
