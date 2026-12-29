@@ -311,6 +311,7 @@ struct State {
     admin_user_status: String,
     update_status: String,
     update_available_tag: Option<String>,
+    checking_updates: bool,
     last_sync_at: f64,
 
     // Async worker channel.
@@ -513,6 +514,7 @@ impl Default for State {
             admin_user_status: String::new(),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
             update_available_tag: None,
+            checking_updates: false,
             last_sync_at: 0.0,
 
             tx,
@@ -1523,10 +1525,10 @@ impl State {
     }
 
     fn check_for_updates(&mut self) {
-        if self.busy {
+        if self.checking_updates {
             return;
         }
-        self.busy = true;
+        self.checking_updates = true;
         self.update_status = "Checking...".into();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
@@ -1653,6 +1655,10 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker);
+    let headless = std::env::args().any(|a| a == "--scene" || a == "--snap");
+    if !headless {
+        s.check_for_updates();
+    }
 }
 
 fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
@@ -1754,7 +1760,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.recap = Some(recap);
             }
             WorkerEvent::UpdateChecked(msg) => {
-                s.busy = false;
+                s.checking_updates = false;
                 if let Some(tag) = msg.strip_prefix("Update available: ") {
                     s.update_available_tag = Some(tag.to_string());
                 } else if msg.starts_with("Current (") {

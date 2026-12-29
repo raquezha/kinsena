@@ -1247,15 +1247,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .border(1.0, t.line)
                         .focusable(true)
                         .on_press(move |_s: &mut State| {
-                            let url = release_url.clone();
-                            #[cfg(target_os = "macos")]
-                            let _ = std::process::Command::new("open").arg(&url).spawn();
-                            #[cfg(target_os = "linux")]
-                            let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-                            #[cfg(target_os = "windows")]
-                            let _ = std::process::Command::new("cmd")
-                                .args(["/C", "start", "", &url])
-                                .spawn();
+                            crate::views::open_url(&release_url);
                         })
                         .child(el().size(10.0, 10.0).radius(5.0).fill(t.accent))
                         .child(
@@ -1467,14 +1459,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     .items_center()
                     .focusable(true)
                     .on_press(move |_s: &mut State| {
-                        #[cfg(target_os = "macos")]
-                        let _ = std::process::Command::new("open").arg(url).spawn();
-                        #[cfg(target_os = "linux")]
-                        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
-                        #[cfg(target_os = "windows")]
-                        let _ = std::process::Command::new("cmd")
-                            .args(["/C", "start", "", url])
-                            .spawn();
+                        crate::views::open_url(url);
                     })
                     .child(
                         text(label)
@@ -1567,8 +1552,13 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             .color(t.accent),
                         ),
                 );
-            if s.update_status == "Update check unavailable."
-                || s.update_status.starts_with("Current (")
+            if s.update_status.starts_with("Current (")
+                || s.update_status.contains("rate limit")
+                || s.update_status.contains("timed out")
+                || s.update_status.contains("Could not reach")
+                || s.update_status.contains("failed")
+                || s.update_status.contains("Unexpected")
+                || s.update_status.contains("unavailable")
             {
                 identity_footer = identity_footer.child(el().h(6.0)).child(
                     text(s.update_status.clone())

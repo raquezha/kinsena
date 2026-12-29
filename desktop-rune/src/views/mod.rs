@@ -129,7 +129,20 @@ pub(crate) fn pill_action(key: impl Into<String>, label: &'static str, primary: 
         .child(text(label).font(theme::CHIP_LABEL).color(fg))
 }
 
+pub(crate) fn open_url(url: &str) {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = url;
+}
+
 pub(crate) fn nav_button(icon: &'static rune::Icon, label: &'static str, target: Tab, active: bool, t: &KinsenaTheme) -> El {
+    nav_button_dot(icon, label, target, active, false, t)
+}
+
+pub(crate) fn nav_button_dot(icon: &'static rune::Icon, label: &'static str, target: Tab, active: bool, has_dot: bool, t: &KinsenaTheme) -> El {
     let bg = if active { t.accent } else { theme::transparent() };
     let fg = if active { t.accent_ink } else { t.ink_muted };
     let font = if active {
@@ -137,6 +150,27 @@ pub(crate) fn nav_button(icon: &'static rune::Icon, label: &'static str, target:
     } else {
         theme::NAV_LABEL
     };
+    let mut icon_el = row().size(18.0, 18.0).center().child(icons::render(icon, 17.0, fg));
+    if has_dot {
+        let dot_border = if active { t.accent } else { t.surface };
+        icon_el = row()
+            .size(18.0, 18.0)
+            .items_start()
+            .child(icon_el)
+            .child(
+                row()
+                    .w(0.0)
+                    .h(8.0)
+                    .items_start()
+                    .child(
+                        el().size(8.0, 8.0)
+                            .radius(4.0)
+                            .fill(if active { t.accent_ink } else { t.accent })
+                            .border(1.5, dot_border)
+                            .ml(-5.0),
+                    ),
+            );
+    }
     row()
         .key(format!("nav-{label}"))
         .w_full()
@@ -152,7 +186,7 @@ pub(crate) fn nav_button(icon: &'static rune::Icon, label: &'static str, target:
             s.error = None;
             s.tab = target;
         })
-        .child(icons::render(icon, 17.0, fg))
+        .child(icon_el)
         .child(text(label).font(font).color(fg))
 }
 
@@ -183,7 +217,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         .child(nav_button(&icons::CLOCK, "History", Tab::History, s.tab == Tab::History, t))
         .child(nav_button(&icons::BOOKMARK, "Defaults", Tab::Defaults, s.tab == Tab::Defaults, t))
         .child(nav_button(&icons::CALENDAR, "Calendar", Tab::Calendar, s.tab == Tab::Calendar, t))
-        .child(nav_button(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, t))
+        .child(nav_button_dot(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, s.update_available_tag.is_some(), t))
         .child(el().grow(1.0));
 
     if s.toby_enabled {
@@ -267,41 +301,17 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
             )
             .child(
                 row()
+                    .key("logout-btn")
                     .w_full()
-                    .gap(6.0)
+                    .h(34.0)
+                    .px(10.0)
+                    .gap(8.0)
                     .items_center()
-                    .child(
-                        row()
-                            .key("logout-btn")
-                            .grow(1.0)
-                            .h(34.0)
-                            .px(10.0)
-                            .gap(8.0)
-                            .items_center()
-                            .radius(10.0)
-                            .focusable(true)
-                            .on_press(|s: &mut State| s.logout())
-                            .child(icons::render(&icons::LOG_OUT, 15.0, t.danger))
-                            .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
-                    )
-                    .child(
-                        row()
-                            .key("sidebar-update-btn")
-                            .h(26.0)
-                            .px(8.0)
-                            .center()
-                            .radius(8.0)
-                            .fill(t.subtle)
-                            .border(1.0, t.line)
-                            .focusable(true)
-                            .label("Check desktop updates")
-                            .on_press(|s: &mut State| s.check_for_updates())
-                            .child(
-                                text(format!("v{}", env!("CARGO_PKG_VERSION")))
-                                    .font(theme::ENTRY_META)
-                                    .color(t.ink_muted),
-                            ),
-                    ),
+                    .radius(10.0)
+                    .focusable(true)
+                    .on_press(|s: &mut State| s.logout())
+                    .child(icons::render(&icons::LOG_OUT, 15.0, t.danger))
+                    .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
             );
         side = side.child(footer);
     }

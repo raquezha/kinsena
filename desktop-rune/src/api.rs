@@ -1133,26 +1133,45 @@ pub fn is_newer_version(candidate: (u64, u64, u64), current: (u64, u64, u64)) ->
 pub fn check_desktop_update(current_version: &str) -> Result<Option<String>, String> {
     let cur = parse_desktop_version(&format!("desktop-v{current_version}"))
         .ok_or_else(|| "Invalid local desktop version.".to_string())?;
-    let releases: Vec<GithubRelease> = agent()
-        .get("https://api.github.com/repos/raquezha/kinsena/releases?per_page=100")
-        .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "kinsena-rune-desktop")
-        .call()
-        .map_err(|_| "Update check unavailable.".to_string())?
-        .body_mut()
-        .read_json()
-        .map_err(|_| "Update check unavailable.".to_string())?;
-
     let mut best: Option<((u64, u64, u64), String)> = None;
-    for r in releases {
-        if r.draft || r.prerelease {
-            continue;
+
+    for page in 1..=3 {
+        let url = format!(
+            "https://api.github.com/repos/raquezha/kinsena/releases?per_page=100&page={page}"
+        );
+        let mut resp = agent()
+            .get(&url)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "kinsena-rune-desktop")
+            .call()
+            .map_err(|e| match e {
+                ureq::Error::StatusCode(403) | ureq::Error::StatusCode(429) => {
+                    "GitHub rate limit reached. Try again later.".to_string()
+                }
+                ureq::Error::Timeout(_) => "Update check timed out.".to_string(),
+                ureq::Error::StatusCode(code) => {
+                    format!("Update check failed (HTTP {code}).")
+                }
+                _ => "Could not reach GitHub. Check your connection.".to_string(),
+            })?;
+        let releases: Vec<GithubRelease> = resp
+            .body_mut()
+            .read_json()
+            .map_err(|_| "Unexpected response from GitHub.".to_string())?;
+        let count = releases.len();
+        for r in releases {
+            if r.draft || r.prerelease {
+                continue;
+            }
+            if let Some(v) = parse_desktop_version(&r.tag_name)
+                && is_newer_version(v, cur)
+                && best.as_ref().is_none_or(|(b, _)| v > *b)
+            {
+                best = Some((v, r.tag_name));
+            }
         }
-        if let Some(v) = parse_desktop_version(&r.tag_name)
-            && is_newer_version(v, cur)
-            && best.as_ref().is_none_or(|(b, _)| v > *b)
-        {
-            best = Some((v, r.tag_name));
+        if count < 100 || best.is_some() {
+            break;
         }
     }
     Ok(best.map(|(_, tag)| tag))
