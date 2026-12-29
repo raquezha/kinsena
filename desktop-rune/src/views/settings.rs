@@ -772,35 +772,6 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
 
             let updates_card = updates_card(s, t);
 
-            let session_card = row()
-                .w_full()
-                .px(20.0)
-                .py(14.0)
-                .items_center()
-                .radius(14.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .child(
-                    col()
-                        .gap(2.0)
-                        .child(
-                            text(if s.mode == Mode::Live { "Live server session" } else { "Offline demo (Mika)" })
-                                .font(theme::ENTRY_NAME)
-                                .color(t.ink),
-                        )
-                        .child(
-                            text(
-                                s.session_origin
-                                    .clone()
-                                    .unwrap_or_else(|| "Sample data stored in memory only".into()),
-                            )
-                            .font(theme::ENTRY_META)
-                            .color(t.ink_muted),
-                        ),
-                )
-                .child(el().grow(1.0))
-                .child(pill_action("account-logout-btn", "Log out", false, t, |s| s.logout()));
-
             if s.session_role == "admin" {
                 page = page.child(pill_action("admin-console", "Admin", false, t, |s| {
                     s.tab = Tab::Admin;
@@ -813,7 +784,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
             if !is_demo {
                 page = page.child(password_card);
             }
-            page = page.child(updates_card).child(session_card);
+            page = page.child(updates_card);
         }
     }
 

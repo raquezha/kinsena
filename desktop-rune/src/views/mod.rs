@@ -288,80 +288,82 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         );
     }
 
-    if s.mode == Mode::Live {
-        let display = if !s.profile_display_name.text.trim().is_empty() {
-            s.profile_display_name.text.trim().to_string()
-        } else if !s.profile_username.text.trim().is_empty() {
-            s.profile_username.text.trim().to_string()
-        } else {
-            "Account".to_string()
-        };
-        let initial = display.chars().next().unwrap_or('U').to_uppercase().to_string();
-        let meta = if s.profile_username.text.trim().is_empty() {
-            format!("v{}", env!("CARGO_PKG_VERSION"))
-        } else {
-            format!("@{} · v{}", s.profile_username.text.trim(), env!("CARGO_PKG_VERSION"))
-        };
-        let mut account_row = row()
-            .w_full()
-            .px(if collapsed { 0.0 } else { 6.0 })
-            .py(4.0)
-            .gap(if collapsed { 0.0 } else { 8.0 })
-            .items_center()
-            .radius(9.0)
-            .focusable(true)
-            .label("Open Account settings")
-            .on_press(|s: &mut State| {
-                s.tab = Tab::Settings;
-                s.settings_tab = crate::SettingsTab::Account;
-            });
-        let avatar = row()
-            .size(28.0, 28.0)
-            .center()
-            .radius(14.0)
-            .fill(t.subtle)
-            .child(text(initial).font(theme::ENTRY_META).color(t.ink_secondary));
-        if collapsed {
-            account_row = account_row.center().child(avatar);
-        } else {
-            account_row = account_row.child(avatar).child(
-                col()
-                    .grow(1.0)
-                    .child(text(display).font(theme::SMALL_LABEL).color(t.ink))
-                    .child(text(meta).font(theme::ENTRY_META).color(t.ink_muted)),
-            );
-        }
-
-        let mut logout_row = row()
-            .key("logout-btn")
-            .w_full()
-            .h(34.0)
-            .px(if collapsed { 0.0 } else { 10.0 })
-            .gap(if collapsed { 0.0 } else { 8.0 })
-            .items_center()
-            .radius(10.0)
-            .focusable(true)
-            .label("Log out")
-            .on_press(|s: &mut State| s.logout());
-        if collapsed {
-            logout_row = logout_row
-                .center()
-                .child(icons::render(&icons::LOG_OUT, 15.0, t.ink_secondary));
-        } else {
-            logout_row = logout_row
-                .child(icons::render(&icons::LOG_OUT, 15.0, t.ink_secondary))
-                .child(text("Log out").font(theme::SMALL_LABEL).color(t.ink_secondary));
-        }
-
-        let footer = col()
-            .w_full()
-            .pt(10.0)
-            .gap(6.0)
-            .child(el().w_full().h(1.0).fill(t.line))
-            .child(account_row)
-            .child(logout_row);
-        side = side.child(footer);
+    let display = if s.mode == Mode::Demo {
+        "Mika".to_string()
+    } else if !s.profile_display_name.text.trim().is_empty() {
+        s.profile_display_name.text.trim().to_string()
+    } else if !s.profile_username.text.trim().is_empty() {
+        s.profile_username.text.trim().to_string()
+    } else {
+        "Account".to_string()
+    };
+    let initial = display.chars().next().unwrap_or('U').to_uppercase().to_string();
+    let meta = if s.mode == Mode::Demo {
+        format!("@demo · v{}", env!("CARGO_PKG_VERSION"))
+    } else if s.profile_username.text.trim().is_empty() {
+        format!("v{}", env!("CARGO_PKG_VERSION"))
+    } else {
+        format!("@{} · v{}", s.profile_username.text.trim(), env!("CARGO_PKG_VERSION"))
+    };
+    let mut account_row = row()
+        .w_full()
+        .px(if collapsed { 0.0 } else { 6.0 })
+        .py(4.0)
+        .gap(if collapsed { 0.0 } else { 8.0 })
+        .items_center()
+        .radius(9.0)
+        .focusable(true)
+        .label("Open Account settings")
+        .on_press(|s: &mut State| {
+            s.tab = Tab::Settings;
+            s.settings_tab = crate::SettingsTab::Account;
+        });
+    let avatar = row()
+        .size(28.0, 28.0)
+        .center()
+        .radius(14.0)
+        .fill(t.subtle)
+        .child(text(initial).font(theme::ENTRY_META).color(t.ink_secondary));
+    if collapsed {
+        account_row = account_row.center().child(avatar);
+    } else {
+        account_row = account_row.child(avatar).child(
+            col()
+                .grow(1.0)
+                .child(text(display).font(theme::SMALL_LABEL).color(t.ink))
+                .child(text(meta).font(theme::ENTRY_META).color(t.ink_muted)),
+        );
     }
+
+    let mut logout_row = row()
+        .key("logout-btn")
+        .w_full()
+        .h(34.0)
+        .px(if collapsed { 0.0 } else { 10.0 })
+        .gap(if collapsed { 0.0 } else { 8.0 })
+        .items_center()
+        .radius(10.0)
+        .focusable(true)
+        .label("Log out")
+        .on_press(|s: &mut State| s.logout());
+    if collapsed {
+        logout_row = logout_row
+            .center()
+            .child(icons::render(&icons::LOG_OUT, 15.0, t.ink_secondary));
+    } else {
+        logout_row = logout_row
+            .child(icons::render(&icons::LOG_OUT, 15.0, t.ink_secondary))
+            .child(text("Log out").font(theme::SMALL_LABEL).color(t.ink_secondary));
+    }
+
+    let footer = col()
+        .w_full()
+        .pt(10.0)
+        .gap(6.0)
+        .child(el().w_full().h(1.0).fill(t.line))
+        .child(account_row)
+        .child(logout_row);
+    side = side.child(footer);
 
     row()
         .h_full()
