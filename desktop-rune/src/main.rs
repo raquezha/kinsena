@@ -2259,7 +2259,19 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         Tab::Settings => views::view_settings(s, &t),
         Tab::Admin | Tab::Login => unreachable!(),
     };
-    row().w_full().h_full().fill(t.canvas).child(views::view_sidebar(s, &t)).child(body)
+    let content_max_w = match s.tab {
+        Tab::Settings => 680.0,
+        Tab::Payday if s.selected_bill_id.is_some() || s.finish_open => 1120.0,
+        Tab::Calendar => 1040.0,
+        _ => 840.0,
+    };
+    let centered_body = rune::col()
+        .grow(1.0)
+        .w(0.0)
+        .h_full()
+        .items_center()
+        .child(rune::col().w_full().max_w(content_max_w).h_full().child(body));
+    row().w_full().h_full().fill(t.canvas).child(views::view_sidebar(s, &t)).child(centered_body)
 }
 
 fn setup(s: &mut State, waker: Waker) {
