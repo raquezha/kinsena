@@ -89,6 +89,9 @@ pub struct Payday {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaydayIncome {
+    pub id: i64,
+    #[serde(default)]
+    pub note: Option<String>,
     pub amount: i64,
     #[serde(default)]
     pub source: String,
@@ -402,6 +405,11 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         })
         .unwrap_or((15, 30));
 
+    // Match web's lifecycle: create the next scheduled paydays if needed.
+    client.post(&format!("{origin}/api/v1/paydays/ensure-upcoming"))
+        .header("Authorization", &auth)
+        .send_empty()
+        .map_err(|e| format!("Could not prepare upcoming paydays: {e}"))?;
     let paydays: Vec<Payday> = client
         .get(&format!("{origin}/api/v1/paydays"))
         .header("Authorization", &auth)
@@ -414,7 +422,7 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
     let mut open_paydays: Vec<_> = paydays.iter().filter(|p| !p.is_closed).cloned().collect();
     open_paydays.sort_by(|a, b| a.pay_date.cmp(&b.pay_date).then(a.id.cmp(&b.id)));
     let open = open_paydays.iter().find(|p| Some(p.id) == selected_id).or_else(|| open_paydays.first());
-    let payday_detail = match open {
+    let payday_detail: Option<PaydayDetail> = match open {
         Some(p) => Some(
             client
                 .get(&format!("{origin}/api/v1/paydays/{}", p.id))
@@ -428,6 +436,11 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         None => None,
     };
 
+    if let Some(detail) = &payday_detail {
+        if open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed {
+            return Err("Selected payday changed. Refresh again.".into());
+        }
+    }
     // Fetch up to 60 most recent closed paydays so History, Insights, and Calendar cover full years.
     let mut history = Vec::new();
     for p in paydays.iter().filter(|p| p.is_closed).take(60) {
@@ -592,13 +605,13 @@ pub fn update_item_amount(
     origin: &str,
     token: &str,
     item_id: i64,
-    amount_cents: i64,
+    amount_cents: Option<i64>,
 ) -> Result<(), String> {
     agent()
         .patch(&format!("{origin}/api/v1/items/{item_id}"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&UpdateItemAmountBody {
-            full_amount: format_cents_plain(amount_cents),
+            full_amount: amount_cents.map(format_cents_plain).unwrap_or_default(),
         })
         .map_err(|e| format!("Could not update item amount: {e}"))?;
     Ok(())
@@ -959,6 +972,24 @@ pub fn update_pay_rule(
     Ok(())
 }
 
+/// A rejected request is distinct from transport failure or an unreadable success.
+#[derive(Debug)]
+pub struct CreateError {
+    pub message: String,
+    pub rejected: bool,
+}
+
+impl CreateError {
+    fn request(operation: &str, error: ureq::Error) -> Self {
+        let rejected = matches!(&error, ureq::Error::StatusCode(400 | 401 | 403 | 404 | 409 | 422));
+        Self { message: format!("{operation}: {error}"), rejected }
+    }
+
+    fn response(operation: &str, error: impl std::fmt::Display) -> Self {
+        Self { message: format!("{operation}: {error}"), rejected: false }
+    }
+}
+
 pub fn add_income(
     origin: &str,
     token: &str,
@@ -966,7 +997,7 @@ pub fn add_income(
     amount_cents: i64,
     source: &str,
     note: Option<&str>,
-) -> Result<PaydayDetail, String> {
+) -> Result<PaydayDetail, CreateError> {
     agent()
         .post(&format!("{origin}/api/v1/paydays/{payday_id}/incomes"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -975,10 +1006,10 @@ pub fn add_income(
             source,
             note,
         })
-        .map_err(|e| format!("Could not add income: {e}"))?
+        .map_err(|e| CreateError::request("Could not add income", e))?
         .body_mut()
         .read_json()
-        .map_err(|e| format!("Could not read saved income: {e}"))
+        .map_err(|e| CreateError::response("Could not read saved income", e))
 }
 
 pub fn add_route_item(
@@ -987,7 +1018,7 @@ pub fn add_route_item(
     payday_id: i64,
     name: &str,
     amount_cents: Option<i64>,
-) -> Result<RouteItem, String> {
+) -> Result<RouteItem, CreateError> {
     agent()
         .post(&format!("{origin}/api/v1/paydays/{payday_id}/items"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -995,10 +1026,10 @@ pub fn add_route_item(
             name,
             full_amount: amount_cents.map(format_cents_plain).unwrap_or_default(),
         })
-        .map_err(|e| format!("Could not add item: {e}"))?
+        .map_err(|e| CreateError::request("Could not add item", e))?
         .body_mut()
         .read_json()
-        .map_err(|e| format!("Could not read saved item: {e}"))
+        .map_err(|e| CreateError::response("Could not read saved item", e))
 }
 
 pub fn finish_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), String> {
@@ -1267,6 +1298,16 @@ fn is_valid_whole(whole: &str) -> bool {
 /// Accepts optional leading currency symbols, validates comma grouping, and
 /// rejects negative values, malformed commas, multiple decimal points, and overflow.
 pub fn parse_cents(raw: &str) -> Option<i64> {
+    parse_nonnegative_cents(raw).filter(|&cents| cents > 0)
+}
+
+pub fn parse_plan_cents(raw: &str) -> Result<Option<i64>, &'static str> {
+    if raw.trim().is_empty() { return Ok(None); }
+    parse_nonnegative_cents(raw).map(Some)
+        .ok_or("Enter a valid nonnegative amount or leave it blank.")
+}
+
+fn parse_nonnegative_cents(raw: &str) -> Option<i64> {
     let trimmed = raw
         .trim()
         .trim_start_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != '-' && c != ',');
@@ -1301,7 +1342,7 @@ pub fn parse_cents(raw: &str) -> Option<i64> {
         _ => return None,
     };
     let total = whole.checked_mul(100)?.checked_add(frac)?;
-    if total <= 0 { None } else { Some(total) }
+    Some(total)
 }
 
 #[cfg(test)]

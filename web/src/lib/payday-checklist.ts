@@ -1,5 +1,5 @@
 import { effectiveItemAmount } from "./item-amount.ts";
-import type { RouteItem } from "./types.ts";
+import type { PaydayIncome, RouteItem } from "./types.ts";
 
 type ChecklistItem = Pick<RouteItem, "decision" | "isDone" | "fullAmount" | "fullAmountExpr" | "chosenAmount">;
 
@@ -28,10 +28,18 @@ export function summarizeChecklist<T extends ChecklistItem>(items: readonly T[])
 export function createPaydayLoadGate() {
   let revision = 0;
   let currentId: number | null = null;
+  let ready = false;
   return {
-    begin() { return ++revision; },
+    begin() { ready = false; return ++revision; },
     isCurrent(request: number) { return request === revision; },
-    select(id: number | null) { currentId = id; },
+    select(id: number | null) {
+      if (currentId !== id) ready = false;
+      currentId = id;
+    },
+    finish(request: number, accepted: boolean) {
+      if (request === revision) ready = accepted;
+    },
+    canWrite(id: number | null | undefined) { return ready && id != null && id === currentId; },
     selected() { return currentId; },
     matches(id: number | null | undefined) { return id != null && id === currentId; },
   };
@@ -43,4 +51,19 @@ export function findNewMatchingItems<T extends { id: number; name: string }>(
 ) {
   const existing = new Set(priorIds);
   return items.filter(item => !existing.has(item.id) && item.name.toLowerCase() === name.toLowerCase());
+}
+
+export function sameOpenItemIds(items: readonly Pick<RouteItem, "id" | "decision" | "isDone">[], ids: readonly number[]) {
+  const openIds = items.filter(item => !item.isDone && item.decision !== "SKIPPED").map(item => item.id);
+  return ids.length === openIds.length && new Set(ids).size === ids.length
+    && openIds.every(id => ids.includes(id));
+}
+
+export function findNewMatchingIncomes<T extends Pick<PaydayIncome, "id" | "source" | "amount" | "note">>(
+  incomes: readonly T[], priorIds: readonly number[],
+  expected: Pick<PaydayIncome, "source" | "amount" | "note">,
+) {
+  const existing = new Set(priorIds);
+  return incomes.filter(income => !existing.has(income.id) && income.source === expected.source
+    && income.amount === expected.amount && (income.note ?? "") === (expected.note ?? ""));
 }

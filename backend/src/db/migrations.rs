@@ -88,6 +88,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0016_user_ban",
 		run: migrate_0016_user_ban,
 	},
+	Migration {
+		id: 17,
+		name: "0017_route_item_installment_step",
+		run: migrate_0017_route_item_installment_step,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -146,6 +151,21 @@ fn migrate_0009_route_item_revision(conn: &Connection) -> Result<(), String> {
 		 END;",
 	)
 	.map_err(|e| e.to_string())
+}
+
+fn migrate_0017_route_item_installment_step(conn: &Connection) -> Result<(), String> {
+	// NULL means the contribution of a legacy completion is not known.
+	ensure_column(conn, "route_items", "installment_step", "INTEGER CHECK (installment_step IN (0, 1))")?;
+	// An older binary can still change is_done. Clear the marker on any transition
+	// so subsequent upgrades do not mistake a prior completion for the active one.
+	conn.execute_batch(
+		"CREATE TRIGGER IF NOT EXISTS route_item_installment_step_reset
+		 AFTER UPDATE OF is_done ON route_items
+		 WHEN OLD.is_done != NEW.is_done
+		 BEGIN
+		     UPDATE route_items SET installment_step = NULL WHERE id = NEW.id;
+		 END;",
+	).map_err(|e| e.to_string())
 }
 
 pub fn run_all(conn: &Connection) -> Result<(), String> {
@@ -251,6 +271,7 @@ fn verify_and_repair_columns(conn: &Connection) -> Result<(), String> {
 	ensure_column(conn, "route_items", "template_id", "INTEGER")?;
 	ensure_column(conn, "route_items", "icon", "TEXT")?;
 	ensure_column(conn, "route_items", "revision", "INTEGER NOT NULL DEFAULT 0")?;
+	migrate_0017_route_item_installment_step(conn)?;
 
 	ensure_column(conn, "settings", "mid_month_salary", "INTEGER")?;
 	ensure_column(conn, "settings", "month_end_salary", "INTEGER")?;

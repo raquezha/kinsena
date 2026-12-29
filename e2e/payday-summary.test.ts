@@ -52,6 +52,10 @@ test('payday plan and checklist progress stay distinct from recorded income', as
   await expect(summary).toContainText('500.00 above');
   await expect(summary.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
 
+  await page.getByText('Internet', { exact: true }).click();
+  await expect(page.getByText('Unmark this item before skipping it.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Skip this payday' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('searchbox', { name: 'Search bills' }).fill('Internet');
   await expect(page.getByText('Internet', { exact: true })).toBeVisible();
   await expect(page.getByText(/No items match/)).toHaveCount(0);
@@ -74,4 +78,25 @@ test('payday plan and checklist progress stay distinct from recorded income', as
   await expect(summary).toContainText('2,500');
   await page.reload();
   await expect(summary).toContainText('2 of 3 checked off');
+
+  // The server commits a new income but the response never reaches the browser.
+  // Reconciliation must find the new entry, not blindly submit it a second time.
+  let lostResponse = false;
+  await page.route('**/api/v1/paydays/*/incomes', async route => {
+    if (!lostResponse && route.request().method() === 'POST') {
+      const response = await route.fetch();
+      expect(response.ok()).toBeTruthy();
+      lostResponse = true;
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Money in', exact: true }).click();
+  await page.getByRole('button', { name: 'Other', exact: true }).click();
+  await page.getByPlaceholder('0.00', { exact: true }).fill('1000');
+  await page.getByPlaceholder('e.g. 13th month pay').fill('Fixture extra income');
+  await page.getByRole('button', { name: 'Add money in', exact: true }).click();
+  await expect(summary).toContainText('13,000.00');
+  expect(lostResponse).toBeTruthy();
+  const detail = await (await page.request.get('/api/v1/paydays/' + cycle.id)).json();
+  expect(detail.incomes.filter((income: { note: string }) => income.note === 'Fixture extra income')).toHaveLength(1);
 });

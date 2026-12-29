@@ -33,12 +33,13 @@ import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
-import { createPaydayLoadGate, findNewMatchingItems, needsItemAmount, summarizeChecklist } from "@/lib/payday-checklist";
+import { createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
 import { dueAttention, localDay } from "@/lib/due-attention";
 import type {
   Destination,
   Payday,
   PaydayDetail,
+  PaydayIncome,
   ResolvedBrandIcon,
   RouteItem,
   Settings,
@@ -88,10 +89,15 @@ export default function ActivePage() {
   const loadGate = useRef(createPaydayLoadGate());
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [uncertainAdd, setUncertainAdd] = useState<{
     paydayId: number; priorIds: number[]; name: string;
   } | null>(null);
   const addLock = useRef(false);
+  const moneyLock = useRef(false);
+  const [uncertainIncome, setUncertainIncome] = useState<{
+    paydayId: number; priorIds: number[]; amount: number; source: PaydayIncome["source"]; note: string | null;
+  } | null>(null);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [currency, setCurrency] = useState("PHP");
   const [loading, setLoading] = useState(true);
@@ -112,6 +118,7 @@ export default function ActivePage() {
   const [customAmount, setCustomAmount] = useState("");
   const [skipExpanded, setSkipExpanded] = useState(false);
   const [skipReason, setSkipReason] = useState("");
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const [editDetailsOpen, setEditDetailsOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
@@ -147,6 +154,8 @@ export default function ActivePage() {
     const gate = loadGate.current;
     if (preferId !== undefined) gate.select(preferId);
     const ticket = gate.begin();
+    setRefreshing(true);
+    let accepted = false;
     try {
       const [openList, settings, dests] = await Promise.all([
         api.post<Payday[]>("/api/v1/paydays/ensure-upcoming"),
@@ -174,10 +183,13 @@ export default function ActivePage() {
       if (nextId === null) {
         setDetail(null);
         setRefreshError(null);
+        accepted = true;
         return null;
       }
       const d = await api.get<PaydayDetail>(`/api/v1/paydays/${nextId}`);
-      if (!gate.isCurrent(ticket) || !gate.matches(d.payday.id)) return null;
+      if (!gate.isCurrent(ticket)) return null;
+      if (!gate.matches(d.payday.id)) throw new Error("Mismatched payday");
+      accepted = true;
       setDetail(d);
       setRefreshError(null);
       return d;
@@ -186,17 +198,26 @@ export default function ActivePage() {
       return null;
     } finally {
       if (gate.isCurrent(ticket)) {
+        gate.finish(ticket, accepted);
+        setRefreshing(false);
         setLoading(false);
         setSwitching(false);
       }
     }
   }, []);
 
-  const canWrite = detail !== null && !switching && !refreshError;
+  const canWrite = detail !== null && !detail.payday.isClosed && !switching && !refreshing && !refreshError;
   function writeTarget(item?: RouteItem | null) {
     const id = loadGate.current.selected();
-    return canWrite && id !== null && detail?.payday.id === id
-      && (!item || item.paydayId === id);
+    if (!canWrite || !loadGate.current.canWrite(id) || detail?.payday.id !== id) return false;
+    if (!item) return true;
+    if (item.paydayId !== id || !detail.items.some(current => current.id === item.id && current.revision === item.revision)) {
+      setEditingItem(null);
+      setPayDraft(null);
+      showToast(`${item.name} changed. Review the checklist before trying again.`);
+      return false;
+    }
+    return true;
   }
 
   useEffect(() => {
@@ -213,13 +234,17 @@ export default function ActivePage() {
 
   const openMoneySheet = useCallback(() => {
     if (!canWrite || !detail) return;
+    if (uncertainIncome) {
+      setMoneyInOpen(true);
+      return;
+    }
     const hasSalary = detail.incomes.some(i => i.source === "SALARY");
     setMoneySource(hasSalary ? "OTHER" : "SALARY");
     setMoneyAmount(hasSalary ? "" : formatCentsInput(detail.payday.expectedAmount));
     setMoneyNote("");
     setMoneyError(null);
     setMoneyInOpen(true);
-  }, [canWrite, detail]);
+  }, [canWrite, detail, uncertainIncome]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -260,7 +285,7 @@ export default function ActivePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [loadAll, showToast, searchQuery, canWrite, openMoneySheet]);
 
-  const latestOrderRef = useRef<number[]>([]);
+  const latestOrderRef = useRef<{paydayId: number; ids: number[]} | null>(null);
   const brandNames = useMemo(
     () => [
       ...(detail?.items ?? []).map((i) => i.name),
@@ -290,7 +315,7 @@ export default function ActivePage() {
   }, [canWrite]);
 
   async function selectPayday(id: number) {
-    if (busy || savingPay || savingBudget || addLock.current || uncertainAdd || pendingConfirmations.current.size) return;
+    if (busy || savingPay || savingBudget || addLock.current || moneyLock.current || uncertainAdd || uncertainIncome || pendingConfirmations.current.size) return;
     const gate = loadGate.current;
     const ticket = gate.begin();
     gate.select(id);
@@ -304,14 +329,20 @@ export default function ActivePage() {
     setCycleSheetOpen(false);
     setAddOpen(false);
     setMoneyInOpen(false);
-    latestOrderRef.current = [];
+    latestOrderRef.current = null;
+    let accepted = false;
     try {
       const d = await api.get<PaydayDetail>(`/api/v1/paydays/${id}`);
-      if (gate.isCurrent(ticket) && gate.matches(d.payday.id)) setDetail(d);
+      if (!gate.isCurrent(ticket)) return;
+      if (!gate.matches(d.payday.id)) throw new Error("Mismatched payday");
+      accepted = true;
+      setDetail(d);
     } catch {
       if (gate.isCurrent(ticket)) setRefreshError("Couldn't load this payday. Try again.");
     } finally {
       if (gate.isCurrent(ticket)) {
+        gate.finish(ticket, accepted);
+        setRefreshing(false);
         setSwitching(false);
         setLoading(false);
       }
@@ -336,7 +367,9 @@ export default function ActivePage() {
     }
     const pending = pendingConfirmations.current;
     if (pending.has(item.id)) return;
+    if (pending.size > 0) return;
     pending.add(item.id);
+    setBusy(true);
     try {
       let message: string;
       try {
@@ -363,6 +396,7 @@ export default function ActivePage() {
       showToast("Couldn't refresh. Check the checklist before retrying.");
     } finally {
       pending.delete(item.id);
+      setBusy(false);
     }
   }
 
@@ -399,11 +433,12 @@ export default function ActivePage() {
         setPayDraft(null);
         await loadAll();
         showToast(`${payDraft.item.name} changed. Review its current status.`);
+      } else if (!(error instanceof ApiError) || error.status >= 500) {
+        setPayDraft(null);
+        await loadAll();
+        showToast("Couldn't confirm the payment. Review the checklist and transactions before retrying.");
       } else {
-        setPayDraft({
-          ...payDraft,
-          error: error instanceof Error ? error.message : "Could not record payment.",
-        });
+        setPayDraft({ ...payDraft, error: error.message });
       }
     } finally {
       setSavingPay(false);
@@ -413,13 +448,14 @@ export default function ActivePage() {
   function openItemSheet(item: RouteItem, amountSeed?: number) {
     if (!writeTarget(item)) return;
     setEditingItem(item);
-    setCustomAmount(formatCentsInput(amountSeed ?? (item.chosenAmount || item.fullAmount)));
+    setCustomAmount(formatCentsInput(amountSeed ?? effectiveItemAmount(item)));
     setSkipExpanded(false);
     setSkipReason(item.decisionReason ?? "");
+    setDecisionError(null);
     setEditDetailsOpen(false);
     setEditItemError(null);
     setEditName(item.name);
-    setEditAmount(needsItemAmount(item) ? "" : formatCentsInput(item.fullAmount));
+    setEditAmount(item.fullAmountExpr ?? (needsItemAmount(item) ? "" : formatCentsInput(item.fullAmount)));
     setEditMin(formatCentsInput(item.minimumAmount));
     setEditDueDate(item.dueDate ?? "");
     setEditDest(item.destinationId?.toString() ?? "");
@@ -433,6 +469,11 @@ export default function ActivePage() {
     reason?: string,
   ) {
     if (!writeTarget(item) || busy) return;
+    if (item.isDone && decision === "SKIPPED") {
+      setDecisionError("Unmark this item before skipping it.");
+      return;
+    }
+    setDecisionError(null);
     setBusy(true);
     try {
       await api.post(`/api/v1/items/${item.id}/decide`, {
@@ -443,6 +484,9 @@ export default function ActivePage() {
       await loadAll();
       setEditingItem(null);
       showToast(`Updated ${item.name}`);
+    } catch (error) {
+      setDecisionError(error instanceof ApiError ? error.message : "Couldn't confirm the choice. Review the checklist before trying again.");
+      await loadAll();
     } finally {
       setBusy(false);
     }
@@ -547,7 +591,8 @@ export default function ActivePage() {
         dueDate: itemDueDate.trim() || undefined,
         icon: itemIcon.trim() || undefined,
       });
-      // Confirmed creation must stay visible even when a subsequent read fails.
+      // Invalidate reads that started before this confirmed write.
+      loadGate.current.begin();
       setDetail(prev => {
         if (!prev || prev.payday.id !== attempt.paydayId || prev.items.some(i => i.id === created.id)) return prev;
         return { ...prev, items: [...prev.items, created] };
@@ -572,13 +617,33 @@ export default function ActivePage() {
     }
   }
 
+  async function reconcileIncome(attempt: NonNullable<typeof uncertainIncome>) {
+    try {
+      const refreshed = await api.get<PaydayDetail>(`/api/v1/paydays/${attempt.paydayId}`);
+      if (refreshed.payday.id !== attempt.paydayId) throw new Error("Mismatched payday");
+      await loadAll();
+      setUncertainIncome(null);
+      if (findNewMatchingIncomes(refreshed.incomes, attempt.priorIds, attempt).length > 0) {
+        setMoneyAmount("");
+        setMoneyNote("");
+        setMoneyError(null);
+        setMoneyInOpen(false);
+        showToast("A matching new income entry is recorded. Review before adding another.");
+      } else {
+        setMoneyError("No new matching income was found. Review your draft and selected payday before saving again.");
+      }
+    } catch {
+      setMoneyError("Save outcome unknown. Refresh recorded income before trying again.");
+    }
+  }
+
   async function handleAddMoney(e: FormEvent) {
     e.preventDefault();
-    if (!selectedId || !writeTarget() || busy) return;
+    if (!selectedId || !detail || !writeTarget() || busy || moneyLock.current || uncertainIncome) return;
     const cleaned = moneyAmount.replace(/,/g, "").trim();
-    const numeric = Number(cleaned);
-    if (!cleaned || Number.isNaN(numeric) || numeric <= 0) {
-      setMoneyError("Enter an amount greater than zero.");
+    const amount = cents(cleaned);
+    if (!amount) {
+      setMoneyError("Enter an amount greater than zero, with up to two decimal places.");
       setMoneyShake((k) => k + 1);
       return;
     }
@@ -586,40 +651,70 @@ export default function ActivePage() {
       setMoneyError("Enter a note for other income.");
       return;
     }
+    const attempt = {
+      paydayId: selectedId, priorIds: detail.incomes.map(i => i.id),
+      amount, source: moneySource, note: moneyNote.trim() || null,
+    };
     setMoneyError(null);
     setBusy(true);
+    moneyLock.current = true;
     try {
-      await api.post(`/api/v1/paydays/${selectedId}/incomes`, {
+      const saved = await api.post<PaydayDetail>(`/api/v1/paydays/${selectedId}/incomes`, {
         amount: cleaned,
-        source: moneySource,
-        note: moneyNote.trim() || undefined,
+        source: attempt.source,
+        note: attempt.note ?? undefined,
       });
+      if (saved?.payday.id === selectedId && loadGate.current.matches(selectedId)) {
+        loadGate.current.begin();
+        setDetail(saved);
+      }
       setMoneyAmount("");
       setMoneyNote("");
       setMoneyInOpen(false);
       await loadAll();
       showToast("Added money in");
     } catch (error) {
-      setMoneyError(error instanceof ApiError && error.status < 500
-        ? error.message : "Couldn't confirm the entry. Refresh and check recorded money before retrying.");
-      if (!(error instanceof ApiError) || error.status >= 500) await loadAll();
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        setMoneyError(error.message);
+      } else {
+        setUncertainIncome(attempt);
+        await reconcileIncome(attempt);
+      }
     } finally {
+      moneyLock.current = false;
       setBusy(false);
     }
   }
 
-  async function commitReorder(itemIds: number[]) {
-    if (!selectedId || !writeTarget() || itemIds.length < 2) return;
-    await api.post(`/api/v1/paydays/${selectedId}/reorder`, { itemIds });
+  async function commitReorder(attempt: NonNullable<typeof latestOrderRef.current>) {
+    if (!detail || !writeTarget() || busy || attempt.paydayId !== detail.payday.id
+      || attempt.ids.length < 2 || !sameOpenItemIds(detail.items, attempt.ids)) {
+      await loadAll();
+      return;
+    }
+    latestOrderRef.current = null;
+    setBusy(true);
+    try {
+      await api.post(`/api/v1/paydays/${attempt.paydayId}/reorder`, { itemIds: attempt.ids });
+    } catch {
+      showToast("Couldn't confirm the new order. Refreshing the checklist.");
+    } finally {
+      await loadAll();
+      setBusy(false);
+    }
   }
 
   function handleReorder(nextOpen: RouteItem[]) {
-    if (!writeTarget()) return;
-    latestOrderRef.current = nextOpen.map((i) => i.id);
+    if (!writeTarget() || !detail || busy) return;
+    const ids = nextOpen.map(i => i.id);
+    if (!sameOpenItemIds(detail.items, ids)) return;
+    const paydayId = detail.payday.id;
+    latestOrderRef.current = { paydayId, ids };
     setDetail((prev) => {
-      if (!prev) return prev;
+      if (!prev || prev.payday.id !== paydayId || !sameOpenItemIds(prev.items, ids)) return prev;
+      const byId = new Map(prev.items.map(item => [item.id, item]));
       const doneAndSkipped = prev.items.filter((i) => i.isDone || i.decision === "SKIPPED");
-      return { ...prev, items: [...nextOpen, ...doneAndSkipped] };
+      return { ...prev, items: [...ids.map(id => byId.get(id)!), ...doneAndSkipped] };
     });
   }
 
@@ -692,7 +787,7 @@ export default function ActivePage() {
   const allSkipped = items.length > 0 && totalCount === 0;
 
   const allocation = draft ? cents(draft.amount) : null;
-  const validAllocation = allocation !== null && allocation > 0 && allocation <= freeAfterPlanned;
+  const validAllocation = blankCount === 0 && allocation !== null && allocation > 0 && allocation <= freeAfterPlanned;
 
   function planSpending(payday: Payday) {
     setBudgetError("");
@@ -745,7 +840,7 @@ export default function ActivePage() {
                 key={p.id}
                 type="button"
                 aria-pressed={active}
-                disabled={busy || savingPay || savingBudget || uncertainAdd !== null || pendingConfirmations.current.size > 0}
+                disabled={busy || savingPay || savingBudget || uncertainAdd !== null || uncertainIncome !== null || pendingConfirmations.current.size > 0}
                 onClick={() => void selectPayday(p.id)}
                 className={cn(
                   "relative shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
@@ -815,7 +910,7 @@ export default function ActivePage() {
                     key={p.id}
                     type="button"
                     aria-pressed={active}
-                    disabled={busy || savingPay || savingBudget || uncertainAdd !== null || pendingConfirmations.current.size > 0}
+                    disabled={busy || savingPay || savingBudget || uncertainAdd !== null || uncertainIncome !== null || pendingConfirmations.current.size > 0}
                     onClick={() => void selectPayday(p.id)}
                     className={cn(
                       "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors max-[375px]:px-2",
@@ -933,7 +1028,7 @@ export default function ActivePage() {
                   className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold">
                   Spending <ArrowRight className="size-4" />
                 </Link>
-              ) : freeAfterPlanned > 0 && !hideMoney && (
+              ) : blankCount === 0 && freeAfterPlanned > 0 && !hideMoney && (
                 <button type="button" disabled={!canWrite || busy} onClick={() => planSpending(detail.payday)} aria-label="Plan daily spending"
                   className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--pastel-mint)] text-[13px] font-semibold text-[var(--pastel-mint-ink)]">
                   Set budget <ArrowRight className="size-4" />
@@ -1070,13 +1165,14 @@ export default function ActivePage() {
                             item={item}
                             today={today}
                             showGrip={!q && openItems.length > 1}
+                            disabled={!canWrite || busy}
                             brand={brand}
                             destName={dName}
                             amountLabel={!hideMoney && needsItemAmount(item) ? "Amount needed" : masked(effectiveItemAmount(item))}
                             onToggle={() => void toggleDone(item)}
                             onOpen={() => openItemSheet(item)}
                             onDragEnd={() => {
-                              if (!q && latestOrderRef.current.length > 1) {
+                              if (!q && latestOrderRef.current) {
                                 void commitReorder(latestOrderRef.current);
                               }
                             }}
@@ -1104,6 +1200,7 @@ export default function ActivePage() {
                           <ItemRow
                             key={item.id}
                             item={item}
+                            disabled={!canWrite || busy}
                             brand={brand}
                             destName={dName}
                             amountLabel={!hideMoney && needsItemAmount(item) ? "Amount needed" : masked(effectiveItemAmount(item))}
@@ -1127,6 +1224,7 @@ export default function ActivePage() {
                         <ItemRow
                           key={item.id}
                           item={item}
+                          disabled={!canWrite || busy}
                           destName={item.destinationId ? destMap.get(item.destinationId) : undefined}
                           amountLabel={masked(item.fullAmount)}
                           onToggle={() => void toggleDone(item)}
@@ -1182,18 +1280,18 @@ export default function ActivePage() {
                 editingItem.minimumAmount > 0 &&
                 editingItem.minimumAmount < editingItem.fullAmount;
               return (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 empty:hidden">
                   {showMin && (
                     <button
                       type="button"
                       disabled={busy || !canWrite}
                       onClick={() => void decide(editingItem, "MINIMUM")}
-                      className="h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                      className={cn("h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]", editingItem.isDone && "col-span-2")}
                     >
                       Min ({masked(editingItem.minimumAmount!)})
                     </button>
                   )}
-                  <button
+                  {!editingItem.isDone && <button
                     type="button"
                     disabled={busy || !canWrite}
                     onClick={() => setSkipExpanded((v) => !v)}
@@ -1203,12 +1301,16 @@ export default function ActivePage() {
                     )}
                   >
                     Skip this payday
-                  </button>
+                  </button>}
                 </div>
               );
             })()}
 
-            {skipExpanded && (
+            {editingItem.isDone && (
+              <p className="text-xs text-[var(--ink-muted)]">Unmark this item before skipping it.</p>
+            )}
+
+            {!editingItem.isDone && skipExpanded && (
               <div className="space-y-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-subtle)]/60 p-3">
                 <input
                   value={skipReason}
@@ -1257,6 +1359,10 @@ export default function ActivePage() {
                 </button>
               </div>
             </form>
+
+            {decisionError && (
+              <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">{decisionError}</p>
+            )}
 
             <div className="rounded-[14px] border border-[var(--line)]">
               <button
@@ -1480,7 +1586,7 @@ export default function ActivePage() {
                 <span>Buffer</span>
                 <strong>{masked(freeAfterPlanned - allocation)}</strong>
               </div>
-            ) : <p className="text-sm text-[var(--danger)]">Enter a positive amount up to {masked(freeAfterPlanned)}.</p>}
+            ) : <p className="text-sm text-[var(--danger)]">{blankCount > 0 ? "Enter the missing bill amounts before setting a budget." : `Enter a positive amount up to ${masked(freeAfterPlanned)}.`}</p>}
             <div className="grid grid-cols-2 gap-3">
               {(["startDate", "endDate"] as const).map(key => (
                 <Field key={key} label={key === "startDate" ? "Start" : "End"}>
@@ -1504,7 +1610,7 @@ export default function ActivePage() {
       {/* Add Money In Sheet */}
       <ResponsiveSheet
         open={moneyInOpen}
-        onOpenChange={setMoneyInOpen}
+        onOpenChange={open => { if (!moneyLock.current) setMoneyInOpen(open); }}
         title="Add money in"
         description={`Salary or extra income for ${detail?.payday.title ?? "this payday"}.`}
       >
@@ -1514,6 +1620,8 @@ export default function ActivePage() {
               <button
                 key={src}
                 type="button"
+                disabled={busy || uncertainIncome !== null}
+                aria-pressed={moneySource === src}
                 onClick={() => {
                   if (src !== moneySource) {
                     setMoneySource(src);
@@ -1537,11 +1645,11 @@ export default function ActivePage() {
               required
               currency={currency}
               value={moneyAmount}
-              error={moneyError === "Enter an amount greater than zero." ? moneyError : null}
+              error={moneyError?.startsWith("Enter an amount greater than zero") ? moneyError : null}
               shakeKey={moneyShake}
               onChange={(next) => {
                 setMoneyAmount(next);
-                if (moneyError) setMoneyError(null);
+                if (moneyError && !uncertainIncome) setMoneyError(null);
               }}
               placeholder="0.00"
             />
@@ -1550,17 +1658,28 @@ export default function ActivePage() {
             <input
               required={moneySource === "OTHER"}
               value={moneyNote}
-              onChange={(e) => { setMoneyNote(e.target.value); setMoneyError(null); }}
+              onChange={(e) => { setMoneyNote(e.target.value); if (!uncertainIncome) setMoneyError(null); }}
               placeholder="e.g. 13th month pay"
               className="h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
             />
           </Field>
-          {moneyError && moneyError !== "Enter an amount greater than zero." && (
+          {moneyError && !moneyError.startsWith("Enter an amount greater than zero") && (
             <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">{moneyError}</p>
+          )}
+          {uncertainIncome && (
+            <button type="button" disabled={busy} onClick={async () => {
+              if (moneyLock.current) return;
+              moneyLock.current = true;
+              setBusy(true);
+              try { await reconcileIncome(uncertainIncome); }
+              finally { moneyLock.current = false; setBusy(false); }
+            }} className="h-10 w-full rounded-full bg-[var(--bg-subtle)] text-sm font-semibold">
+              Refresh recorded income
+            </button>
           )}
           <button
             type="submit"
-            disabled={busy || !canWrite}
+            disabled={busy || !canWrite || uncertainIncome !== null}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Add money in</span>
@@ -1863,6 +1982,7 @@ function itemDetails(item: RouteItem, destination?: string, showDue = true) {
 
 function DraggableItemRow({
   item,
+  disabled,
   today,
   showGrip,
   brand,
@@ -1873,6 +1993,7 @@ function DraggableItemRow({
   onDragEnd,
 }: {
   item: RouteItem;
+  disabled: boolean;
   today: string;
   showGrip: boolean;
   brand?: ResolvedBrandIcon;
@@ -1895,6 +2016,7 @@ function DraggableItemRow({
       {showGrip && (
         <button
           type="button"
+          disabled={disabled}
           aria-label={`Reorder ${item.name}`}
           onPointerDown={(e) => controls.start(e)}
           className="flex h-8 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-[var(--ink-muted)]/55 hover:text-[var(--ink)] active:cursor-grabbing"
@@ -1904,6 +2026,7 @@ function DraggableItemRow({
       )}
       <button
         type="button"
+        disabled={disabled}
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
@@ -1927,9 +2050,11 @@ function DraggableItemRow({
       </button>
       <button
         type="button"
+        disabled={disabled}
         onClick={onToggle}
         aria-label={`Check off ${item.name}`}
-        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        aria-pressed={false}
+        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-colors group-hover:border-[var(--positive-bar)]" />
       </button>
@@ -1939,6 +2064,7 @@ function DraggableItemRow({
 
 function ItemRow({
   item,
+  disabled,
   brand,
   destName,
   amountLabel,
@@ -1946,6 +2072,7 @@ function ItemRow({
   onOpen,
 }: {
   item: RouteItem;
+  disabled: boolean;
   brand?: ResolvedBrandIcon;
   destName?: string;
   amountLabel: string;
@@ -1958,6 +2085,7 @@ function ItemRow({
     >
       <button
         type="button"
+        disabled={disabled}
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
@@ -1987,9 +2115,11 @@ function ItemRow({
 
       {item.decision !== "SKIPPED" && <button
         type="button"
+        disabled={disabled}
         onClick={onToggle}
         aria-label={item.isDone ? `Unmark ${item.name}` : `Check off ${item.name}`}
-        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        aria-pressed={item.isDone}
+        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
       >
         <span
           className={cn(

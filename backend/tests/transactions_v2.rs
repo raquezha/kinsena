@@ -740,3 +740,135 @@ fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
     undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: rev }).unwrap();
     assert_eq!(completed(), 2);
 }
+
+#[test]
+fn installment_undo_reverses_original_step_when_template_rules_change() {
+    use kinsena_server::services::{
+        get_payday_detail, set_item_done, models::SetDoneInput,
+        transactions::{record_bill_payment, undo_bill_payment, BillPaymentInput, UndoBillPaymentInput},
+    };
+    let db = db::Db::in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1);
+             INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installments_completed, created_at)
+             VALUES (1, 'Installment', 250000, 'EVERY', 10, 3, 1),
+                    (2, 'Recurring bill', 250000, 'BEFORE_DUE', NULL, 0, 1);
+             INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
+             VALUES (10, 1, 'Monthly first half', 125000, 'PENDING', 0, 0, 1, 1),
+                    (11, 1, 'Recurring bill', 250000, 'PENDING', 0, 0, 2, 2);",
+        ).map_err(|e| e.to_string())
+    }).unwrap();
+    let revision = |id| get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == id).unwrap().revision;
+    let completed = |tid: i64| db.with_conn(|conn| conn.query_row(
+        "SELECT installments_completed FROM template_items WHERE id = ?1", [tid], |r| r.get::<_, i64>(0)
+    ).map_err(|e| e.to_string())).unwrap();
+    let set_per_payday = |per_payday: i64| db.with_conn(|conn| {
+        conn.execute("UPDATE template_items SET installment_per_payday = ?1 WHERE id = 1", [per_payday])
+            .map(|_| ()).map_err(|e| e.to_string())
+    }).unwrap();
+
+    // Mid-month first half did not advance the old monthly plan.
+    set_item_done(&db, 10, SetDoneInput { is_done: true, expected_revision: 0 }).unwrap();
+    assert_eq!(completed(1), 3);
+    // Template changes must not make undo subtract another installment.
+    set_per_payday(1);
+    set_item_done(&db, 10, SetDoneInput { is_done: false, expected_revision: revision(10) }).unwrap();
+    assert_eq!(completed(1), 3);
+
+    // A payment after the setting change advances the plan once, so undo must
+    // reverse that step even if the setting is restored in between.
+    record_bill_payment(&db, 10, &BillPaymentInput {
+        actual_amount: 125000, expected_revision: revision(10), record_transaction: true,
+        destination_id: None, category: None, occurred_on: "2026-07-15".into(),
+    }).unwrap();
+    assert_eq!(completed(1), 4);
+    set_per_payday(0);
+    undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: revision(10) }).unwrap();
+    assert_eq!(completed(1), 3);
+
+    // Normal recurring bills have no installment counter.
+    set_item_done(&db, 11, SetDoneInput { is_done: true, expected_revision: 0 }).unwrap();
+    assert_eq!(completed(2), 0);
+    set_item_done(&db, 11, SetDoneInput { is_done: false, expected_revision: revision(11) }).unwrap();
+    assert_eq!(completed(2), 0);
+}
+
+#[test]
+fn custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evidence() {
+    use kinsena_server::services::{
+        delete_payday, transactions::{record_bill_payment, BillPaymentInput},
+    };
+    let db = db::Db::in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
+             VALUES (1, 'Extra 1', 'OTHER', '2026-07-10', '2026-07-10', 1),
+                    (2, 'Extra 2', 'OTHER', '2026-07-12', '2026-07-12', 1);
+             INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installments_completed, created_at)
+             VALUES (1, 'Installment', 250000, 'BEFORE_DUE', 10, 3, 1);
+             INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
+             VALUES (10, 1, 'Legacy paid', 250000, 'FULL', 250000, 1, 1, 1),
+                    (11, 2, 'New payment', 250000, 'PENDING', 0, 0, 1, 1);
+             INSERT INTO activity_events (created_at, action, payday_id, entity_type, entity_id, summary)
+             VALUES (1, 'TOGGLE_DONE', 1, 'route_item', 10, 'Marked Legacy paid paid');",
+        ).map_err(|e| e.to_string())
+    }).unwrap();
+    let progress = || db.with_conn(|conn| conn.query_row(
+        "SELECT installments_completed FROM template_items WHERE id = 1", [], |r| r.get::<_, i64>(0)
+    ).map_err(|e| e.to_string())).unwrap();
+
+    let payment = record_bill_payment(&db, 11, &BillPaymentInput {
+        actual_amount: 245000, expected_revision: 0, record_transaction: true,
+        destination_id: None, category: None, occurred_on: "2026-07-12".into(),
+    }).unwrap().unwrap();
+    assert_eq!(progress(), 4);
+    delete_payday(&db, 1).unwrap();
+    assert_eq!(progress(), 4, "old payment did not advance the counter");
+    delete_payday(&db, 2).unwrap();
+    assert_eq!(progress(), 3, "reverse the existing payday contribution");
+
+    // Deletion preserves recorded financial evidence (FK SET NULL), as before.
+    let evidence: (Option<i64>, Option<i64>, i64) = db.with_conn(|conn| conn.query_row(
+        "SELECT route_item_id, deleted_at, amount FROM transactions WHERE id = ?1", [payment.id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    ).map_err(|e| e.to_string())).unwrap();
+    assert_eq!(evidence, (None, None, 245000));
+}
+
+#[test]
+fn checked_item_must_be_unmarked_before_it_can_be_skipped_or_moved() {
+    use axum::http::StatusCode;
+    use kinsena_server::{
+        domain::Decision,
+        services::{decide_route_item, get_payday_detail, set_item_done, models::{DecideItemInput, SetDoneInput}},
+    };
+    let db = db::Db::in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1),
+                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+             INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, created_at)
+             VALUES (1, 'Installment', 250000, 'BEFORE_DUE', 10, 1);
+             INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
+             VALUES (10, 1, 'Checked bill', 250000, 'PENDING', 0, 0, 1, 1);",
+        ).map_err(|e| e.to_string())
+    }).unwrap();
+    set_item_done(&db, 10, SetDoneInput { is_done: true, expected_revision: 0 }).unwrap();
+    let skip = |move_to_next| DecideItemInput {
+        decision: Decision::Skipped, custom_amount: None, reason: None, move_to_next: Some(move_to_next),
+    };
+    for move_to_next in [false, true] {
+        assert_eq!(decide_route_item(&db, 10, skip(move_to_next)).unwrap_err().status, StatusCode::BAD_REQUEST);
+    }
+    let current = get_payday_detail(&db, 1).unwrap().items.pop().unwrap();
+    assert!(current.is_done);
+    assert_eq!(current.revision, 1);
+    set_item_done(&db, 10, SetDoneInput { is_done: false, expected_revision: 1 }).unwrap();
+    let moved = decide_route_item(&db, 10, skip(true)).unwrap();
+    assert_eq!(moved.payday_id, Some(2));
+    assert!(!moved.is_done);
+    assert_eq!(moved.decision, Decision::Pending);
+}

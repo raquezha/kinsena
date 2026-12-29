@@ -31,7 +31,8 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
 
     let label = if complete { "CHECKLIST COMPLETE" }
         else if all_skipped { "ALL ITEMS SKIPPED" }
-        else if !s.has_money_in || free < 0 || unknown_count > 0 { "PLANNED BILLS" }
+        else if unknown_count > 0 { "KNOWN PLANNED BILLS" }
+        else if !s.has_money_in || free < 0 { "PLANNED BILLS" }
         else { "LEFT AFTER BILLS" };
     let comparison = if !s.has_money_in {
         if complete { format!("{} planned · No money in recorded yet.", money_str(planned)) }
@@ -98,7 +99,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .child(text(format!("{open_count} open · {}", money_str(unpaid))).font(theme::ENTRY_META).color(t.ink_muted)),
         ).child(seg_bar);
     }
-    if s.spending_enabled && free > 0 && s.has_money_in {
+    if s.spending_enabled && free > 0 && s.has_money_in && unknown_count == 0 && !masked {
         hero = hero.child(
             row()
                 .key("hero-set-budget")
@@ -468,7 +469,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 )
                 .child(el().w_full().h(1.0).fill(t.line))
-                .child(text("Planned amount").font(theme::FORM_LABEL).color(t.ink_muted))
+                .child(text("Full planned amount").font(theme::FORM_LABEL).color(t.ink_muted))
                 .child(
                     text_input(&s.edit_bill_amount, theme::INPUT_TEXT)
                         .key("edit-bill-amount")
@@ -534,7 +535,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .grow(1.0)
                                 .gap(1.0)
                                 .child(text("Record in transactions").font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text("Outside daily budget").font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(if checked { "Outside daily budget" } else { "Only the checklist status is saved" }).font(theme::ENTRY_META).color(t.ink_muted)),
                         ),
                 );
             if checked {
@@ -572,7 +573,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .w_full()
                         .gap(8.0)
                         .child(
-                            row()
+                            if sel.paid && !sel.skipped { el() } else { row()
                                 .key("sheet-skip-bill")
                                 .grow(1.0)
                                 .h(40.0)
@@ -582,7 +583,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .border(1.0, t.line)
                                 .focusable(true)
                                 .on_press(move |s: &mut State| s.toggle_skip_bill(sel_id))
-                                .child(text(if sel.skipped { "Restore" } else { "Skip" }).font(theme::BUTTON_LABEL).color(t.ink)),
+                                .child(text(if sel.skipped { "Restore" } else { "Skip" }).font(theme::BUTTON_LABEL).color(t.ink)) },
                         )
                         .child(
                             row()

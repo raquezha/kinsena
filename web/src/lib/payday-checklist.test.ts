@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPaydayLoadGate, findNewMatchingItems, needsItemAmount, summarizeChecklist } from "./payday-checklist.ts";
+import { createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "./payday-checklist.ts";
 import type { Decision } from "./types.ts";
 
 function item(id: number, fullAmount: number, isDone = false, decision: Decision = "PENDING", chosenAmount = 0) {
@@ -72,4 +72,45 @@ test("a missing amount survives checking off a blank row, while explicit zero re
   assert.equal(needsItemAmount(blank), true);
   assert.equal(needsItemAmount(explicitZero), false);
   assert.equal(summarizeChecklist([blank, explicitZero]).blankCount, 1);
+});
+
+test("writes require a successful latest read for the selected payday", () => {
+  const gate = createPaydayLoadGate();
+  gate.select(1);
+  const old = gate.begin();
+  const latest = gate.begin();
+  gate.finish(old, true);
+  assert.equal(gate.canWrite(1), false);
+  gate.finish(latest, true);
+  assert.equal(gate.canWrite(1), true);
+  gate.select(2);
+  assert.equal(gate.canWrite(1), false);
+  assert.equal(gate.canWrite(2), false);
+  const failed = gate.begin();
+  gate.finish(failed, false);
+  assert.equal(gate.canWrite(2), false);
+  const retry = gate.begin();
+  gate.finish(retry, true);
+  assert.equal(gate.canWrite(2), true);
+});
+
+test("reorder must cover exactly the currently open rows", () => {
+  const rows = [item(1, 100), item(2, 200), item(3, 300, true), item(4, 400, false, "SKIPPED")];
+  assert.equal(sameOpenItemIds(rows, [2, 1]), true);
+  assert.equal(sameOpenItemIds(rows, [1, 1]), false);
+  assert.equal(sameOpenItemIds(rows, [1, 3]), false);
+  assert.equal(sameOpenItemIds(rows, [1]), false);
+  assert.equal(sameOpenItemIds(rows, [1, 2, 4]), false);
+});
+
+test("income reconciliation distinguishes identical existing entries from newly recorded candidates", () => {
+  const expected = { source: "OTHER" as const, amount: 125050, note: "Bonus" };
+  const rows = [
+    { ...expected, id: 1 }, { ...expected, id: 2 },
+    { ...expected, id: 3, source: "SALARY" as const },
+    { ...expected, id: 4, amount: 125051 },
+    { ...expected, id: 5, note: "Other transfer" },
+  ];
+  assert.deepEqual(findNewMatchingIncomes(rows, [1], expected).map(i => i.id), [2]);
+  assert.deepEqual(findNewMatchingIncomes(rows, [1, 2], expected), []);
 });

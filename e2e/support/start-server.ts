@@ -21,7 +21,7 @@ const child = spawn(binary, [], {
 		...process.env,
 		HOST: '127.0.0.1',
 		PORT: port,
-		STATIC_DIR: resolve('build'),
+		STATIC_DIR: resolve('web/out'),
 		DB_PATH: join(dir, 'kinsena.db'),
 		KINSENA_PASSWORD_FILE: passwordFile,
 		KINSENA_SESSION_COOKIE: 'kinsena_session',

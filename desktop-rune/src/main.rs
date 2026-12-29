@@ -84,6 +84,7 @@ struct BillRow {
     name: String,
     subtitle: String,
     amount_cents: i64,
+    full_amount_cents: i64,
     amount_unknown: bool,
     due_date: Option<String>,
     paid: bool,
@@ -170,6 +171,28 @@ enum CreatedPaydayRecord {
     Income(api::PaydayDetail),
 }
 
+enum CreateKind {
+    Item { name: String, prior_ids: Vec<i64> },
+    Income { amount: i64, source: String, note: Option<String>, prior_ids: Vec<i64> },
+}
+
+struct CreateAttempt {
+    payday_id: i64,
+    kind: CreateKind,
+}
+
+impl CreateAttempt {
+    fn matching_new_record(&self, detail: &api::PaydayDetail) -> bool {
+        if detail.payday.id != self.payday_id { return false; }
+        match &self.kind {
+            CreateKind::Item { name, prior_ids } => detail.items.iter().any(|i|
+                !prior_ids.contains(&i.id) && i.name.trim().eq_ignore_ascii_case(name.trim())),
+            CreateKind::Income { amount, source, note, prior_ids } => detail.incomes.iter().any(|i|
+                !prior_ids.contains(&i.id) && i.amount == *amount && i.source == *source && i.note == *note),
+        }
+    }
+}
+
 enum WorkerEvent {
     SignedIn {
         origin: String,
@@ -185,7 +208,7 @@ enum WorkerEvent {
     PaydayCreated {
         token: String,
         payday_id: i64,
-        created: Result<CreatedPaydayRecord, String>,
+        created: Result<CreatedPaydayRecord, api::CreateError>,
         refreshed: Result<WorkspaceSnapshot, String>,
     },
     RecapLoaded(api::BudgetRecap),
@@ -237,6 +260,8 @@ struct State {
     has_money_in: bool,
     has_salary: bool,
     income_other: bool,
+    income_ids: Vec<i64>,
+    pending_create: Option<CreateAttempt>,
     income_note_input: TextEdit,
     open_paydays: Vec<api::Payday>,
     workspace_pending: bool,
@@ -251,6 +276,7 @@ struct State {
     item_amount_input: TextEdit,
     payday_search: TextEdit,
     selected_bill_id: Option<i64>,
+    selected_bill_revision: Option<i64>,
     edit_bill_amount: TextEdit,
     actual_bill_amount: TextEdit,
     record_bill_tx: bool,
@@ -382,6 +408,8 @@ impl Default for State {
             has_money_in: true,
             has_salary: true,
             income_other: true,
+            income_ids: vec![],
+            pending_create: None,
             income_note_input: TextEdit::new(""),
             open_paydays: vec![],
             workspace_pending: false,
@@ -390,12 +418,12 @@ impl Default for State {
             confirm_finish_payday: false,
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
-                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
-                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
-                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
+                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
+                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
+                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
             ],
             show_money_in: false,
             show_add_item: false,
@@ -404,6 +432,7 @@ impl Default for State {
             item_amount_input: TextEdit::new(""),
             payday_search: TextEdit::new(""),
             selected_bill_id: None,
+            selected_bill_revision: None,
             edit_bill_amount: TextEdit::new(""),
             actual_bill_amount: TextEdit::new(""),
             record_bill_tx: true,
@@ -618,8 +647,12 @@ impl State {
             self.error = Some("Wait for the current payday request to finish.".into());
             return false;
         }
-        if self.workspace_needs_refresh {
+        if self.workspace_needs_refresh || self.pending_create.is_some() {
             self.error = Some("Refresh the payday before making another change.".into());
+            return false;
+        }
+        if self.mode == Mode::Live && (self.session_origin.is_none() || self.session_token.is_none()) {
+            self.error = Some("Sign in again before changing the payday.".into());
             return false;
         }
         if self.payday_id.is_none() {
@@ -654,7 +687,7 @@ impl State {
     fn spawn_payday_create(
         &mut self,
         payday_id: i64,
-        op: impl FnOnce(&str, &str) -> Result<CreatedPaydayRecord, String> + Send + 'static,
+        op: impl FnOnce(&str, &str) -> Result<CreatedPaydayRecord, api::CreateError> + Send + 'static,
     ) {
         let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
             return;
@@ -690,6 +723,7 @@ impl State {
             name: i.name,
             subtitle,
             amount_cents,
+            full_amount_cents: i.full_amount,
             amount_unknown,
             due_date: i.due_date,
             paid: i.is_done,
@@ -712,6 +746,7 @@ impl State {
         }
         self.expected_cents = detail.payday.expected_amount;
         self.has_money_in = !detail.incomes.is_empty() || detail.payday.received_amount.is_some();
+        self.income_ids = detail.incomes.iter().map(|i| i.id).collect();
         self.has_salary = detail.incomes.iter().any(|i| i.source == "SALARY")
             || (detail.incomes.is_empty() && detail.payday.received_amount.is_some());
         if !self.show_money_in {
@@ -723,8 +758,12 @@ impl State {
             detail.payday.received_amount.unwrap_or(0)
         };
         self.bills = detail.items.into_iter().map(Self::bill_from_item).collect();
-        if self.selected_bill_id.is_some_and(|id| !self.bills.iter().any(|b| b.id == id)) {
-            self.selected_bill_id = None;
+        if let Some(id) = self.selected_bill_id {
+            if !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision) {
+                self.selected_bill_id = None;
+                self.selected_bill_revision = None;
+                self.payday_notice = Some("Item changed. Open it again to review its current details.".into());
+            }
         }
     }
 
@@ -733,6 +772,7 @@ impl State {
         self.show_add_item = false;
         self.show_money_in = false;
         self.selected_bill_id = None;
+        self.selected_bill_revision = None;
         self.income_amount_input = TextEdit::new("");
         self.income_note_input = TextEdit::new("");
         self.item_name_input = TextEdit::new("");
@@ -763,6 +803,10 @@ impl State {
 
     fn select_payday(&mut self, id: i64) {
         if self.workspace_pending || self.payday_id == Some(id) { return; }
+        if self.pending_create.is_some() {
+            self.error = Some("Refresh the current payday to reconcile the previous save first.".into());
+            return;
+        }
         if self.mode != Mode::Live || !self.open_paydays.iter().any(|p| p.id == id) { return; }
         if self.show_add_item || self.show_money_in || self.selected_bill_id.is_some() {
             self.error = Some("Close the open form before switching paydays.".into());
@@ -772,7 +816,28 @@ impl State {
         self.refresh_workspace_for(Some(id));
     }
 
+    fn reconcile_create(&mut self, snap: &WorkspaceSnapshot) {
+        let Some(attempt) = self.pending_create.as_ref() else { return; };
+        let Some(detail) = snap.payday_detail.iter().chain(snap.history.iter())
+            .find(|d| d.payday.id == attempt.payday_id) else {
+            self.workspace_needs_refresh = true;
+            self.error = Some("Save outcome still unknown. Refresh again before retrying.".into());
+            return;
+        };
+        let found = attempt.matching_new_record(detail);
+        let item = matches!(attempt.kind, CreateKind::Item { .. });
+        self.pending_create = None;
+        if found {
+            if item { self.clear_item_draft(); } else { self.clear_income_draft(); }
+            self.error = None;
+            self.payday_notice = Some("A matching new record was found. Review it before adding again.".into());
+        } else {
+            self.error = Some("No new matching record found. Review your draft before retrying.".into());
+        }
+    }
+
     fn apply_snapshot(&mut self, snap: WorkspaceSnapshot) {
+        self.reconcile_create(&snap);
         self.currency = snap.currency;
         self.spending_enabled = snap.spending_enabled;
         self.first_payday_day = snap.pay_days.0;
@@ -805,6 +870,7 @@ impl State {
             self.expected_cents = None;
             self.has_money_in = false;
             self.has_salary = false;
+            self.income_ids.clear();
             self.received_cents = 0;
             self.bills.clear();
         }
@@ -965,7 +1031,7 @@ impl State {
         let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
         if bill.skipped { return; }
         if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
-            self.open_bill_sheet(id);
+            if self.selected_bill_id != Some(id) { self.open_bill_sheet(id); }
             return;
         }
         self.set_bill_checked(id);
@@ -990,7 +1056,13 @@ impl State {
 
     fn confirm_bill_payment(&mut self, id: i64) {
         if !self.payday_can_write() { return; }
-        if !self.record_bill_tx {
+        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
+        if bill.skipped || bill.paid || self.selected_bill_id != Some(id)
+            || self.selected_bill_revision != Some(bill.revision) {
+            self.error = Some("Item changed. Reopen its details before confirming.".into());
+            return;
+        }
+        if !self.record_bill_tx || !self.spending_enabled {
             self.set_bill_checked(id);
             self.selected_bill_id = None;
             return;
@@ -999,8 +1071,6 @@ impl State {
             self.error = Some("Enter a valid positive actual amount.".into());
             return;
         };
-        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
-        if bill.skipped || bill.paid { return; }
         let expected_revision = bill.revision;
         self.selected_bill_id = None;
         self.error = None;
@@ -1018,11 +1088,17 @@ impl State {
         let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
             return;
         };
+        if bill.paid && !bill.skipped {
+            self.error = Some("Undo the check before skipping this item.".into());
+            return;
+        }
         let next_skipped = !bill.skipped;
         if self.mode == Mode::Demo {
             bill.skipped = next_skipped;
             if next_skipped {
                 bill.paid = false;
+            } else {
+                bill.amount_cents = bill.full_amount_cents;
             }
             return;
         }
@@ -1037,23 +1113,34 @@ impl State {
             return;
         }
         if let Some(b) = self.bills.iter().find(|b| b.id == id) {
-            self.edit_bill_amount = TextEdit::new(if b.amount_unknown { String::new() } else { api::format_cents_plain(b.amount_cents) });
+            self.edit_bill_amount = TextEdit::new(if b.amount_unknown { String::new() } else { api::format_cents_plain(b.full_amount_cents) });
             self.actual_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
             self.record_bill_tx = true;
             self.selected_bill_id = Some(id);
+            self.selected_bill_revision = Some(b.revision);
             self.error = None;
         }
     }
 
     fn save_bill_amount(&mut self, id: i64) {
         if !self.payday_can_write() { return; }
-        let Some(cents) = api::parse_cents(&self.edit_bill_amount.text) else {
-            self.error = Some("Enter a valid positive amount.".into());
+        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
+        if self.selected_bill_id != Some(id) || self.selected_bill_revision != Some(bill.revision) {
+            self.error = Some("Item changed. Reopen its details before saving.".into());
             return;
+        }
+        let cents = match api::parse_plan_cents(&self.edit_bill_amount.text) {
+            Ok(cents) => cents,
+            Err(msg) => { self.error = Some(msg.into()); return; }
         };
-        if self.mode == Mode::Demo && let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
-            b.amount_cents = cents;
-            b.amount_unknown = false;
+        if cents == (!bill.amount_unknown).then_some(bill.full_amount_cents) {
+            self.selected_bill_id = None;
+            return;
+        }
+        if self.mode == Mode::Demo {
+            bill.full_amount_cents = cents.unwrap_or(0);
+            bill.amount_cents = cents.unwrap_or(0);
+            bill.amount_unknown = cents.is_none();
         }
         self.error = None;
         self.selected_bill_id = None;
@@ -1088,7 +1175,7 @@ impl State {
     }
 
     fn refresh_workspace(&mut self) {
-        self.refresh_workspace_for(self.payday_id);
+        self.refresh_workspace_for(self.pending_create.as_ref().map(|a| a.payday_id).or(self.payday_id));
     }
 
     fn refresh_workspace_for(&mut self, selected_id: Option<i64>) {
@@ -1146,6 +1233,13 @@ impl State {
             return;
         }
         let payday_id = self.payday_id.unwrap();
+        self.pending_create = Some(CreateAttempt {
+            payday_id,
+            kind: CreateKind::Income {
+                amount: cents, source: source.into(), note: (!note.is_empty()).then(|| note.clone()),
+                prior_ids: self.income_ids.clone(),
+            },
+        });
         self.spawn_payday_create(payday_id, move |origin, token| {
             api::add_income(origin, token, payday_id, cents, source, (!note.is_empty()).then_some(note.as_str()))
                 .map(CreatedPaydayRecord::Income)
@@ -1159,12 +1253,9 @@ impl State {
             self.error = Some("Enter an item name.".into());
             return;
         }
-        let amount = self.item_amount_input.text.trim();
-        let cents = if amount.is_empty() { None } else if let Some(cents) = api::parse_cents(amount) {
-            Some(cents)
-        } else {
-            self.error = Some("Enter a valid positive amount or leave it blank.".into());
-            return;
+        let cents = match api::parse_plan_cents(&self.item_amount_input.text) {
+            Ok(cents) => cents,
+            Err(msg) => { self.error = Some(msg.into()); return; }
         };
         self.error = None;
         if self.mode == Mode::Demo {
@@ -1174,6 +1265,7 @@ impl State {
                 name: name.clone(),
                 subtitle: "Added".into(),
                 amount_cents: cents.unwrap_or(0),
+                full_amount_cents: cents.unwrap_or(0),
                 amount_unknown: cents.is_none(),
                 due_date: None,
                 paid: false,
@@ -1186,6 +1278,10 @@ impl State {
             return;
         }
         let payday_id = self.payday_id.unwrap();
+        self.pending_create = Some(CreateAttempt {
+            payday_id,
+            kind: CreateKind::Item { name: name.clone(), prior_ids: self.bills.iter().map(|b| b.id).collect() },
+        });
         self.spawn_payday_create(payday_id, move |origin, token| {
             api::add_route_item(origin, token, payday_id, &name, cents).map(CreatedPaydayRecord::Item)
         });
@@ -1838,6 +1934,7 @@ impl State {
         self.mode = Mode::Demo;
         self.workspace_pending = false;
         self.workspace_needs_refresh = false;
+        self.pending_create = None;
         self.payday_notice = None;
         self.close_payday_forms();
         self.tab = Tab::Login;
@@ -2011,6 +2108,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 if s.payday_id != Some(payday_id) { continue; }
                 let confirmed = match created {
                     Ok(CreatedPaydayRecord::Item(item)) => {
+                        s.pending_create = None;
                         let name = item.name.clone();
                         if !s.bills.iter().any(|b| b.id == item.id) {
                             s.bills.push(State::bill_from_item(item));
@@ -2019,12 +2117,18 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         Some(format!("Added {name} · {} planned items", s.bills.iter().filter(|b| !b.skipped).count()))
                     }
                     Ok(CreatedPaydayRecord::Income(detail)) => {
+                        s.pending_create = None;
                         s.apply_payday_detail(detail);
                         s.clear_income_draft();
                         Some("Money in recorded.".into())
                     }
-                    Err(msg) => {
-                        s.error = Some(format!("{msg}. Check the refreshed checklist before retrying."));
+                    Err(err) => {
+                        if err.rejected {
+                            s.pending_create = None;
+                            s.error = Some(err.message);
+                        } else {
+                            s.error = Some(format!("{}. Checking whether the save reached the server.", err.message));
+                        }
                         None
                     }
                 };
@@ -2122,6 +2226,10 @@ fn main() {
         fonts: BUNDLED_FONTS,
         scenes: &[
             ("payday", |s| s.tab = Tab::Payday),
+            ("payday-overage", |s| {
+                s.tab = Tab::Payday;
+                s.received_cents = 3_300_000;
+            }),
             ("payday-sheet", |s| {
                 s.tab = Tab::Payday;
                 s.open_bill_sheet(6);
@@ -2361,6 +2469,79 @@ mod tests {
         assert!(!api::is_due_or_overdue("2026-12-30", "2026-12-29"));
         assert!(!api::is_due_or_overdue("2026-02-30", "2026-12-29"));
         assert!(!api::is_due_or_overdue("not a date", "2026-12-29"));
+    }
+
+    #[test]
+    fn stale_bill_sheet_cannot_confirm_with_a_newer_revision() {
+        let mut s = State::default();
+        s.open_bill_sheet(3);
+        s.record_bill_tx = false;
+        s.bills.iter_mut().find(|b| b.id == 3).unwrap().revision += 1;
+        s.confirm_bill_payment(3);
+        assert!(!s.bills.iter().find(|b| b.id == 3).unwrap().paid);
+        assert!(s.error.is_some());
+    }
+
+    #[test]
+    fn full_amount_edit_uses_full_even_for_minimum_or_skipped() {
+        let mut s = State::default();
+        let item: api::RouteItem = serde_json::from_value(serde_json::json!({
+            "id": 20, "name": "Bill", "fullAmount": 250000, "chosenAmount": 100000,
+            "decision": "MINIMUM", "isDone": false
+        })).unwrap();
+        s.bills = vec![State::bill_from_item(item)];
+        s.open_bill_sheet(20);
+        assert_eq!(s.edit_bill_amount.text, "2500.00");
+        assert_eq!(s.actual_bill_amount.text, "1000.00");
+        s.save_bill_amount(20);
+        assert_eq!(s.planned_cents(), 100000);
+        s.open_bill_sheet(20);
+        s.edit_bill_amount = TextEdit::new("");
+        s.save_bill_amount(20);
+        assert!(s.bills[0].amount_unknown);
+    }
+
+    #[test]
+    fn zero_is_known_and_blank_is_unknown() {
+        let mut s = State::default();
+        s.bills.clear();
+        s.item_name_input = TextEdit::new("Free");
+        s.item_amount_input = TextEdit::new("0.00");
+        s.add_item();
+        s.item_name_input = TextEdit::new("Unknown");
+        s.add_item();
+        assert!(!s.bills[0].amount_unknown);
+        assert!(s.bills[1].amount_unknown);
+        assert_eq!(s.planned_cents(), 0);
+        assert_eq!(api::parse_plan_cents(""), Ok(None));
+        assert_eq!(api::parse_plan_cents("0.00"), Ok(Some(0)));
+        assert!(api::parse_plan_cents("-0.01").is_err());
+    }
+
+    #[test]
+    fn ambiguous_create_only_matches_new_ids_on_the_correct_payday() {
+        let detail: api::PaydayDetail = serde_json::from_value(serde_json::json!({
+            "payday": {"id": 7, "title": "Payday", "payDate": "2026-12-30"},
+            "items": [
+                {"id": 11, "name": "Bill", "fullAmount": 10000, "chosenAmount": 0,
+                 "decision": "PENDING", "isDone": false},
+                {"id": 12, "name": "Bill", "fullAmount": 10000, "chosenAmount": 0,
+                 "decision": "PENDING", "isDone": false}
+            ],
+            "incomes": [
+                {"id": 31, "amount": 10000, "source": "OTHER", "note": "Gift"}
+            ]
+        })).unwrap();
+        let mut attempt = CreateAttempt { payday_id: 7,
+            kind: CreateKind::Item { name: "Bill".into(), prior_ids: vec![11] } };
+        assert!(attempt.matching_new_record(&detail));
+        attempt.payday_id = 8;
+        assert!(!attempt.matching_new_record(&detail));
+        attempt.payday_id = 7;
+        attempt.kind = CreateKind::Item { name: "Bill".into(), prior_ids: vec![11,12] };
+        assert!(!attempt.matching_new_record(&detail));
+        attempt.kind = CreateKind::Income { amount: 10000, source: "OTHER".into(), note: Some("Gift".into()), prior_ids: vec![] };
+        assert!(attempt.matching_new_record(&detail));
     }
 
     #[test]
