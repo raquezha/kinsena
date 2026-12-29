@@ -30,8 +30,6 @@ pub struct KinsenaTheme {
     pub info: Color,
     pub danger: Color,
     pub danger_soft: Color,
-    pub cta_bg: Color,
-    pub cta_ink: Color,
 }
 
 fn c(arr: [u8; 4]) -> Color {
@@ -74,8 +72,6 @@ pub fn from_palette(p: &PaletteDef, dark: bool) -> KinsenaTheme {
             info: rgba(0x60, 0xa5, 0xfa, 255),
             danger: rgba(0xf8, 0x71, 0x71, 255),
             danger_soft: rgba(248, 113, 113, 36),
-            cta_bg: rgba(0xf2, 0xf6, 0xf3, 255),
-            cta_ink: c(p.dark_canvas),
         }
     } else {
         KinsenaTheme {
@@ -104,8 +100,6 @@ pub fn from_palette(p: &PaletteDef, dark: bool) -> KinsenaTheme {
             info: rgba(0x25, 0x63, 0xeb, 255),
             danger: rgba(0xdc, 0x26, 0x26, 255),
             danger_soft: rgba(0xfe, 0xe2, 0xe2, 255),
-            cta_bg: c(p.hero),
-            cta_ink: c(p.canvas),
         }
     }
 }
