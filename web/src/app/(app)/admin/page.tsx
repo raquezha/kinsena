@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -144,6 +144,7 @@ export default function AdminPage() {
   const [revokeBusy, setRevokeBusy] = useState(false);
 
   const [loggingOut, setLoggingOut] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -460,13 +461,60 @@ export default function AdminPage() {
           </p>
         </header>
 
-        {/* Mobile compact header */}
-        <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size={26} />
-            <div className="leading-tight">
-              <p className="text-[14px] font-bold text-[var(--ink)]">Admin</p>
-              <p className="text-[11px] text-[var(--ink-muted)]">@{profile?.username ?? "admin"}</p>
+        {/* Mobile & tablet compact header with Admin account menu */}
+        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <BrandLogo size={26} />
+              <span className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+                Kinsena
+              </span>
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setAccountMenuOpen((v) => !v)}
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--bg-subtle)] pr-2.5 pl-1 text-[13px] font-medium text-[var(--ink)] ring-1 ring-[var(--line)]"
+              >
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  {(profile?.username?.[0] ?? "A").toUpperCase()}
+                </span>
+                <span>Admin</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={2} />
+              </button>
+              {accountMenuOpen && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="fixed inset-0 z-20"
+                    onClick={() => setAccountMenuOpen(false)}
+                  />
+                  <div
+                    role="menu"
+                    className="surface-popover absolute top-full right-0 z-30 mt-2 w-48 overflow-hidden rounded-[12px] p-1.5"
+                  >
+                    <p className="truncate px-2.5 py-1.5 text-[12px] font-medium text-[var(--ink-muted)]">
+                      @{profile?.username ?? "admin"}
+                    </p>
+                    <div className="my-1 h-px bg-[var(--line)]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={loggingOut}
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        void logout();
+                      }}
+                      className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
+                    >
+                      <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+                      <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>
@@ -621,7 +669,7 @@ export default function AdminPage() {
           )}
 
           {tab === "server" && settings && (
-            <div className="space-y-6">
+            <div className="space-y-7">
               <div>
                 <h1 className="page-title">Server</h1>
                 <p className="mt-2 text-[13.5px] text-[var(--ink-muted)]">
@@ -630,12 +678,18 @@ export default function AdminPage() {
               </div>
 
               {settings.maintenanceMode && (
-                <p
+                <div
                   role="status"
-                  className="rounded-[10px] border border-[var(--line)] bg-[var(--warn-soft)] px-4 py-3 text-[13px] text-[var(--ink)]"
+                  className="flex items-start gap-3 rounded-[12px] border border-[var(--warning)]/30 bg-[var(--warn-soft)] px-4 py-3.5"
                 >
-                  Maintenance mode is active. Regular accounts are read-only while Admin stays available.
-                </p>
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" strokeWidth={2} aria-hidden />
+                  <div className="text-[13px] leading-relaxed">
+                    <p className="font-semibold text-[var(--warning)]">Maintenance mode is active</p>
+                    <p className="text-[var(--ink-secondary)]">
+                      Regular accounts are read-only. Admin remains available.
+                    </p>
+                  </div>
+                </div>
               )}
 
               {serverNotice && (
@@ -647,85 +701,97 @@ export default function AdminPage() {
                 </p>
               )}
 
-              <div className="surface-card divide-y divide-[var(--line)] overflow-hidden rounded-[16px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftServerName(settings.serverName);
-                    setServerSheetError("");
-                    setServerSheet("name");
-                  }}
-                  className="flex min-h-[72px] w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
-                >
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Server name</p>
-                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                      Display name of this server.
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
-                    {settings.serverName}
-                    <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftCurrency(settings.defaultCurrency);
-                    setServerSheetError("");
-                    setServerSheet("currency");
-                  }}
-                  className="flex min-h-[72px] w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
-                >
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Default currency</p>
-                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                      Used for newly created user workspaces.
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
-                    {settings.defaultCurrency}
-                    <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
-                  </span>
-                </button>
-
-                <div className="flex min-h-[72px] items-center justify-between gap-4 px-6 py-5">
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Demo access</p>
-                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                      Allow demo logins with isolated temporary data.
-                    </p>
-                  </div>
-                  <Switch.Root
-                    checked={settings.demoEnabled}
-                    disabled={toggleBusy !== null}
-                    onCheckedChange={(v) => void toggleServerSetting("demo", v)}
-                    aria-label="Demo access"
-                    className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 data-[state=checked]:bg-[var(--accent)]"
+              <section aria-label="General" className="space-y-2.5">
+                <h2 className="px-1 text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
+                  General
+                </h2>
+                <div className="surface-card divide-y divide-[var(--line)] overflow-hidden rounded-[14px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftServerName(settings.serverName);
+                      setServerSheetError("");
+                      setServerSheet("name");
+                    }}
+                    className="flex min-h-[72px] w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
                   >
-                    <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-                  </Switch.Root>
-                </div>
+                    <div>
+                      <p className="text-[14.5px] font-medium text-[var(--ink)]">Server name</p>
+                      <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                        Display name of this server.
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
+                      {settings.serverName}
+                      <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                    </span>
+                  </button>
 
-                <div className="flex min-h-[72px] items-center justify-between gap-4 px-6 py-5">
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[var(--ink)]">Maintenance mode</p>
-                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                      Pause changes for regular users while Admin stays available.
-                    </p>
-                  </div>
-                  <Switch.Root
-                    checked={settings.maintenanceMode}
-                    disabled={toggleBusy !== null}
-                    onCheckedChange={(v) => void toggleServerSetting("maintenance", v)}
-                    aria-label="Maintenance mode"
-                    className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 data-[state=checked]:bg-[var(--accent)]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftCurrency(settings.defaultCurrency);
+                      setServerSheetError("");
+                      setServerSheet("currency");
+                    }}
+                    className="flex min-h-[72px] w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]/50"
                   >
-                    <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
-                  </Switch.Root>
+                    <div>
+                      <p className="text-[14.5px] font-medium text-[var(--ink)]">Default currency</p>
+                      <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                        For newly created user workspaces.
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
+                      {settings.defaultCurrency}
+                      <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                    </span>
+                  </button>
                 </div>
-              </div>
+              </section>
+
+              <section aria-label="Access" className="space-y-2.5">
+                <h2 className="px-1 text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
+                  Access
+                </h2>
+                <div className="surface-card divide-y divide-[var(--line)] overflow-hidden rounded-[14px]">
+                  <div className="flex min-h-[72px] items-center justify-between gap-4 px-5 py-4">
+                    <div>
+                      <p className="text-[14.5px] font-medium text-[var(--ink)]">Demo access</p>
+                      <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                        Allow demo logins with isolated temporary data.
+                      </p>
+                    </div>
+                    <Switch.Root
+                      checked={settings.demoEnabled}
+                      disabled={toggleBusy !== null}
+                      onCheckedChange={(v) => void toggleServerSetting("demo", v)}
+                      aria-label="Demo access"
+                      className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 data-[state=checked]:bg-[var(--accent)]"
+                    >
+                      <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
+                    </Switch.Root>
+                  </div>
+
+                  <div className="flex min-h-[72px] items-center justify-between gap-4 px-5 py-4">
+                    <div>
+                      <p className="text-[14.5px] font-medium text-[var(--ink)]">Maintenance mode</p>
+                      <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                        Pause changes for regular users.
+                      </p>
+                    </div>
+                    <Switch.Root
+                      checked={settings.maintenanceMode}
+                      disabled={toggleBusy !== null}
+                      onCheckedChange={(v) => void toggleServerSetting("maintenance", v)}
+                      aria-label="Maintenance mode"
+                      className="relative h-6 w-11 shrink-0 rounded-full bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 data-[state=checked]:bg-[var(--accent)]"
+                    >
+                      <Switch.Thumb className="block h-4 w-4 translate-x-1 rounded-full bg-[var(--bg-surface)] shadow transition-transform data-[state=checked]:translate-x-6" />
+                    </Switch.Root>
+                  </div>
+                </div>
+              </section>
             </div>
           )}
 
@@ -1084,10 +1150,10 @@ export default function AdminPage() {
           className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/85 to-transparent lg:hidden"
         />
 
-        {/* Mobile and tablet floating bottom dock (icons only) */}
+        {/* Mobile and tablet floating bottom dock (5 icons only, theme accent active) */}
         <nav
           aria-label="Admin navigation"
-          className="surface-dock fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto grid h-14 max-w-[380px] grid-cols-6 items-center rounded-full p-1.5 text-[var(--ink-secondary)] lg:hidden"
+          className="surface-dock fixed inset-x-3 bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] z-30 mx-auto grid h-14 max-w-[300px] grid-cols-5 items-center rounded-full p-1.5 text-[var(--ink-secondary)] lg:hidden"
         >
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const active = tab === id;
@@ -1101,23 +1167,13 @@ export default function AdminPage() {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-11 min-w-0 items-center justify-center rounded-full transition-colors duration-150",
-                  active && "bg-[var(--bg-subtle)] text-[var(--ink)]",
+                  active && "bg-[var(--bg-subtle)] text-[var(--accent)]",
                 )}
               >
-                <Icon className="size-5" strokeWidth={active ? 2.3 : 1.85} />
+                <Icon className="size-5" strokeWidth={active ? 2.2 : 1.85} />
               </button>
             );
           })}
-          <button
-            type="button"
-            disabled={loggingOut}
-            onClick={() => void logout()}
-            aria-label="Log out"
-            title="Log out"
-            className="flex h-11 min-w-0 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--danger)] disabled:opacity-50"
-          >
-            <LogOut className="size-5" strokeWidth={1.85} />
-          </button>
         </nav>
 
         <ResponsiveSheet

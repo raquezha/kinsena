@@ -178,7 +178,7 @@ export function UserManagement() {
   }
 
   const field =
-    "h-12 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none";
+    "h-12 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3.5 text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none";
   const user = selected === "create" ? null : selected;
   const action =
     "flex min-h-11 w-full items-center justify-between rounded-[10px] px-3 text-left text-[13.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)]";
@@ -187,47 +187,47 @@ export function UserManagement() {
 
   return (
     <section className="space-y-6">
-      {/* Page heading + metadata */}
-      <div>
-        <div className="flex items-center gap-2.5">
-          <h1 className="font-display text-[32px] leading-tight font-bold tracking-[-0.03em] text-[var(--ink)]">
-            Users
-          </h1>
-          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] tabular">
-            {visibleUsers.length}
-          </span>
-        </div>
-        <p className="mt-1.5 text-[14px] text-[var(--ink-muted)]">
-          Manage accounts on this server.
-        </p>
-      </div>
-
-      {/* Separated toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
-          <Search
-            size={15}
-            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search users..."
-            aria-label="Search users"
-            className="h-10 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-3 pl-9 text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
-          />
+      {/* Page heading + primary action */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-display text-[32px] leading-tight font-bold tracking-[-0.03em] text-[var(--ink)]">
+              Users
+            </h1>
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] tabular">
+              {visibleUsers.length}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[14px] text-[var(--ink-muted)]">
+            Manage accounts on this server.
+          </p>
         </div>
         <button
           type="button"
           disabled={busy}
           onClick={() => select("create")}
-          className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50 sm:w-auto"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           <Plus size={15} strokeWidth={2.3} aria-hidden />
           Add user
         </button>
+      </div>
+
+      {/* Search bar */}
+      <div className="relative">
+        <Search
+          size={15}
+          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
+          aria-hidden
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search users..."
+          aria-label="Search users"
+          className="h-10 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-3 pl-9 text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
+        />
       </div>
 
       {!selected && error && (
@@ -236,7 +236,7 @@ export function UserManagement() {
         </p>
       )}
 
-      <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="sm:overflow-hidden sm:rounded-[12px] sm:border sm:border-[var(--line)] sm:bg-[var(--bg-surface)]">
         {!filtered.length ? (
           <p className="p-6 text-[13.5px] text-[var(--ink-muted)]">
             {visibleUsers.length ? "No matching accounts." : "No user accounts yet."}
@@ -311,7 +311,7 @@ export function UserManagement() {
                   key={u.id}
                   disabled={busy}
                   onClick={() => select(u)}
-                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                  className="flex min-h-16 w-full items-center gap-3 px-1 py-3.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
                     {Array.from(u.username)[0]?.toUpperCase()}
@@ -378,7 +378,7 @@ export function UserManagement() {
                 type="submit"
                 form="create-user-form"
                 disabled={!canCreate}
-                className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-opacity disabled:opacity-50 md:flex-[1.35]"
+                className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-colors disabled:bg-[var(--bg-subtle)] disabled:text-[var(--ink-muted)] md:flex-[1.35]"
               >
                 {busy ? "Creating..." : "Create user"}
               </button>

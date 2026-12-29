@@ -106,7 +106,7 @@ export function ResponsiveSheet({
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45" />
           <Dialog.Content className={contentClass} onCloseAutoFocus={restoreFocus}>
             <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 pt-5 pb-4">
               <div className="min-w-0">
@@ -141,7 +141,7 @@ export function ResponsiveSheet({
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange} autoFocus={focusOnMobile} repositionInputs>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/45" />
         <Drawer.Content
           onCloseAutoFocus={restoreFocus}
           className="surface-popover fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-b-none rounded-t-[24px] outline-none"
