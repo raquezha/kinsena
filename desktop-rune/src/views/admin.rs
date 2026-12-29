@@ -311,87 +311,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             })
                             .collect();
                         let subtitle = "Manage accounts on this server.";
-                        let compact = s.user_panel == UserPanel::Create;
-                        let mut toolbar = row().w_full().items_center().gap(8.0);
-                        if !compact {
-                            toolbar = toolbar
-                                .child(
-                                    row()
-                                        .grow(1.0)
-                                        .h(40.0)
-                                        .px(12.0)
-                                        .gap(8.0)
-                                        .items_center()
-                                        .radius(8.0)
-                                        .fill(t.surface)
-                                        .border(1.0, t.line)
-                                        .child(icons::render(&icons::SEARCH, 15.0, t.ink_muted))
-                                        .child(
-                                            text_input(&s.admin_user_search, theme::INPUT_TEXT)
-                                                .key("admin-user-search")
-                                                .label("Search users")
-                                                .placeholder("Search users...", t.ink_muted)
-                                                .color(t.ink)
-                                                .grow(1.0)
-                                                .on_edit(|s: &mut State| &mut s.admin_user_search),
-                                        ),
-                                )
-                                .child(
-                                    row()
-                                        .key("admin-role-filter")
-                                        .h(40.0)
-                                        .px(14.0)
-                                        .center()
-                                        .radius(8.0)
-                                        .fill(if s.admin_role_filter == "all" { t.surface } else { t.subtle })
-                                        .border(1.0, if s.admin_role_filter == "all" { t.line } else { t.accent })
-                                        .focusable(true)
-                                        .on_press(|s: &mut State| {
-                                            s.admin_role_filter = match s.admin_role_filter {
-                                                "all" => "user",
-                                                "user" => "demo",
-                                                _ => "all",
-                                            };
-                                        })
-                                        .child(
-                                            text(match s.admin_role_filter {
-                                                "user" => "Private",
-                                                "demo" => "Demo",
-                                                _ => "Filter",
-                                            })
-                                            .font(rune::tok::TextStyle::new(13.0, 500.0))
-                                            .color(t.ink_secondary),
-                                        ),
-                                );
-                        } else {
-                            toolbar = toolbar.child(
-                                row()
-                                    .grow(1.0)
-                                    .h(40.0)
-                                    .px(12.0)
-                                    .gap(8.0)
-                                    .items_center()
-                                    .radius(8.0)
-                                    .fill(t.surface)
-                                    .border(1.0, t.line)
-                                    .child(icons::render(&icons::SEARCH, 15.0, t.ink_muted))
-                                    .child(
-                                        text_input(&s.admin_user_search, theme::INPUT_TEXT)
-                                            .key("admin-user-search")
-                                            .label("Search users")
-                                            .placeholder("Search users...", t.ink_muted)
-                                            .color(t.ink)
-                                            .grow(1.0)
-                                            .on_edit(|s: &mut State| &mut s.admin_user_search),
-                                    ),
-                            );
-                        }
-                        if !compact {
-                            toolbar = toolbar.child(admin_action("add-user", "Add user", true, t, |s| {
-                                s.close_admin_panel();
-                                s.user_panel = UserPanel::Create;
-                            }));
-                        }
                         page = page.child(
                             col()
                                 .w_full()
@@ -420,7 +339,64 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         )
                                         .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
                                 )
-                                .child(toolbar),
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .items_center()
+                                        .gap(8.0)
+                                        .child(
+                                            row()
+                                                .grow(1.0)
+                                                .h(40.0)
+                                                .px(12.0)
+                                                .gap(8.0)
+                                                .items_center()
+                                                .radius(8.0)
+                                                .fill(t.surface)
+                                                .border(1.0, t.line)
+                                                .child(icons::render(&icons::SEARCH, 15.0, t.ink_muted))
+                                                .child(
+                                                    text_input(&s.admin_user_search, theme::INPUT_TEXT)
+                                                        .key("admin-user-search")
+                                                        .label("Search users")
+                                                        .placeholder("Search users...", t.ink_muted)
+                                                        .color(t.ink)
+                                                        .grow(1.0)
+                                                        .on_edit(|s: &mut State| &mut s.admin_user_search),
+                                                ),
+                                        )
+                                        .child(
+                                            row()
+                                                .key("admin-role-filter")
+                                                .h(40.0)
+                                                .px(14.0)
+                                                .center()
+                                                .radius(8.0)
+                                                .fill(if s.admin_role_filter == "all" { t.surface } else { t.subtle })
+                                                .border(1.0, if s.admin_role_filter == "all" { t.line } else { t.accent })
+                                                .focusable(true)
+                                                .on_press(|s: &mut State| {
+                                                    s.admin_role_filter = match s.admin_role_filter {
+                                                        "all" => "user",
+                                                        "user" => "demo",
+                                                        _ => "all",
+                                                    };
+                                                })
+                                                .child(
+                                                    text(match s.admin_role_filter {
+                                                        "user" => "Private",
+                                                        "demo" => "Demo",
+                                                        _ => "Filter",
+                                                    })
+                                                    .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                                    .color(t.ink_secondary),
+                                                ),
+                                        )
+                                        .child(admin_action("add-user", "Add user", true, t, |s| {
+                                            s.close_admin_panel();
+                                            s.user_panel = UserPanel::Create;
+                                        })),
+                                ),
                         );
                         card = col()
                             .w_full()
@@ -445,24 +421,22 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                     ),
                             );
                         } else {
-                            if !compact {
-                                card = card.child(
-                                    col()
-                                        .w_full()
-                                        .fill(t.subtle)
-                                        .child(
-                                            row()
-                                                .w_full()
-                                                .px(20.0)
-                                                .py(12.0)
-                                                .child(text("Username").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(2.0))
-                                                .child(text("Account type").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
-                                                .child(text("Status").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
-                                                .child(row().w(64.0).child(el().grow(1.0)).child(text("Actions").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary))),
-                                        ),
-                                );
-                            }
-                            for (idx, user) in filtered.iter().enumerate() {
+                            card = card.child(
+                                col()
+                                    .w_full()
+                                    .fill(t.subtle)
+                                    .child(
+                                        row()
+                                            .w_full()
+                                            .px(20.0)
+                                            .py(12.0)
+                                            .child(text("Username").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(2.0))
+                                            .child(text("Account type").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
+                                            .child(text("Status").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
+                                            .child(row().w(64.0).child(el().grow(1.0)).child(text("Actions").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary))),
+                                    ),
+                            );
+                            for user in &filtered {
                                 let uid = user.id;
                                 let is_demo = user.role == "demo";
                                 let role = if is_demo { "Demo" } else { "Private" };
@@ -482,50 +456,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 };
                                 let initial = user.username.chars().next().unwrap_or('?').to_uppercase().to_string();
                                 let handle = format!("@{}", user.username.to_lowercase());
-                                if !compact || idx > 0 {
-                                    card = card.child(el().w_full().h(1.0).fill(t.line));
-                                }
-                                if compact {
-                                    card = card.child(
-                                        row()
-                                            .w_full()
-                                            .key(format!("user-{uid}"))
-                                            .px(16.0)
-                                            .py(12.0)
-                                            .gap(12.0)
-                                            .items_center()
-                                            .focusable(true)
-                                            .on_press(move |s: &mut State| {
-                                                s.close_admin_panel();
-                                                s.user_panel = UserPanel::Details(uid);
-                                            })
-                                            .child(
-                                                row()
-                                                    .size(32.0, 32.0)
-                                                    .center()
-                                                    .radius(16.0)
-                                                    .fill(t.subtle)
-                                                    .child(text(initial).font(theme::CHIP_LABEL).color(t.ink_secondary)),
-                                            )
-                                            .child(
-                                                col()
-                                                    .grow(1.0)
-                                                    .gap(2.0)
-                                                    .child(text(user.username.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                                    .child(
-                                                        row()
-                                                            .gap(6.0)
-                                                            .items_center()
-                                                            .child(text(role).font(theme::ENTRY_META).color(t.ink_muted))
-                                                            .child(el().size(5.0, 5.0).radius(3.0).fill(dot_color))
-                                                            .child(text(status_text).font(theme::ENTRY_META).color(t.ink_muted)),
-                                                    ),
-                                            )
-                                            .child(icons::render(&icons::CHEVRON_RIGHT, 14.0, t.ink_muted)),
-                                    );
-                                    continue;
-                                }
-                                card = card.child(
+                                card = card.child(el().w_full().h(1.0).fill(t.line)).child(
                                     row()
                                         .w_full()
                                         .key(format!("user-{uid}"))
@@ -1337,7 +1268,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         }
     }
 
-    let drawer_open = s.admin_tab == AdminTab::Users && s.user_panel == UserPanel::Create;
     let main_area = col()
         .grow(1.0)
         .w(0.0)
@@ -1351,11 +1281,12 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .items_center()
                 .key("admin-scroll")
                 .scroll(rune::ScrollSpec { stick_bottom: false })
-                .px(if drawer_open { 20.0 } else { 32.0 })
+                .px(32.0)
                 .py(28.0)
                 .child(page),
         );
 
+    let drawer_open = s.admin_tab == AdminTab::Users && s.user_panel == UserPanel::Create;
     let mut root = row().w_full().h_full().fill(t.canvas).child(sidebar).child(main_area);
     if drawer_open {
         let drawer = col()
@@ -1521,7 +1452,18 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             .child(admin_action("admin-create-user-btn", "Create user", true, t, State::create_admin_user)),
                     ),
             );
-        root = root.child(drawer);
+        let overlay = row()
+            .w_full()
+            .h_full()
+            .fill(rune::Color::srgba_u8(0, 0, 0, 115))
+            .child(
+                el().grow(1.0)
+                    .h_full()
+                    .focusable(false)
+                    .on_press(State::close_admin_panel),
+            )
+            .child(drawer.modal(true, State::close_admin_panel));
+        root = root.portal("admin-overlay", overlay);
     }
     root
 }
