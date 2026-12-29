@@ -1992,6 +1992,13 @@ fn main() {
                 s.tab = Tab::Settings;
                 s.settings_tab = SettingsTab::Account;
             }),
+            ("settings-live", |s| {
+                s.mode = Mode::Live;
+                s.profile_username = TextEdit::new("raquezha");
+                s.profile_display_name = TextEdit::new("raquezha");
+                s.tab = Tab::Settings;
+                s.settings_tab = SettingsTab::Appearance;
+            }),
             ("admin", |s| s.tab = Tab::Admin),
             ("admin-update", |s| {
                 s.tab = Tab::Admin;
