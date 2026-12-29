@@ -13,11 +13,19 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tar::Archive;
+use ureq::ResponseExt;
 
 const EXPECTED_APP: &str = "kinsena-desktop-v1";
 const MAX_SIG_BYTES: usize = 4096;
 const MAX_ARCHIVE_BYTES: u64 = 500 * 1024 * 1024;
+const MAX_BINARY_BYTES: u64 = 256 * 1024 * 1024;
 const RELEASES_API: &str = "https://api.github.com/repos/raquezha/kinsena/releases";
+const ALLOWED_HOSTS: &[&str] = &[
+    "api.github.com",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
 
 /// ASN.1 DER prefix for an Ed25519 SubjectPublicKeyInfo (SPKI) key (12 bytes + 32-byte key).
 const ED25519_SPKI_PREFIX: [u8; 12] = [
@@ -103,6 +111,7 @@ pub fn configured_public_key() -> Option<String> {
 pub fn parse_spki_ed25519(pem: &str) -> Result<VerifyingKey, String> {
     let mut b64 = String::new();
     let mut inside = false;
+    let mut saw_end = false;
     for line in pem.lines() {
         let trimmed = line.trim();
         if trimmed == "-----BEGIN PUBLIC KEY-----" {
@@ -110,13 +119,16 @@ pub fn parse_spki_ed25519(pem: &str) -> Result<VerifyingKey, String> {
             continue;
         }
         if trimmed == "-----END PUBLIC KEY-----" {
+            if inside {
+                saw_end = true;
+            }
             break;
         }
         if inside {
             b64.push_str(trimmed);
         }
     }
-    if b64.is_empty() {
+    if !saw_end || b64.is_empty() {
         return Err("Invalid Ed25519 public key PEM.".into());
     }
     let der = BASE64
@@ -130,6 +142,7 @@ pub fn parse_spki_ed25519(pem: &str) -> Result<VerifyingKey, String> {
     VerifyingKey::from_bytes(&raw).map_err(|_| "Invalid Ed25519 public key bytes.".to_string())
 }
 
+#[cfg(test)]
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
@@ -165,10 +178,33 @@ fn sha256_file_hex(path: &Path) -> Result<String, String> {
 }
 
 fn allowed_https_url(raw: &str) -> Result<(), String> {
-    if raw.starts_with("https://") && !raw.contains('@') {
-        return Ok(());
+    let rest = raw
+        .strip_prefix("https://")
+        .ok_or_else(|| "Release download URL must use HTTPS.".to_string())?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err("Release download URL must not contain credentials.".into());
     }
-    Err("Release download URL must use HTTPS without credentials.".into())
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !ALLOWED_HOSTS.contains(&host.as_str()) {
+        return Err(format!("Untrusted release host '{host}'."));
+    }
+    Ok(())
+}
+
+fn random_suffix() -> String {
+    let mut bytes = [0u8; 8];
+    let _ = getrandom::fill(&mut bytes);
+    let mut out = String::with_capacity(16);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
 }
 
 /// Verifies a signed `.sig` sidecar and SHA-256 checksum against the downloaded archive bytes.
@@ -301,18 +337,21 @@ pub fn download_and_verify(
     let agent = update_agent();
 
     let tmp_path = std::env::temp_dir().join(format!(
-        "kinsena-update-{}-{}.tar.gz",
+        "kinsena-update-{}-{}-{}.tar.gz",
         assets.version,
-        std::process::id()
+        std::process::id(),
+        random_suffix()
     ));
-    let mut out = File::create(&tmp_path)
-        .map_err(|e| format!("Could not create temp update file: {e}"))?;
-
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
     }
+    let mut out = opts
+        .open(&tmp_path)
+        .map_err(|e| format!("Could not create temp update file: {e}"))?;
 
     let download_result = (|| -> Result<PathBuf, String> {
         let mut resp = agent
@@ -320,6 +359,7 @@ pub fn download_and_verify(
             .header("User-Agent", "kinsena-rune-updater")
             .call()
             .map_err(|e| format!("Download failed: {e}"))?;
+        allowed_https_url(&resp.get_uri().to_string())?;
         let total = resp
             .headers()
             .get("content-length")
@@ -355,6 +395,7 @@ pub fn download_and_verify(
             .header("User-Agent", "kinsena-rune-updater")
             .call()
             .map_err(|e| format!("Could not download signature file: {e}"))?;
+        allowed_https_url(&sig_resp.get_uri().to_string())?;
         let mut sig_bytes = Vec::new();
         sig_resp
             .body_mut()
@@ -391,63 +432,88 @@ pub fn extract_and_swap(archive_path: &Path, target_exe: &Path) -> Result<(), St
         .and_then(|n| n.to_str())
         .ok_or_else(|| "Could not determine executable filename.".to_string())?;
 
-    let staged = parent.join(format!(".{file_name}.new-{}", std::process::id()));
+    let staged = parent.join(format!(
+        ".{file_name}.new-{}-{}",
+        std::process::id(),
+        random_suffix()
+    ));
     let backup = parent.join(format!(".{file_name}.old"));
 
-    let archive_file =
-        File::open(archive_path).map_err(|e| format!("Could not open verified archive: {e}"))?;
-    let decoder = GzDecoder::new(archive_file);
-    let mut archive = Archive::new(decoder);
+    let extract_result = (|| -> Result<(), String> {
+        let archive_file = File::open(archive_path)
+            .map_err(|e| format!("Could not open verified archive: {e}"))?;
+        let decoder = GzDecoder::new(archive_file);
+        let mut archive = Archive::new(decoder);
 
-    let mut found = false;
-    let entries = archive
-        .entries()
-        .map_err(|e| format!("Could not read archive entries: {e}"))?;
-    for entry in entries {
-        let mut entry = entry.map_err(|e| format!("Corrupt archive entry: {e}"))?;
-        let entry_path = entry
-            .path()
-            .map_err(|e| format!("Invalid archive entry path: {e}"))?;
-        let is_dir = entry.header().entry_type().is_dir();
-        if is_dir {
-            continue;
-        }
-        if !entry.header().entry_type().is_file() {
-            let _ = fs::remove_file(&staged);
-            return Err("Archive contains unsupported non-file entry.".into());
-        }
-        let Some(base) = entry_path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if base == "kinsena-rune" {
-            if found {
-                let _ = fs::remove_file(&staged);
-                return Err("Archive contains duplicate binary entries.".into());
+        let mut found = false;
+        let entries = archive
+            .entries()
+            .map_err(|e| format!("Could not read archive entries: {e}"))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("Corrupt archive entry: {e}"))?;
+            let entry_path = entry
+                .path()
+                .map_err(|e| format!("Invalid archive entry path: {e}"))?
+                .to_path_buf();
+            // Reject absolute paths, drive prefixes, and parent traversal (`..`).
+            if entry_path.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            }) {
+                return Err("Archive contains unsafe path traversal entry.".into());
             }
-            if entry_path.components().count() > 2 {
-                let _ = fs::remove_file(&staged);
-                return Err("Unexpected nested binary path in archive.".into());
+            if entry.header().entry_type().is_dir() {
+                continue;
             }
-            let mut out = File::create(&staged)
-                .map_err(|e| format!("Could not stage updated binary: {e}"))?;
-            std::io::copy(&mut entry, &mut out)
-                .map_err(|e| format!("Could not extract updated binary: {e}"))?;
-            out.flush()
-                .map_err(|e| format!("Could not flush staged binary: {e}"))?;
-            found = true;
+            if !entry.header().entry_type().is_file() {
+                return Err("Archive contains unsupported non-file entry.".into());
+            }
+            let Some(base) = entry_path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if base == "kinsena-rune" {
+                if found {
+                    return Err("Archive contains duplicate binary entries.".into());
+                }
+                if entry_path.components().count() > 2 {
+                    return Err("Unexpected nested binary path in archive.".into());
+                }
+                let mut opts = fs::OpenOptions::new();
+                opts.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    opts.mode(0o755);
+                }
+                let mut out = opts
+                    .open(&staged)
+                    .map_err(|e| format!("Could not stage updated binary: {e}"))?;
+                let copied = std::io::copy(&mut entry.take(MAX_BINARY_BYTES + 1), &mut out)
+                    .map_err(|e| format!("Could not extract updated binary: {e}"))?;
+                if copied > MAX_BINARY_BYTES {
+                    return Err("Extracted binary exceeds maximum allowed size.".into());
+                }
+                out.flush()
+                    .map_err(|e| format!("Could not flush staged binary: {e}"))?;
+                out.sync_all()
+                    .map_err(|e| format!("Could not sync staged binary: {e}"))?;
+                found = true;
+            }
         }
-    }
 
-    if !found {
+        if !found {
+            return Err("Verified archive did not contain kinsena-rune binary.".into());
+        }
+        Ok(())
+    })();
+
+    if let Err(e) = extract_result {
         let _ = fs::remove_file(&staged);
-        return Err("Verified archive did not contain kinsena-rune binary.".into());
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("Could not mark updated binary executable: {e}"))?;
+        return Err(e);
     }
 
     let _ = fs::remove_file(&backup);
@@ -539,6 +605,54 @@ mod tests {
         // Oversized sidecar
         let huge = vec![b' '; MAX_SIG_BYTES + 1];
         assert!(verify_manifest_and_hash(&hash, &huge, &pem, "darwin-arm64", None).is_err());
+
+        // Truncated PEM without END marker
+        let truncated = pem.replace("-----END PUBLIC KEY-----", "");
+        assert!(parse_spki_ed25519(&truncated).is_err());
+    }
+
+    #[test]
+    fn enforces_https_and_trusted_github_hosts() {
+        assert!(allowed_https_url("https://github.com/raquezha/kinsena/releases/download/v1/a.tar.gz").is_ok());
+        assert!(allowed_https_url("https://release-assets.githubusercontent.com/file?sig=1").is_ok());
+        assert!(allowed_https_url("https://objects.githubusercontent.com/file").is_ok());
+        assert!(allowed_https_url("http://github.com/raquezha/kinsena").is_err());
+        assert!(allowed_https_url("https://user:pass@github.com/raquezha/kinsena").is_err());
+        assert!(allowed_https_url("https://evil.example.com/kinsena.tar.gz").is_err());
+        assert!(allowed_https_url("https://github.com.evil.example/kinsena.tar.gz").is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_binary_in_archive_and_cleans_staged_file() {
+        let dir = std::env::temp_dir().join(format!("kinsena-dup-test-{}", random_suffix()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let archive_path = dir.join("bad.tar.gz");
+        let target_exe = dir.join("kinsena-rune");
+        fs::write(&target_exe, b"original").unwrap();
+
+        {
+            let gz = GzEncoder::new(File::create(&archive_path).unwrap(), Compression::default());
+            let mut builder = tar::Builder::new(gz);
+            for payload in [b"first".as_slice(), b"second".as_slice()] {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(payload.len() as u64);
+                header.set_mode(0o755);
+                header.set_cksum();
+                builder.append_data(&mut header, "kinsena-rune", payload).unwrap();
+            }
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+
+        assert!(extract_and_swap(&archive_path, &target_exe).is_err());
+        assert_eq!(fs::read(&target_exe).unwrap(), b"original");
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".new-"))
+            .collect();
+        assert!(leftovers.is_empty(), "staged file should be cleaned up");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1713,6 +1713,17 @@ impl State {
         let Some(tag) = self.update_available_tag.clone() else {
             return;
         };
+        let (Some(current_ver), Some(next_ver)) = (
+            api::parse_desktop_version(&format!("desktop-v{}", env!("CARGO_PKG_VERSION"))),
+            api::parse_desktop_version(&tag),
+        ) else {
+            self.update_stage = UpdateStage::Failed("Invalid desktop version tag.".into());
+            return;
+        };
+        if !api::is_newer_version(next_ver, current_ver) {
+            self.update_stage = UpdateStage::Failed("Refusing to install non-newer version.".into());
+            return;
+        }
         let Some(pub_pem) = updater::configured_public_key() else {
             self.update_stage = UpdateStage::Failed(
                 "Self-update disabled: no trusted Ed25519 public key configured.".into(),
@@ -2019,13 +2030,15 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
             }
             WorkerEvent::UpdateChecked(msg) => {
                 s.checking_updates = false;
-                if let Some(tag) = msg.strip_prefix("Update available: ") {
-                    s.update_available_tag = Some(tag.to_string());
-                } else if msg.starts_with("Current (") {
-                    s.update_available_tag = None;
-                    s.update_stage = UpdateStage::Idle;
+                if !matches!(s.update_stage, UpdateStage::ReadyToRestart(_)) {
+                    if let Some(tag) = msg.strip_prefix("Update available: ") {
+                        s.update_available_tag = Some(tag.to_string());
+                    } else if msg.starts_with("Current (") {
+                        s.update_available_tag = None;
+                        s.update_stage = UpdateStage::Idle;
+                    }
+                    s.update_status = msg;
                 }
-                s.update_status = msg;
             }
             WorkerEvent::UpdateProgress(progress) => {
                 s.update_stage = UpdateStage::Downloading(progress);
