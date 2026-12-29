@@ -311,6 +311,8 @@ struct State {
     admin_new_user_pw: TextEdit,
     admin_user_status: String,
     update_status: String,
+    update_available_tag: Option<String>,
+    update_popover_open: bool,
     last_sync_at: f64,
 
     // Async worker channel.
@@ -513,6 +515,8 @@ impl Default for State {
             admin_new_user_pw: TextEdit::new("").secure(),
             admin_user_status: String::new(),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
+            update_available_tag: None,
+            update_popover_open: false,
             last_sync_at: 0.0,
 
             tx,
@@ -1754,6 +1758,11 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.recap = Some(recap);
             }
             WorkerEvent::UpdateChecked(msg) => {
+                if let Some(tag) = msg.strip_prefix("Update available: ") {
+                    s.update_available_tag = Some(tag.to_string());
+                } else if msg.starts_with("Current (") {
+                    s.update_available_tag = None;
+                }
                 s.update_status = msg;
             }
             WorkerEvent::Error(msg) => {
@@ -1814,6 +1823,11 @@ fn main() {
             }),
             ("admin", |s| s.tab = Tab::Admin),
             ("admin-menu", |s| { s.tab = Tab::Admin; s.admin_account_menu_open = true; }),
+            ("admin-update", |s| {
+                s.tab = Tab::Admin;
+                s.update_available_tag = Some("desktop-v0.2.0".into());
+                s.update_popover_open = true;
+            }),
             ("admin-user", |s| {
                 s.tab = Tab::Admin;
                 s.user_panel = UserPanel::Details(s.admin_users[0].id);

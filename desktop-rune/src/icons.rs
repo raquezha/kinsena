@@ -266,6 +266,12 @@ pub const MORE_HORIZONTAL: Icon = Icon {
     body: stroke(r#"<circle cx="12" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="5" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/>"#),
 };
 
+pub const DOWNLOAD: Icon = Icon {
+    name: "download",
+    view: 24.0,
+    body: stroke(r#"<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7 10 12 15 17 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="15" y2="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
+};
+
 pub fn render(i: &'static Icon, size: f32, color: Color) -> El {
     rune::icon(i, size).color(color)
 }

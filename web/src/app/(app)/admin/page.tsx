@@ -11,10 +11,12 @@ import { PaletteIcon } from "@/components/palette-icon";
 import { usePalette } from "@/components/palette-provider";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
+import { UpdateIndicator } from "@/components/update-indicator";
 import { UserManagement } from "@/components/user-management";
 import { api, ApiError } from "@/lib/api";
 import { PALETTES } from "@/lib/palettes";
-import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
+import { useUpdateStatus } from "@/lib/use-updates";
+import { build, releases } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 
 type AdminTab = "users" | "security" | "server" | "backups" | "settings";
@@ -102,10 +104,14 @@ export default function AdminPage() {
   );
   const [tab, setTab] = useState<AdminTab>("users");
   const [paletteSheetOpen, setPaletteSheetOpen] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [webChanged, setWebChanged] = useState<boolean | null>();
-  const [release, setRelease] = useState<Awaited<ReturnType<typeof serverUpdate>>>();
-  const [checkedAt, setCheckedAt] = useState("");
+  const {
+    checking,
+    webChanged,
+    release,
+    checkedAt,
+    releaseUrl,
+    check: checkUpdates,
+  } = useUpdateStatus({ checkServer: true });
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
     [paletteId],
@@ -329,21 +335,6 @@ export default function AdminPage() {
     }
   }
 
-  async function checkUpdates() {
-    setChecking(true);
-    const [changed, latest] = await Promise.all([
-      webUpdate().catch(() => null),
-      serverUpdate().catch(() => null),
-    ]);
-    setWebChanged(changed);
-    setRelease(latest);
-    if (latest) {
-      setInfo((prev) => (prev ? { ...prev, version: latest.installed } : prev));
-    }
-    setCheckedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-    setChecking(false);
-  }
-
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -487,11 +478,19 @@ export default function AdminPage() {
       <div className="flex min-h-dvh w-full flex-col lg:pl-[232px]">
         {/* Desktop top breadcrumb bar */}
         <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] lg:flex">
-          <div className="mx-auto w-full max-w-[1200px] px-8">
+          <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-4 px-8">
             <p className="text-[13.5px] text-[var(--ink-muted)]">
               Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
               <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
             </p>
+            <UpdateIndicator
+              checking={checking}
+              webChanged={webChanged}
+              release={release}
+              releaseUrl={releaseUrl}
+              checkedAt={checkedAt}
+              onCheck={checkUpdates}
+            />
           </div>
         </header>
 
@@ -504,7 +503,16 @@ export default function AdminPage() {
                 Kinsena
               </span>
             </div>
-            <div className="relative">
+            <div className="flex items-center gap-2">
+              <UpdateIndicator
+                checking={checking}
+                webChanged={webChanged}
+                release={release}
+                releaseUrl={releaseUrl}
+                checkedAt={checkedAt}
+                onCheck={checkUpdates}
+              />
+              <div className="relative">
               <button
                 type="button"
                 aria-expanded={accountMenuOpen}
@@ -552,6 +560,7 @@ export default function AdminPage() {
                   </div>
                 </>
               )}
+            </div>
             </div>
           </div>
         </header>
@@ -1100,7 +1109,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     disabled={checking}
-                    onClick={() => void checkUpdates()}
+                    onClick={() => void checkUpdates(true)}
                     className="inline-flex h-9 items-center rounded-[10px] bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] disabled:opacity-50"
                   >
                     {checking ? "Checking..." : "Check for updates"}

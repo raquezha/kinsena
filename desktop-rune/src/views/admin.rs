@@ -240,25 +240,38 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         .child(sidebar_col)
         .child(el().w(1.0).h_full().fill(t.line));
 
+    let mut top_bar_inner = row()
+        .w_full()
+        .max_w(1200.0)
+        .px(32.0)
+        .items_center()
+        .gap(6.0)
+        .child(text("Admin").font(theme::SMALL_LABEL).color(t.ink_muted))
+        .child(text("/").font(theme::SMALL_LABEL).color(t.ink_muted))
+        .child(text(active_label).font(theme::SMALL_LABEL).color(t.ink))
+        .child(el().grow(1.0));
+
+    if s.update_available_tag.is_some() {
+        top_bar_inner = top_bar_inner.child(
+            row()
+                .key("admin-update-indicator")
+                .size(36.0, 36.0)
+                .center()
+                .radius(18.0)
+                .fill(t.surface)
+                .border(2.0, t.accent)
+                .focusable(true)
+                .label("Update available")
+                .on_press(|s: &mut State| {
+                    s.update_popover_open = !s.update_popover_open;
+                })
+                .child(icons::render(&icons::DOWNLOAD, 16.0, t.accent)),
+        );
+    }
+
     let top_bar = col()
         .w_full()
-        .child(
-            row()
-                .w_full()
-                .h(56.0)
-                .center()
-                .child(
-                    row()
-                        .w_full()
-                        .max_w(1200.0)
-                        .px(32.0)
-                        .items_center()
-                        .gap(6.0)
-                        .child(text("Admin").font(theme::SMALL_LABEL).color(t.ink_muted))
-                        .child(text("/").font(theme::SMALL_LABEL).color(t.ink_muted))
-                        .child(text(active_label).font(theme::SMALL_LABEL).color(t.ink)),
-                ),
-        )
+        .child(row().w_full().h(56.0).center().child(top_bar_inner))
         .child(el().w_full().h(1.0).fill(t.line));
 
     let mut page = col().w_full().max_w(1200.0).gap(24.0);
@@ -1436,6 +1449,109 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     .on_press(State::close_admin_panel),
             )
             .child(drawer.modal(true, State::close_admin_panel));
+        root = root.portal("admin-overlay", overlay);
+    } else if s.update_popover_open && let Some(tag) = &s.update_available_tag {
+        let tag_label = tag.clone();
+        let release_url = format!("https://github.com/raquezha/kinsena/releases/tag/{tag_label}");
+        let popover = col()
+            .w(288.0)
+            .px(16.0)
+            .py(14.0)
+            .gap(12.0)
+            .radius(12.0)
+            .fill(t.surface)
+            .border(1.0, t.line_strong)
+            .child(
+                col()
+                    .gap(4.0)
+                    .child(
+                        text("Update available")
+                            .font(rune::tok::TextStyle::new(14.0, 600.0))
+                            .color(t.ink),
+                    )
+                    .child(
+                        text(format!("{tag_label} is available"))
+                            .font(rune::tok::TextStyle::new(13.0, 400.0))
+                            .color(t.ink_secondary),
+                    )
+                    .child(
+                        text(format!("Running v{}", env!("CARGO_PKG_VERSION")))
+                            .font(rune::tok::TextStyle::new(12.0, 400.0))
+                            .color(t.ink_muted),
+                    ),
+            )
+            .child(
+                col()
+                    .w_full()
+                    .gap(8.0)
+                    .child(
+                        row()
+                            .key("open-release-notes")
+                            .w_full()
+                            .h(36.0)
+                            .center()
+                            .radius(8.0)
+                            .fill(t.accent)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| {
+                                let url = release_url.clone();
+                                #[cfg(target_os = "macos")]
+                                let _ = std::process::Command::new("open").arg(&url).spawn();
+                                #[cfg(target_os = "linux")]
+                                let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+                                #[cfg(target_os = "windows")]
+                                let _ = std::process::Command::new("cmd")
+                                    .args(["/C", "start", "", &url])
+                                    .spawn();
+                                s.update_popover_open = false;
+                            })
+                            .child(
+                                text("View release notes")
+                                    .font(rune::tok::TextStyle::new(13.0, 600.0))
+                                    .color(t.accent_ink),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .key("check-updates-popover")
+                            .w_full()
+                            .h(34.0)
+                            .center()
+                            .radius(8.0)
+                            .fill(t.surface)
+                            .border(1.0, t.line)
+                            .focusable(true)
+                            .on_press(|s: &mut State| {
+                                s.check_for_updates();
+                            })
+                            .child(
+                                text("Check again")
+                                    .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                    .color(t.ink_secondary),
+                            ),
+                    ),
+            );
+        let overlay = col()
+            .w_full()
+            .h_full()
+            .child(
+                row()
+                    .w_full()
+                    .pt(62.0)
+                    .pr(32.0)
+                    .child(el().grow(1.0).focusable(false).on_press(|s: &mut State| {
+                        s.update_popover_open = false;
+                    }))
+                    .child(popover),
+            )
+            .child(
+                el().grow(1.0)
+                    .w_full()
+                    .focusable(false)
+                    .on_press(|s: &mut State| {
+                        s.update_popover_open = false;
+                    }),
+            );
         root = root.portal("admin-overlay", overlay);
     }
     root
