@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { AlertTriangle, ArrowUpRight, ChevronDown, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, RefreshCw, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, RefreshCw, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -111,12 +111,6 @@ export default function AdminPage() {
     releaseUrl,
     check: checkUpdates,
   } = useUpdateStatus({ checkServer: true });
-  const updateSubtitle =
-    release && release.order > 0
-      ? `Version ${release.tag.replace(/^v/, "")}`
-      : webChanged === true
-        ? "Web update ready"
-        : "";
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
     [paletteId],
@@ -155,7 +149,6 @@ export default function AdminPage() {
   const [revokeBusy, setRevokeBusy] = useState(false);
 
   const [loggingOut, setLoggingOut] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -411,21 +404,27 @@ export default function AdminPage() {
                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
                 )}
               >
-                <Icon className="h-5 w-5 shrink-0" strokeWidth={active ? 2 : 1.75} />
+                <span className="relative shrink-0">
+                  <Icon className="h-5 w-5" strokeWidth={active ? 2 : 1.75} />
+                  {id === "settings" && hasUpdate && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-surface)]"
+                    />
+                  )}
+                </span>
                 <span className="flex-1 truncate">{label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="relative border-t border-[var(--line)] p-3">
+        <div className="border-t border-[var(--line)] p-3">
           <button
             type="button"
-            aria-expanded={accountMenuOpen}
-            aria-haspopup="menu"
-            aria-label={hasUpdate ? "Admin account, update available" : "Admin account"}
-            title={hasUpdate ? "Update available" : undefined}
-            onClick={() => setAccountMenuOpen((v) => !v)}
+            aria-label={hasUpdate ? "Open Settings, update available" : "Open Settings"}
+            title={hasUpdate ? "Update available" : "Settings"}
+            onClick={() => selectTab("settings")}
             className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
           >
             <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
@@ -445,69 +444,7 @@ export default function AdminPage() {
                 @{profile?.username ?? "admin"}
               </p>
             </div>
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform",
-                accountMenuOpen && "rotate-180",
-              )}
-              strokeWidth={1.9}
-            />
           </button>
-          {accountMenuOpen && (
-            <>
-              <div
-                aria-hidden="true"
-                className="fixed inset-0 z-20"
-                onClick={() => setAccountMenuOpen(false)}
-              />
-              <div
-                role="menu"
-                className="surface-popover absolute right-3 bottom-full left-3 z-30 mb-2 overflow-hidden rounded-[12px] p-1.5"
-              >
-                {hasUpdate && (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setAccountMenuOpen(false);
-                        selectTab("settings");
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
-                          Update available
-                        </span>
-                        <span className="block truncate text-[11.5px] text-[var(--ink-muted)]">
-                          {updateSubtitle}
-                        </span>
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" strokeWidth={2} />
-                    </button>
-                    <div className="my-1 h-px bg-[var(--line)]" />
-                  </>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={loggingOut}
-                  onClick={() => {
-                    setAccountMenuOpen(false);
-                    void logout();
-                  }}
-                  className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
-                >
-                  <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
-                  <span>{loggingOut ? "Logging out..." : "Log out"}</span>
-                </button>
-              </div>
-            </>
-          )}
         </div>
       </aside>
 
@@ -523,7 +460,7 @@ export default function AdminPage() {
           </div>
         </header>
 
-        {/* Mobile & tablet compact header with Admin account menu */}
+        {/* Mobile & tablet compact header with Admin shortcut to Settings */}
         <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg-surface)] pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
           <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-8">
             <div className="flex items-center gap-2.5">
@@ -532,87 +469,24 @@ export default function AdminPage() {
                 Kinsena
               </span>
             </div>
-            <div className="relative">
-              <button
-                type="button"
-                aria-expanded={accountMenuOpen}
-                aria-haspopup="menu"
-                aria-label={hasUpdate ? "Admin account, update available" : "Admin account"}
-                title={hasUpdate ? "Update available" : undefined}
-                onClick={() => setAccountMenuOpen((v) => !v)}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--bg-subtle)] pr-3 pl-1 text-[13px] leading-none font-medium text-[var(--ink)] ring-1 ring-[var(--line)] transition-colors hover:bg-[var(--bg-hover)]"
-              >
-                <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  {(profile?.username?.[0] ?? "A").toUpperCase()}
-                  {hasUpdate && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -right-0.5 -bottom-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-subtle)]"
-                    />
-                  )}
-                </span>
-                <span>Admin</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform ${accountMenuOpen ? "rotate-180" : ""}`}
-                  strokeWidth={2}
-                />
-              </button>
-              {accountMenuOpen && (
-                <>
-                  <div
+            <button
+              type="button"
+              aria-label={hasUpdate ? "Open Settings, update available" : "Open Settings"}
+              title={hasUpdate ? "Update available" : "Settings"}
+              onClick={() => selectTab("settings")}
+              className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--bg-subtle)] pr-3 pl-1 text-[13px] leading-none font-medium text-[var(--ink)] ring-1 ring-[var(--line)] transition-colors hover:bg-[var(--bg-hover)]"
+            >
+              <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
+                {(profile?.username?.[0] ?? "A").toUpperCase()}
+                {hasUpdate && (
+                  <span
                     aria-hidden="true"
-                    className="fixed inset-0 z-20"
-                    onClick={() => setAccountMenuOpen(false)}
+                    className="absolute -right-0.5 -bottom-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-subtle)]"
                   />
-                  <div
-                    role="menu"
-                    className="surface-popover absolute top-full right-0 z-30 mt-2 w-48 overflow-hidden rounded-[12px] p-1.5"
-                  >
-                    {hasUpdate && (
-                      <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            selectTab("settings");
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
-                              Update available
-                            </span>
-                            <span className="block truncate text-[11.5px] text-[var(--ink-muted)]">
-                              {updateSubtitle}
-                            </span>
-                          </span>
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" strokeWidth={2} />
-                        </button>
-                        <div className="my-1 h-px bg-[var(--line)]" />
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={loggingOut}
-                      onClick={() => {
-                        setAccountMenuOpen(false);
-                        void logout();
-                      }}
-                      className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
-                    >
-                      <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
-                      <span>{loggingOut ? "Logging out..." : "Log out"}</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+                )}
+              </span>
+              <span>Admin</span>
+            </button>
           </div>
         </header>
 
@@ -1226,6 +1100,23 @@ export default function AdminPage() {
                 </div>
               </section>
 
+              <section aria-label="Account" className="space-y-2.5">
+                <h2 className="px-1 text-[13px] font-medium text-[var(--ink-muted)]">
+                  Account
+                </h2>
+                <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+                  <button
+                    type="button"
+                    disabled={loggingOut}
+                    onClick={() => void logout()}
+                    className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3 text-left text-[14px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                    <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+                  </button>
+                </div>
+              </section>
+
               <footer className="flex flex-col items-center py-10 text-center">
                 <BrandLogo size={52} />
                 <p className="mt-3.5 font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
@@ -1309,15 +1200,23 @@ export default function AdminPage() {
                 key={id}
                 type="button"
                 onClick={() => selectTab(id)}
-                aria-label={label}
-                title={label}
+                aria-label={id === "settings" && hasUpdate ? `${label}, update available` : label}
+                title={id === "settings" && hasUpdate ? `${label} (update available)` : label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-11 min-w-0 items-center justify-center rounded-full transition-colors duration-150",
                   active && "bg-[var(--bg-subtle)] text-[var(--accent)]",
                 )}
               >
-                <Icon className="size-5" strokeWidth={active ? 2.2 : 1.85} />
+                <span className="relative">
+                  <Icon className="size-5" strokeWidth={active ? 2.2 : 1.85} />
+                  {id === "settings" && hasUpdate && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-surface)]"
+                    />
+                  )}
+                </span>
               </button>
             );
           })}

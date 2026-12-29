@@ -32,11 +32,33 @@ fn admin_nav_item(
     label: &'static str,
     target: AdminTab,
     active: bool,
+    has_dot: bool,
     t: &KinsenaTheme,
 ) -> El {
     let bg = if active { t.subtle } else { theme::transparent() };
     let fg = if active { t.accent } else { t.ink_secondary };
     let font = rune::tok::TextStyle::new(14.0, 500.0);
+    let mut icon_el = row().size(20.0, 20.0).center().child(icons::render(icon, 20.0, fg));
+    if has_dot {
+        let dot_bg = if active { t.subtle } else { t.surface };
+        icon_el = row()
+            .size(20.0, 20.0)
+            .items_start()
+            .child(icon_el)
+            .child(
+                row()
+                    .w(0.0)
+                    .h(9.0)
+                    .items_start()
+                    .child(
+                        el().size(9.0, 9.0)
+                            .radius(4.5)
+                            .fill(t.accent)
+                            .border(2.0, dot_bg)
+                            .ml(-6.0),
+                    ),
+            );
+    }
     row()
         .key(format!("admin-tab-{label}"))
         .w_full()
@@ -52,12 +74,11 @@ fn admin_nav_item(
                 return;
             }
             s.close_admin_panel();
-            s.admin_account_menu_open = false;
             s.admin_current_pw = rune::TextEdit::new("").secure();
             s.admin_new_pw = rune::TextEdit::new("").secure();
             s.admin_tab = target;
         })
-        .child(icons::render(icon, 20.0, fg))
+        .child(icon_el)
         .child(text(label).font(font).color(fg).grow(1.0))
 }
 
@@ -117,6 +138,13 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         AdminTab::Settings => "Settings",
     };
 
+    let has_update = s.update_available_tag.is_some();
+    let update_ver_label = s
+        .update_available_tag
+        .as_deref()
+        .map(|tag| format!("{tag} available"))
+        .unwrap_or_default();
+
     let mut sidebar_col = col()
         .w(232.0)
         .h_full()
@@ -138,111 +166,22 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .px(12.0)
                 .py(12.0)
                 .gap(4.0)
-                .child(admin_nav_item(&icons::USERS, "Users", AdminTab::Users, s.admin_tab == AdminTab::Users, t))
-                .child(admin_nav_item(&icons::SHIELD, "Security", AdminTab::Security, s.admin_tab == AdminTab::Security, t))
-                .child(admin_nav_item(&icons::SERVER, "Server", AdminTab::Server, s.admin_tab == AdminTab::Server, t))
-                .child(admin_nav_item(&icons::DATABASE, "Backups", AdminTab::Backups, s.admin_tab == AdminTab::Backups, t))
-                .child(admin_nav_item(&icons::SETTINGS, "Settings", AdminTab::Settings, s.admin_tab == AdminTab::Settings, t)),
+                .child(admin_nav_item(&icons::USERS, "Users", AdminTab::Users, s.admin_tab == AdminTab::Users, false, t))
+                .child(admin_nav_item(&icons::SHIELD, "Security", AdminTab::Security, s.admin_tab == AdminTab::Security, false, t))
+                .child(admin_nav_item(&icons::SERVER, "Server", AdminTab::Server, s.admin_tab == AdminTab::Server, false, t))
+                .child(admin_nav_item(&icons::DATABASE, "Backups", AdminTab::Backups, s.admin_tab == AdminTab::Backups, false, t))
+                .child(admin_nav_item(&icons::SETTINGS, "Settings", AdminTab::Settings, s.admin_tab == AdminTab::Settings, has_update, t)),
         )
         .child(el().grow(1.0));
-
-    let has_update = s.update_available_tag.is_some();
-    let update_ver_label = s
-        .update_available_tag
-        .as_deref()
-        .map(|tag| format!("{tag} available"))
-        .unwrap_or_default();
-
-    if s.admin_account_menu_open {
-        let mut menu = col()
-            .w_full()
-            .px(6.0)
-            .py(6.0)
-            .radius(12.0)
-            .fill(t.surface)
-            .border(1.0, t.line_strong);
-        if let Some(tag) = &s.update_available_tag {
-            let tag_str = tag.clone();
-            menu = menu
-                .child(
-                    row()
-                        .key("admin-menu-update-item")
-                        .w_full()
-                        .px(10.0)
-                        .py(8.0)
-                        .gap(10.0)
-                        .items_center()
-                        .radius(8.0)
-                        .focusable(true)
-                        .on_press(|s: &mut State| {
-                            s.admin_account_menu_open = false;
-                            s.admin_tab = AdminTab::Settings;
-                        })
-                        .child(el().size(8.0, 8.0).radius(4.0).fill(t.accent))
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(1.0)
-                                .child(
-                                    text("Update available")
-                                        .font(rune::tok::TextStyle::new(13.0, 600.0))
-                                        .color(t.ink),
-                                )
-                                .child(
-                                    text(tag_str)
-                                        .font(rune::tok::TextStyle::new(11.5, 400.0))
-                                        .color(t.ink_muted),
-                                ),
-                        )
-                        .child(icons::render(&icons::CHEVRON_RIGHT, 14.0, t.ink_muted)),
-                )
-                .child(el().w_full().h(1.0).fill(t.line));
-        } else {
-            menu = menu
-                .child(
-                    row()
-                        .w_full()
-                        .px(10.0)
-                        .py(6.0)
-                        .child(text(admin_handle.clone()).font(rune::tok::TextStyle::new(12.0, 500.0)).color(t.ink_muted)),
-                )
-                .child(el().w_full().h(1.0).fill(t.line));
-        }
-        menu = menu.child(
-            row()
-                .key("admin-logout-btn")
-                .w_full()
-                .h(36.0)
-                .px(10.0)
-                .gap(8.0)
-                .items_center()
-                .radius(8.0)
-                .focusable(true)
-                .on_press(|s: &mut State| {
-                    s.admin_account_menu_open = false;
-                    s.logout();
-                })
-                .child(icons::render(&icons::LOG_OUT, 16.0, t.danger))
-                .child(text("Log out").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.danger)),
-        );
-        sidebar_col = sidebar_col.child(col().w_full().px(12.0).pb(8.0).child(menu));
-    }
-
-    let chevron_icon = if s.admin_account_menu_open {
-        &icons::CHEVRON_UP
-    } else {
-        &icons::CHEVRON_DOWN
-    };
 
     let mut avatar_widget = row()
         .size(32.0, 32.0)
         .center()
         .radius(16.0)
-        .fill(if s.admin_account_menu_open { t.canvas } else { t.subtle })
+        .fill(t.subtle)
         .child(text(admin_initial).font(rune::tok::TextStyle::new(12.0, 600.0)).color(t.ink_secondary));
 
     if has_update {
-        let dot_border = if s.admin_account_menu_open { t.subtle } else { t.surface };
         avatar_widget = row()
             .size(32.0, 32.0)
             .items_end()
@@ -256,7 +195,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         el().size(10.0, 10.0)
                             .radius(5.0)
                             .fill(t.accent)
-                            .border(2.0, dot_border)
+                            .border(2.0, t.surface)
                             .ml(-9.0),
                     ),
             );
@@ -271,18 +210,21 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .py(12.0)
                 .child(
                     row()
-                        .key("admin-account-menu-btn")
+                        .key("admin-account-settings-btn")
                         .w_full()
                         .px(10.0)
                         .py(8.0)
                         .gap(10.0)
                         .items_center()
                         .radius(10.0)
-                        .fill(if s.admin_account_menu_open { t.subtle } else { theme::transparent() })
                         .focusable(true)
-                        .label(if has_update { "Admin account, update available" } else { "Admin account" })
+                        .label(if has_update { "Open Settings, update available" } else { "Open Settings" })
                         .on_press(|s: &mut State| {
-                            s.admin_account_menu_open = !s.admin_account_menu_open;
+                            if s.admin_pending {
+                                return;
+                            }
+                            s.close_admin_panel();
+                            s.admin_tab = AdminTab::Settings;
                         })
                         .child(avatar_widget)
                         .child(
@@ -291,8 +233,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 .gap(2.0)
                                 .child(text("Admin").font(rune::tok::TextStyle::new(13.5, 500.0)).color(t.ink))
                                 .child(text(admin_handle).font(rune::tok::TextStyle::new(12.0, 400.0)).color(t.ink_muted)),
-                        )
-                        .child(icons::render(chevron_icon, 16.0, t.ink_muted)),
+                        ),
                 ),
         );
 
@@ -1617,7 +1558,41 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 );
 
-            settings_col = settings_col.child(support_section).child(identity_footer);
+            let account_section = col()
+                .w_full()
+                .gap(10.0)
+                .child(
+                    row().w_full().px(4.0).child(
+                        text("Account")
+                            .font(rune::tok::TextStyle::new(13.0, 500.0))
+                            .color(t.ink_muted),
+                    ),
+                )
+                .child(
+                    row()
+                        .key("admin-settings-logout-btn")
+                        .w_full()
+                        .h(52.0)
+                        .px(20.0)
+                        .gap(12.0)
+                        .items_center()
+                        .radius(14.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.logout())
+                        .child(icons::render(&icons::LOG_OUT, 16.0, t.danger))
+                        .child(
+                            text("Log out")
+                                .font(rune::tok::TextStyle::new(14.0, 500.0))
+                                .color(t.danger),
+                        ),
+                );
+
+            settings_col = settings_col
+                .child(support_section)
+                .child(account_section)
+                .child(identity_footer);
             page = page.child(row().w_full().center().child(settings_col));
         }
     }

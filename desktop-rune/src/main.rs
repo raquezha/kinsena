@@ -293,7 +293,6 @@ struct State {
     admin_pending: bool,
     settings_loaded: bool,
     admin_tab: AdminTab,
-    admin_account_menu_open: bool,
     admin_user_search: TextEdit,
     admin_role_filter: &'static str,
     admin_users: Vec<api::AdminUser>,
@@ -479,7 +478,6 @@ impl Default for State {
             admin_pending: false,
             settings_loaded: false,
             admin_tab: AdminTab::Users,
-            admin_account_menu_open: false,
             admin_user_search: TextEdit::new(""),
             admin_role_filter: "all",
             admin_users: vec![
@@ -1820,11 +1818,9 @@ fn main() {
                 s.settings_tab = SettingsTab::Account;
             }),
             ("admin", |s| s.tab = Tab::Admin),
-            ("admin-menu", |s| { s.tab = Tab::Admin; s.admin_account_menu_open = true; }),
             ("admin-update", |s| {
                 s.tab = Tab::Admin;
                 s.update_available_tag = Some("desktop-v0.2.0".into());
-                s.admin_account_menu_open = true;
             }),
             ("admin-settings-update", |s| {
                 s.tab = Tab::Admin;
