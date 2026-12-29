@@ -1349,11 +1349,43 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             .w_full()
                             .px(24.0)
                             .py(16.0)
-                            .gap(10.0)
+                            .gap(12.0)
                             .items_center()
-                            .child(el().grow(1.0))
-                            .child(admin_action("cancel-create", "Cancel", false, t, State::close_admin_panel))
-                            .child(admin_action("admin-create-user-btn", "Create user", true, t, State::create_admin_user)),
+                            .child(
+                                row()
+                                    .key("cancel-create")
+                                    .grow(1.0)
+                                    .w(0.0)
+                                    .h(44.0)
+                                    .center()
+                                    .radius(8.0)
+                                    .fill(t.surface)
+                                    .border(1.0, t.line)
+                                    .focusable(true)
+                                    .on_press(State::close_admin_panel)
+                                    .child(
+                                        text("Cancel")
+                                            .font(rune::tok::TextStyle::new(14.0, 500.0))
+                                            .color(t.ink_secondary),
+                                    ),
+                            )
+                            .child(
+                                row()
+                                    .key("admin-create-user-btn")
+                                    .grow(1.35)
+                                    .w(0.0)
+                                    .h(44.0)
+                                    .center()
+                                    .radius(8.0)
+                                    .fill(t.accent)
+                                    .focusable(true)
+                                    .on_press(State::create_admin_user)
+                                    .child(
+                                        text("Create user")
+                                            .font(rune::tok::TextStyle::new(14.0, 600.0))
+                                            .color(t.accent_ink),
+                                    ),
+                            ),
                     ),
             );
         let overlay = row()
