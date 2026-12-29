@@ -4,7 +4,7 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Cat, Check, ChevronRight, Contrast, Globe, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, Wallet, X } from "lucide-react";
+import { Cat, Check, ChevronRight, Contrast, Globe, LogOut, Monitor, Moon, Pencil, Plus, Receipt, Sun, Trash2, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -993,6 +993,16 @@ export default function SettingsPage() {
                     </div>
                   ) : (
                     <div key={d.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                        aria-hidden="true"
+                      >
+                        {d.kind === "ACCOUNT" ? (
+                          <Wallet className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                        ) : (
+                          <Receipt className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                        )}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-semibold text-[var(--ink)]">{d.name}</p>
                         <p className="text-[11px] text-[var(--ink-muted)]">

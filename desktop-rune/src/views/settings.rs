@@ -489,7 +489,23 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                             .w_full()
                             .py(12.0)
                             .items_center()
-                            .gap(10.0)
+                            .gap(12.0)
+                            .child(
+                                row()
+                                    .size(40.0, 40.0)
+                                    .center()
+                                    .radius(10.0)
+                                    .fill(t.subtle)
+                                    .child(icons::render(
+                                        if d.kind == "ACCOUNT" {
+                                            &icons::WALLET
+                                        } else {
+                                            &icons::RECEIPT
+                                        },
+                                        18.0,
+                                        t.ink_secondary,
+                                    )),
+                            )
                             .child(
                                 col()
                                     .grow(1.0)
