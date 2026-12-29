@@ -236,7 +236,7 @@ export function UserManagement() {
         </p>
       )}
 
-      <div className="sm:overflow-hidden sm:rounded-[12px] sm:border sm:border-[var(--line)] sm:bg-[var(--bg-surface)]">
+      <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
         {!filtered.length ? (
           <p className="p-6 text-[13.5px] text-[var(--ink-muted)]">
             {visibleUsers.length ? "No matching accounts." : "No user accounts yet."}
@@ -311,19 +311,19 @@ export function UserManagement() {
                   key={u.id}
                   disabled={busy}
                   onClick={() => select(u)}
-                  className="flex min-h-16 w-full items-center gap-3 px-1 py-3.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                  className="flex min-h-[78px] w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[14px] font-semibold text-[var(--ink-secondary)]">
                     {Array.from(u.username)[0]?.toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                    <span className="block truncate text-[15px] font-semibold leading-snug text-[var(--ink)]">
                       {u.username}
                     </span>
-                    <span className="mt-0.5 inline-flex items-center gap-1.5 text-[12.5px] text-[var(--ink-muted)]">
+                    <span className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-[var(--ink-muted)]">
                       <span
                         className={cn(
-                          "h-1.5 w-1.5 rounded-full",
+                          "h-1.5 w-1.5 shrink-0 rounded-full",
                           u.banned
                             ? "bg-[var(--danger)]"
                             : u.enabled
