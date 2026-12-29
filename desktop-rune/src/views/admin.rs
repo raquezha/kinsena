@@ -769,7 +769,19 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 );
 
-            page = page.child(auth_card).child(mgmt_card);
+            page = page
+                .child(
+                    col()
+                        .gap(4.0)
+                        .child(text("Security").font(theme::PAGE_TITLE).color(t.ink))
+                        .child(
+                            text("Manage authentication and session policies.")
+                                .font(theme::ENTRY_META)
+                                .color(t.ink_muted),
+                        ),
+                )
+                .child(auth_card)
+                .child(mgmt_card);
 
             if !s.admin_pw_status.is_empty() {
                 page = page.child(
@@ -917,6 +929,16 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             }
         }
         AdminTab::Server => {
+            page = page.child(
+                col()
+                    .gap(4.0)
+                    .child(text("Server").font(theme::PAGE_TITLE).color(t.ink))
+                    .child(
+                        text("Manage this Kinsena server.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    ),
+            );
             if s.mode == crate::Mode::Demo || s.settings_loaded {
                 if s.admin_maintenance_mode {
                     page = page.child(
@@ -935,71 +957,94 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     );
                 }
 
-                let server_card = col()
+                let section_label = |label: &'static str| {
+                    text(label)
+                        .font(rune::tok::TextStyle::new(11.0, 600.0))
+                        .color(t.ink_muted)
+                };
+
+                let general_card = col()
                     .w_full()
-                    .radius(16.0)
-                    .fill(t.surface)
-                    .border(1.0, t.line)
+                    .gap(10.0)
+                    .child(section_label("GENERAL"))
                     .child(
-                        row()
-                            .key("server-name-row")
+                        col()
                             .w_full()
-                            .px(24.0)
-                            .py(20.0)
-                            .items_center()
-                            .gap(16.0)
-                            .focusable(true)
-                            .on_press(|s: &mut State| {
-                                s.server_name_sheet = !s.server_name_sheet;
-                            })
+                            .radius(14.0)
+                            .fill(t.surface)
+                            .border(1.0, t.line)
                             .child(
-                                col()
-                                    .grow(1.0)
-                                    .gap(4.0)
+                                row()
+                                    .key("server-name-row")
+                                    .w_full()
+                                    .px(20.0)
+                                    .py(16.0)
+                                    .items_center()
+                                    .gap(16.0)
+                                    .focusable(true)
+                                    .on_press(|s: &mut State| {
+                                        s.server_name_sheet = !s.server_name_sheet;
+                                    })
                                     .child(
-                                        text("Server name")
-                                            .font(rune::tok::TextStyle::new(14.5, 500.0))
-                                            .color(t.ink),
+                                        col()
+                                            .grow(1.0)
+                                            .gap(3.0)
+                                            .child(
+                                                text("Server name")
+                                                    .font(rune::tok::TextStyle::new(14.5, 500.0))
+                                                    .color(t.ink),
+                                            )
+                                            .child(
+                                                text("Display name of this server.")
+                                                    .font(theme::ENTRY_META)
+                                                    .color(t.ink_muted),
+                                            ),
                                     )
                                     .child(
-                                        text("Display name of this server.")
-                                            .font(theme::ENTRY_META)
-                                            .color(t.ink_muted),
-                                    ),
-                            )
-                            .child(
-                                text(s.admin_server_name.text.clone())
-                                    .font(rune::tok::TextStyle::new(13.5, 500.0))
-                                    .color(t.ink_secondary),
-                            )
-                            .child(icons::render(&icons::CHEVRON_RIGHT, 15.0, t.ink_muted)),
-                    )
-                    .child(el().w_full().h(1.0).fill(t.line))
-                    .child(el().w_full().px(24.0).py(12.0).child(toggle_row(
-                        "admin-demo-toggle",
-                        "Demo access",
-                        "Allow demo logins with isolated temporary data.",
-                        s.admin_demo_enabled,
-                        t,
-                        |s| {
-                            s.admin_demo_enabled = !s.admin_demo_enabled;
-                            s.save_server_settings();
-                        },
-                    )))
-                    .child(el().w_full().h(1.0).fill(t.line))
-                    .child(el().w_full().px(24.0).py(12.0).child(toggle_row(
-                        "admin-maint-toggle",
-                        "Maintenance mode",
-                        "Pause changes for regular users while Admin stays available.",
-                        s.admin_maintenance_mode,
-                        t,
-                        |s| {
-                            s.admin_maintenance_mode = !s.admin_maintenance_mode;
-                            s.save_server_settings();
-                        },
-                    )));
+                                        text(s.admin_server_name.text.clone())
+                                            .font(rune::tok::TextStyle::new(13.5, 500.0))
+                                            .color(t.ink_secondary),
+                                    )
+                                    .child(icons::render(&icons::CHEVRON_RIGHT, 15.0, t.ink_muted)),
+                            ),
+                    );
 
-                page = page.child(server_card);
+                let access_card = col()
+                    .w_full()
+                    .gap(10.0)
+                    .child(section_label("ACCESS"))
+                    .child(
+                        col()
+                            .w_full()
+                            .radius(14.0)
+                            .fill(t.surface)
+                            .border(1.0, t.line)
+                            .child(el().w_full().px(20.0).py(12.0).child(toggle_row(
+                                "admin-demo-toggle",
+                                "Demo access",
+                                "Allow demo logins with isolated temporary data.",
+                                s.admin_demo_enabled,
+                                t,
+                                |s| {
+                                    s.admin_demo_enabled = !s.admin_demo_enabled;
+                                    s.save_server_settings();
+                                },
+                            )))
+                            .child(el().w_full().h(1.0).fill(t.line))
+                            .child(el().w_full().px(20.0).py(12.0).child(toggle_row(
+                                "admin-maint-toggle",
+                                "Maintenance mode",
+                                "Pause changes for regular users.",
+                                s.admin_maintenance_mode,
+                                t,
+                                |s| {
+                                    s.admin_maintenance_mode = !s.admin_maintenance_mode;
+                                    s.save_server_settings();
+                                },
+                            ))),
+                    );
+
+                page = page.child(general_card).child(access_card);
 
                 if !s.admin_status.is_empty() {
                     page = page.child(
