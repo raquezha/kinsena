@@ -1709,8 +1709,29 @@ impl State {
         if let (Some(origin), Some(token)) = (self.session_origin.take(), self.session_token.take()) {
             thread::spawn(move || api::logout(&origin, &token));
         }
+        let fresh = Self::default();
+        self.next_id = fresh.next_id;
+        self.payday_id = fresh.payday_id;
+        self.payday_title = fresh.payday_title;
+        self.received_cents = fresh.received_cents;
+        self.bills = fresh.bills;
+        self.selected_bill_id = fresh.selected_bill_id;
+        self.budget_id = fresh.budget_id;
+        self.budget_name = fresh.budget_name;
+        self.budget_start = fresh.budget_start;
+        self.budget_end = fresh.budget_end;
+        self.budget_cents = fresh.budget_cents;
+        self.days_left = fresh.days_left;
+        self.expenses = fresh.expenses;
+        self.recap = fresh.recap;
+        self.history = fresh.history;
+        self.defaults = fresh.defaults;
+        self.destinations = fresh.destinations;
+        self.holidays = fresh.holidays;
+        self.currency = fresh.currency;
         self.mode = Mode::Demo;
         self.tab = Tab::Login;
+        self.settings_tab = SettingsTab::Appearance;
         self.pass_input = TextEdit::new("").secure();
         self.status.clear();
         self.error = None;

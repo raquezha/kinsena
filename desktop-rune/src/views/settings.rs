@@ -799,11 +799,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 )
                 .child(el().grow(1.0))
-                .child(if s.mode == Mode::Live {
-                    pill_action("account-logout-btn", "Log out", false, t, |s| s.logout())
-                } else {
-                    pill_action("account-connect-btn", "Connect server", true, t, |s| s.tab = Tab::Login)
-                });
+                .child(pill_action("account-logout-btn", "Log out", false, t, |s| s.logout()));
 
             if s.session_role == "admin" {
                 page = page.child(pill_action("admin-console", "Admin", false, t, |s| {
