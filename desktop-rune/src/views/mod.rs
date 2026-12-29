@@ -20,7 +20,6 @@ use crate::{
     icons, theme, Mode, State, TOBY_QUIPS, Tab, currency_symbol, group_digits, toby_pixels,
     KinsenaTheme,
 };
-use rune::tok::motion;
 use rune::{El, col, el, row, text};
 
 pub(crate) fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
@@ -192,7 +191,6 @@ pub(crate) fn nav_button_dot(icon: &'static rune::Icon, label: &'static str, tar
         .fill(bg)
         .focusable(true)
         .label(label)
-        .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| {
             s.error = None;
             s.tab = target;
@@ -254,7 +252,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         .child(nav_button_dot(&icons::BOOKMARK, "Defaults", Tab::Defaults, s.tab == Tab::Defaults, false, collapsed, t))
         .child(nav_button_dot(&icons::CALENDAR, "Calendar", Tab::Calendar, s.tab == Tab::Calendar, false, collapsed, t))
         .child(nav_button_dot(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, s.update_available_tag.is_some(), collapsed, t))
-        .child(el().grow(1.0));
+        .child(el().key("sidebar-spacer").grow(1.0));
 
     if s.toby_enabled {
         let mut toby_dock = col().w_full().items_center().gap(6.0).pb(8.0);
@@ -371,6 +369,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
     }
 
     let footer = col()
+        .key("sidebar-footer")
         .w_full()
         .pt(10.0)
         .gap(6.0)
