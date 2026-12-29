@@ -1455,6 +1455,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         let overlay = row()
             .w_full()
             .h_full()
+            .backdrop_blur(3.0)
             .fill(rune::Color::srgba_u8(0, 0, 0, 115))
             .child(
                 el().grow(1.0)
