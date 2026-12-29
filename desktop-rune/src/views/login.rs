@@ -43,12 +43,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
             .focusable(true)
             .label(label)
             .on_press(move |s: &mut State| {
-                s.theme_pref = pref;
-                if pref == ThemePref::Light {
-                    s.dark = false;
-                } else if pref == ThemePref::Dark {
-                    s.dark = true;
-                }
+                s.set_theme_pref(pref);
             })
             .child(icons::render(ic, 14.0, if active { t.ink } else { t.ink_muted }))
     };
@@ -87,7 +82,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                     let list = palettes::PALETTES;
                     let idx = list.iter().position(|p| p.id == s.palette_id).unwrap_or(0);
                     let next = &list[(idx + 1) % list.len()];
-                    s.palette_id = next.id.to_string();
+                    s.set_palette_id(next.id);
                 })
                 .child(el().size(10.0, 10.0).radius(5.0).fill(t.accent))
                 .child(
@@ -251,11 +246,13 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                     .label("Try offline demo")
                     .on_press(|s: &mut State| {
                         let dark = s.dark;
+                        let pref = s.theme_pref;
                         let pal = s.palette_id.clone();
                         let tx = s.tx.clone();
                         let waker = s.waker.clone();
                         *s = State::default();
                         s.dark = dark;
+                        s.theme_pref = pref;
                         s.palette_id = pal;
                         s.tx = tx;
                         s.waker = waker;

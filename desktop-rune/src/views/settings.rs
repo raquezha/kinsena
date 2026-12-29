@@ -20,12 +20,7 @@ pub(crate) fn theme_card(s: &State, t: &KinsenaTheme) -> El {
             .focusable(true)
             .label(label)
             .on_press(move |s: &mut State| {
-                s.theme_pref = pref;
-                match pref {
-                    ThemePref::Light => s.dark = false,
-                    ThemePref::Dark => s.dark = true,
-                    ThemePref::System => {}
-                }
+                s.set_theme_pref(pref);
             })
             .child(icons::render(icon, 16.0, fg))
     };
@@ -122,7 +117,7 @@ pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
                         .fill(t.surface)
                         .border(if active { 2.0 } else { 1.0 }, if active { t.accent } else { t.line })
                         .focusable(true)
-                        .on_press(move |s: &mut State| s.palette_id = pid.to_string())
+                        .on_press(move |s: &mut State| s.set_palette_id(pid))
                         .child(el().size(16.0, 16.0).radius(8.0).fill(sw_c))
                         .child(text(p.name).font(theme::CHIP_LABEL).color(t.ink)),
                 );

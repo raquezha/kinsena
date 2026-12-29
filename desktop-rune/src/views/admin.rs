@@ -1340,7 +1340,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 })
                                 .focusable(true)
                                 .on_press(|s: &mut State| {
-                                    s.theme_pref = crate::ThemePref::System;
+                                    s.set_theme_pref(crate::ThemePref::System);
                                 })
                                 .child(icons::render(
                                     &icons::MONITOR,
@@ -1365,8 +1365,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 })
                                 .focusable(true)
                                 .on_press(|s: &mut State| {
-                                    s.theme_pref = crate::ThemePref::Light;
-                                    s.dark = false;
+                                    s.set_theme_pref(crate::ThemePref::Light);
                                 })
                                 .child(icons::render(
                                     &icons::SUN,
@@ -1391,8 +1390,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 })
                                 .focusable(true)
                                 .on_press(|s: &mut State| {
-                                    s.theme_pref = crate::ThemePref::Dark;
-                                    s.dark = true;
+                                    s.set_theme_pref(crate::ThemePref::Dark);
                                 })
                                 .child(icons::render(
                                     &icons::MOON,

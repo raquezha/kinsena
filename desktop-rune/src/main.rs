@@ -26,7 +26,7 @@ fn toby_pixels() -> rune::Pixels {
 
 const CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ThemePref {
     System,
     Light,
@@ -1524,6 +1524,96 @@ impl State {
         self.spawn_live(move |origin, token| api::update_settings(origin, token, None, Some(next)));
     }
 
+    fn set_theme_pref(&mut self, pref: ThemePref) {
+        self.theme_pref = pref;
+        match pref {
+            ThemePref::Light => self.dark = false,
+            ThemePref::Dark => self.dark = true,
+            ThemePref::System => {}
+        }
+        self.save_appearance_prefs();
+    }
+
+    fn set_palette_id(&mut self, id: &str) {
+        self.palette_id = palettes::palette_by_id(id).id.to_string();
+        self.save_appearance_prefs();
+    }
+
+    fn appearance_prefs_path() -> Option<std::path::PathBuf> {
+        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return Some(std::path::PathBuf::from(xdg).join("kinsena").join("appearance.json"));
+        }
+        std::env::var("HOME")
+            .ok()
+            .filter(|h| !h.trim().is_empty())
+            .map(|h| std::path::PathBuf::from(h).join(".config").join("kinsena").join("appearance.json"))
+    }
+
+    fn encode_appearance_prefs(&self) -> String {
+        let theme = match self.theme_pref {
+            ThemePref::System => "system",
+            ThemePref::Light => "light",
+            ThemePref::Dark => "dark",
+        };
+        serde_json::json!({
+            "theme": theme,
+            "palette": self.palette_id,
+        })
+        .to_string()
+    }
+
+    fn apply_appearance_json(&mut self, raw: &str) {
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return;
+        };
+        if let Some(t) = val.get("theme").and_then(|v| v.as_str()) {
+            match t {
+                "light" => {
+                    self.theme_pref = ThemePref::Light;
+                    self.dark = false;
+                }
+                "dark" => {
+                    self.theme_pref = ThemePref::Dark;
+                    self.dark = true;
+                }
+                "system" => {
+                    self.theme_pref = ThemePref::System;
+                }
+                _ => {}
+            }
+        }
+        if let Some(p) = val.get("palette").and_then(|v| v.as_str()) {
+            self.palette_id = palettes::palette_by_id(p).id.to_string();
+        }
+    }
+
+    fn save_appearance_prefs(&self) {
+        if cfg!(test) || std::env::args().any(|a| a == "--scene" || a == "--snap") {
+            return;
+        }
+        let Some(path) = Self::appearance_prefs_path() else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, self.encode_appearance_prefs());
+    }
+
+    fn load_appearance_prefs(&mut self) {
+        if cfg!(test) || std::env::args().any(|a| a == "--scene" || a == "--snap") {
+            return;
+        }
+        let Some(path) = Self::appearance_prefs_path() else {
+            return;
+        };
+        if let Ok(raw) = std::fs::read_to_string(path) {
+            self.apply_appearance_json(&raw);
+        }
+    }
+
     fn check_for_updates(&mut self) {
         if self.checking_updates {
             return;
@@ -1657,6 +1747,7 @@ fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker);
     let headless = std::env::args().any(|a| a == "--scene" || a == "--snap");
     if !headless {
+        s.load_appearance_prefs();
         s.check_for_updates();
     }
 }
@@ -1855,6 +1946,25 @@ fn main() {
 mod tests {
     use super::*;
     use rune::{Env, Runtime};
+
+    #[test]
+    fn appearance_prefs_round_trip_and_fallback_unknown_palette() {
+        let mut s = State::default();
+        s.theme_pref = ThemePref::Light;
+        s.dark = false;
+        s.palette_id = "mercury".into();
+        let encoded = s.encode_appearance_prefs();
+
+        let mut restored = State::default();
+        restored.apply_appearance_json(&encoded);
+        assert_eq!(restored.theme_pref, ThemePref::Light);
+        assert!(!restored.dark);
+        assert_eq!(restored.palette_id, "mercury");
+
+        restored.apply_appearance_json(r#"{"theme":"system","palette":"does-not-exist"}"#);
+        assert_eq!(restored.theme_pref, ThemePref::System);
+        assert_eq!(restored.palette_id, "dusk");
+    }
 
     #[test]
     fn paying_a_reserved_bill_does_not_reduce_spending_budget() {
