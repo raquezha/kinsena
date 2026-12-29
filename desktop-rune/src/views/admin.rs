@@ -1602,14 +1602,13 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         .w(0.0)
         .h_full()
         .fill(t.canvas)
+        .key("admin-scroll")
+        .scroll(rune::ScrollSpec { stick_bottom: false })
         .child(top_bar)
         .child(
             col()
-                .grow(1.0)
                 .w_full()
                 .items_center()
-                .key("admin-scroll")
-                .scroll(rune::ScrollSpec { stick_bottom: false })
                 .px(32.0)
                 .py(28.0)
                 .child(page),

@@ -254,18 +254,6 @@ pub const MONITOR: Icon = Icon {
     body: stroke(r#"<rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
-pub const CHEVRON_DOWN: Icon = Icon {
-    name: "chevron-down",
-    view: 24.0,
-    body: stroke(r#"<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
-};
-
-pub const CHEVRON_UP: Icon = Icon {
-    name: "chevron-up",
-    view: 24.0,
-    body: stroke(r#"<path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
-};
-
 pub const MORE_HORIZONTAL: Icon = Icon {
     name: "ellipsis",
     view: 24.0,

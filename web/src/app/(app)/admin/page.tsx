@@ -371,6 +371,9 @@ export default function AdminPage() {
   function selectTab(next: AdminTab) {
     setTab(next);
     setError("");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
   }
 
   const activeLabel = NAV_ITEMS.find((n) => n.id === tab)?.label ?? "Users";
@@ -409,7 +412,10 @@ export default function AdminPage() {
                   {id === "settings" && hasUpdate && (
                     <span
                       aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-surface)]"
+                      className={cn(
+                        "absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2",
+                        active ? "ring-[var(--bg-subtle)]" : "ring-[var(--bg-surface)]",
+                      )}
                     />
                   )}
                 </span>
@@ -425,7 +431,7 @@ export default function AdminPage() {
             aria-label={hasUpdate ? "Open Settings, update available" : "Open Settings"}
             title={hasUpdate ? "Update available" : "Settings"}
             onClick={() => selectTab("settings")}
-            className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+            className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
               {(profile?.username?.[0] ?? "A").toUpperCase()}
@@ -460,8 +466,8 @@ export default function AdminPage() {
           </div>
         </header>
 
-        {/* Mobile & tablet compact header with Admin shortcut to Settings */}
-        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg-surface)] pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
+        {/* Mobile & tablet compact header (scrolls with page) */}
+        <header className="border-b border-[var(--line)] bg-[var(--bg-surface)] pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
           <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-8">
             <div className="flex items-center gap-2.5">
               <BrandLogo size={28} />
@@ -1213,7 +1219,10 @@ export default function AdminPage() {
                   {id === "settings" && hasUpdate && (
                     <span
                       aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-surface)]"
+                      className={cn(
+                        "absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2",
+                        active ? "ring-[var(--bg-subtle)]" : "ring-[var(--bg-surface)]",
+                      )}
                     />
                   )}
                 </span>
