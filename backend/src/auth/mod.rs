@@ -490,8 +490,34 @@ impl AuthService {
 				.optional()
 				.map_err(|e| e.to_string())
 			})
-			.map_err(AppError::internal)?
-			.ok_or_else(|| AppError::not_found("No demo account is configured on this server."))?;
+			.map_err(AppError::internal)?;
+		let demo_id = match demo_id {
+			Some(id) => id,
+			None => {
+				let any_demo = self
+					.db
+					.with_conn(|conn| {
+						conn.query_row(
+							"SELECT EXISTS(SELECT 1 FROM users WHERE role = 'demo')",
+							[],
+							|row| row.get::<_, bool>(0),
+						)
+						.map_err(|e| e.to_string())
+					})
+					.map_err(AppError::internal)?;
+				if any_demo {
+					return Err(AppError {
+						status: axum::http::StatusCode::FORBIDDEN,
+						message: "Demo access is disabled by the server administrator.".into(),
+					});
+				}
+				let mut pw_bytes = [0u8; 24];
+				rand::rng().fill_bytes(&mut pw_bytes);
+				let pw = pw_bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+				crate::accounts::create_user(&self.db, "demo", &pw, "demo", now_ms())
+					.map_err(AppError::internal)?
+			}
+		};
 		self.issue_session(Some((demo_id, "demo".into())))
 	}
 

@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ChevronRight, Eye, EyeOff, MoreHorizontal, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, MoreHorizontal, Plus, Search } from "lucide-react";
 import { ResponsiveSheet } from "./responsive-sheet";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type User = { id: number; username: string; role: string; enabled: boolean; banned?: boolean; banReason?: string };
-type RoleFilter = "all" | "user" | "demo";
 
 function generatePassphrase(length = 20): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -19,11 +18,9 @@ function generatePassphrase(length = 20): string {
 export function UserManagement() {
   const [users, setUsers] = useState<User[] | null>(null);
   const [query, setQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState("user");
   const [rotatedInfo, setRotatedInfo] = useState<{ username: string; password: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,7 +31,6 @@ export function UserManagement() {
     setUsername("");
     setPassword("");
     setShowPassword(false);
-    setRole("user");
     setRotatedInfo(null);
     setError("");
   }
@@ -66,19 +62,15 @@ export function UserManagement() {
     };
   }, []);
 
-  const filtered = useMemo(() => {
+  const visibleUsers = useMemo(() => {
     if (!users) return [];
-    const q = query.trim().toLowerCase();
-    return users.filter((u) => {
-      if (roleFilter !== "all" && u.role !== roleFilter) return false;
-      if (q && !u.username.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [users, query, roleFilter]);
+    return users.filter((u) => u.role !== "demo");
+  }, [users]);
 
-  function cycleFilter() {
-    setRoleFilter((prev) => (prev === "all" ? "user" : prev === "user" ? "demo" : "all"));
-  }
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return visibleUsers.filter((u) => !q || u.username.toLowerCase().includes(q));
+  }, [visibleUsers, query]);
 
   async function create(event?: FormEvent) {
     event?.preventDefault();
@@ -87,7 +79,7 @@ export function UserManagement() {
     setError("");
     setRotatedInfo(null);
     try {
-      await api.post("/api/v1/users", { username: username.trim(), password, role });
+      await api.post("/api/v1/users", { username: username.trim(), password, role: "user" });
       setUsername("");
       setPassword("");
       close();
@@ -190,16 +182,7 @@ export function UserManagement() {
   const user = selected === "create" ? null : selected;
   const action =
     "flex min-h-11 w-full items-center justify-between rounded-[10px] px-3 text-left text-[13.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)]";
-  const roleLabel = (u: User) => (u.role === "demo" ? "Demo" : "Private");
-  const filterLabel =
-    roleFilter === "all" ? "Filter" : roleFilter === "user" ? "Private" : "Demo";
-  const filterTitle =
-    roleFilter === "all"
-      ? "Filter by account type (All)"
-      : roleFilter === "user"
-        ? "Filtered: Private (click to show Demo)"
-        : "Filtered: Demo (click to clear)";
-  const hasFilter = roleFilter !== "all" || query.trim().length > 0;
+  const hasSearch = query.trim().length > 0;
   const canCreate = username.trim().length > 0 && password.length >= 8 && !busy;
 
   return (
@@ -211,7 +194,7 @@ export function UserManagement() {
             Users
           </h1>
           <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] tabular">
-            {users.length}
+            {visibleUsers.length}
           </span>
         </div>
         <p className="mt-1.5 text-[14px] text-[var(--ink-muted)]">
@@ -238,22 +221,6 @@ export function UserManagement() {
         </div>
         <button
           type="button"
-          onClick={cycleFilter}
-          title={filterTitle}
-          aria-label={filterTitle}
-          aria-pressed={roleFilter !== "all"}
-          className={cn(
-            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[8px] border px-3.5 text-[13px] font-medium transition-colors",
-            roleFilter === "all"
-              ? "border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
-              : "border-[var(--accent)] bg-[var(--bg-subtle)] text-[var(--ink)]",
-          )}
-        >
-          <SlidersHorizontal size={14} strokeWidth={2} aria-hidden />
-          <span>{filterLabel}</span>
-        </button>
-        <button
-          type="button"
           disabled={busy}
           onClick={() => select("create")}
           className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50 sm:w-auto"
@@ -272,7 +239,7 @@ export function UserManagement() {
       <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
         {!filtered.length ? (
           <p className="p-6 text-[13.5px] text-[var(--ink-muted)]">
-            {users.length ? "No matching accounts." : "No user accounts yet."}
+            {visibleUsers.length ? "No matching accounts." : "No user accounts yet."}
           </p>
         ) : (
           <>
@@ -281,7 +248,6 @@ export function UserManagement() {
               <thead className="border-b border-[var(--line)] bg-[var(--bg-subtle)]/40 text-[13px] font-medium text-[var(--ink-secondary)]">
                 <tr>
                   <th className="px-5 py-3">Username</th>
-                  <th className="px-5 py-3">Account type</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="w-20 px-5 py-3 text-right">Actions</th>
                 </tr>
@@ -302,11 +268,6 @@ export function UserManagement() {
                           {u.username}
                         </span>
                       </div>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className="inline-flex items-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-subtle)]/70 px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
-                        {roleLabel(u)}
-                      </span>
                     </td>
                     <td className="px-5 py-3">
                       <span className="inline-flex items-center gap-2 text-[13.5px] text-[var(--ink-secondary)]">
@@ -359,21 +320,18 @@ export function UserManagement() {
                     <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
                       {u.username}
                     </span>
-                    <span className="mt-0.5 flex items-center gap-2 text-[12.5px] text-[var(--ink-muted)]">
-                      <span>{roleLabel(u)}</span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "h-1.5 w-1.5 rounded-full",
-                            u.banned
-                              ? "bg-[var(--danger)]"
-                              : u.enabled
-                                ? "bg-emerald-500"
-                                : "bg-[var(--ink-muted)]",
-                          )}
-                        />
-                        {u.banned ? "Banned" : u.enabled ? "Active" : "Disabled"}
-                      </span>
+                    <span className="mt-0.5 inline-flex items-center gap-1.5 text-[12.5px] text-[var(--ink-muted)]">
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          u.banned
+                            ? "bg-[var(--danger)]"
+                            : u.enabled
+                              ? "bg-emerald-500"
+                              : "bg-[var(--ink-muted)]",
+                        )}
+                      />
+                      {u.banned ? "Banned" : u.enabled ? "Active" : "Disabled"}
                     </span>
                   </span>
                   <ChevronRight className="shrink-0 text-[var(--ink-muted)]" size={16} aria-hidden />
@@ -382,9 +340,10 @@ export function UserManagement() {
             </div>
           </>
         )}
-        {hasFilter && (
+        {hasSearch && (
           <div className="border-t border-[var(--line)] px-5 py-2.5 text-[12.5px] text-[var(--ink-muted)]">
-            Showing {filtered.length} of {users.length} {users.length === 1 ? "user" : "users"}
+            Showing {filtered.length} of {visibleUsers.length}{" "}
+            {visibleUsers.length === 1 ? "user" : "users"}
           </div>
         )}
       </div>
@@ -397,7 +356,11 @@ export function UserManagement() {
         title={user?.username ?? "Add user"}
         description={
           user
-            ? `${roleLabel(user)} · ${user.banned ? "Banned" : user.enabled ? "Active" : "Disabled"}`
+            ? user.banned
+              ? "Banned"
+              : user.enabled
+                ? "Active"
+                : "Disabled"
             : "Create an account on this server."
         }
         footer={
@@ -468,34 +431,6 @@ export function UserManagement() {
                 At least 8 characters.
               </span>
             </label>
-
-            <fieldset className="space-y-2">
-              <legend className="text-[14px] font-medium text-[var(--ink-secondary)]">
-                Account type
-              </legend>
-              <div className="grid grid-cols-2 gap-1 rounded-[10px] border border-[var(--line)] bg-[var(--bg-subtle)] p-1">
-                {["user", "demo"].map((value) => (
-                  <label key={value} className="cursor-pointer">
-                    <input
-                      className="peer sr-only"
-                      type="radio"
-                      name="role"
-                      checked={role === value}
-                      onChange={() => setRole(value)}
-                      value={value}
-                    />
-                    <span className="grid h-10 place-items-center rounded-[7px] text-[13.5px] font-medium text-[var(--ink-secondary)] peer-checked:bg-[var(--bg-surface)] peer-checked:font-semibold peer-checked:text-[var(--ink)] peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
-                      {value === "demo" ? "Demo" : "Private"}
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <p className="text-[12.5px] text-[var(--ink-muted)]">
-                {role === "demo"
-                  ? "Temporary in-memory workspace that resets at sign-out."
-                  : "Keeps data in a persistent private workspace."}
-              </p>
-            </fieldset>
 
             {error && (
               <p role="alert" className="text-[13px] text-[var(--danger)]">

@@ -75,25 +75,6 @@ fn admin_nav_item(
     item
 }
 
-fn account_type(label: &'static str, demo: bool, selected: bool, t: &KinsenaTheme) -> El {
-    let active = demo == selected;
-    row()
-        .key(label)
-        .grow(1.0)
-        .w(0.0)
-        .h(44.0)
-        .center()
-        .radius(12.0)
-        .fill(if active { t.surface } else { theme::transparent() })
-        .focusable(true)
-        .on_press(move |s: &mut State| s.new_demo = demo)
-        .child(
-            text(label)
-                .font(theme::BUTTON_LABEL)
-                .color(if active { t.ink } else { t.ink_secondary }),
-        )
-}
-
 fn toggle_row(
     key: &'static str,
     title: &'static str,
@@ -365,33 +346,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                                         .on_edit(|s: &mut State| &mut s.admin_user_search),
                                                 ),
                                         )
-                                        .child(
-                                            row()
-                                                .key("admin-role-filter")
-                                                .h(40.0)
-                                                .px(14.0)
-                                                .center()
-                                                .radius(8.0)
-                                                .fill(if s.admin_role_filter == "all" { t.surface } else { t.subtle })
-                                                .border(1.0, if s.admin_role_filter == "all" { t.line } else { t.accent })
-                                                .focusable(true)
-                                                .on_press(|s: &mut State| {
-                                                    s.admin_role_filter = match s.admin_role_filter {
-                                                        "all" => "user",
-                                                        "user" => "demo",
-                                                        _ => "all",
-                                                    };
-                                                })
-                                                .child(
-                                                    text(match s.admin_role_filter {
-                                                        "user" => "Private",
-                                                        "demo" => "Demo",
-                                                        _ => "Filter",
-                                                    })
-                                                    .font(rune::tok::TextStyle::new(13.0, 500.0))
-                                                    .color(t.ink_secondary),
-                                                ),
-                                        )
                                         .child(admin_action("add-user", "Add user", true, t, |s| {
                                             s.close_admin_panel();
                                             s.user_panel = UserPanel::Create;
@@ -431,15 +385,12 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                             .px(20.0)
                                             .py(12.0)
                                             .child(text("Username").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(2.0))
-                                            .child(text("Account type").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
                                             .child(text("Status").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary).grow(1.0))
                                             .child(row().w(64.0).child(el().grow(1.0)).child(text("Actions").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.ink_secondary))),
                                     ),
                             );
                             for user in &filtered {
                                 let uid = user.id;
-                                let is_demo = user.role == "demo";
-                                let role = if is_demo { "Demo" } else { "Private" };
                                 let status_text = if user.banned {
                                     "Banned"
                                 } else if user.enabled {
@@ -486,23 +437,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                                         .gap(1.0)
                                                         .child(text(user.username.clone()).font(theme::ENTRY_NAME).color(t.ink))
                                                         .child(text(handle).font(theme::ENTRY_META).color(t.ink_muted)),
-                                                ),
-                                        )
-                                        .child(
-                                            row()
-                                                .grow(1.0)
-                                                .items_center()
-                                                .child(
-                                                    row()
-                                                        .px(9.0)
-                                                        .py(3.0)
-                                                        .radius(999.0)
-                                                        .fill(if is_demo { t.subtle } else { t.warning_soft })
-                                                        .child(
-                                                            text(role)
-                                                                .font(theme::ENTRY_META)
-                                                                .color(if is_demo { t.ink_secondary } else { t.warning }),
-                                                        ),
                                                 ),
                                         )
                                         .child(
@@ -1405,36 +1339,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         text("At least 8 characters.")
                                             .font(rune::tok::TextStyle::new(12.5, 400.0))
                                             .color(t.ink_muted),
-                                    ),
-                            )
-                            .child(
-                                col()
-                                    .w_full()
-                                    .gap(8.0)
-                                    .child(
-                                        text("Account type")
-                                            .font(rune::tok::TextStyle::new(14.0, 500.0))
-                                            .color(t.ink_secondary),
-                                    )
-                                    .child(
-                                        row()
-                                            .w_full()
-                                            .px(4.0)
-                                            .py(4.0)
-                                            .radius(10.0)
-                                            .fill(t.subtle)
-                                            .border(1.0, t.line)
-                                            .child(account_type("Private", false, s.new_demo, t))
-                                            .child(account_type("Demo", true, s.new_demo, t)),
-                                    )
-                                    .child(
-                                        text(if s.new_demo {
-                                            "Temporary in-memory workspace that resets at sign-out."
-                                        } else {
-                                            "Keeps data in a persistent private workspace."
-                                        })
-                                        .font(rune::tok::TextStyle::new(12.5, 400.0))
-                                        .color(t.ink_muted),
                                     ),
                             ),
                     )
