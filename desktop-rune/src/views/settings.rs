@@ -88,7 +88,7 @@ pub(crate) fn theme_card(s: &State, t: &KinsenaTheme) -> El {
                 .grow(1.0)
                 .gap(2.0)
                 .child(text("Color palette").font(rune::tok::TextStyle::new(14.0, 600.0)).color(t.ink))
-                .child(text(active_pal.name).font(rune::tok::TextStyle::new(12.5, 400.0)).color(t.ink_muted)),
+                .child(text(active_pal.personality).font(rune::tok::TextStyle::new(12.5, 400.0)).color(t.ink_muted)),
         )
         .child(
             row()
@@ -171,7 +171,7 @@ pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
         .px(20.0)
         .py(14.0)
         .items_center()
-        .radius(22.0)
+        .radius(14.0)
         .fill(t.surface)
         .border(1.0, t.line)
         .child(
@@ -277,7 +277,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .px(20.0)
                 .py(14.0)
                 .items_center()
-                .radius(22.0)
+                .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
@@ -305,7 +305,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .px(20.0)
                 .py(18.0)
                 .gap(12.0)
-                .radius(22.0)
+                .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
@@ -502,7 +502,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .px(20.0)
                 .py(18.0)
                 .gap(14.0)
-                .radius(22.0)
+                .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
@@ -625,7 +625,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .px(20.0)
                 .py(16.0)
                 .gap(12.0)
-                .radius(22.0)
+                .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
@@ -637,7 +637,11 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                 .gap(2.0)
                                 .child(text("Profile").font(theme::ENTRY_NAME).color(t.ink))
                                 .child(
-                                    text("Change your sign-in username. Your data stays attached.")
+                                    text(if s.session_role == "demo" {
+                                        "Demo profile cannot be changed."
+                                    } else {
+                                        "Change your sign-in username. Your data stays attached."
+                                    })
                                         .font(theme::ENTRY_META)
                                         .color(t.ink_muted),
                                 ),
@@ -690,7 +694,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .px(20.0)
                 .py(16.0)
                 .gap(12.0)
-                .radius(22.0)
+                .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
@@ -770,7 +774,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .px(20.0)
                 .py(14.0)
                 .items_center()
-                .radius(22.0)
+                .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
@@ -806,8 +810,9 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     s.run_admin("", true, None, |_, _| Ok(()));
                 }));
             }
+            page = page.child(profile_card);
             if s.session_role != "demo" {
-                page = page.child(profile_card).child(password_card);
+                page = page.child(password_card);
             }
             page = page.child(updates_card).child(session_card);
         }

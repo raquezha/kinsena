@@ -5,7 +5,7 @@
 pub struct PaletteDef {
     pub id: &'static str,
     pub name: &'static str,
-    pub note: &'static str,
+    pub personality: &'static str,
     pub hero: [u8; 4],
     pub hero_ink: [u8; 4],
     pub accent: [u8; 4],
@@ -30,7 +30,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "dusk",
         name: "Dusk Slate & Honey",
-        note: "Rainy slate & warm honey",
+        personality: "The Poet",
         hero: [30, 41, 51, 255],
         hero_ink: [247, 244, 236, 255],
         accent: [245, 200, 91, 255],
@@ -53,7 +53,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "wise",
         name: "Wise Account Green",
-        note: "Global high-contrast green",
+        personality: "The Voyager",
         hero: [22, 51, 0, 255],
         hero_ink: [247, 250, 244, 255],
         accent: [159, 232, 112, 255],
@@ -76,7 +76,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "mercury",
         name: "Mercury Indigo",
-        note: "Luxury architectural dark",
+        personality: "The Architect",
         hero: [23, 23, 33, 255],
         hero_ink: [237, 237, 243, 255],
         accent: [82, 102, 235, 255],
@@ -99,7 +99,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "monzo",
         name: "Monzo Hot Coral",
-        note: "Bold joyful standout",
+        personality: "The Spark",
         hero: [14, 21, 37, 255],
         hero_ink: [248, 250, 252, 255],
         accent: [255, 79, 64, 255],
@@ -122,7 +122,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "copilot",
         name: "Copilot Space Blue",
-        note: "Sleek Apple-grade blue",
+        personality: "The Copilot",
         hero: [10, 20, 36, 255],
         hero_ink: [242, 246, 252, 255],
         accent: [26, 108, 224, 255],
@@ -145,7 +145,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "stripe",
         name: "Stripe Blurple",
-        note: "Sharp modern trust",
+        personality: "The Builder",
         hero: [10, 37, 64, 255],
         hero_ink: [248, 251, 255, 255],
         accent: [99, 91, 255, 255],
@@ -168,7 +168,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "ramp",
         name: "Ramp Stone & Volt",
-        note: "Crisp obsidian & chartreuse",
+        personality: "The Operator",
         hero: [20, 20, 19, 255],
         hero_ink: [250, 250, 247, 255],
         accent: [226, 244, 108, 255],
@@ -191,7 +191,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "monarch",
         name: "Monarch Tangerine",
-        note: "Warm friendly coral & slate",
+        personality: "The Trailblazer",
         hero: [31, 41, 51, 255],
         hero_ink: [253, 251, 248, 255],
         accent: [255, 105, 46, 255],
@@ -214,7 +214,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "espresso",
         name: "Espresso & Champagne",
-        note: "Warm dark leather & gold",
+        personality: "The Collector",
         hero: [27, 22, 18, 255],
         hero_ink: [251, 248, 242, 255],
         accent: [235, 208, 134, 255],
@@ -237,7 +237,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "mono",
         name: "Minimal Mono Ink",
-        note: "Editorial paper restraint",
+        personality: "The Stoic",
         hero: [20, 20, 20, 255],
         hero_ink: [250, 250, 248, 255],
         accent: [229, 229, 224, 255],
@@ -260,7 +260,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "forest",
         name: "Botanical Forest",
-        note: "Classic forest & mint",
+        personality: "The Gardener",
         hero: [17, 34, 27, 255],
         hero_ink: [250, 251, 246, 255],
         accent: [189, 232, 152, 255],
@@ -283,7 +283,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "emerald",
         name: "Unified Emerald",
-        note: "Cool single-hue emerald",
+        personality: "The Naturalist",
         hero: [14, 33, 25, 255],
         hero_ink: [244, 250, 247, 255],
         accent: [126, 226, 168, 255],
@@ -306,7 +306,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "olive",
         name: "Warm Olive & Lime",
-        note: "Warm olive & chartreuse",
+        personality: "The Curator",
         hero: [25, 33, 20, 255],
         hero_ink: [250, 250, 245, 255],
         accent: [197, 234, 132, 255],
@@ -329,7 +329,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "terracotta",
         name: "Charcoal & Terracotta",
-        note: "Ink black & warm coral",
+        personality: "The Artisan",
         hero: [28, 25, 23, 255],
         hero_ink: [250, 250, 249, 255],
         accent: [244, 151, 122, 255],
@@ -352,7 +352,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "plum",
         name: "Deep Plum & Lilac",
-        note: "Rich aubergine & lilac",
+        personality: "The Dreamer",
         hero: [30, 19, 43, 255],
         hero_ink: [250, 248, 255, 255],
         accent: [203, 176, 255, 255],
@@ -375,7 +375,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "acid",
         name: "Acid & Void",
-        note: "Pitch black & electric volt",
+        personality: "The Maverick",
         hero: [10, 10, 10, 255],
         hero_ink: [250, 250, 250, 255],
         accent: [212, 255, 50, 255],
@@ -398,7 +398,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "prism",
         name: "Prism Dusk",
-        note: "Indigo spectrum & aqua",
+        personality: "The Stargazer",
         hero: [36, 42, 99, 255],
         hero_ink: [255, 255, 255, 255],
         accent: [124, 240, 211, 255],
@@ -421,7 +421,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "citrus",
         name: "Citrus Sun (Happy)",
-        note: "Joyful sahod butter gold",
+        personality: "The Sunbeam",
         hero: [255, 207, 72, 255],
         hero_ink: [33, 24, 5, 255],
         accent: [33, 24, 5, 255],
@@ -444,7 +444,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "rainy",
         name: "Rainy Slate (Sad)",
-        note: "Muted blue-grey & mist",
+        personality: "The Thinker",
         hero: [44, 54, 64, 255],
         hero_ink: [232, 237, 242, 255],
         accent: [155, 176, 196, 255],
@@ -467,7 +467,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "denim",
         name: "Denim & Soft Butter",
-        note: "Washed denim & sunlight",
+        personality: "The Cozy One",
         hero: [50, 71, 91, 255],
         hero_ink: [251, 247, 236, 255],
         accent: [246, 223, 157, 255],
@@ -490,7 +490,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "matcha",
         name: "Matcha Cream",
-        note: "Fresh cafe matcha latte",
+        personality: "The Barista",
         hero: [38, 64, 39, 255],
         hero_ink: [247, 251, 244, 255],
         accent: [168, 230, 163, 255],
@@ -513,7 +513,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "mango",
         name: "Mango Sorbet",
-        note: "Sunny tropical happy payday",
+        personality: "The Vacationer",
         hero: [43, 30, 16, 255],
         hero_ink: [255, 250, 242, 255],
         accent: [255, 179, 71, 255],
@@ -536,7 +536,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "berry",
         name: "Berry Pop",
-        note: "Cheerful strawberry soda",
+        personality: "The Optimist",
         hero: [44, 20, 40, 255],
         hero_ink: [255, 247, 252, 255],
         accent: [255, 133, 192, 255],
@@ -559,7 +559,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "ocean",
         name: "Ocean Mint",
-        note: "Sunny coastal turquoise",
+        personality: "The Swimmer",
         hero: [12, 45, 54, 255],
         hero_ink: [242, 251, 252, 255],
         accent: [93, 228, 210, 255],
@@ -582,7 +582,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "lavender",
         name: "Lavender Sky",
-        note: "Dreamy pastel periwinkle",
+        personality: "The Cloudwalker",
         hero: [30, 30, 63, 255],
         hero_ink: [247, 247, 255, 255],
         accent: [165, 180, 252, 255],
@@ -605,7 +605,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "peach",
         name: "Sunset Peach",
-        note: "Golden hour warm peach",
+        personality: "The Golden Hour",
         hero: [44, 26, 22, 255],
         hero_ink: [255, 248, 245, 255],
         accent: [255, 171, 145, 255],
@@ -628,7 +628,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "honeycomb",
         name: "Sunlit Honey",
-        note: "Warm morning honeycomb",
+        personality: "The Beekeeper",
         hero: [44, 36, 20, 255],
         hero_ink: [255, 253, 245, 255],
         accent: [252, 211, 77, 255],
@@ -651,7 +651,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "rosewater",
         name: "Rosewater Tea",
-        note: "Peaceful blush & cream",
+        personality: "The Romantic",
         hero: [47, 28, 32, 255],
         hero_ink: [255, 248, 249, 255],
         accent: [253, 164, 175, 255],
@@ -674,7 +674,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "pistachio",
         name: "Pistachio Gelato",
-        note: "Cheerful soft pistachio",
+        personality: "The Gourmand",
         hero: [28, 46, 34, 255],
         hero_ink: [247, 252, 245, 255],
         accent: [190, 242, 100, 255],
@@ -697,7 +697,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "skylemon",
         name: "Sky Lemonade",
-        note: "Bright calm summer sky",
+        personality: "The Daydreamer",
         hero: [22, 42, 61, 255],
         hero_ink: [244, 250, 255, 255],
         accent: [125, 211, 252, 255],
@@ -720,7 +720,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "apricot",
         name: "Apricot Glow",
-        note: "Cozy warm apricot light",
+        personality: "The Early Bird",
         hero: [46, 28, 20, 255],
         hero_ink: [255, 249, 245, 255],
         accent: [253, 186, 116, 255],
@@ -743,7 +743,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "mintblossom",
         name: "Mint Blossom",
-        note: "Serene seafoam & cream",
+        personality: "The Botanist",
         hero: [20, 46, 40, 255],
         hero_ink: [243, 252, 249, 255],
         accent: [110, 231, 183, 255],
@@ -766,7 +766,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "cottoncandy",
         name: "Cotton Candy",
-        note: "Airy sky & blush pastel",
+        personality: "The Pastelista",
         hero: [186, 230, 253, 255],
         hero_ink: [12, 45, 72, 255],
         accent: [244, 114, 182, 255],
@@ -789,7 +789,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "strawberrymilk",
         name: "Strawberry Milk",
-        note: "Soft blush cream pastel",
+        personality: "The Macaron",
         hero: [254, 205, 211, 255],
         hero_ink: [76, 5, 25, 255],
         accent: [190, 18, 60, 255],
@@ -812,7 +812,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "lemonsorbet",
         name: "Lemon Sorbet",
-        note: "Bright pastel butter yellow",
+        personality: "The Lemonade",
         hero: [254, 240, 138, 255],
         hero_ink: [54, 47, 5, 255],
         accent: [21, 128, 61, 255],
@@ -835,7 +835,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "mintmacaron",
         name: "Mint Macaron",
-        note: "Cool pastel mint cream",
+        personality: "The Minty",
         hero: [187, 247, 208, 255],
         hero_ink: [5, 46, 22, 255],
         accent: [4, 120, 87, 255],
@@ -858,7 +858,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "lilacmist",
         name: "Lilac Mist",
-        note: "Soft pastel lavender haze",
+        personality: "The Dreamcloud",
         hero: [221, 214, 254, 255],
         hero_ink: [46, 16, 101, 255],
         accent: [124, 58, 237, 255],
@@ -881,7 +881,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "dracula",
         name: "Dracula",
-        note: "Classic twilight & purple",
+        personality: "The Vampire",
         hero: [40, 42, 54, 255],
         hero_ink: [248, 248, 242, 255],
         accent: [189, 147, 249, 255],
@@ -904,7 +904,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "tokyonight",
         name: "Tokyo Night",
-        note: "Neon rain & deep indigo",
+        personality: "The Midnight",
         hero: [26, 27, 38, 255],
         hero_ink: [192, 202, 245, 255],
         accent: [122, 162, 247, 255],
@@ -927,7 +927,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "catppuccin",
         name: "Catppuccin Mocha",
-        note: "Velvet night & soft mauve",
+        personality: "The Night Owl",
         hero: [30, 30, 46, 255],
         hero_ink: [205, 214, 244, 255],
         accent: [203, 166, 247, 255],
@@ -950,7 +950,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "nord",
         name: "Nord",
-        note: "Polar slate & frost cyan",
+        personality: "The Arctic",
         hero: [46, 52, 64, 255],
         hero_ink: [236, 239, 244, 255],
         accent: [136, 192, 208, 255],
@@ -973,7 +973,7 @@ pub const PALETTES: &[PaletteDef] = &[
     PaletteDef {
         id: "gruvbox",
         name: "Gruvbox",
-        note: "Warm vintage terminal gold",
+        personality: "The Retro",
         hero: [40, 40, 40, 255],
         hero_ink: [251, 241, 199, 255],
         accent: [250, 189, 47, 255],

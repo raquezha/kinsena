@@ -154,7 +154,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         .unwrap_or_default();
 
     let collapsed = s.admin_sidebar_collapsed;
-    let sidebar_w = if collapsed { 72.0 } else { 232.0 };
+    let sidebar_w = if collapsed { 74.0 } else { 232.0 };
     let header_row = if collapsed {
         row()
             .w_full()
@@ -1486,7 +1486,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 .color(t.ink),
                         )
                         .child(
-                            text(active_pal.name)
+                            text(active_pal.personality)
                                 .font(rune::tok::TextStyle::new(12.5, 400.0))
                                 .color(t.ink_muted),
                         ),
