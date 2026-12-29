@@ -320,81 +320,95 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             ));
         }
     }
-    let mut previous_group = None;
-    for bill in &ordered {
-        let id = bill.id;
-        let group = if bill.skipped { "Skipped" } else if bill.paid { "Checked off" } else { "Open" };
-        if previous_group != Some(group) {
-            if previous_group.is_some() { list = list.child(el().w_full().h(1.0).fill(t.line)); }
-            list = list.child(row().w_full().px(16.0).py(9.0).fill(t.subtle)
-                .child(text(group).font(theme::FORM_LABEL).color(t.ink_muted)));
-        } else {
-            list = list.child(el().w_full().h(1.0).fill(t.line));
-        }
-        previous_group = Some(group);
-        let check = if bill.skipped { el().size(32.0, 32.0) } else { row()
-            .key(format!("bill-{id}"))
-            .size(32.0, 32.0)
-            .center()
-            .focusable(true)
-            .label(if bill.paid { "Undo check" } else { "Check off item" })
-            .on_press(move |s: &mut State| s.toggle_bill(id))
-            .child(
-                row()
-                    .size(22.0, 22.0)
-                    .center()
-                    .radius(11.0)
-                    .fill(if bill.paid { t.accent } else { theme::transparent() })
-                    .border(1.5, if bill.paid { t.accent } else { t.line_strong })
-                    .child(if bill.paid {
-                        icons::render(&icons::CHECK, 13.0, t.accent_ink)
-                    } else {
-                        el()
-                    }),
-            ) };
-        let due_warning = !bill.paid && !bill.skipped && bill.due_date.as_deref().is_some_and(|d| api::is_due_or_overdue(d, &today));
+    let open_rows: Vec<_> = ordered.iter().copied().filter(|b| !b.paid && !b.skipped).collect();
+    let done_rows: Vec<_> = ordered.iter().copied().filter(|b| b.paid && !b.skipped).collect();
+    let skipped_rows: Vec<_> = ordered.iter().copied().filter(|b| b.skipped).collect();
 
-        let row_ink = if bill.paid || bill.skipped { t.ink_muted } else { t.ink };
-        let subtitle = if due_warning { format!("Due {}", bill.due_date.as_deref().unwrap_or("")) } else { bill.subtitle.clone() };
-        let selected = s.selected_bill_id == Some(id);
-        list = list.child(
-            row()
-                .key(format!("bill-row-{id}"))
-                .w_full()
-                .px(16.0)
-                .py(11.0)
-                .items_center()
-                .gap(12.0)
-                .fill(if selected { t.subtle } else { theme::transparent() })
-                .child(if bill.paid || bill.skipped { el().w(14.0) } else { icons::render(&icons::GRIP_VERTICAL, 14.0, t.ink_muted) })
-                .child(
-                    row()
-                        .key(format!("bill-edit-{id}"))
-                        .grow(1.0)
-                        .items_center()
-                        .gap(12.0)
-                        .focusable(true)
-                        .on_press(move |s: &mut State| s.open_bill_sheet(id))
-                        .child(icons::item_badge(&bill.name, &bill.subtitle, bill.icon.as_deref(), t))
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(2.0)
-                                .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
-                                .child(text(subtitle).font(theme::ENTRY_META).color(if due_warning { t.warning } else { t.ink_muted })),
-                        )
-                        .child(text(if bill.amount_unknown && !bill.skipped { "Awaiting amount".into() } else { money_str(bill.amount_cents) }).font(theme::ENTRY_AMOUNT).color(row_ink)),
-                )
-                .child(check),
-        );
-    }
+    let render_group_card = |rows: &[&BillRow]| -> El {
+        let mut card = col().w_full().radius(22.0).fill(t.surface).border(1.0, t.line);
+        for (idx, bill) in rows.iter().enumerate() {
+            if idx > 0 {
+                card = card.child(el().w_full().h(1.0).fill(t.line));
+            }
+            let id = bill.id;
+            let check = if bill.skipped {
+                el().size(32.0, 32.0)
+            } else {
+                row()
+                    .key(format!("bill-{id}"))
+                    .size(32.0, 32.0)
+                    .center()
+                    .focusable(true)
+                    .label(if bill.paid { "Undo check" } else { "Check off item" })
+                    .on_press(move |s: &mut State| s.toggle_bill(id))
+                    .child(
+                        row()
+                            .size(22.0, 22.0)
+                            .center()
+                            .radius(11.0)
+                            .fill(if bill.paid { t.accent } else { theme::transparent() })
+                            .border(1.5, if bill.paid { t.accent } else { t.line_strong })
+                            .child(if bill.paid {
+                                icons::render(&icons::CHECK, 13.0, t.accent_ink)
+                            } else {
+                                el()
+                            }),
+                    )
+            };
+            let due_warning = !bill.paid && !bill.skipped && bill.due_date.as_deref().is_some_and(|d| api::is_due_or_overdue(d, &today));
+            let row_ink = if bill.paid || bill.skipped { t.ink_muted } else { t.ink };
+            let subtitle = if due_warning {
+                format!("Due {}", bill.due_date.as_deref().unwrap_or(""))
+            } else {
+                bill.subtitle.clone()
+            };
+            let selected = s.selected_bill_id == Some(id);
+            card = card.child(
+                row()
+                    .key(format!("bill-row-{id}"))
+                    .w_full()
+                    .px(16.0)
+                    .py(11.0)
+                    .items_center()
+                    .gap(12.0)
+                    .fill(if selected { t.subtle } else { theme::transparent() })
+                    .child(if bill.paid || bill.skipped { el().w(14.0) } else { icons::render(&icons::GRIP_VERTICAL, 14.0, t.ink_muted) })
+                    .child(
+                        row()
+                            .key(format!("bill-edit-{id}"))
+                            .grow(1.0)
+                            .items_center()
+                            .gap(12.0)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| s.open_bill_sheet(id))
+                            .child(icons::item_badge(&bill.name, &bill.subtitle, bill.icon.as_deref(), t))
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
+                                    .child(text(subtitle).font(theme::ENTRY_META).color(if due_warning { t.warning } else { t.ink_muted })),
+                            )
+                            .child(text(if bill.amount_unknown && !bill.skipped { "Awaiting amount".into() } else { money_str(bill.amount_cents) }).font(theme::ENTRY_AMOUNT).color(row_ink)),
+                    )
+                    .child(check),
+            );
+        }
+        card
+    };
 
     let list_header = row()
         .w_full()
         .pt(8.0)
         .items_center()
         .gap(10.0)
-        .child(text(format!("{total_count} planned items")).font(theme::FORM_LABEL).color(t.ink_muted))
+        .child(
+            row()
+                .items_center()
+                .gap(6.0)
+                .child(text("Open").font(theme::ENTRY_NAME).color(t.ink))
+                .child(text(format!("{open_count}")).font(theme::FORM_LABEL).color(t.ink_muted)),
+        )
         .child(el().grow(1.0))
         .child(
             row()
@@ -431,7 +445,40 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         .child(text("AMOUNT").font(theme::SUMMARY_LABEL).color(t.ink_muted))
         .child(el().w(16.0));
 
-    let mut content = page.child(list_header).child(col_header).child(list);
+    let mut content = page.child(list_header);
+    if ordered.is_empty() {
+        content = content.child(list);
+    } else {
+        if !open_rows.is_empty() {
+            content = content.child(col_header).child(render_group_card(&open_rows));
+        }
+        if !done_rows.is_empty() {
+            content = content
+                .child(
+                    row()
+                        .w_full()
+                        .pt(8.0)
+                        .items_center()
+                        .gap(6.0)
+                        .child(text("Checked off").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text(format!("{}", done_rows.len())).font(theme::FORM_LABEL).color(t.ink_muted)),
+                )
+                .child(render_group_card(&done_rows));
+        }
+        if !skipped_rows.is_empty() {
+            content = content
+                .child(
+                    row()
+                        .w_full()
+                        .pt(8.0)
+                        .items_center()
+                        .gap(6.0)
+                        .child(text("Skipped").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(text(format!("{}", skipped_rows.len())).font(theme::FORM_LABEL).color(t.ink_muted)),
+                )
+                .child(render_group_card(&skipped_rows));
+        }
+    }
     if s.payday_id.is_some() && (complete || all_skipped) {
         if s.confirm_finish_payday {
             content = content.child(row().w_full().items_center().gap(8.0)
