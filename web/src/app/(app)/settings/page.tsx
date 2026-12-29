@@ -4,7 +4,7 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Cat, Check, ChevronRight, Contrast, Globe, KeyRound, LogOut, Monitor, Moon, Pencil, Plus, Receipt, Sun, Trash2, User, Wallet, X } from "lucide-react";
+import { Cat, Check, ChevronRight, Contrast, Globe, KeyRound, LogOut, Monitor, Moon, Pencil, Plus, Receipt, RefreshCw, Sun, Trash2, User, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -1280,11 +1280,19 @@ export default function SettingsPage() {
             </form>
           </ResponsiveSheet>
 
-          <section aria-label="Updates" className="surface-card space-y-3 p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="font-semibold">Updates</h2>
-                <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
+          <section aria-label="Updates" className="space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-5 py-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                  aria-hidden="true"
+                >
+                  <RefreshCw className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[14px] font-semibold text-[var(--ink)]">Updates</h2>
+                  <p className="text-[12.5px] text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
+                </div>
               </div>
               <button type="button" disabled={checking} onClick={checkUpdates}
                 className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold transition-colors hover:brightness-95 disabled:opacity-50">

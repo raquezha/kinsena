@@ -208,10 +208,19 @@ pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
         .w_full()
         .px(20.0)
         .py(14.0)
+        .gap(12.0)
         .items_center()
         .radius(14.0)
         .fill(t.surface)
         .border(1.0, t.line)
+        .child(
+            row()
+                .size(40.0, 40.0)
+                .center()
+                .radius(10.0)
+                .fill(t.subtle)
+                .child(icons::render(&icons::REFRESH, 18.0, t.ink_secondary)),
+        )
         .child(
             col()
                 .grow(1.0)
