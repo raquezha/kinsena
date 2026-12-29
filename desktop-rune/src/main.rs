@@ -1616,6 +1616,11 @@ impl State {
         {
             return Some(std::path::PathBuf::from(xdg).join("kinsena").join("appearance.json"));
         }
+        if let Ok(appdata) = std::env::var("APPDATA")
+            && !appdata.trim().is_empty()
+        {
+            return Some(std::path::PathBuf::from(appdata).join("kinsena").join("appearance.json"));
+        }
         std::env::var("HOME")
             .ok()
             .filter(|h| !h.trim().is_empty())
