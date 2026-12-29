@@ -4,7 +4,7 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Cat, Check, ChevronRight, Contrast, Globe, LogOut, Monitor, Moon, Pencil, Plus, Receipt, Sun, Trash2, Wallet, X } from "lucide-react";
+import { Cat, Check, ChevronRight, Contrast, Globe, KeyRound, LogOut, Monitor, Moon, Pencil, Plus, Receipt, Sun, Trash2, User, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -97,6 +97,8 @@ export default function SettingsPage() {
   const [destFilter, setDestFilter] = useState<"ALL" | "ACCOUNT" | "BILLER">("ALL");
   const [toast, setToast] = useState<string | null>(null);
   const [paletteSheetOpen, setPaletteSheetOpen] = useState(false);
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
 
   const [holidayDate, setHolidayDate] = useState("");
   const [holidayName, setHolidayName] = useState("");
@@ -208,7 +210,9 @@ export default function SettingsPage() {
       await api.put("/api/v1/profile/password", { currentPassword, newPassword });
       setCurrentPassword("");
       setNewPassword("");
+      setPasswordSheetOpen(false);
       setPwStatus("Password updated. Other sessions were signed out.");
+      notify("Password updated. Other sessions were signed out.");
     } catch (err) {
       setPwError(err instanceof Error ? err.message : "Could not update password.");
     } finally {
@@ -347,6 +351,7 @@ export default function SettingsPage() {
       setProfileUsername(updated.username);
       setProfileDisplay(updated.displayName);
       setProfileRole(updated.role);
+      setProfileSheetOpen(false);
       notify("Profile saved");
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not save profile");
@@ -1095,102 +1100,185 @@ export default function SettingsPage() {
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
           className="space-y-6"
         >
-          {owner && <Link href="/admin" className="surface-card flex min-h-12 items-center justify-between px-5 py-4 font-semibold transition-colors hover:bg-[var(--bg-subtle)]">Admin <ChevronRight size={18} aria-hidden /></Link>}
-          {profileRole && <section aria-label="Profile" className="surface-card space-y-4 p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="font-semibold">Profile</h2>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  {profileRole === "demo"
-                    ? "Demo profile cannot be changed."
-                    : "Your username is used to sign in."}
-                </p>
-              </div>
-            </div>
-            <form onSubmit={(e) => void saveProfile(e)} className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
+          {owner && <Link href="/admin" className="flex min-h-12 items-center justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-5 py-4 font-semibold transition-colors hover:bg-[var(--bg-subtle)]">Admin <ChevronRight size={18} aria-hidden /></Link>}
+          {profileRole && (
+            <section aria-label="Account settings" className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+              {profileRole === "demo" ? (
+                <div className="flex min-h-[72px] items-center gap-3 px-5 py-4">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                    aria-hidden="true"
+                  >
+                    <User className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[var(--ink)]">Profile</p>
+                    <p className="truncate text-[12.5px] text-[var(--ink-muted)]">
+                      Demo profile cannot be changed.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={profileSheetOpen}
+                    onClick={() => setProfileSheetOpen(true)}
+                    className="flex min-h-[72px] w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                        aria-hidden="true"
+                      >
+                        <User className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                          Profile
+                        </span>
+                        <span className="block truncate text-[12.5px] text-[var(--ink-muted)]">
+                          {profileDisplay?.trim()
+                            ? `${profileDisplay.trim()} · @${profileUsername}`
+                            : `@${profileUsername}`}
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" strokeWidth={2} aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={passwordSheetOpen}
+                    onClick={() => {
+                      setPwError("");
+                      setPwStatus("");
+                      setPasswordSheetOpen(true);
+                    }}
+                    className="flex min-h-[72px] w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                        aria-hidden="true"
+                      >
+                        <KeyRound className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                          Change password
+                        </span>
+                        <span className="block truncate text-[12.5px] text-[var(--ink-muted)]">
+                          Update your sign-in password.
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </section>
+          )}
+
+          <ResponsiveSheet
+            open={profileSheetOpen}
+            onOpenChange={setProfileSheetOpen}
+            title="Profile"
+            description="Your username is used to sign in."
+          >
+            <form onSubmit={(e) => void saveProfile(e)} className="space-y-4">
+              <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
                 <span>Username</span>
                 <input
                   required
                   maxLength={64}
-                  disabled={profileRole === "demo"}
                   value={profileUsername}
                   onChange={(e) => setProfileUsername(e.target.value)}
-                  className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none disabled:opacity-50"
+                  className="h-11 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                 />
               </label>
-              <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
+              <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
                 <span>Display name</span>
                 <input
                   maxLength={80}
-                  disabled={profileRole === "demo"}
                   value={profileDisplay}
                   onChange={(e) => setProfileDisplay(e.target.value)}
                   placeholder="Optional"
-                  className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none disabled:opacity-50"
+                  className="h-11 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
                 />
               </label>
-              {profileRole !== "demo" && (
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={profileBusy}
-                    className="min-h-10 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-                  >
-                    {profileBusy ? "Saving..." : "Save profile"}
-                  </button>
-                </div>
-              )}
-            </form>
-          </section>}
-
-          {profileRole && profileRole !== "demo" && (
-            <section aria-label="Change password" className="surface-card space-y-4 p-5">
-              <div>
-                <h2 className="font-semibold">Change password</h2>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Minimum 8 characters. Updating your password signs out your other sessions.
-                </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setProfileSheetOpen(false)}
+                  className="h-10 rounded-[10px] border border-[var(--line)] px-4 text-[14px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={profileBusy}
+                  className="h-10 rounded-[10px] bg-[var(--accent)] px-4 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                >
+                  {profileBusy ? "Saving..." : "Save profile"}
+                </button>
               </div>
-              <form onSubmit={(e) => void savePassword(e)} className="grid gap-3 sm:grid-cols-2">
-                <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-                  <span>Current password</span>
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                  />
-                </label>
-                <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-                  <span>New password</span>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    className="h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                  />
-                </label>
-                {pwError && <p role="alert" className="text-xs text-[var(--danger)] sm:col-span-2">{pwError}</p>}
-                {pwStatus && <p role="status" className="text-xs text-[var(--positive)] sm:col-span-2">{pwStatus}</p>}
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={pwBusy}
-                    className="min-h-10 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-                  >
-                    {pwBusy ? "Updating..." : "Update password"}
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
+            </form>
+          </ResponsiveSheet>
+
+          <ResponsiveSheet
+            open={passwordSheetOpen}
+            onOpenChange={setPasswordSheetOpen}
+            title="Change password"
+            description="Minimum 8 characters. Updating your password signs out your other sessions."
+          >
+            <form onSubmit={(e) => void savePassword(e)} className="space-y-4">
+              <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                <span>Current password</span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="h-11 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                />
+              </label>
+              <label className="block space-y-1.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                <span>New password</span>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className="h-11 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
+                />
+              </label>
+              {pwError && <p role="alert" className="text-[13px] text-[var(--danger)]">{pwError}</p>}
+              {pwStatus && <p role="status" className="text-[13px] text-[var(--positive)]">{pwStatus}</p>}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPasswordSheetOpen(false)}
+                  className="h-10 rounded-[10px] border border-[var(--line)] px-4 text-[14px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwBusy}
+                  className="h-10 rounded-[10px] bg-[var(--accent)] px-4 text-[14px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                >
+                  {pwBusy ? "Updating..." : "Update password"}
+                </button>
+              </div>
+            </form>
+          </ResponsiveSheet>
 
           <section aria-label="Updates" className="surface-card space-y-3 p-5">
             <div className="flex items-center justify-between gap-2">

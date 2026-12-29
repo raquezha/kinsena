@@ -676,6 +676,15 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .items_center()
+                        .gap(12.0)
+                        .child(
+                            row()
+                                .size(40.0, 40.0)
+                                .center()
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .child(icons::render(&icons::USER, 18.0, t.ink_secondary)),
+                        )
                         .child(
                             col()
                                 .gap(2.0)
@@ -744,13 +753,27 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
-                    col()
-                        .gap(2.0)
-                        .child(text("Change password").font(theme::ENTRY_NAME).color(t.ink))
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(12.0)
                         .child(
-                            text("Minimum 8 characters. Updating your password signs out your other sessions.")
-                                .font(theme::ENTRY_META)
-                                .color(t.ink_muted),
+                            row()
+                                .size(40.0, 40.0)
+                                .center()
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .child(icons::render(&icons::KEY_ROUND, 18.0, t.ink_secondary)),
+                        )
+                        .child(
+                            col()
+                                .gap(2.0)
+                                .child(text("Change password").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(
+                                    text("Minimum 8 characters. Updating your password signs out your other sessions.")
+                                        .font(theme::ENTRY_META)
+                                        .color(t.ink_muted),
+                                ),
                         ),
                 )
                 .child(
