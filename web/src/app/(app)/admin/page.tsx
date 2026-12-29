@@ -1058,7 +1058,7 @@ export default function AdminPage() {
           )}
 
           {tab === "settings" && (
-            <div className="max-w-[720px] space-y-6">
+            <div className="mx-auto w-full max-w-[720px] space-y-6">
               <div>
                 <h1 className="page-title">Settings</h1>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">

@@ -1618,7 +1618,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 );
 
             settings_col = settings_col.child(support_section).child(identity_footer);
-            page = page.child(settings_col);
+            page = page.child(row().w_full().center().child(settings_col));
         }
     }
 
