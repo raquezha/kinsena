@@ -312,7 +312,6 @@ struct State {
     admin_user_status: String,
     update_status: String,
     update_available_tag: Option<String>,
-    update_popover_open: bool,
     last_sync_at: f64,
 
     // Async worker channel.
@@ -516,7 +515,6 @@ impl Default for State {
             admin_user_status: String::new(),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
             update_available_tag: None,
-            update_popover_open: false,
             last_sync_at: 0.0,
 
             tx,
@@ -1826,7 +1824,12 @@ fn main() {
             ("admin-update", |s| {
                 s.tab = Tab::Admin;
                 s.update_available_tag = Some("desktop-v0.2.0".into());
-                s.update_popover_open = true;
+                s.admin_account_menu_open = true;
+            }),
+            ("admin-settings-update", |s| {
+                s.tab = Tab::Admin;
+                s.admin_tab = AdminTab::Settings;
+                s.update_available_tag = Some("desktop-v0.2.0".into());
             }),
             ("admin-user", |s| {
                 s.tab = Tab::Admin;

@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { AlertTriangle, ChevronDown, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronDown, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, RefreshCw, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -11,12 +11,11 @@ import { PaletteIcon } from "@/components/palette-icon";
 import { usePalette } from "@/components/palette-provider";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
-import { UpdateIndicator } from "@/components/update-indicator";
 import { UserManagement } from "@/components/user-management";
 import { api, ApiError } from "@/lib/api";
 import { PALETTES } from "@/lib/palettes";
 import { useUpdateStatus } from "@/lib/use-updates";
-import { build, releases } from "@/lib/updates";
+import { releases } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 
 type AdminTab = "users" | "security" | "server" | "backups" | "settings";
@@ -109,9 +108,16 @@ export default function AdminPage() {
     webChanged,
     release,
     checkedAt,
+    hasUpdate,
     releaseUrl,
     check: checkUpdates,
   } = useUpdateStatus({ checkServer: true });
+  const updateSubtitle =
+    release && release.order > 0
+      ? `Version ${release.tag.replace(/^v/, "")}`
+      : webChanged === true
+        ? "Web update ready"
+        : "";
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
     [paletteId],
@@ -418,11 +424,19 @@ export default function AdminPage() {
             type="button"
             aria-expanded={accountMenuOpen}
             aria-haspopup="menu"
+            aria-label={hasUpdate ? "Admin account, update available" : "Admin account"}
+            title={hasUpdate ? "Update available" : undefined}
             onClick={() => setAccountMenuOpen((v) => !v)}
             className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
           >
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
+            <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
               {(profile?.username?.[0] ?? "A").toUpperCase()}
+              {hasUpdate && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -bottom-0.5 h-[9px] w-[9px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-surface)]"
+                />
+              )}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13.5px] leading-tight font-medium text-[var(--ink)]">
@@ -451,10 +465,34 @@ export default function AdminPage() {
                 role="menu"
                 className="surface-popover absolute right-3 bottom-full left-3 z-30 mb-2 overflow-hidden rounded-[12px] p-1.5"
               >
-                <p className="truncate px-2.5 py-1.5 text-[12px] font-medium text-[var(--ink-muted)]">
-                  @{profile?.username ?? "admin"}
-                </p>
-                <div className="my-1 h-px bg-[var(--line)]" />
+                {hasUpdate && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        selectTab("settings");
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
+                          Update available
+                        </span>
+                        <span className="block truncate text-[11.5px] text-[var(--ink-muted)]">
+                          {updateSubtitle}
+                        </span>
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" strokeWidth={2} />
+                    </button>
+                    <div className="my-1 h-px bg-[var(--line)]" />
+                  </>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -483,14 +521,6 @@ export default function AdminPage() {
               Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
               <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
             </p>
-            <UpdateIndicator
-              checking={checking}
-              webChanged={webChanged}
-              release={release}
-              releaseUrl={releaseUrl}
-              checkedAt={checkedAt}
-              onCheck={checkUpdates}
-            />
           </div>
         </header>
 
@@ -503,25 +533,24 @@ export default function AdminPage() {
                 Kinsena
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <UpdateIndicator
-                checking={checking}
-                webChanged={webChanged}
-                release={release}
-                releaseUrl={releaseUrl}
-                checkedAt={checkedAt}
-                onCheck={checkUpdates}
-              />
-              <div className="relative">
+            <div className="relative">
               <button
                 type="button"
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
+                aria-label={hasUpdate ? "Admin account, update available" : "Admin account"}
+                title={hasUpdate ? "Update available" : undefined}
                 onClick={() => setAccountMenuOpen((v) => !v)}
                 className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--bg-subtle)] pr-3 pl-1 text-[13px] leading-none font-medium text-[var(--ink)] ring-1 ring-[var(--line)] transition-colors hover:bg-[var(--bg-hover)]"
               >
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
+                <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
                   {(profile?.username?.[0] ?? "A").toUpperCase()}
+                  {hasUpdate && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -bottom-0.5 h-[8px] w-[8px] rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-subtle)]"
+                    />
+                  )}
                 </span>
                 <span>Admin</span>
                 <ChevronDown
@@ -538,12 +567,36 @@ export default function AdminPage() {
                   />
                   <div
                     role="menu"
-                    className="surface-popover absolute top-full right-0 z-30 mt-2 w-48 overflow-hidden rounded-[12px] p-1.5"
+                    className="surface-popover absolute top-full right-0 z-30 mt-2 w-56 overflow-hidden rounded-[12px] p-1.5"
                   >
-                    <p className="truncate px-2.5 py-1.5 text-[12px] font-medium text-[var(--ink-muted)]">
-                      @{profile?.username ?? "admin"}
-                    </p>
-                    <div className="my-1 h-px bg-[var(--line)]" />
+                    {hasUpdate && (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            selectTab("settings");
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
+                              Update available
+                            </span>
+                            <span className="block truncate text-[11.5px] text-[var(--ink-muted)]">
+                              {updateSubtitle}
+                            </span>
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" strokeWidth={2} />
+                        </button>
+                        <div className="my-1 h-px bg-[var(--line)]" />
+                      </>
+                    )}
                     <button
                       type="button"
                       role="menuitem"
@@ -560,7 +613,6 @@ export default function AdminPage() {
                   </div>
                 </>
               )}
-            </div>
             </div>
           </div>
         </header>
@@ -1007,13 +1059,66 @@ export default function AdminPage() {
           )}
 
           {tab === "settings" && (
-            <div className="space-y-6">
+            <div className="max-w-[720px] space-y-6">
               <div>
                 <h1 className="page-title">Settings</h1>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Theme, color palette, and version checks.
+                  Appearance, updates, and support.
                 </p>
               </div>
+
+              {hasUpdate && (
+                <section aria-label="Update available">
+                  {webChanged === true ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm("Refresh Kinsena to update? Unsaved changes will be lost.")) {
+                          window.location.reload();
+                        }
+                      }}
+                      className="flex w-full items-center gap-3.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--accent)]"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14.5px] font-semibold text-[var(--ink)]">
+                          Update to latest version
+                        </span>
+                        <span className="mt-0.5 block text-[13px] text-[var(--ink-muted)]">
+                          {release && release.order > 0
+                            ? `Version ${release.tag.replace(/^v/, "")} available · Refresh to update`
+                            : "Refresh to update"}
+                        </span>
+                      </span>
+                      <RefreshCw className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  ) : releaseUrl && release ? (
+                    <a
+                      href={releaseUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex w-full items-center gap-3.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--accent)]"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14.5px] font-semibold text-[var(--ink)]">
+                          Update to latest version
+                        </span>
+                        <span className="mt-0.5 block text-[13px] text-[var(--ink-muted)]">
+                          Version {release.tag.replace(/^v/, "")} available
+                        </span>
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" strokeWidth={2} aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </section>
+              )}
 
               <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
                 <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
@@ -1098,58 +1203,64 @@ export default function AdminPage() {
                 </button>
               </section>
 
-              <section aria-label="Updates" className="surface-card space-y-3 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-[var(--ink)]">Updates</h2>
-                    <p className="text-[12px] text-[var(--ink-muted)]">
-                      Server {info?.version ? `v${info.version}` : "unknown"}
-                    </p>
-                  </div>
+              <section aria-label="Support" className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h2 className="text-[13px] font-medium text-[var(--ink-muted)]">
+                    Support
+                  </h2>
                   <button
                     type="button"
                     disabled={checking}
                     onClick={() => void checkUpdates(true)}
-                    className="inline-flex h-9 items-center rounded-[10px] bg-[var(--bg-subtle)] px-4 text-[13px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                    className="text-[12.5px] font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)] disabled:opacity-50"
                   >
                     {checking ? "Checking..." : "Check for updates"}
                   </button>
                 </div>
-                <div role="status" className="space-y-2 text-[13px]">
-                  {webChanged === true && (
-                    <button
-                      type="button"
-                      className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--accent-ink)]"
-                      onClick={() => {
-                        if (window.confirm("Reload Kinsena? Unsaved edits will be lost.")) {
-                          window.location.reload();
-                        }
-                      }}
-                    >
-                      Reload updated app
-                    </button>
-                  )}
-                  {webChanged === false && <p>Web app is current.</p>}
-                  {webChanged === null && <p>Web check unavailable.</p>}
-                  {release === null && <p>Release check unavailable.</p>}
-                  {release && (release.order > 0 ? (
+                <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] divide-y divide-[var(--line)]">
+                  {[
+                    { label: "What's new", href: releases },
+                    { label: "GitHub repository", href: "https://github.com/raquezha/kinsena" },
+                    { label: "Report an issue", href: "https://github.com/raquezha/kinsena/issues" },
+                    { label: "License", href: "https://github.com/raquezha/kinsena/blob/main/LICENSE" },
+                  ].map((item) => (
                     <a
-                      className="block underline"
-                      href={`${releases}/tag/${release.tag}`}
+                      key={item.label}
+                      href={item.href}
                       target="_blank"
                       rel="noreferrer"
+                      className="flex min-h-[52px] items-center justify-between gap-3 px-5 py-3 text-[14px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-subtle)]"
                     >
-                      Server {release.tag} available (Release notes)
+                      <span>{item.label}</span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" strokeWidth={1.9} aria-hidden="true" />
                     </a>
-                  ) : (
-                    <p>{release.order === 0 ? "Server is current." : "Server is ahead of the latest release."}</p>
                   ))}
                 </div>
-                <p className="text-[12px] text-[var(--ink-muted)]">
-                  {build ? `Web ${build.slice(0, 8)}` : "Web build"}
-                  {checkedAt ? ` · Checked ${checkedAt}` : " · Checks GitHub releases"}
+                <p role="status" className="px-1 text-[12px] text-[var(--ink-muted)]">
+                  {webChanged === null || release === null
+                    ? "Unable to check for updates right now."
+                    : hasUpdate
+                      ? `Update available${checkedAt ? ` · Checked ${checkedAt}` : ""}`
+                      : release && release.order < 0
+                        ? `Ahead of latest release${checkedAt ? ` · Checked ${checkedAt}` : ""}`
+                        : checkedAt
+                          ? `Up to date · Checked ${checkedAt}`
+                          : "Checks GitHub releases automatically once per day."}
                 </p>
               </section>
+
+              <footer className="flex flex-col items-center py-10 text-center">
+                <BrandLogo size={52} />
+                <p className="mt-3.5 font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+                  Kinsena
+                </p>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)] tabular">
+                  Version {info?.version ?? "unknown"}
+                </p>
+                <p className="mt-1 text-[12px] text-[var(--ink-muted)]">
+                  Self-hosted · Open source
+                </p>
+              </footer>
 
               <ResponsiveSheet
                 open={paletteSheetOpen}

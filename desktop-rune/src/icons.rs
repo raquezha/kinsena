@@ -145,6 +145,12 @@ pub const ARROW_RIGHT: Icon = Icon {
     body: stroke(r#"<path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m12 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
+pub const ARROW_UP_RIGHT: Icon = Icon {
+    name: "arrow-up-right",
+    view: 24.0,
+    body: stroke(r#"<path d="M7 7h10v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 17 17 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
+};
+
 // Category icons for Payday items, Defaults, and Spending rows.
 pub const HOME: Icon = Icon {
     name: "home",
@@ -264,12 +270,6 @@ pub const MORE_HORIZONTAL: Icon = Icon {
     name: "ellipsis",
     view: 24.0,
     body: stroke(r#"<circle cx="12" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="5" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/>"#),
-};
-
-pub const DOWNLOAD: Icon = Icon {
-    name: "download",
-    view: 24.0,
-    body: stroke(r#"<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7 10 12 15 17 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="15" y2="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
 pub fn render(i: &'static Icon, size: f32, color: Color) -> El {

@@ -146,47 +146,86 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(el().grow(1.0));
 
+    let has_update = s.update_available_tag.is_some();
+    let update_ver_label = s
+        .update_available_tag
+        .as_deref()
+        .map(|tag| format!("{tag} available"))
+        .unwrap_or_default();
+
     if s.admin_account_menu_open {
-        sidebar_col = sidebar_col.child(
-            col()
-                .w_full()
-                .px(12.0)
-                .pb(8.0)
+        let mut menu = col()
+            .w_full()
+            .px(6.0)
+            .py(6.0)
+            .radius(12.0)
+            .fill(t.surface)
+            .border(1.0, t.line_strong);
+        if let Some(tag) = &s.update_available_tag {
+            let tag_str = tag.clone();
+            menu = menu
                 .child(
-                    col()
+                    row()
+                        .key("admin-menu-update-item")
                         .w_full()
-                        .px(6.0)
-                        .py(6.0)
-                        .radius(12.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line_strong)
+                        .px(10.0)
+                        .py(8.0)
+                        .gap(10.0)
+                        .items_center()
+                        .radius(8.0)
+                        .focusable(true)
+                        .on_press(|s: &mut State| {
+                            s.admin_account_menu_open = false;
+                            s.admin_tab = AdminTab::Settings;
+                        })
+                        .child(el().size(8.0, 8.0).radius(4.0).fill(t.accent))
                         .child(
-                            row()
-                                .w_full()
-                                .px(10.0)
-                                .py(6.0)
-                                .child(text(admin_handle.clone()).font(rune::tok::TextStyle::new(12.0, 500.0)).color(t.ink_muted)),
+                            col()
+                                .grow(1.0)
+                                .gap(1.0)
+                                .child(
+                                    text("Update available")
+                                        .font(rune::tok::TextStyle::new(13.0, 600.0))
+                                        .color(t.ink),
+                                )
+                                .child(
+                                    text(tag_str)
+                                        .font(rune::tok::TextStyle::new(11.5, 400.0))
+                                        .color(t.ink_muted),
+                                ),
                         )
-                        .child(el().w_full().h(1.0).fill(t.line))
-                        .child(
-                            row()
-                                .key("admin-logout-btn")
-                                .w_full()
-                                .h(36.0)
-                                .px(10.0)
-                                .gap(8.0)
-                                .items_center()
-                                .radius(8.0)
-                                .focusable(true)
-                                .on_press(|s: &mut State| {
-                                    s.admin_account_menu_open = false;
-                                    s.logout();
-                                })
-                                .child(icons::render(&icons::LOG_OUT, 16.0, t.danger))
-                                .child(text("Log out").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.danger)),
-                        ),
-                ),
+                        .child(icons::render(&icons::CHEVRON_RIGHT, 14.0, t.ink_muted)),
+                )
+                .child(el().w_full().h(1.0).fill(t.line));
+        } else {
+            menu = menu
+                .child(
+                    row()
+                        .w_full()
+                        .px(10.0)
+                        .py(6.0)
+                        .child(text(admin_handle.clone()).font(rune::tok::TextStyle::new(12.0, 500.0)).color(t.ink_muted)),
+                )
+                .child(el().w_full().h(1.0).fill(t.line));
+        }
+        menu = menu.child(
+            row()
+                .key("admin-logout-btn")
+                .w_full()
+                .h(36.0)
+                .px(10.0)
+                .gap(8.0)
+                .items_center()
+                .radius(8.0)
+                .focusable(true)
+                .on_press(|s: &mut State| {
+                    s.admin_account_menu_open = false;
+                    s.logout();
+                })
+                .child(icons::render(&icons::LOG_OUT, 16.0, t.danger))
+                .child(text("Log out").font(rune::tok::TextStyle::new(13.0, 500.0)).color(t.danger)),
         );
+        sidebar_col = sidebar_col.child(col().w_full().px(12.0).pb(8.0).child(menu));
     }
 
     let chevron_icon = if s.admin_account_menu_open {
@@ -194,6 +233,34 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
     } else {
         &icons::CHEVRON_DOWN
     };
+
+    let mut avatar_widget = row()
+        .size(32.0, 32.0)
+        .center()
+        .radius(16.0)
+        .fill(if s.admin_account_menu_open { t.canvas } else { t.subtle })
+        .child(text(admin_initial).font(rune::tok::TextStyle::new(12.0, 600.0)).color(t.ink_secondary));
+
+    if has_update {
+        let dot_border = if s.admin_account_menu_open { t.subtle } else { t.surface };
+        avatar_widget = row()
+            .size(32.0, 32.0)
+            .items_end()
+            .child(avatar_widget)
+            .child(
+                row()
+                    .w(0.0)
+                    .h(10.0)
+                    .items_end()
+                    .child(
+                        el().size(10.0, 10.0)
+                            .radius(5.0)
+                            .fill(t.accent)
+                            .border(2.0, dot_border)
+                            .ml(-9.0),
+                    ),
+            );
+    }
 
     sidebar_col = sidebar_col
         .child(el().w_full().h(1.0).fill(t.line))
@@ -213,17 +280,11 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .radius(10.0)
                         .fill(if s.admin_account_menu_open { t.subtle } else { theme::transparent() })
                         .focusable(true)
+                        .label(if has_update { "Admin account, update available" } else { "Admin account" })
                         .on_press(|s: &mut State| {
                             s.admin_account_menu_open = !s.admin_account_menu_open;
                         })
-                        .child(
-                            row()
-                                .size(32.0, 32.0)
-                                .center()
-                                .radius(16.0)
-                                .fill(if s.admin_account_menu_open { t.canvas } else { t.subtle })
-                                .child(text(admin_initial).font(rune::tok::TextStyle::new(12.0, 600.0)).color(t.ink_secondary)),
-                        )
+                        .child(avatar_widget)
                         .child(
                             col()
                                 .grow(1.0)
@@ -240,7 +301,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         .child(sidebar_col)
         .child(el().w(1.0).h_full().fill(t.line));
 
-    let mut top_bar_inner = row()
+    let top_bar_inner = row()
         .w_full()
         .max_w(1200.0)
         .px(32.0)
@@ -250,24 +311,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         .child(text("/").font(theme::SMALL_LABEL).color(t.ink_muted))
         .child(text(active_label).font(theme::SMALL_LABEL).color(t.ink))
         .child(el().grow(1.0));
-
-    if s.update_available_tag.is_some() {
-        top_bar_inner = top_bar_inner.child(
-            row()
-                .key("admin-update-indicator")
-                .size(36.0, 36.0)
-                .center()
-                .radius(18.0)
-                .fill(t.surface)
-                .border(2.0, t.accent)
-                .focusable(true)
-                .label("Update available")
-                .on_press(|s: &mut State| {
-                    s.update_popover_open = !s.update_popover_open;
-                })
-                .child(icons::render(&icons::DOWNLOAD, 16.0, t.accent)),
-        );
-    }
 
     let top_bar = col()
         .w_full()
@@ -1232,22 +1275,189 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             );
         }
         AdminTab::Settings => {
-            page = page
+            let mut settings_col = col()
+                .w_full()
+                .max_w(720.0)
+                .gap(24.0)
                 .child(
                     col()
                         .gap(4.0)
                         .child(text("Settings").font(theme::PAGE_TITLE).color(t.ink))
                         .child(
-                            text("Theme, color palette, and version checks.")
+                            text("Appearance, updates, and support.")
                                 .font(theme::FORM_LABEL)
                                 .color(t.ink_muted),
                         ),
-                )
-                .child(settings::theme_card(s, t));
-            for part in settings::palette_section(s, t) {
-                page = page.child(part);
+                );
+
+            if let Some(tag) = &s.update_available_tag {
+                let release_url =
+                    format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
+                settings_col = settings_col.child(
+                    row()
+                        .key("settings-update-row")
+                        .w_full()
+                        .px(20.0)
+                        .py(16.0)
+                        .gap(14.0)
+                        .items_center()
+                        .radius(14.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(move |_s: &mut State| {
+                            let url = release_url.clone();
+                            #[cfg(target_os = "macos")]
+                            let _ = std::process::Command::new("open").arg(&url).spawn();
+                            #[cfg(target_os = "linux")]
+                            let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+                            #[cfg(target_os = "windows")]
+                            let _ = std::process::Command::new("cmd")
+                                .args(["/C", "start", "", &url])
+                                .spawn();
+                        })
+                        .child(el().size(10.0, 10.0).radius(5.0).fill(t.accent))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .child(
+                                    text("Update to latest version")
+                                        .font(rune::tok::TextStyle::new(14.5, 600.0))
+                                        .color(t.ink),
+                                )
+                                .child(
+                                    text(update_ver_label)
+                                        .font(rune::tok::TextStyle::new(13.0, 400.0))
+                                        .color(t.ink_muted),
+                                ),
+                        )
+                        .child(icons::render(&icons::ARROW_UP_RIGHT, 16.0, t.ink_secondary)),
+                );
             }
-            page = page.child(settings::updates_card(s, t));
+
+            settings_col = settings_col.child(settings::theme_card(s, t));
+            for part in settings::palette_section(s, t) {
+                settings_col = settings_col.child(part);
+            }
+
+            let support_row = |key: &'static str, label: &'static str, url: &'static str| {
+                row()
+                    .key(key)
+                    .w_full()
+                    .h(52.0)
+                    .px(20.0)
+                    .items_center()
+                    .focusable(true)
+                    .on_press(move |_s: &mut State| {
+                        #[cfg(target_os = "macos")]
+                        let _ = std::process::Command::new("open").arg(url).spawn();
+                        #[cfg(target_os = "linux")]
+                        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+                        #[cfg(target_os = "windows")]
+                        let _ = std::process::Command::new("cmd")
+                            .args(["/C", "start", "", url])
+                            .spawn();
+                    })
+                    .child(
+                        text(label)
+                            .font(rune::tok::TextStyle::new(14.0, 500.0))
+                            .color(t.ink)
+                            .grow(1.0),
+                    )
+                    .child(icons::render(&icons::ARROW_UP_RIGHT, 16.0, t.ink_muted))
+            };
+
+            let support_card = col()
+                .w_full()
+                .radius(14.0)
+                .clip_rounded(14.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(support_row(
+                    "support-whats-new",
+                    "What's new",
+                    "https://github.com/raquezha/kinsena/releases",
+                ))
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(support_row(
+                    "support-github",
+                    "GitHub repository",
+                    "https://github.com/raquezha/kinsena",
+                ))
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(support_row(
+                    "support-issue",
+                    "Report an issue",
+                    "https://github.com/raquezha/kinsena/issues",
+                ))
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(support_row(
+                    "support-license",
+                    "License",
+                    "https://github.com/raquezha/kinsena/blob/main/LICENSE",
+                ));
+
+            let support_section = col()
+                .w_full()
+                .gap(10.0)
+                .child(
+                    row()
+                        .w_full()
+                        .px(4.0)
+                        .items_center()
+                        .child(
+                            text("Support")
+                                .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                .color(t.ink_muted)
+                                .grow(1.0),
+                        )
+                        .child(
+                            row()
+                                .key("check-updates-settings")
+                                .focusable(true)
+                                .on_press(|s: &mut State| s.check_for_updates())
+                                .child(
+                                    text("Check for updates")
+                                        .font(rune::tok::TextStyle::new(12.5, 500.0))
+                                        .color(t.ink_secondary),
+                                ),
+                        ),
+                )
+                .child(support_card)
+                .child(
+                    row().px(4.0).child(
+                        text(s.update_status.clone())
+                            .font(rune::tok::TextStyle::new(12.0, 400.0))
+                            .color(t.ink_muted),
+                    ),
+                );
+
+            let identity_footer = col()
+                .w_full()
+                .py(28.0)
+                .items_center()
+                .gap(6.0)
+                .child(brand_logo(52.0, t))
+                .child(el().h(6.0))
+                .child(
+                    text("Kinsena")
+                        .font(rune::tok::TextStyle::new(17.0, 700.0))
+                        .color(t.ink),
+                )
+                .child(
+                    text(format!("Desktop v{}", env!("CARGO_PKG_VERSION")))
+                        .font(rune::tok::TextStyle::new(13.0, 400.0))
+                        .color(t.ink_muted),
+                )
+                .child(
+                    text("Self-hosted · Open source")
+                        .font(rune::tok::TextStyle::new(12.0, 400.0))
+                        .color(t.ink_muted),
+                );
+
+            settings_col = settings_col.child(support_section).child(identity_footer);
+            page = page.child(settings_col);
         }
     }
 
@@ -1449,109 +1659,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     .on_press(State::close_admin_panel),
             )
             .child(drawer.modal(true, State::close_admin_panel));
-        root = root.portal("admin-overlay", overlay);
-    } else if s.update_popover_open && let Some(tag) = &s.update_available_tag {
-        let tag_label = tag.clone();
-        let release_url = format!("https://github.com/raquezha/kinsena/releases/tag/{tag_label}");
-        let popover = col()
-            .w(288.0)
-            .px(16.0)
-            .py(14.0)
-            .gap(12.0)
-            .radius(12.0)
-            .fill(t.surface)
-            .border(1.0, t.line_strong)
-            .child(
-                col()
-                    .gap(4.0)
-                    .child(
-                        text("Update available")
-                            .font(rune::tok::TextStyle::new(14.0, 600.0))
-                            .color(t.ink),
-                    )
-                    .child(
-                        text(format!("{tag_label} is available"))
-                            .font(rune::tok::TextStyle::new(13.0, 400.0))
-                            .color(t.ink_secondary),
-                    )
-                    .child(
-                        text(format!("Running v{}", env!("CARGO_PKG_VERSION")))
-                            .font(rune::tok::TextStyle::new(12.0, 400.0))
-                            .color(t.ink_muted),
-                    ),
-            )
-            .child(
-                col()
-                    .w_full()
-                    .gap(8.0)
-                    .child(
-                        row()
-                            .key("open-release-notes")
-                            .w_full()
-                            .h(36.0)
-                            .center()
-                            .radius(8.0)
-                            .fill(t.accent)
-                            .focusable(true)
-                            .on_press(move |s: &mut State| {
-                                let url = release_url.clone();
-                                #[cfg(target_os = "macos")]
-                                let _ = std::process::Command::new("open").arg(&url).spawn();
-                                #[cfg(target_os = "linux")]
-                                let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-                                #[cfg(target_os = "windows")]
-                                let _ = std::process::Command::new("cmd")
-                                    .args(["/C", "start", "", &url])
-                                    .spawn();
-                                s.update_popover_open = false;
-                            })
-                            .child(
-                                text("View release notes")
-                                    .font(rune::tok::TextStyle::new(13.0, 600.0))
-                                    .color(t.accent_ink),
-                            ),
-                    )
-                    .child(
-                        row()
-                            .key("check-updates-popover")
-                            .w_full()
-                            .h(34.0)
-                            .center()
-                            .radius(8.0)
-                            .fill(t.surface)
-                            .border(1.0, t.line)
-                            .focusable(true)
-                            .on_press(|s: &mut State| {
-                                s.check_for_updates();
-                            })
-                            .child(
-                                text("Check again")
-                                    .font(rune::tok::TextStyle::new(13.0, 500.0))
-                                    .color(t.ink_secondary),
-                            ),
-                    ),
-            );
-        let overlay = col()
-            .w_full()
-            .h_full()
-            .child(
-                row()
-                    .w_full()
-                    .pt(62.0)
-                    .pr(32.0)
-                    .child(el().grow(1.0).focusable(false).on_press(|s: &mut State| {
-                        s.update_popover_open = false;
-                    }))
-                    .child(popover),
-            )
-            .child(
-                el().grow(1.0)
-                    .w_full()
-                    .focusable(false)
-                    .on_press(|s: &mut State| {
-                        s.update_popover_open = false;
-                    }),
-            );
         root = root.portal("admin-overlay", overlay);
     }
     root
