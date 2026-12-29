@@ -271,6 +271,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
                     .py(4.0)
                     .gap(8.0)
                     .items_center()
+                    .radius(9.0)
                     .focusable(true)
                     .on_press(|s: &mut State| {
                         s.tab = Tab::Settings;

@@ -112,7 +112,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const initial = (displayName[0] ?? "U").toUpperCase();
   const destinations = enabled
     ? [activePage, spending, "add", history] as const
-    : [activePage, history, "add", defaults, settings] as const;
+    : [activePage, history, "add", defaults] as const;
+  const visibleMoreLinks = enabled ? moreLinks : [calendar, settings];
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)");
@@ -128,7 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
-  const moreActive = moreLinks.some(link => isActive(link.href));
+  const moreActive = visibleMoreLinks.some((link) => isActive(link.href));
   const dockItem = "flex h-11 min-w-0 items-center justify-center rounded-full transition-colors duration-150";
   const selected = "bg-[var(--bg-subtle)] text-[var(--ink)]";
 
@@ -212,10 +213,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               >
                 <Icon
-                  className={cn(
-                    "relative z-10 h-[18px] w-[18px] shrink-0",
-                    active && "text-[var(--brand-mint)] dark:text-[#11221b]",
-                  )}
+                  className="relative z-10 h-[18px] w-[18px] shrink-0"
                   strokeWidth={2}
                 />
                 {!collapsed && <span className="relative z-10">{label}</span>}
@@ -350,19 +348,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
-          {enabled && (
-            <button
-              type="button"
-              aria-label="More"
-              title="More"
-              aria-haspopup="dialog"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen(true)}
-              className={cn(dockItem, (moreActive || moreOpen) && selected)}
-            >
-              <Ellipsis className="size-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label="More"
+            title="More"
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(true)}
+            className={cn(dockItem, (moreActive || moreOpen) && selected)}
+          >
+            <Ellipsis className="size-5" />
+          </button>
         </nav>
         <button
           key="add"
@@ -379,40 +375,38 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Plus className="size-6" strokeWidth={2.3} />
         </button>
       </div>
-      {enabled && (
-        <ResponsiveSheet title="More" open={moreOpen} onOpenChange={setMoreOpen}>
-          <nav
-            aria-label="More destinations"
-            className="divide-y divide-[var(--line)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-          >
-            {moreLinks.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMoreOpen(false)}
-                aria-current={isActive(href) ? "page" : undefined}
-                className="flex min-h-14 items-center gap-3 rounded-[10px] px-2.5 text-[15px] text-[var(--ink)] transition-colors hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle)] aria-[current=page]:font-bold"
-              >
-                <Icon className="size-5" />
-                {label}
-                <ChevronRight className="ml-auto size-4 text-[var(--ink-muted)]" />
-              </Link>
-            ))}
-            <button
-              type="button"
-              disabled={loggingOut}
-              onClick={() => {
-                setMoreOpen(false);
-                void logout();
-              }}
-              className="flex min-h-14 w-full items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] active:bg-[var(--danger-soft)] disabled:opacity-50"
+      <ResponsiveSheet title="More" open={moreOpen} onOpenChange={setMoreOpen}>
+        <nav
+          aria-label="More destinations"
+          className="divide-y divide-[var(--line)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        >
+          {visibleMoreLinks.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setMoreOpen(false)}
+              aria-current={isActive(href) ? "page" : undefined}
+              className="flex min-h-14 items-center gap-3 rounded-[10px] px-2.5 text-[15px] text-[var(--ink)] transition-colors hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle)] aria-[current=page]:font-bold"
             >
-              <LogOut className="size-5" strokeWidth={1.9} />
-              <span>{loggingOut ? "Logging out..." : "Log out"}</span>
-            </button>
-          </nav>
-        </ResponsiveSheet>
-      )}
+              <Icon className="size-5" />
+              {label}
+              <ChevronRight className="ml-auto size-4 text-[var(--ink-muted)]" />
+            </Link>
+          ))}
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={() => {
+              setMoreOpen(false);
+              void logout();
+            }}
+            className="flex min-h-14 w-full items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] active:bg-[var(--danger-soft)] disabled:opacity-50"
+          >
+            <LogOut className="size-5" strokeWidth={1.9} />
+            <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+          </button>
+        </nav>
+      </ResponsiveSheet>
 
       {tobyOn && <TobyCompanion collapsed={collapsed} />}
     </div>

@@ -4,10 +4,11 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Check, ChevronRight, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   type FormEvent,
   useCallback,
@@ -48,6 +49,7 @@ function readInitialTab(): SettingsTab {
 }
 
 export default function SettingsPage() {
+  const router = useRouter();
   const timing = useMotionTiming();
   const { theme, setTheme } = useTheme();
   const { paletteId, setPaletteId } = usePalette();
@@ -73,8 +75,15 @@ export default function SettingsPage() {
         setTab(next);
       }
     };
+    const onPopState = () => {
+      setTab(readInitialTab());
+    };
     window.addEventListener("kinsena:settings-tab", onSettingsTab);
-    return () => window.removeEventListener("kinsena:settings-tab", onSettingsTab);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("kinsena:settings-tab", onSettingsTab);
+      window.removeEventListener("popstate", onPopState);
+    };
   }, []);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [owner, setOwner] = useState(false);
@@ -110,6 +119,19 @@ export default function SettingsPage() {
   const [pwBusy, setPwBusy] = useState(false);
   const [pwStatus, setPwStatus] = useState("");
   const [pwError, setPwError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await api.post("/api/v1/auth/logout");
+    } catch {
+      // Redirect even if the logout request fails.
+    } finally {
+      router.replace("/login");
+    }
+  }
 
   const activePalette = useMemo(
     () => PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0],
@@ -350,7 +372,7 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-[680px] space-y-6 pb-24 md:pb-6">
+    <div className="mx-auto max-w-[680px] space-y-6 pb-6">
       <div className="space-y-4">
         <div>
           <h1 className="page-title">
@@ -1031,7 +1053,7 @@ export default function SettingsPage() {
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
           className="space-y-6"
         >
-          {owner && <Link href="/admin" className="surface-card flex min-h-12 items-center justify-between px-5 py-4 font-semibold">Admin <ChevronRight size={18} aria-hidden /></Link>}
+          {owner && <Link href="/admin" className="surface-card flex min-h-12 items-center justify-between px-5 py-4 font-semibold transition-colors hover:bg-[var(--bg-subtle)]">Admin <ChevronRight size={18} aria-hidden /></Link>}
           {profileRole && <section aria-label="Profile" className="surface-card space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -1135,7 +1157,7 @@ export default function SettingsPage() {
                 <p className="text-xs text-[var(--ink-muted)]">Server {appVersion ? `v${appVersion}` : "unknown"}</p>
               </div>
               <button type="button" disabled={checking} onClick={checkUpdates}
-                className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold">
+                className="min-h-11 rounded-full bg-[var(--bg-subtle)] px-4 text-sm font-semibold transition-colors hover:brightness-95 disabled:opacity-50">
                 {checking ? "Checking…" : "Check for updates"}
               </button>
             </div>
@@ -1158,6 +1180,18 @@ export default function SettingsPage() {
             <p className="text-xs text-[var(--ink-muted)]">
               {build && `Web ${build.slice(0, 8)}`}{checkedAt ? ` · Checked ${checkedAt}` : owner ? " · Checks GitHub releases" : ""}
             </p>
+          </section>
+
+          <section aria-label="Session" className="surface-card p-2">
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => void logout()}
+              className="flex min-h-12 w-full items-center gap-3 rounded-[14px] px-3 text-left text-[15px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] active:bg-[var(--danger-soft)] disabled:opacity-50"
+            >
+              <LogOut className="size-4 shrink-0" strokeWidth={1.9} />
+              <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+            </button>
           </section>
         </motion.div>
       )}
