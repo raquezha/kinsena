@@ -150,11 +150,19 @@ pub struct Destination {
     pub current_balance: i64,
 }
 
+fn null_as_zero<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<i64>::deserialize(deserializer)?.unwrap_or(0))
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TemplateItem {
     pub id: i64,
     pub name: String,
+    #[serde(default, deserialize_with = "null_as_zero")]
     pub default_amount: i64,
     #[serde(default)]
     pub due_day: Option<i64>,
@@ -163,7 +171,7 @@ pub struct TemplateItem {
     pub destination_id: Option<i64>,
     #[serde(default)]
     pub installment_count: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_zero")]
     pub installments_completed: i64,
     #[serde(default)]
     pub balance_snapshot: Option<i64>,
@@ -1379,6 +1387,14 @@ mod tests {
         ] {
             assert!(validate_origin(bad).is_err(), "should reject {bad:?}");
         }
+    }
+
+    #[test]
+    fn template_item_handles_null_default_amount() {
+        let json = r#"{"id":1,"name":"Electric","defaultAmount":null,"fundFrom":"EVERY","installmentsCompleted":null}"#;
+        let item: TemplateItem = serde_json::from_str(json).unwrap();
+        assert_eq!(item.default_amount, 0);
+        assert_eq!(item.installments_completed, 0);
     }
 
     #[test]
