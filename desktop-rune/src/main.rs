@@ -2,6 +2,7 @@
 
 mod api;
 mod icons;
+mod palette_icons;
 mod palettes;
 mod theme;
 mod views;

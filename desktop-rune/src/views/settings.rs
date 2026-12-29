@@ -81,7 +81,7 @@ pub(crate) fn theme_card(s: &State, t: &KinsenaTheme) -> El {
                 .center()
                 .radius(10.0)
                 .fill(pal_hero)
-                .child(el().size(14.0, 14.0).radius(7.0).fill(pal_accent)),
+                .child(icons::render(crate::palette_icons::for_name(active_pal.icon), 20.0, pal_accent)),
         )
         .child(
             col()
