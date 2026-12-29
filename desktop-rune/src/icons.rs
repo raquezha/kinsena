@@ -254,6 +254,18 @@ pub const MONITOR: Icon = Icon {
     body: stroke(r#"<rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
+pub const PANEL_LEFT_CLOSE: Icon = Icon {
+    name: "panel-left-close",
+    view: 24.0,
+    body: stroke(r#"<rect width="18" height="18" x="3" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 3v18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m16 15-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
+};
+
+pub const PANEL_LEFT_OPEN: Icon = Icon {
+    name: "panel-left-open",
+    view: 24.0,
+    body: stroke(r#"<rect width="18" height="18" x="3" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 3v18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m14 9 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
+};
+
 pub const CONTRAST: Icon = Icon {
     name: "contrast",
     view: 24.0,
@@ -515,6 +527,8 @@ mod tests {
             &REFRESH,
             &TRASH,
             &MONITOR,
+            &PANEL_LEFT_CLOSE,
+            &PANEL_LEFT_OPEN,
         ];
         assert_eq!(defined.len(), bundle.icons.len());
         for icon in defined {

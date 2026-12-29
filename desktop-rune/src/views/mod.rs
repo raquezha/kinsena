@@ -217,7 +217,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
                     .focusable(true)
                     .label("Collapse sidebar")
                     .on_press(|s: &mut State| s.user_sidebar_collapsed = true)
-                    .child(icons::render(&icons::CHEVRON_LEFT, 16.0, t.ink_muted)),
+                    .child(icons::render(&icons::PANEL_LEFT_CLOSE, 16.0, t.ink_muted)),
             )
     };
 
@@ -283,7 +283,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
                     .focusable(true)
                     .label("Expand sidebar")
                     .on_press(|s: &mut State| s.user_sidebar_collapsed = false)
-                    .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted)),
+                    .child(icons::render(&icons::PANEL_LEFT_OPEN, 16.0, t.ink_muted)),
             ),
         );
     }
