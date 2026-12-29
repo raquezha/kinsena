@@ -77,6 +77,10 @@ pub struct Payday {
     pub title: String,
     pub pay_date: String,
     #[serde(default)]
+    pub scheduled_date: String,
+    #[serde(default)]
+    pub expected_amount: Option<i64>,
+    #[serde(default)]
     pub received_amount: Option<i64>,
     #[serde(default)]
     pub is_closed: bool,
@@ -85,7 +89,12 @@ pub struct Payday {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaydayIncome {
+    pub id: i64,
+    #[serde(default)]
+    pub note: Option<String>,
     pub amount: i64,
+    #[serde(default)]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -95,6 +104,10 @@ pub struct RouteItem {
     pub name: String,
     pub full_amount: i64,
     pub chosen_amount: i64,
+    #[serde(default)]
+    pub full_amount_expr: Option<String>,
+    #[serde(default)]
+    pub due_date: Option<String>,
     pub decision: String,
     pub is_done: bool,
     #[serde(default)]
@@ -203,6 +216,7 @@ pub struct WorkspaceSnapshot {
     pub spending_enabled: bool,
     pub pay_days: (u8, u8),
     pub payday_detail: Option<PaydayDetail>,
+    pub open_paydays: Vec<Payday>,
     pub history: Vec<PaydayDetail>,
     pub defaults: Vec<TemplateItem>,
     pub destinations: Vec<Destination>,
@@ -267,6 +281,7 @@ struct UpdatePayRuleSettingsBody {
 struct AddIncomeBody<'a> {
     amount: String,
     source: &'a str,
+    note: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -362,6 +377,10 @@ pub fn logout(origin: &str, token: &str) {
 }
 
 pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, String> {
+    fetch_workspace_for(origin, token, None)
+}
+
+pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) -> Result<WorkspaceSnapshot, String> {
     let auth = format!("Bearer {token}");
     let client = agent();
 
@@ -386,6 +405,11 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         })
         .unwrap_or((15, 30));
 
+    // Match web's lifecycle: create the next scheduled paydays if needed.
+    client.post(&format!("{origin}/api/v1/paydays/ensure-upcoming"))
+        .header("Authorization", &auth)
+        .send_empty()
+        .map_err(|e| format!("Could not prepare upcoming paydays: {e}"))?;
     let paydays: Vec<Payday> = client
         .get(&format!("{origin}/api/v1/paydays"))
         .header("Authorization", &auth)
@@ -395,8 +419,10 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         .read_json()
         .map_err(|e| format!("Invalid paydays JSON: {e}"))?;
 
-    let open = paydays.iter().find(|p| !p.is_closed);
-    let payday_detail = match open {
+    let mut open_paydays: Vec<_> = paydays.iter().filter(|p| !p.is_closed).cloned().collect();
+    open_paydays.sort_by(|a, b| a.pay_date.cmp(&b.pay_date).then(a.id.cmp(&b.id)));
+    let open = open_paydays.iter().find(|p| Some(p.id) == selected_id).or_else(|| open_paydays.first());
+    let payday_detail: Option<PaydayDetail> = match open {
         Some(p) => Some(
             client
                 .get(&format!("{origin}/api/v1/paydays/{}", p.id))
@@ -410,6 +436,11 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         None => None,
     };
 
+    if let Some(detail) = &payday_detail {
+        if open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed {
+            return Err("Selected payday changed. Refresh again.".into());
+        }
+    }
     // Fetch up to 60 most recent closed paydays so History, Insights, and Calendar cover full years.
     let mut history = Vec::new();
     for p in paydays.iter().filter(|p| p.is_closed).take(60) {
@@ -477,6 +508,7 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         spending_enabled: settings.spending_enabled,
         pay_days,
         payday_detail,
+        open_paydays,
         history,
         defaults,
         destinations,
@@ -573,13 +605,13 @@ pub fn update_item_amount(
     origin: &str,
     token: &str,
     item_id: i64,
-    amount_cents: i64,
+    amount_cents: Option<i64>,
 ) -> Result<(), String> {
     agent()
         .patch(&format!("{origin}/api/v1/items/{item_id}"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&UpdateItemAmountBody {
-            full_amount: format_cents_plain(amount_cents),
+            full_amount: amount_cents.map(format_cents_plain).unwrap_or_default(),
         })
         .map_err(|e| format!("Could not update item amount: {e}"))?;
     Ok(())
@@ -940,21 +972,44 @@ pub fn update_pay_rule(
     Ok(())
 }
 
+/// A rejected request is distinct from transport failure or an unreadable success.
+#[derive(Debug)]
+pub struct CreateError {
+    pub message: String,
+    pub rejected: bool,
+}
+
+impl CreateError {
+    fn request(operation: &str, error: ureq::Error) -> Self {
+        let rejected = matches!(&error, ureq::Error::StatusCode(400 | 401 | 403 | 404 | 409 | 422));
+        Self { message: format!("{operation}: {error}"), rejected }
+    }
+
+    fn response(operation: &str, error: impl std::fmt::Display) -> Self {
+        Self { message: format!("{operation}: {error}"), rejected: false }
+    }
+}
+
 pub fn add_income(
     origin: &str,
     token: &str,
     payday_id: i64,
     amount_cents: i64,
-) -> Result<(), String> {
+    source: &str,
+    note: Option<&str>,
+) -> Result<PaydayDetail, CreateError> {
     agent()
         .post(&format!("{origin}/api/v1/paydays/{payday_id}/incomes"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&AddIncomeBody {
             amount: format_cents_plain(amount_cents),
-            source: "SALARY",
+            source,
+            note,
         })
-        .map_err(|e| format!("Could not add income: {e}"))?;
-    Ok(())
+        .map_err(|e| CreateError::request("Could not add income", e))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| CreateError::response("Could not read saved income", e))
 }
 
 pub fn add_route_item(
@@ -962,17 +1017,19 @@ pub fn add_route_item(
     token: &str,
     payday_id: i64,
     name: &str,
-    amount_cents: i64,
-) -> Result<(), String> {
+    amount_cents: Option<i64>,
+) -> Result<RouteItem, CreateError> {
     agent()
         .post(&format!("{origin}/api/v1/paydays/{payday_id}/items"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&AddItemBody {
             name,
-            full_amount: format_cents_plain(amount_cents),
+            full_amount: amount_cents.map(format_cents_plain).unwrap_or_default(),
         })
-        .map_err(|e| format!("Could not add item: {e}"))?;
-    Ok(())
+        .map_err(|e| CreateError::request("Could not add item", e))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| CreateError::response("Could not read saved item", e))
 }
 
 pub fn finish_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), String> {
@@ -1206,6 +1263,19 @@ pub fn today_iso() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+pub fn is_due_or_overdue(date: &str, today: &str) -> bool {
+    if date.len() != 10 || !date.bytes().enumerate().all(|(i, b)| {
+        if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }
+    }) {
+        return false;
+    }
+    let Some(year) = date.get(0..4).and_then(|v| v.parse::<i32>().ok()) else { return false; };
+    let Some(month) = date.get(5..7).and_then(|v| v.parse::<u32>().ok()) else { return false; };
+    let Some(day) = date.get(8..10).and_then(|v| v.parse::<u8>().ok()) else { return false; };
+    year > 0 && (1..=12).contains(&month) && day > 0
+        && day <= crate::views::calendar::days_in_month(year, month) && date <= today
+}
+
 fn is_valid_whole(whole: &str) -> bool {
     if whole.is_empty() {
         return false;
@@ -1228,6 +1298,16 @@ fn is_valid_whole(whole: &str) -> bool {
 /// Accepts optional leading currency symbols, validates comma grouping, and
 /// rejects negative values, malformed commas, multiple decimal points, and overflow.
 pub fn parse_cents(raw: &str) -> Option<i64> {
+    parse_nonnegative_cents(raw).filter(|&cents| cents > 0)
+}
+
+pub fn parse_plan_cents(raw: &str) -> Result<Option<i64>, &'static str> {
+    if raw.trim().is_empty() { return Ok(None); }
+    parse_nonnegative_cents(raw).map(Some)
+        .ok_or("Enter a valid nonnegative amount or leave it blank.")
+}
+
+fn parse_nonnegative_cents(raw: &str) -> Option<i64> {
     let trimmed = raw
         .trim()
         .trim_start_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != '-' && c != ',');
@@ -1262,7 +1342,7 @@ pub fn parse_cents(raw: &str) -> Option<i64> {
         _ => return None,
     };
     let total = whole.checked_mul(100)?.checked_add(frac)?;
-    if total <= 0 { None } else { Some(total) }
+    Some(total)
 }
 
 #[cfg(test)]

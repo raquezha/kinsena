@@ -1,4 +1,5 @@
 /** Year scoping and year-over-year math for History → Insights. Pure helpers, no UI imports. */
+import { effectiveItemAmount } from "./item-amount.ts";
 import type { PaydayDetail } from "./types.ts";
 
 type YearInput = { id: number; payDate: string };
@@ -118,8 +119,8 @@ export function summarizeYear(details: readonly PaydayDetail[]): YearSummary {
       net += received;
       gross += received;
     }
-    if (d.items.length > 0 && received > 0) {
-      const routed = d.items.filter((i) => i.decision !== "SKIPPED").reduce((s, i) => s + i.chosenAmount, 0);
+    if (d.items.some(i => i.isDone && i.decision !== "SKIPPED") && received > 0) {
+      const routed = d.items.filter((i) => i.isDone && i.decision !== "SKIPPED").reduce((s, i) => s + effectiveItemAmount(i), 0);
       const free = Math.max(0, received - routed);
       rateSum += Math.round((free / received) * 1000) / 10;
       rateCount += 1;

@@ -1,4 +1,4 @@
-import { effectivePaydayReceived } from "@/lib/api";
+import { effectiveItemAmount, effectivePaydayReceived } from "@/lib/api";
 import type { PaydayDetail, PaydayIncome } from "@/lib/types";
 import type { ThirteenthSlip } from "@/lib/thirteenth-forecast";
 
@@ -35,12 +35,12 @@ export function parseInstallment(
 export function collectThirteenthSlips(details: PaydayDetail[]): ThirteenthSlip[] {
   const slips: ThirteenthSlip[] = [];
   for (const d of details) {
-    const hasRouting = d.items.length > 0;
+    const hasRouting = d.items.some(i => i.isDone && i.decision !== "SKIPPED");
     const paydayReceived = effectivePaydayReceived(d.payday, d.incomes);
     const paydayRouted = hasRouting
       ? d.items
-          .filter((i) => i.decision !== "SKIPPED")
-          .reduce((s, i) => s + i.chosenAmount, 0)
+          .filter((i) => i.isDone && i.decision !== "SKIPPED")
+          .reduce((s, i) => s + effectiveItemAmount(i), 0)
       : 0;
     const total13thInPayday = d.incomes
       .filter((inc) => inc.source === "OTHER" && is13thNote(inc.note) && inc.amount > 0)

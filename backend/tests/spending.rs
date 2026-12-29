@@ -513,6 +513,14 @@ async fn recap_computes_categories_planned_vs_actual_and_carryover() {
 	)
 	.await;
 	assert_eq!(pay_st, StatusCode::OK);
+	let (_, detail) = call(
+		&app, "GET", &format!("/api/v1/paydays/{pid}"), Some(owner), None,
+	).await;
+	assert_eq!(detail["items"][0]["decision"], "FULL");
+	assert_eq!(detail["items"][0]["chosenAmount"], 250000);
+	assert_eq!(detail["summary"]["effectivePlanned"], 250000);
+	assert_eq!(detail["summary"]["checkedAmount"], 250000);
+	assert_eq!(detail["summary"]["openAmount"], 0);
 
 	let (st, recap) = call(
 		&app,

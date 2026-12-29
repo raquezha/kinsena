@@ -1,8 +1,9 @@
 use crate::{
 	auth::now_ms,
 	db::Db,
+	domain::Decision,
 	error::AppError,
-	services::record_activity,
+	services::{apply_item_done_transition, open_payday_cadence, row_to_item, ITEM_BY_ID},
 };
 use chrono::NaiveDate;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
@@ -407,40 +408,29 @@ pub fn record_bill_payment(
 			.transaction_with_behavior(TransactionBehavior::Immediate)
 			.map_err(|e| e.to_string())?;
 
-		type PaymentItemRow = (Option<i64>, String, i64, Option<i64>, String, i64, i64);
-		let row: Option<PaymentItemRow> = tx
-			.query_row(
-				"SELECT r.payday_id, r.name, r.revision, r.destination_id, r.decision,
-				        COALESCE(p.is_closed, 0), r.is_done
-				 FROM route_items r
-				 LEFT JOIN paydays p ON p.id = r.payday_id
-				 WHERE r.id = ?1",
-				params![item_id],
-				|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
-			)
+		let item = tx
+			.query_row(ITEM_BY_ID, [item_id], row_to_item)
 			.optional()
-			.map_err(|e| e.to_string())?;
-		let Some((payday_id, name, revision, item_dest, decision, is_closed, is_done)) = row else {
-			return Err("NOT_FOUND".to_string());
-		};
-		if is_closed != 0 {
-			return Err("CLOSED".to_string());
-		}
-		if decision == "SKIPPED" {
+			.map_err(|e| e.to_string())?
+			.ok_or_else(|| "NOT_FOUND".to_string())?;
+		let cadence = open_payday_cadence(&tx, item.payday_id)?;
+		if item.decision == Decision::Skipped {
 			return Err("SKIPPED".to_string());
 		}
-		if revision != input.expected_revision {
+		if item.revision != input.expected_revision {
 			return Err("CONFLICT".to_string());
 		}
-		if is_done != 0 && !input.record_transaction {
+		if item.is_done && !input.record_transaction {
 			return Ok(None);
 		}
-
-		tx.execute(
-			"UPDATE route_items SET is_done = 1 WHERE id = ?1",
-			params![item_id],
-		)
-		.map_err(|e| e.to_string())?;
+		if item.is_done {
+			// Adding actual payment evidence to an already checked item still changes its
+			// revision, but must not advance the installment counter or mark it twice.
+			tx.execute("UPDATE route_items SET is_done = 1 WHERE id = ?1", [item_id])
+				.map_err(|e| e.to_string())?;
+		} else {
+			apply_item_done_transition(&tx, &item, cadence.as_deref(), true)?;
+		}
 
 		let saved_tx = if input.record_transaction {
 			let currency: String = tx
@@ -448,7 +438,7 @@ pub fn record_bill_payment(
 				.optional()
 				.map_err(|e| e.to_string())?
 				.unwrap_or_else(|| "PHP".into());
-			let dest_id = input.destination_id.or(item_dest);
+			let dest_id = input.destination_id.or(item.destination_id);
 			let category = input.category.as_deref().unwrap_or("Bills").trim();
 
 			tx.execute(
@@ -462,7 +452,7 @@ pub fn record_bill_payment(
 					dest_id,
 					item_id,
 					category,
-					name,
+					item.name,
 					input.occurred_on,
 					now,
 				],
@@ -481,16 +471,6 @@ pub fn record_bill_payment(
 		} else {
 			None
 		};
-
-		record_activity(
-			&tx,
-			"TOGGLE_DONE",
-			payday_id,
-			"route_item",
-			Some(item_id),
-			&format!("Marked {name} paid"),
-		)
-		.map_err(|e| e.to_string())?;
 
 		tx.commit().map_err(|e| e.to_string())?;
 		Ok(saved_tx)
@@ -526,32 +506,16 @@ pub fn undo_bill_payment(
 			.transaction_with_behavior(TransactionBehavior::Immediate)
 			.map_err(|e| e.to_string())?;
 
-		let row: Option<(Option<i64>, String, i64, i64, i64)> = tx
-			.query_row(
-				"SELECT r.payday_id, r.name, r.revision, COALESCE(p.is_closed, 0), r.is_done
-				 FROM route_items r
-				 LEFT JOIN paydays p ON p.id = r.payday_id
-				 WHERE r.id = ?1",
-				params![item_id],
-				|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-			)
+		let item = tx
+			.query_row(ITEM_BY_ID, [item_id], row_to_item)
 			.optional()
-			.map_err(|e| e.to_string())?;
-		let Some((payday_id, name, revision, is_closed, is_done)) = row else {
-			return Err("NOT_FOUND".to_string());
-		};
-		if is_closed != 0 {
-			return Err("CLOSED".to_string());
-		}
-		if revision != input.expected_revision {
+			.map_err(|e| e.to_string())?
+			.ok_or_else(|| "NOT_FOUND".to_string())?;
+		let cadence = open_payday_cadence(&tx, item.payday_id)?;
+		if item.revision != input.expected_revision {
 			return Err("CONFLICT".to_string());
 		}
-
-		tx.execute(
-			"UPDATE route_items SET is_done = 0 WHERE id = ?1",
-			params![item_id],
-		)
-		.map_err(|e| e.to_string())?;
+		apply_item_done_transition(&tx, &item, cadence.as_deref(), false)?;
 
 		let undone_txs = tx
 			.execute(
@@ -561,16 +525,10 @@ pub fn undo_bill_payment(
 			)
 			.map_err(|e| e.to_string())?;
 
-		if is_done != 0 || undone_txs > 0 {
-			record_activity(
-				&tx,
-				"TOGGLE_DONE",
-				payday_id,
-				"route_item",
-				Some(item_id),
-				&format!("Unmarked {name}"),
-			)
-			.map_err(|e| e.to_string())?;
+		if !item.is_done && undone_txs > 0 {
+			// The checklist was already open; only the linked transaction changed.
+			tx.execute("UPDATE route_items SET is_done = 0 WHERE id = ?1", [item_id])
+				.map_err(|e| e.to_string())?;
 		}
 
 		tx.commit().map_err(|e| e.to_string())?;

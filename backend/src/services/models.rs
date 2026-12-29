@@ -108,9 +108,17 @@ pub struct RouteItem {
 #[serde(rename_all = "camelCase")]
 pub struct PaydaySummary {
 	pub money_in: i64,
+	/// Legacy sum of full amounts for non-skipped items.
 	pub planned: i64,
+	/// Legacy sum of chosen amounts for completed, non-skipped items.
 	pub routed: i64,
 	pub left_to_route: i64,
+	/// Effective plan for all non-skipped items (pending uses full, otherwise chosen).
+	pub effective_planned: i64,
+	/// Effective plan for checked items. This is not a recorded payment total.
+	pub checked_amount: i64,
+	/// Effective plan for open items.
+	pub open_amount: i64,
 	pub done_count: usize,
 	pub open_count: usize,
 	pub blank_count: usize,

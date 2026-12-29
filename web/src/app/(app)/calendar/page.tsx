@@ -32,13 +32,11 @@ function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
   const s = detail.summary;
   const note = detail.payday.note?.trim();
   const moneyIn = s?.moneyIn ?? detail.incomes.reduce((acc, i) => acc + i.amount, 0);
-  const routed =
-    s?.routed ??
-    detail.items
-      .filter((i) => i.isDone)
-      .reduce((acc, i) => acc + effectiveItemAmount(i), 0);
-  const done = s?.doneCount ?? detail.items.filter((i) => i.isDone).length;
-  const total = done + (s?.openCount ?? detail.items.filter((i) => !i.isDone && i.decision !== "SKIPPED").length);
+  const routed = detail.items
+    .filter((i) => i.isDone && i.decision !== "SKIPPED")
+    .reduce((acc, i) => acc + effectiveItemAmount(i), 0);
+  const done = detail.items.filter((i) => i.isDone && i.decision !== "SKIPPED").length;
+  const total = done + detail.items.filter((i) => !i.isDone && i.decision !== "SKIPPED").length;
 
   if (detail.payday.isClosed) {
     const parts: string[] = [];
@@ -825,9 +823,8 @@ export default function CalendarPage() {
                 </p>
                 <p className="font-display tabular mt-1 text-[20px] font-bold">
                   {formatMoney(
-                    selectedDetail.summary?.routed ??
-                      selectedDetail.items
-                        .filter((i) => i.isDone)
+                    selectedDetail.items
+                        .filter((i) => i.isDone && i.decision !== "SKIPPED")
                         .reduce((s, i) => s + effectiveItemAmount(i), 0),
                     currency,
                   )}

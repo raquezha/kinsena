@@ -25,7 +25,13 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? 'github' : 'list',
-	use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+	use: {
+		trace: 'retain-on-failure',
+		screenshot: 'only-on-failure',
+		...(process.env.KINSENA_E2E_CHROMIUM
+			? { launchOptions: { executablePath: process.env.KINSENA_E2E_CHROMIUM } }
+			: {})
+	},
 	projects: [
 		...layouts.map(({ name, port, viewport, touch }) => ({
 			name,
