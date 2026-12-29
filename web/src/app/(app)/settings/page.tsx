@@ -4,7 +4,7 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Check, ChevronRight, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
+import { Cat, Check, ChevronRight, Contrast, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -417,45 +417,117 @@ export default function SettingsPage() {
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
             className="space-y-6"
           >
-            <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
-              <div>
-                <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
+            <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+              <div className="flex min-h-[72px] items-center justify-between gap-4 px-5 py-4">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
+                    style={{ background: activePalette.hero }}
+                    aria-hidden="true"
+                  >
+                    <Contrast className="h-5 w-5" style={{ color: activePalette.accent }} strokeWidth={1.9} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                      Theme
+                    </span>
+                    <span className="block truncate text-[12.5px] text-[var(--ink-muted)]">
+                      {mounted
+                        ? theme === "light"
+                          ? "Light"
+                          : theme === "dark"
+                            ? "Dark"
+                            : "System"
+                        : "System"}
+                    </span>
+                  </span>
+                </span>
+                {mounted && (
+                  <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
+                    {themeOptions.map(({ value, label, icon: Icon }) => {
+                      const active = theme === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-label={label}
+                          title={label}
+                          aria-pressed={active}
+                          onClick={() => setTheme(value)}
+                          className={cn(
+                            "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+                            active
+                              ? "text-[var(--accent)]"
+                              : "text-[var(--ink-muted)] hover:text-[var(--ink)]",
+                          )}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="theme-pill"
+                              className="absolute inset-0 rounded-full bg-[var(--bg-surface)] shadow-xs"
+                              transition={timing.selection}
+                            />
+                          )}
+                          <Icon className="relative z-10 h-4 w-4" strokeWidth={1.9} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              {mounted && (
-                <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
-                  {themeOptions.map(({ value, label, icon: Icon }) => {
-                    const active = theme === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-label={label}
-                        onClick={() => setTheme(value)}
-                        className={cn(
-                          "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors",
-                          active
-                            ? "text-[var(--ink)]"
-                            : "text-[var(--ink-muted)] hover:text-[var(--ink)]",
-                        )}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="theme-pill"
-                            className="surface-card absolute inset-0 rounded-full"
-                            transition={timing.selection}
-                          />
-                        )}
-                        <Icon className="relative z-10 h-4 w-4" strokeWidth={1.9} />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={paletteSheetOpen}
+                aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
+                onClick={() => setPaletteSheetOpen(true)}
+                className="flex min-h-[72px] w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
+                    style={{ background: activePalette.hero }}
+                    aria-hidden="true"
+                  >
+                    <PaletteIcon
+                      name={activePalette.icon}
+                      color={activePalette.accent}
+                      className="h-5 w-5"
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                      Color palette
+                    </span>
+                    <span className="block truncate text-[12.5px] text-[var(--ink-muted)]">
+                      {activePalette.personality}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2.5">
+                  <span className="flex items-center gap-1.5" aria-hidden="true">
+                    <span
+                      className="h-3.5 w-3.5 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                      style={{ background: activePalette.hero }}
+                    />
+                    <span
+                      className="h-3.5 w-3.5 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                      style={{ background: activePalette.accent }}
+                    />
+                  </span>
+                  <ChevronRight
+                    className="h-4 w-4 text-[var(--ink-muted)]"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
             </div>
 
-            <div className="surface-card divide-y divide-[var(--line)] px-5">
+            <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
               {[
-                { label: "Spending", on: enabled, disabled: savingPref, change: async (value: boolean) => {
+                { label: "Spending", icon: Wallet, on: enabled, disabled: savingPref, change: async (value: boolean) => {
                   setSavingPref(true);
                   try {
                     const updated = await api.patch<Settings>("/api/v1/settings", { spendingEnabled: value });
@@ -467,10 +539,18 @@ export default function SettingsPage() {
                     setSavingPref(false);
                   }
                 } },
-                { label: "Toby companion", on: mounted && tobyOn, disabled: false, change: setTobyPref },
-              ].map(({ label, on, disabled, change }) => (
-                <div key={label} className="flex min-h-14 items-center justify-between gap-4">
-                  <span className="text-sm font-semibold">{label}</span>
+                { label: "Toby companion", icon: Cat, on: mounted && tobyOn, disabled: false, change: setTobyPref },
+              ].map(({ label, icon: Icon, on, disabled, change }) => (
+                <div key={label} className="flex min-h-[68px] items-center justify-between gap-4 px-5 py-3.5">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                      aria-hidden="true"
+                    >
+                      <Icon className="h-5 w-5" strokeWidth={1.9} />
+                    </span>
+                    <span className="text-[14px] font-semibold text-[var(--ink)]">{label}</span>
+                  </span>
                   <Switch.Root checked={on} disabled={disabled} onCheckedChange={change} aria-label={label}
                     className="relative h-6 w-10 shrink-0 rounded-full bg-[var(--bg-hover)] p-0.5 transition-colors after:absolute after:-inset-2.5 data-[state=checked]:bg-[var(--ink)]">
                     <Switch.Thumb className="block h-5 w-5 rounded-full bg-[var(--bg-surface)] shadow-sm transition-transform data-[state=checked]:translate-x-4" />
@@ -478,62 +558,6 @@ export default function SettingsPage() {
                 </div>
               ))}
             </div>
-
-            <section className="space-y-2.5">
-              <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
-                Color palette{" "}
-                <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
-                  {PALETTES.length}
-                </span>
-              </h2>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-expanded={paletteSheetOpen}
-                aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
-                onClick={() => setPaletteSheetOpen(true)}
-                className="surface-card flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]"
-              >
-                <span className="flex min-w-0 items-center gap-3">
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] shadow-xs"
-                    style={{ background: activePalette.hero }}
-                    aria-hidden="true"
-                  >
-                    <PaletteIcon
-                      name={activePalette.icon}
-                      color={activePalette.accent}
-                      className="h-6 w-6"
-                    />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-bold text-[var(--ink)]">
-                      {activePalette.personality}
-                    </span>
-                    <span className="block truncate text-[12px] text-[var(--ink-muted)]">
-                      {activePalette.name}
-                    </span>
-                  </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-3">
-                  <span className="flex items-center gap-1.5" aria-hidden="true">
-                    <span
-                      className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
-                      style={{ background: activePalette.hero }}
-                    />
-                    <span
-                      className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
-                      style={{ background: activePalette.accent }}
-                    />
-                  </span>
-                  <ChevronRight
-                    className="h-4 w-4 text-[var(--ink-muted)]"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </span>
-              </button>
-            </section>
           </motion.div>
         )}
 

@@ -242,9 +242,18 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .px(20.0)
-                        .h(56.0)
+                        .h(68.0)
+                        .gap(12.0)
                         .items_center()
-                        .child(text("Spending").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(
+                            row()
+                                .size(40.0, 40.0)
+                                .center()
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .child(icons::render(&icons::WALLET, 20.0, t.ink_secondary)),
+                        )
+                        .child(text("Spending").font(rune::tok::TextStyle::new(14.0, 600.0)).color(t.ink))
                         .child(el().grow(1.0))
                         .child(toggle_switch("switch-spending", "Spending", s.spending_enabled, t, |s| {
                             s.toggle_spending_enabled();
@@ -255,9 +264,18 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .px(20.0)
-                        .h(56.0)
+                        .h(68.0)
+                        .gap(12.0)
                         .items_center()
-                        .child(text("Toby companion").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(
+                            row()
+                                .size(40.0, 40.0)
+                                .center()
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .child(icons::render(crate::palette_icons::for_name("cat"), 20.0, t.ink_secondary)),
+                        )
+                        .child(text("Toby companion").font(rune::tok::TextStyle::new(14.0, 600.0)).color(t.ink))
                         .child(el().grow(1.0))
                         .child(toggle_switch("switch-toby", "Toby companion", s.toby_enabled, t, |s| {
                             s.toby_enabled = !s.toby_enabled;
