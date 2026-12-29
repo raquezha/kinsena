@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "kinsena-server"
-version = "0.8.62"
+version = "0.8.63"
 dependencies = [
  "argon2",
  "axum",
