@@ -84,6 +84,8 @@ struct BillRow {
     name: String,
     subtitle: String,
     amount_cents: i64,
+    amount_unknown: bool,
+    due_date: Option<String>,
     paid: bool,
     skipped: bool,
     revision: i64,
@@ -163,6 +165,11 @@ struct AdminResult {
     message: &'static str,
 }
 
+enum CreatedPaydayRecord {
+    Item(api::RouteItem),
+    Income(api::PaydayDetail),
+}
+
 enum WorkerEvent {
     SignedIn {
         origin: String,
@@ -170,7 +177,17 @@ enum WorkerEvent {
         profile: api::Profile,
         snapshot: Option<WorkspaceSnapshot>,
     },
-    Refreshed(WorkspaceSnapshot),
+    Refreshed {
+        token: String,
+        result: Result<WorkspaceSnapshot, String>,
+        saved: bool,
+    },
+    PaydayCreated {
+        token: String,
+        payday_id: i64,
+        created: Result<CreatedPaydayRecord, String>,
+        refreshed: Result<WorkspaceSnapshot, String>,
+    },
     RecapLoaded(api::BudgetRecap),
     AdminResult(String, Result<AdminResult, String>),
     Backups(String, Result<Vec<api::Backup>, String>),
@@ -213,7 +230,19 @@ struct State {
     next_id: i64,
     payday_id: Option<i64>,
     payday_title: String,
+    payday_date: String,
+    payday_scheduled_date: String,
+    expected_cents: Option<i64>,
     received_cents: i64,
+    has_money_in: bool,
+    has_salary: bool,
+    income_other: bool,
+    income_note_input: TextEdit,
+    open_paydays: Vec<api::Payday>,
+    workspace_pending: bool,
+    workspace_needs_refresh: bool,
+    payday_notice: Option<String>,
+    confirm_finish_payday: bool,
     bills: Vec<BillRow>,
     show_money_in: bool,
     show_add_item: bool,
@@ -221,9 +250,9 @@ struct State {
     item_name_input: TextEdit,
     item_amount_input: TextEdit,
     payday_search: TextEdit,
-    payday_slot: usize,
     selected_bill_id: Option<i64>,
     edit_bill_amount: TextEdit,
+    actual_bill_amount: TextEdit,
     record_bill_tx: bool,
 
     // Spending state.
@@ -347,14 +376,26 @@ impl Default for State {
             next_id: 100,
             payday_id: Some(1),
             payday_title: "July 15 Payday".into(),
+            payday_date: "2026-07-15".into(),
+            payday_scheduled_date: "2026-07-15".into(),
+            expected_cents: Some(5_000_000),
+            has_money_in: true,
+            has_salary: true,
+            income_other: true,
+            income_note_input: TextEdit::new(""),
+            open_paydays: vec![],
+            workspace_pending: false,
+            workspace_needs_refresh: false,
+            payday_notice: None,
+            confirm_finish_payday: false,
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
-                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
-                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
-                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
+                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
+                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
+                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
+                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
             ],
             show_money_in: false,
             show_add_item: false,
@@ -362,9 +403,9 @@ impl Default for State {
             item_name_input: TextEdit::new(""),
             item_amount_input: TextEdit::new(""),
             payday_search: TextEdit::new(""),
-            payday_slot: 0,
             selected_bill_id: None,
             edit_bill_amount: TextEdit::new(""),
+            actual_bill_amount: TextEdit::new(""),
             record_bill_tx: true,
 
             budget_id: Some(1),
@@ -388,32 +429,32 @@ impl Default for State {
             exp_name_input: TextEdit::new(""),
 
             history: vec![
-                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Paid Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000 },
-                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Paid Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000 },
-                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Paid Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000 },
-                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Paid Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000 },
-                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Paid Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000 },
-                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Paid Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000 },
-                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Paid Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Paid Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000 },
-                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Paid Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000 },
-                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Paid Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000 },
-                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Paid Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000 },
-                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Paid Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Paid Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Paid Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Paid May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000 },
-                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Paid May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000 },
-                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Paid Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000 },
-                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Paid Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000 },
-                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Paid Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000 },
-                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Paid Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000 },
-                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Paid Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000 },
-                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Paid Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000 },
-                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Paid Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000 },
-                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Paid Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000 },
-                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Paid Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
-                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Paid Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
+                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000 },
+                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000 },
+                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000 },
+                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000 },
+                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000 },
+                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000 },
+                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000 },
+                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000 },
+                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000 },
+                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000 },
+                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000 },
+                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
+                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000 },
+                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
+                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000 },
+                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000 },
+                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000 },
+                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000 },
+                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000 },
+                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000 },
+                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000 },
+                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000 },
+                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000 },
+                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000 },
+                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
+                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
             ],
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
@@ -525,6 +566,15 @@ impl Default for State {
 }
 
 impl State {
+    fn ordered_bills(&self, q: &str) -> Vec<&BillRow> {
+        let mut rows: Vec<_> = self.bills.iter()
+            .filter(|b| q.is_empty() || b.name.to_lowercase().contains(q) || b.subtitle.to_lowercase().contains(q))
+            .collect();
+        // Stable sort groups status without discarding the server's sortOrder/id.
+        rows.sort_by_key(|b| if b.skipped { 2 } else if b.paid { 1 } else { 0 });
+        rows
+    }
+
     fn planned_cents(&self) -> i64 {
         self.bills.iter().filter(|b| !b.skipped).map(|b| b.amount_cents).sum()
     }
@@ -534,7 +584,7 @@ impl State {
     }
 
     fn unpaid_cents(&self) -> i64 {
-        self.bills.iter().filter(|b| !b.skipped && !b.paid).map(|b| b.amount_cents).sum()
+        self.planned_cents() - self.routed_cents()
     }
 
     fn unallocated_cents(&self) -> i64 {
@@ -563,25 +613,163 @@ impl State {
         self.next_id
     }
 
+    fn payday_can_write(&mut self) -> bool {
+        if self.workspace_pending {
+            self.error = Some("Wait for the current payday request to finish.".into());
+            return false;
+        }
+        if self.workspace_needs_refresh {
+            self.error = Some("Refresh the payday before making another change.".into());
+            return false;
+        }
+        if self.payday_id.is_none() {
+            self.error = Some("No open payday.".into());
+            return false;
+        }
+        true
+    }
+
     fn spawn_live(&mut self, op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
+        if self.workspace_pending || self.workspace_needs_refresh {
+            self.error = Some("Wait for the workspace to refresh before making another change.".into());
+            return;
+        }
         let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
             return;
         };
-        self.busy = true;
+        self.workspace_pending = true;
         self.error = None;
+        let selected_id = self.payday_id;
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
-            let res = op(&origin, &token).and_then(|()| api::fetch_workspace(&origin, &token));
-            let event = match res {
-                Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
-                Err(msg) => WorkerEvent::Error(msg),
-            };
-            let _ = tx.send(event);
-            if let Some(w) = waker {
-                w();
-            }
+            let step = op(&origin, &token);
+            let saved = step.is_ok();
+            let result = step.and_then(|()| api::fetch_workspace_for(&origin, &token, selected_id));
+            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved });
+            if let Some(w) = waker { w(); }
         });
+    }
+
+    fn spawn_payday_create(
+        &mut self,
+        payday_id: i64,
+        op: impl FnOnce(&str, &str) -> Result<CreatedPaydayRecord, String> + Send + 'static,
+    ) {
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.workspace_pending = true;
+        self.error = None;
+        self.payday_notice = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let created = op(&origin, &token);
+            // A lost response can still mean the server committed. Reconcile by reading,
+            // never submit the creation again automatically.
+            let refreshed = api::fetch_workspace_for(&origin, &token, Some(payday_id));
+            let _ = tx.send(WorkerEvent::PaydayCreated { token, payday_id, created, refreshed });
+            if let Some(w) = waker { w(); }
+        });
+    }
+
+    fn bill_from_item(i: api::RouteItem) -> BillRow {
+        let amount_cents = i.effective_amount();
+        let skipped = i.decision == "SKIPPED";
+        let amount_unknown = i.full_amount == 0 && i.full_amount_expr.as_deref().unwrap_or("").is_empty();
+        let subtitle = match i.decision.as_str() {
+            "FULL" => "Full amount",
+            "MINIMUM" => "Minimum",
+            "CUSTOM" => "Custom",
+            "SKIPPED" => "Skipped",
+            _ => "Planned",
+        }.into();
+        BillRow {
+            id: i.id,
+            name: i.name,
+            subtitle,
+            amount_cents,
+            amount_unknown,
+            due_date: i.due_date,
+            paid: i.is_done,
+            skipped,
+            revision: i.revision,
+            icon: i.icon,
+        }
+    }
+
+    fn apply_payday_detail(&mut self, detail: api::PaydayDetail) {
+        if self.payday_id != Some(detail.payday.id) {
+            self.close_payday_forms();
+        }
+        self.payday_id = Some(detail.payday.id);
+        self.payday_title = detail.payday.title;
+        self.payday_date = detail.payday.pay_date;
+        self.payday_scheduled_date = detail.payday.scheduled_date;
+        if self.payday_scheduled_date.is_empty() {
+            self.payday_scheduled_date = self.payday_date.clone();
+        }
+        self.expected_cents = detail.payday.expected_amount;
+        self.has_money_in = !detail.incomes.is_empty() || detail.payday.received_amount.is_some();
+        self.has_salary = detail.incomes.iter().any(|i| i.source == "SALARY")
+            || (detail.incomes.is_empty() && detail.payday.received_amount.is_some());
+        if !self.show_money_in {
+            self.income_other = self.has_salary;
+        }
+        self.received_cents = if !detail.incomes.is_empty() {
+            detail.incomes.iter().map(|i| i.amount).sum()
+        } else {
+            detail.payday.received_amount.unwrap_or(0)
+        };
+        self.bills = detail.items.into_iter().map(Self::bill_from_item).collect();
+        if self.selected_bill_id.is_some_and(|id| !self.bills.iter().any(|b| b.id == id)) {
+            self.selected_bill_id = None;
+        }
+    }
+
+    fn close_payday_forms(&mut self) {
+        self.confirm_finish_payday = false;
+        self.show_add_item = false;
+        self.show_money_in = false;
+        self.selected_bill_id = None;
+        self.income_amount_input = TextEdit::new("");
+        self.income_note_input = TextEdit::new("");
+        self.item_name_input = TextEdit::new("");
+        self.item_amount_input = TextEdit::new("");
+        self.payday_search = TextEdit::new("");
+    }
+
+    fn open_income_form(&mut self) {
+        if !self.payday_can_write() { return; }
+        self.show_money_in = !self.show_money_in;
+        self.show_add_item = false;
+        self.error = None;
+        if self.show_money_in {
+            self.set_income_source(self.has_salary);
+        }
+    }
+
+    fn set_income_source(&mut self, other: bool) {
+        if self.workspace_pending { return; }
+        self.income_other = other;
+        self.income_note_input = TextEdit::new("");
+        self.income_amount_input = TextEdit::new(
+            if other || self.has_salary { String::new() }
+            else { self.expected_cents.map(api::format_cents_plain).unwrap_or_default() }
+            .as_str()
+        );
+    }
+
+    fn select_payday(&mut self, id: i64) {
+        if self.workspace_pending || self.payday_id == Some(id) { return; }
+        if self.mode != Mode::Live || !self.open_paydays.iter().any(|p| p.id == id) { return; }
+        if self.show_add_item || self.show_money_in || self.selected_bill_id.is_some() {
+            self.error = Some("Close the open form before switching paydays.".into());
+            return;
+        }
+        self.payday_notice = None;
+        self.refresh_workspace_for(Some(id));
     }
 
     fn apply_snapshot(&mut self, snap: WorkspaceSnapshot) {
@@ -605,41 +793,23 @@ impl State {
             })
             .collect();
 
+        self.open_paydays = snap.open_paydays;
         if let Some(detail) = snap.payday_detail {
-            self.payday_id = Some(detail.payday.id);
-            self.payday_title = detail.payday.title;
-            let inc_sum: i64 = detail.incomes.iter().map(|i| i.amount).sum();
-            self.received_cents = if !detail.incomes.is_empty() {
-                inc_sum
-            } else {
-                detail.payday.received_amount.unwrap_or(0)
-            };
-            self.bills = detail
-                .items
-                .into_iter()
-                .map(|i| {
-                    let amount_cents = i.effective_amount();
-                    let skipped = i.decision == "SKIPPED";
-                    BillRow {
-                        id: i.id,
-                        name: i.name,
-                        subtitle: i.decision,
-                        amount_cents,
-                        paid: i.is_done,
-                        skipped,
-                        revision: i.revision,
-                        icon: i.icon,
-                    }
-                })
-                .collect();
+            self.apply_payday_detail(detail);
         } else {
+            self.close_payday_forms();
             self.payday_id = None;
             self.payday_title = "No open payday".into();
+            self.payday_date.clear();
+            self.payday_scheduled_date.clear();
+            self.expected_cents = None;
+            self.has_money_in = false;
+            self.has_salary = false;
             self.received_cents = 0;
             self.bills.clear();
         }
 
-        if !snap.history.is_empty() {
+        {
             self.history = snap
                 .history
                 .into_iter()
@@ -658,16 +828,15 @@ impl State {
                                 h.payday.received_amount.unwrap_or(0)
                             }
                         });
-                    let routed_cents = h
-                        .summary
-                        .as_ref()
-                        .map(|s| s.routed)
-                        .unwrap_or_else(|| h.items.iter().filter(|i| i.is_done).map(|i| i.effective_amount()).sum());
+                    let routed_cents = h.items.iter()
+                        .filter(|i| i.is_done && i.decision != "SKIPPED")
+                        .map(|i| i.effective_amount())
+                        .sum();
                     HistoryRow {
                         year,
                         pay_date: h.payday.pay_date.clone(),
                         title: h.payday.title,
-                        date_label: format!("Paid {}", h.payday.pay_date),
+                        date_label: format!("Pay date {}", h.payday.pay_date),
                         money_in_cents,
                         routed_cents,
                     }
@@ -792,76 +961,60 @@ impl State {
     }
 
     fn toggle_bill(&mut self, id: i64) {
-        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
-            return;
-        };
-        if bill.skipped {
-            return;
-        }
-        if self.mode == Mode::Demo {
-            bill.paid = !bill.paid;
+        if !self.payday_can_write() { return; }
+        let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
+        if bill.skipped { return; }
+        if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
+            self.open_bill_sheet(id);
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
-            return;
-        };
+        self.set_bill_checked(id);
+    }
+
+    fn set_bill_checked(&mut self, id: i64) {
+        if !self.payday_can_write() { return; }
+        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
+        if bill.skipped { return; }
         let next_done = !bill.paid;
-        let expected_revision = bill.revision;
-        let amount_cents = bill.amount_cents;
+        if self.mode == Mode::Demo {
+            bill.paid = next_done;
+            return;
+        }
+        let revision = bill.revision;
         let spending_on = self.spending_enabled;
-        let record_tx = self.record_bill_tx;
-        let date = api::today_iso();
-        self.busy = true;
-        self.error = None;
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let step = if spending_on && next_done && amount_cents > 0 {
-                api::pay_item(&origin, &token, id, amount_cents, expected_revision, record_tx, &date)
-            } else if spending_on && !next_done {
-                api::undo_pay_item(&origin, &token, id, expected_revision)
-            } else {
-                api::set_item_done(&origin, &token, id, next_done, expected_revision)
-            };
-            let res = step.and_then(|()| api::fetch_workspace(&origin, &token));
-            let event = match res {
-                Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
-                Err(msg) => WorkerEvent::Error(msg),
-            };
-            let _ = tx.send(event);
-            if let Some(w) = waker {
-                w();
-            }
+        self.spawn_live(move |origin, token| {
+            if spending_on && !next_done { api::undo_pay_item(origin, token, id, revision) }
+            else { api::set_item_done(origin, token, id, next_done, revision) }
         });
     }
 
     fn confirm_bill_payment(&mut self, id: i64) {
-        let Some(cents) = api::parse_cents(&self.edit_bill_amount.text) else {
-            self.error = Some("Enter a valid positive amount.".into());
-            return;
-        };
-        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
-            return;
-        };
-        if bill.skipped || bill.paid {
+        if !self.payday_can_write() { return; }
+        if !self.record_bill_tx {
+            self.set_bill_checked(id);
+            self.selected_bill_id = None;
             return;
         }
+        let Some(cents) = api::parse_cents(&self.actual_bill_amount.text) else {
+            self.error = Some("Enter a valid positive actual amount.".into());
+            return;
+        };
+        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
+        if bill.skipped || bill.paid { return; }
         let expected_revision = bill.revision;
-        let record_tx = self.record_bill_tx;
         self.selected_bill_id = None;
         self.error = None;
         if self.mode == Mode::Demo {
-            bill.amount_cents = cents;
+            // Actual payments never alter the plan.
             bill.paid = true;
             return;
         }
         let date = api::today_iso();
-        self.spawn_live(move |origin, token| {
-            api::pay_item(origin, token, id, cents, expected_revision, record_tx, &date)
-        });
+        self.spawn_live(move |origin, token| api::pay_item(origin, token, id, cents, expected_revision, true, &date));
     }
 
     fn toggle_skip_bill(&mut self, id: i64) {
+        if !self.payday_can_write() { return; }
         let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
             return;
         };
@@ -878,24 +1031,29 @@ impl State {
     }
 
     fn open_bill_sheet(&mut self, id: i64) {
+        if !self.payday_can_write() { return; }
         if self.selected_bill_id == Some(id) {
             self.selected_bill_id = None;
             return;
         }
         if let Some(b) = self.bills.iter().find(|b| b.id == id) {
-            self.edit_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
+            self.edit_bill_amount = TextEdit::new(if b.amount_unknown { String::new() } else { api::format_cents_plain(b.amount_cents) });
+            self.actual_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
+            self.record_bill_tx = true;
             self.selected_bill_id = Some(id);
             self.error = None;
         }
     }
 
     fn save_bill_amount(&mut self, id: i64) {
+        if !self.payday_can_write() { return; }
         let Some(cents) = api::parse_cents(&self.edit_bill_amount.text) else {
             self.error = Some("Enter a valid positive amount.".into());
             return;
         };
-        if let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
+        if self.mode == Mode::Demo && let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
             b.amount_cents = cents;
+            b.amount_unknown = false;
         }
         self.error = None;
         self.selected_bill_id = None;
@@ -905,7 +1063,10 @@ impl State {
     }
 
     fn delete_bill(&mut self, id: i64) {
-        self.bills.retain(|b| b.id != id);
+        if !self.payday_can_write() { return; }
+        if self.mode == Mode::Demo {
+            self.bills.retain(|b| b.id != id);
+        }
         if self.selected_bill_id == Some(id) {
             self.selected_bill_id = None;
         }
@@ -927,6 +1088,11 @@ impl State {
     }
 
     fn refresh_workspace(&mut self) {
+        self.refresh_workspace_for(self.payday_id);
+    }
+
+    fn refresh_workspace_for(&mut self, selected_id: Option<i64>) {
+        if self.workspace_pending { return; }
         self.error = None;
         if self.mode == Mode::Demo {
             self.status = "Up to date (offline demo).".into();
@@ -935,73 +1101,109 @@ impl State {
         let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
             return;
         };
-        self.busy = true;
+        self.workspace_pending = true;
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
-            let event = match api::fetch_workspace(&origin, &token) {
-                Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
-                Err(msg) => WorkerEvent::Error(msg),
-            };
-            let _ = tx.send(event);
-            if let Some(w) = waker {
-                w();
-            }
+            let result = api::fetch_workspace_for(&origin, &token, selected_id);
+            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved: false });
+            if let Some(w) = waker { w(); }
         });
     }
 
+    fn clear_income_draft(&mut self) {
+        self.income_amount_input = TextEdit::new("");
+        self.income_note_input = TextEdit::new("");
+        self.show_money_in = false;
+        self.income_other = self.has_salary;
+    }
+
+    fn clear_item_draft(&mut self) {
+        self.item_name_input = TextEdit::new("");
+        self.item_amount_input = TextEdit::new("");
+        self.show_add_item = false;
+    }
+
     fn add_income(&mut self) {
+        if !self.payday_can_write() { return; }
         let Some(cents) = api::parse_cents(&self.income_amount_input.text) else {
             self.error = Some("Enter a valid positive amount.".into());
             return;
         };
-        self.income_amount_input = TextEdit::new("");
-        self.show_money_in = false;
+        let note = self.income_note_input.text.trim().to_string();
+        if self.income_other && note.is_empty() {
+            self.error = Some("Describe other income.".into());
+            return;
+        }
+        let source = if self.income_other { "OTHER" } else { "SALARY" };
         self.error = None;
         if self.mode == Mode::Demo {
             self.received_cents += cents;
+            self.has_money_in = true;
+            self.has_salary |= !self.income_other;
+            self.clear_income_draft();
+            self.payday_notice = Some("Money in recorded.".into());
             return;
         }
-        let Some(payday_id) = self.payday_id else {
-            self.error = Some("No open payday.".into());
-            return;
-        };
-        self.spawn_live(move |origin, token| api::add_income(origin, token, payday_id, cents));
+        let payday_id = self.payday_id.unwrap();
+        self.spawn_payday_create(payday_id, move |origin, token| {
+            api::add_income(origin, token, payday_id, cents, source, (!note.is_empty()).then_some(note.as_str()))
+                .map(CreatedPaydayRecord::Income)
+        });
     }
 
     fn add_item(&mut self) {
+        if !self.payday_can_write() { return; }
         let name = self.item_name_input.text.trim().to_string();
         if name.is_empty() {
             self.error = Some("Enter an item name.".into());
             return;
         }
-        let Some(cents) = api::parse_cents(&self.item_amount_input.text) else {
-            self.error = Some("Enter a valid positive amount.".into());
+        let amount = self.item_amount_input.text.trim();
+        let cents = if amount.is_empty() { None } else if let Some(cents) = api::parse_cents(amount) {
+            Some(cents)
+        } else {
+            self.error = Some("Enter a valid positive amount or leave it blank.".into());
             return;
         };
-        self.item_name_input = TextEdit::new("");
-        self.item_amount_input = TextEdit::new("");
-        self.show_add_item = false;
         self.error = None;
         if self.mode == Mode::Demo {
             let id = self.alloc_id();
             self.bills.push(BillRow {
                 id,
-                name,
+                name: name.clone(),
                 subtitle: "Added".into(),
-                amount_cents: cents,
+                amount_cents: cents.unwrap_or(0),
+                amount_unknown: cents.is_none(),
+                due_date: None,
                 paid: false,
                 skipped: false,
                 revision: 0,
                 icon: None,
             });
+            self.clear_item_draft();
+            self.payday_notice = Some(format!("Added {name} · {} planned items", self.bills.iter().filter(|b| !b.skipped).count()));
             return;
         }
-        let Some(payday_id) = self.payday_id else {
-            self.error = Some("No open payday.".into());
+        let payday_id = self.payday_id.unwrap();
+        self.spawn_payday_create(payday_id, move |origin, token| {
+            api::add_route_item(origin, token, payday_id, &name, cents).map(CreatedPaydayRecord::Item)
+        });
+    }
+
+    fn finish_payday(&mut self) {
+        if !self.payday_can_write() { return; }
+        self.confirm_finish_payday = false;
+        if self.bills.is_empty() || self.bills.iter().any(|b| !b.skipped && !b.paid) {
+            self.error = Some("Check off or skip the remaining items first.".into());
             return;
-        };
-        self.spawn_live(move |origin, token| api::add_route_item(origin, token, payday_id, &name, cents));
+        }
+        if self.mode == Mode::Demo {
+            self.payday_notice = Some("Payday finished (offline demo).".into());
+            return;
+        }
+        let payday_id = self.payday_id.unwrap();
+        self.spawn_live(move |origin, token| api::finish_payday(origin, token, payday_id));
     }
 
     fn toggle_recap(&mut self) {
@@ -1110,29 +1312,12 @@ impl State {
             return;
         }
 
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
-            return;
-        };
-        self.busy = true;
-        self.error = None;
+        if self.workspace_pending || self.workspace_needs_refresh { return; }
         self.exp_amount_input = TextEdit::new("");
         self.exp_name_input = TextEdit::new("");
         let cat = category.to_string();
         let date = api::today_iso();
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let res = api::create_expense(&origin, &token, cents, &cat, &display_name, &date)
-                .and_then(|()| api::fetch_workspace(&origin, &token));
-            let event = match res {
-                Ok(snapshot) => WorkerEvent::Refreshed(snapshot),
-                Err(msg) => WorkerEvent::Error(msg),
-            };
-            let _ = tx.send(event);
-            if let Some(w) = waker {
-                w();
-            }
-        });
+        self.spawn_live(move |origin, token| api::create_expense(origin, token, cents, &cat, &display_name, &date));
     }
 
     fn delete_expense(&mut self, id: i64) {
@@ -1651,6 +1836,10 @@ impl State {
             thread::spawn(move || api::logout(&origin, &token));
         }
         self.mode = Mode::Demo;
+        self.workspace_pending = false;
+        self.workspace_needs_refresh = false;
+        self.payday_notice = None;
+        self.close_payday_forms();
         self.tab = Tab::Login;
         self.pass_input = TextEdit::new("").secure();
         self.status.clear();
@@ -1795,10 +1984,65 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     s.tab = Tab::Payday;
                 }
             }
-            WorkerEvent::Refreshed(snapshot) => {
+            WorkerEvent::Refreshed { token, result, saved } => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                s.workspace_pending = false;
                 s.last_sync_at = now;
-                s.error = None;
-                s.apply_snapshot(snapshot);
+                match result {
+                    Ok(snapshot) => {
+                        s.error = None;
+                        s.workspace_needs_refresh = false;
+                        s.apply_snapshot(snapshot);
+                    }
+                    Err(msg) => {
+                        s.workspace_needs_refresh = true;
+                        s.error = Some(if saved {
+                            format!("Saved, but could not refresh. Retry refresh only. {msg}")
+                        } else {
+                            format!("Could not confirm current data. Refresh before retrying. {msg}")
+                        });
+                    }
+                }
+            }
+            WorkerEvent::PaydayCreated { token, payday_id, created, refreshed } => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                s.workspace_pending = false;
+                s.last_sync_at = now;
+                if s.payday_id != Some(payday_id) { continue; }
+                let confirmed = match created {
+                    Ok(CreatedPaydayRecord::Item(item)) => {
+                        let name = item.name.clone();
+                        if !s.bills.iter().any(|b| b.id == item.id) {
+                            s.bills.push(State::bill_from_item(item));
+                        }
+                        s.clear_item_draft();
+                        Some(format!("Added {name} · {} planned items", s.bills.iter().filter(|b| !b.skipped).count()))
+                    }
+                    Ok(CreatedPaydayRecord::Income(detail)) => {
+                        s.apply_payday_detail(detail);
+                        s.clear_income_draft();
+                        Some("Money in recorded.".into())
+                    }
+                    Err(msg) => {
+                        s.error = Some(format!("{msg}. Check the refreshed checklist before retrying."));
+                        None
+                    }
+                };
+                s.payday_notice = confirmed.clone();
+                match refreshed {
+                    Ok(snapshot) => {
+                        s.workspace_needs_refresh = false;
+                        s.apply_snapshot(snapshot);
+                    }
+                    Err(msg) => {
+                        s.workspace_needs_refresh = true;
+                        s.error = Some(if confirmed.is_some() {
+                            format!("Saved. Refresh failed; retry refresh only. {msg}")
+                        } else {
+                            format!("Save not confirmed. Refresh before retrying. {msg}")
+                        });
+                    }
+                }
             }
             WorkerEvent::Backups(token, result) => {
                 if s.session_token.as_ref() != Some(&token) { continue; }
@@ -1865,7 +2109,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
         }
     }
     // Periodic live sync every 30s when signed in to a real server.
-    if s.tab != Tab::Admin && s.mode == Mode::Live && !s.busy && now - s.last_sync_at >= 30.0 {
+    if s.tab != Tab::Admin && s.mode == Mode::Live && !s.busy && !s.workspace_pending && now - s.last_sync_at >= 30.0 {
         s.last_sync_at = now;
         s.refresh_workspace();
         changed = true;
@@ -2030,6 +2274,7 @@ mod tests {
         let mut s = State::default();
         let before_free = s.unallocated_cents();
         s.income_amount_input = TextEdit::new("2500.00");
+        s.income_note_input = TextEdit::new("Bonus");
         s.add_income();
         assert_eq!(s.unallocated_cents(), before_free + 250_000);
 
@@ -2037,6 +2282,85 @@ mod tests {
         s.item_amount_input = TextEdit::new("500.00");
         s.add_item();
         assert_eq!(s.unallocated_cents(), before_free + 200_000);
+    }
+
+    #[test]
+    fn payday_overage_is_scoped_to_the_plan_not_checklist_progress() {
+        let mut s = State::default();
+        s.bills.clear();
+        s.received_cents = 1_200_000;
+        for (name, amount) in [("A", "2500.00"), ("B", "4000.00"), ("C", "6000.00")] {
+            s.item_name_input = TextEdit::new(name);
+            s.item_amount_input = TextEdit::new(amount);
+            s.add_item();
+        }
+        assert_eq!(s.planned_cents(), 1_250_000);
+        assert_eq!(s.unallocated_cents(), -50_000);
+        let id = s.bills[0].id;
+        s.open_bill_sheet(id);
+        s.actual_bill_amount = TextEdit::new("2450.00");
+        s.confirm_bill_payment(id);
+        assert_eq!(s.routed_cents(), 250_000);
+        assert_eq!(s.unpaid_cents(), 1_000_000);
+        assert_eq!(s.unallocated_cents(), -50_000);
+        let other_ids: Vec<_> = s.bills[1..].iter().map(|b| b.id).collect();
+        for id in other_ids { s.set_bill_checked(id); }
+        assert_eq!(s.unpaid_cents(), 0);
+        assert_eq!(s.unallocated_cents(), -50_000);
+        assert_eq!(s.bills.iter().filter(|b| b.paid && !b.skipped).count(), 3);
+    }
+
+    #[test]
+    fn checklist_keeps_manual_order_and_searches_checked_items() {
+        let mut s = State::default();
+        // API manual priority is intentionally not ID order.
+        s.bills.reverse();
+        let order: Vec<_> = s.ordered_bills("").into_iter().map(|b| b.id).collect();
+        assert_eq!(order, vec![6, 5, 4, 3, 2, 1]);
+        let hits = s.ordered_bills("rent");
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].paid);
+    }
+
+    #[test]
+    fn other_income_preserves_draft_when_note_missing() {
+        let mut s = State::default();
+        let original = s.received_cents;
+        s.income_other = true;
+        s.income_amount_input = TextEdit::new("100.00");
+        s.add_income();
+        assert_eq!(s.received_cents, original);
+        assert_eq!(s.income_amount_input.text, "100.00");
+        assert!(s.error.is_some());
+        s.income_note_input = TextEdit::new("Gift");
+        s.add_income();
+        assert_eq!(s.received_cents, original + 10_000);
+    }
+
+    #[test]
+    fn pending_legacy_rows_keep_effective_amount_and_blanks_stay_unknown() {
+        let item: api::RouteItem = serde_json::from_value(serde_json::json!({
+            "id": 1, "name": "Bill", "fullAmount": 250000, "chosenAmount": 0,
+            "decision": "PENDING", "isDone": true
+        })).unwrap();
+        let row = State::bill_from_item(item);
+        assert_eq!(row.amount_cents, 250_000);
+        assert!(row.paid);
+        assert!(!row.amount_unknown);
+        let item: api::RouteItem = serde_json::from_value(serde_json::json!({
+            "id": 2, "name": "Bill", "fullAmount": 0, "chosenAmount": 0,
+            "decision": "PENDING", "isDone": false
+        })).unwrap();
+        assert!(State::bill_from_item(item).amount_unknown);
+    }
+
+    #[test]
+    fn due_warnings_require_valid_date_and_today_or_earlier() {
+        assert!(api::is_due_or_overdue("2026-12-29", "2026-12-29"));
+        assert!(api::is_due_or_overdue("2026-12-28", "2026-12-29"));
+        assert!(!api::is_due_or_overdue("2026-12-30", "2026-12-29"));
+        assert!(!api::is_due_or_overdue("2026-02-30", "2026-12-29"));
+        assert!(!api::is_due_or_overdue("not a date", "2026-12-29"));
     }
 
     #[test]
@@ -2143,6 +2467,7 @@ mod tests {
 
         // Mutate demo data across income, items, and expenses.
         rt.state.income_amount_input = TextEdit::new("9999.00");
+        rt.state.income_note_input = TextEdit::new("Bonus");
         rt.state.add_income();
         rt.state.item_name_input = TextEdit::new("Temp bill");
         rt.state.item_amount_input = TextEdit::new("500.00");

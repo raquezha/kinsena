@@ -87,10 +87,21 @@ fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
     })
 }
 
+/// The reservation for a checklist item, independent of any actual payment.
+fn effective_item_amount(item: &RouteItem) -> i64 {
+    match item.decision {
+        Decision::Skipped => 0,
+        Decision::Pending => item.full_amount,
+        _ => item.chosen_amount,
+    }
+}
+
 fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySummary {
     let money_in: i64 = incomes.iter().map(|i| i.amount).sum();
     let mut planned: i64 = 0;
     let mut routed: i64 = 0;
+    let mut checked_amount: i64 = 0;
+    let mut open_amount: i64 = 0;
     let mut done_count = 0usize;
     let mut open_count = 0usize;
     let mut blank_count = 0usize;
@@ -101,10 +112,13 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
                 blank_count += 1;
             }
             planned += item.full_amount;
+            let effective = effective_item_amount(item);
             if item.is_done {
                 routed += item.chosen_amount;
+                checked_amount += effective;
                 done_count += 1;
             } else {
+                open_amount += effective;
                 open_count += 1;
             }
         }
@@ -115,6 +129,9 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
         planned,
         routed,
         left_to_route: money_in - routed,
+        effective_planned: checked_amount + open_amount,
+        checked_amount,
+        open_amount,
         done_count,
         open_count,
         blank_count,
@@ -682,6 +699,116 @@ pub fn set_item_done(db: &Db, item_id: i64, input: SetDoneInput) -> Result<Route
     change_item_done(db, item_id, Some(input))
 }
 
+/// Changes the checklist and its installment counter together inside the caller's transaction.
+/// Both /done and /pay use this after checking the item's revision and payday state.
+fn apply_item_done_transition(
+    conn: &Connection,
+    item: &RouteItem,
+    payday_cadence: Option<&str>,
+    next_done: bool,
+) -> Result<(), String> {
+	if next_done == item.is_done {
+		return Ok(());
+	}
+	if next_done && item.decision == Decision::Skipped {
+		return Err("SKIPPED".into());
+	}
+
+	if next_done && item.decision == Decision::Pending {
+		conn.execute(
+			"UPDATE route_items SET decision = 'FULL', chosen_amount = full_amount, is_done = 1 WHERE id = ?1",
+			[item.id],
+		).map_err(|e| e.to_string())?;
+		record_activity(
+			conn,
+			"decide",
+			item.payday_id,
+			"route_item",
+			Some(item.id),
+			&format!("Chose full for {}", item.name),
+		).map_err(|e| e.to_string())?;
+	} else {
+		conn.execute(
+			"UPDATE route_items SET is_done = ?1 WHERE id = ?2",
+			params![if next_done { 1 } else { 0 }, item.id],
+		).map_err(|e| e.to_string())?;
+	}
+
+	if let Some(tid) = item.template_id {
+		let meta: Option<(String, i64)> = conn.query_row(
+			"SELECT fund_from, installment_per_payday FROM template_items WHERE id = ?1",
+			[tid],
+			|r| Ok((r.get(0)?, r.get(1)?)),
+		).optional().map_err(|e| e.to_string())?;
+		if let Some((fund_from, per_payday)) = meta {
+			let should_step = per_payday != 0
+				|| !(fund_from == "EVERY" && payday_cadence == Some("MID_MONTH"));
+			if should_step && (next_done || completion_counted(conn, item)?) {
+				let delta: i64 = if next_done { 1 } else { -1 };
+				conn.execute(
+					"UPDATE template_items SET installments_completed = MAX(0, installments_completed + ?1) WHERE id = ?2",
+					params![delta, tid],
+				).map_err(|e| e.to_string())?;
+			}
+		}
+	}
+
+	record_activity(
+		conn,
+		"toggle done",
+		item.payday_id,
+		"route_item",
+		Some(item.id),
+		&if next_done {
+			format!("Marked {} routed", item.name)
+		} else {
+			format!("Unmarked {}", item.name)
+		},
+	).map_err(|e| e.to_string())?;
+	Ok(())
+}
+
+/// Older /pay versions marked items without advancing installments. The first mark since
+/// the last unmark or move distinguishes old /pay ("TOGGLE_DONE") from the normal checklist transition.
+/// Do not retroactively advance any completed installments in historical records.
+fn completion_counted(conn: &Connection, item: &RouteItem) -> Result<bool, String> {
+	let first_mark: Option<String> = conn.query_row(
+		"SELECT action FROM activity_events
+		 WHERE entity_type = 'route_item' AND entity_id = ?1
+		   AND action IN ('toggle done', 'TOGGLE_DONE') AND summary LIKE 'Marked %'
+		   AND id > COALESCE((SELECT MAX(id) FROM activity_events
+		     WHERE entity_type = 'route_item' AND entity_id = ?1
+		       AND ((action IN ('toggle done', 'TOGGLE_DONE') AND summary LIKE 'Unmarked %')
+		            OR (action = 'skip' AND summary LIKE 'Moved % to next payday'))), 0)
+		 ORDER BY id ASC LIMIT 1",
+		[item.id],
+		|r| r.get(0),
+	).optional().map_err(|e| e.to_string())?;
+	// Older records may predate activity. A pending checked item is normally a legacy
+	// payment in that case; for explicit decisions, retain previous undo behavior.
+	Ok(match first_mark.as_deref() {
+		Some("TOGGLE_DONE") => false,
+		Some(_) => true,
+		None => item.decision != Decision::Pending,
+	})
+}
+
+fn open_payday_cadence(conn: &Connection, payday_id: Option<i64>) -> Result<Option<String>, String> {
+	if let Some(pid) = payday_id {
+		let (is_closed, cadence): (i64, String) = conn.query_row(
+			"SELECT is_closed, cadence FROM paydays WHERE id = ?1",
+			[pid],
+			|r| Ok((r.get(0)?, r.get(1)?)),
+		).map_err(|e| e.to_string())?;
+		if is_closed != 0 {
+			return Err("CLOSED".into());
+		}
+		Ok(Some(cadence))
+	} else {
+		Ok(None)
+	}
+}
+
 fn change_item_done(db: &Db, item_id: i64, input: Option<SetDoneInput>) -> Result<RouteItem, AppError> {
     db.with_conn(|conn| {
 		let tx = conn
@@ -693,19 +820,7 @@ fn change_item_done(db: &Db, item_id: i64, input: Option<SetDoneInput>) -> Resul
 			.map_err(|e| e.to_string())?
 			.ok_or_else(|| "NOT_FOUND".to_string())?;
 
-		let payday_cadence: Option<String> = if let Some(pid) = item.payday_id {
-			let (is_closed, cadence): (i64, String) = tx
-				.query_row("SELECT is_closed, cadence FROM paydays WHERE id = ?1", [pid], |r| {
-					Ok((r.get(0)?, r.get(1)?))
-				})
-				.map_err(|e| e.to_string())?;
-			if is_closed != 0 {
-				return Err("CLOSED".to_string());
-			}
-			Some(cadence)
-		} else {
-			None
-		};
+		let payday_cadence = open_payday_cadence(&tx, item.payday_id)?;
 
 		let next_done = match input {
 			Some(request) if request.is_done == item.is_done => return Ok(item),
@@ -713,70 +828,8 @@ fn change_item_done(db: &Db, item_id: i64, input: Option<SetDoneInput>) -> Resul
 			Some(request) => request.is_done,
 			None => !item.is_done,
 		};
-		if next_done && item.decision == Decision::Pending {
-			tx.execute(
-				"UPDATE route_items SET decision = 'FULL', chosen_amount = full_amount, is_done = 1 WHERE id = ?1",
-				[item_id],
-			)
-			.map_err(|e| e.to_string())?;
-			record_activity(
-				&tx,
-				"decide",
-				item.payday_id,
-				"route_item",
-				Some(item_id),
-				&format!("Chose full for {}", item.name),
-			)
-			.map_err(|e| e.to_string())?;
-		} else {
-			tx.execute(
-				"UPDATE route_items SET is_done = ?1 WHERE id = ?2",
-				params![if next_done { 1 } else { 0 }, item_id],
-			)
-			.map_err(|e| e.to_string())?;
-		}
+		apply_item_done_transition(&tx, &item, payday_cadence.as_deref(), next_done)?;
 
-		if let Some(tid) = item.template_id {
-			let meta: Option<(String, i64)> = tx
-				.query_row(
-					"SELECT fund_from, installment_per_payday FROM template_items WHERE id = ?1",
-					[tid],
-					|r| Ok((r.get(0)?, r.get(1)?)),
-				)
-				.optional()
-				.map_err(|e| e.to_string())?;
-			let (fund_from, per_payday) = match meta {
-				Some((f, p)) => (Some(f), p != 0),
-				None => (None, false),
-			};
-			let should_step = per_payday
-				|| !matches!(
-					(fund_from.as_deref(), payday_cadence.as_deref()),
-					(Some("EVERY"), Some("MID_MONTH"))
-				);
-			if should_step {
-				let delta: i64 = if next_done { 1 } else { -1 };
-				tx.execute(
-					"UPDATE template_items SET installments_completed = MAX(0, installments_completed + ?1) WHERE id = ?2",
-					params![delta, tid],
-				)
-				.map_err(|e| e.to_string())?;
-			}
-		}
-
-		record_activity(
-			&tx,
-			"toggle done",
-			item.payday_id,
-			"route_item",
-			Some(item_id),
-			&if next_done {
-				format!("Marked {} routed", item.name)
-			} else {
-				format!("Unmarked {}", item.name)
-			},
-		)
-		.map_err(|e| e.to_string())?;
 		let updated = tx.query_row(ITEM_BY_ID, [item_id], row_to_item)
 		.map_err(|e| e.to_string())?;
 		tx.commit().map_err(|e| e.to_string())?;
@@ -792,6 +845,8 @@ fn change_item_done(db: &Db, item_id: i64, input: Option<SetDoneInput>) -> Resul
 			}
 		} else if e == "CLOSED" {
 			AppError::bad_request("This payday is finished")
+		} else if e == "SKIPPED" {
+			AppError::bad_request("Restore a skipped item before checking it off.")
 		} else {
 			AppError::internal(e)
 		}

@@ -174,7 +174,7 @@ fn find_history_for_slot<'a>(
 
 fn payday_summary_line(row: &HistoryRow, currency: &str) -> String {
     if row.routed_cents > 0 {
-        let mut s = format!("Routed {}", format_money(row.routed_cents, currency));
+        let mut s = format!("Checked off {}", format_money(row.routed_cents, currency));
         if row.money_in_cents > row.routed_cents {
             s.push_str(&format!(
                 " · {} left",

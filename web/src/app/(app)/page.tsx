@@ -33,6 +33,7 @@ import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { createPaydayLoadGate, findNewMatchingItems, needsItemAmount, summarizeChecklist } from "@/lib/payday-checklist";
 import { dueAttention, localDay } from "@/lib/due-attention";
 import type {
   Destination,
@@ -82,7 +83,15 @@ export default function ActivePage() {
   const [savingBudget, setSavingBudget] = useState(false);
   const [paydays, setPaydays] = useState<Payday[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [detail, setDetail] = useState<PaydayDetail | null>(null);
+  const [loadedDetail, setDetail] = useState<PaydayDetail | null>(null);
+  const detail = loadedDetail?.payday.id === selectedId ? loadedDetail : null;
+  const loadGate = useRef(createPaydayLoadGate());
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [uncertainAdd, setUncertainAdd] = useState<{
+    paydayId: number; priorIds: number[]; name: string;
+  } | null>(null);
+  const addLock = useRef(false);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [currency, setCurrency] = useState("PHP");
   const [loading, setLoading] = useState(true);
@@ -134,42 +143,83 @@ export default function ActivePage() {
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2600);
   }, []);
 
-  const loadAll = useCallback(async (preferId?: number | null) => {
+  const loadAll = useCallback(async (preferId?: number | null): Promise<PaydayDetail | null> => {
+    const gate = loadGate.current;
+    if (preferId !== undefined) gate.select(preferId);
+    const ticket = gate.begin();
     try {
       const [openList, settings, dests] = await Promise.all([
         api.post<Payday[]>("/api/v1/paydays/ensure-upcoming"),
         api.get<Settings>("/api/v1/settings"),
         api.get<Destination[]>("/api/v1/destinations"),
       ]);
+      if (!gate.isCurrent(ticket)) return null;
       setPaydays(openList);
       setCurrency(settings.currency);
       setDestinations(dests);
-      const nextId =
-        preferId && openList.some((p) => p.id === preferId)
-          ? preferId
-          : (openList[0]?.id ?? null);
-      setSelectedId(nextId);
-      if (nextId !== null) {
-        const d = await api.get<PaydayDetail>(`/api/v1/paydays/${nextId}`);
-        setDetail(d);
-      } else {
-        setDetail(null);
+      const desiredId = gate.selected();
+      const nextId = desiredId !== null && openList.some(p => p.id === desiredId)
+        ? desiredId : (openList[0]?.id ?? null);
+      if (desiredId !== null && desiredId !== nextId) {
+        setEditingItem(null);
+        setPayDraft(null);
+        setDraft(null);
+        setFinishOpen(false);
+        setCycleSheetOpen(false);
+        setAddOpen(false);
+        setMoneyInOpen(false);
       }
+      gate.select(nextId);
+      setSelectedId(nextId);
+      if (nextId === null) {
+        setDetail(null);
+        setRefreshError(null);
+        return null;
+      }
+      const d = await api.get<PaydayDetail>(`/api/v1/paydays/${nextId}`);
+      if (!gate.isCurrent(ticket) || !gate.matches(d.payday.id)) return null;
+      setDetail(d);
+      setRefreshError(null);
+      return d;
+    } catch {
+      if (gate.isCurrent(ticket)) setRefreshError("Couldn't refresh this payday. Retry before making changes.");
+      return null;
     } finally {
-      setLoading(false);
+      if (gate.isCurrent(ticket)) {
+        setLoading(false);
+        setSwitching(false);
+      }
     }
   }, []);
 
+  const canWrite = detail !== null && !switching && !refreshError;
+  function writeTarget(item?: RouteItem | null) {
+    const id = loadGate.current.selected();
+    return canWrite && id !== null && detail?.payday.id === id
+      && (!item || item.paydayId === id);
+  }
+
   useEffect(() => {
-    void loadAll();
+    const timer = window.setTimeout(() => void loadAll(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadAll]);
 
   useLiveSync(
     () => {
-      void loadAll(selectedId);
+      void loadAll();
     },
     useCallback((status: "online" | "offline") => setSyncOffline(status === "offline"), []),
   );
+
+  const openMoneySheet = useCallback(() => {
+    if (!canWrite || !detail) return;
+    const hasSalary = detail.incomes.some(i => i.source === "SALARY");
+    setMoneySource(hasSalary ? "OTHER" : "SALARY");
+    setMoneyAmount(hasSalary ? "" : formatCentsInput(detail.payday.expectedAmount));
+    setMoneyNote("");
+    setMoneyError(null);
+    setMoneyInOpen(true);
+  }, [canWrite, detail]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -197,19 +247,18 @@ export default function ActivePage() {
         searchInputRef.current?.focus();
       } else if (key === "n") {
         e.preventDefault();
-        setAddOpen(true);
+        if (canWrite) setAddOpen(true);
       } else if (key === "m") {
         e.preventDefault();
-        setMoneyInOpen(true);
+        if (canWrite) openMoneySheet();
       } else if (key === "r") {
         e.preventDefault();
-        void loadAll(selectedId);
-        showToast("Refreshed");
+        void loadAll().then(d => { if (d) showToast("Refreshed"); });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loadAll, selectedId, showToast, searchQuery]);
+  }, [loadAll, showToast, searchQuery, canWrite, openMoneySheet]);
 
   const latestOrderRef = useRef<number[]>([]);
   const brandNames = useMemo(
@@ -223,7 +272,7 @@ export default function ActivePage() {
 
   useEffect(() => {
     // Next commits the new address after rendering the destination.
-    if (loading) return;
+    if (loading || !canWrite) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("add") !== "1") return;
     const frame = window.requestAnimationFrame(() => {
@@ -232,24 +281,49 @@ export default function ActivePage() {
       setAddOpen(true);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [loading]);
+  }, [loading, canWrite]);
 
   useEffect(() => {
-    const onQuickAdd = () => setAddOpen(true);
+    const onQuickAdd = () => { if (canWrite) setAddOpen(true); };
     window.addEventListener("kinsena:quick-add", onQuickAdd);
     return () => window.removeEventListener("kinsena:quick-add", onQuickAdd);
-  }, []);
+  }, [canWrite]);
 
   async function selectPayday(id: number) {
+    if (busy || savingPay || savingBudget || addLock.current || uncertainAdd || pendingConfirmations.current.size) return;
+    const gate = loadGate.current;
+    const ticket = gate.begin();
+    gate.select(id);
     setSelectedId(id);
-    const d = await api.get<PaydayDetail>(`/api/v1/paydays/${id}`);
-    setDetail(d);
+    setSwitching(true);
+    setRefreshError(null);
+    setEditingItem(null);
+    setPayDraft(null);
+    setDraft(null);
+    setFinishOpen(false);
+    setCycleSheetOpen(false);
+    setAddOpen(false);
+    setMoneyInOpen(false);
+    latestOrderRef.current = [];
+    try {
+      const d = await api.get<PaydayDetail>(`/api/v1/paydays/${id}`);
+      if (gate.isCurrent(ticket) && gate.matches(d.payday.id)) setDetail(d);
+    } catch {
+      if (gate.isCurrent(ticket)) setRefreshError("Couldn't load this payday. Try again.");
+    } finally {
+      if (gate.isCurrent(ticket)) {
+        setSwitching(false);
+        setLoading(false);
+      }
+    }
   }
 
   const pendingConfirmations = useRef(new Set<number>());
 
   async function toggleDone(item: RouteItem) {
-    if (spendingOn && !item.isDone && item.decision !== "SKIPPED") {
+    if (!writeTarget(item) || busy || savingPay || addLock.current) return;
+    if (item.decision === "SKIPPED") return;
+    if (spendingOn && !item.isDone) {
       const planned = effectiveItemAmount(item);
       setPayDraft({
         item,
@@ -276,15 +350,15 @@ export default function ActivePage() {
             expectedRevision: item.revision,
           });
         }
-        message = item.isDone ? `Unmarked ${item.name}` : `Allocated ${item.name}`;
+        message = item.isDone ? `Unmarked ${item.name}` : `Checked off ${item.name}`;
       } catch (error) {
         message = error instanceof ApiError && error.status === 409
           ? `${item.name} changed. Review its current status.`
           : `Couldn't confirm ${item.name}. Check its status before retrying.`;
       }
       // A lost response can still mean the server committed the change.
-      await loadAll(selectedId);
-      showToast(message);
+      const refreshed = await loadAll();
+      showToast(refreshed ? message : `${message.replace(/\.$/, "")}. Refresh before retrying.`);
     } catch {
       showToast("Couldn't refresh. Check the checklist before retrying.");
     } finally {
@@ -294,29 +368,36 @@ export default function ActivePage() {
 
   async function confirmBillPayment(event: FormEvent) {
     event.preventDefault();
-    if (!payDraft || savingPay) return;
+    if (!payDraft || savingPay || !writeTarget(payDraft.item)) return;
     const actualAmount = cents(payDraft.amount);
-    if (!actualAmount) {
+    if (payDraft.recordTransaction && !actualAmount) {
       setPayDraft({ ...payDraft, error: "Enter an amount greater than zero." });
       return;
     }
     setSavingPay(true);
     try {
-      await api.post(`/api/v1/items/${payDraft.item.id}/pay`, {
-        actualAmount,
-        expectedRevision: payDraft.item.revision,
-        recordTransaction: payDraft.recordTransaction,
-        destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
-        occurredOn: today,
-      });
+      if (payDraft.recordTransaction) {
+        await api.post(`/api/v1/items/${payDraft.item.id}/pay`, {
+          actualAmount,
+          expectedRevision: payDraft.item.revision,
+          recordTransaction: true,
+          destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
+          occurredOn: today,
+        });
+      } else {
+        await api.put(`/api/v1/items/${payDraft.item.id}/done`, {
+          isDone: true,
+          expectedRevision: payDraft.item.revision,
+        });
+      }
       const paidName = payDraft.item.name;
       setPayDraft(null);
-      await loadAll(selectedId);
-      showToast(`Marked ${paidName} paid`);
+      await loadAll();
+      showToast(payDraft.recordTransaction ? `Recorded payment for ${paidName}` : `Checked off ${paidName}`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setPayDraft(null);
-        await loadAll(selectedId);
+        await loadAll();
         showToast(`${payDraft.item.name} changed. Review its current status.`);
       } else {
         setPayDraft({
@@ -330,6 +411,7 @@ export default function ActivePage() {
   }
 
   function openItemSheet(item: RouteItem, amountSeed?: number) {
+    if (!writeTarget(item)) return;
     setEditingItem(item);
     setCustomAmount(formatCentsInput(amountSeed ?? (item.chosenAmount || item.fullAmount)));
     setSkipExpanded(false);
@@ -337,7 +419,7 @@ export default function ActivePage() {
     setEditDetailsOpen(false);
     setEditItemError(null);
     setEditName(item.name);
-    setEditAmount(formatCentsInput(item.fullAmount));
+    setEditAmount(needsItemAmount(item) ? "" : formatCentsInput(item.fullAmount));
     setEditMin(formatCentsInput(item.minimumAmount));
     setEditDueDate(item.dueDate ?? "");
     setEditDest(item.destinationId?.toString() ?? "");
@@ -350,6 +432,7 @@ export default function ActivePage() {
     amount?: string,
     reason?: string,
   ) {
+    if (!writeTarget(item) || busy) return;
     setBusy(true);
     try {
       await api.post(`/api/v1/items/${item.id}/decide`, {
@@ -357,7 +440,7 @@ export default function ActivePage() {
         ...(decision === "CUSTOM" ? { customAmount: amount } : {}),
         ...(decision === "SKIPPED" && reason?.trim() ? { reason: reason.trim() } : {}),
       });
-      await loadAll(selectedId);
+      await loadAll();
       setEditingItem(null);
       showToast(`Updated ${item.name}`);
     } finally {
@@ -367,19 +450,19 @@ export default function ActivePage() {
 
   async function saveItemDetails(e: FormEvent) {
     e.preventDefault();
-    if (!editingItem) return;
+    if (!editingItem || !writeTarget(editingItem) || busy) return;
     setEditItemError(null);
     setBusy(true);
     try {
       await api.patch(`/api/v1/items/${editingItem.id}`, {
         name: editName.trim(),
-        fullAmount: editAmount.trim() || "0",
+        fullAmount: editAmount.trim(),
         minimumAmount: editMin.trim(),
         destinationId: editDest ? Number(editDest) : null,
         dueDate: editDueDate.trim(),
         icon: editIcon.trim(),
       });
-      await loadAll(selectedId);
+      await loadAll();
       setEditingItem(null);
       showToast(`Saved ${editName.trim()}`);
     } catch (err) {
@@ -392,11 +475,11 @@ export default function ActivePage() {
   }
 
   async function deleteIncome(incomeId: number) {
-    if (!selectedId) return;
+    if (!selectedId || !writeTarget() || busy) return;
     setBusy(true);
     try {
       await api.del(`/api/v1/paydays/${selectedId}/incomes/${incomeId}`);
-      await loadAll(selectedId);
+      await loadAll();
       showToast("Removed money in entry");
     } finally {
       setBusy(false);
@@ -404,10 +487,11 @@ export default function ActivePage() {
   }
 
   async function deleteItem(item: RouteItem) {
+    if (!writeTarget(item) || busy) return;
     setBusy(true);
     try {
       await api.del(`/api/v1/items/${item.id}`);
-      await loadAll(selectedId);
+      await loadAll();
       setEditingItem(null);
       showToast(`Removed ${item.name}`);
     } finally {
@@ -415,44 +499,91 @@ export default function ActivePage() {
     }
   }
 
+  function clearAddDraft() {
+    setItemName("");
+    setItemAmount("");
+    setItemMin("");
+    setItemDueDate("");
+    setItemDest("");
+    setItemIcon("");
+    setAddOpen(false);
+    setAddItemError(null);
+  }
+
+  async function reconcileAdd(attempt: NonNullable<typeof uncertainAdd>) {
+    let refreshed: PaydayDetail;
+    try {
+      refreshed = await api.get<PaydayDetail>(`/api/v1/paydays/${attempt.paydayId}`);
+      if (refreshed.payday.id !== attempt.paydayId) throw new Error("Mismatched payday");
+      await loadAll();
+    } catch {
+      setAddItemError("Save outcome unknown. Refresh this payday before trying again.");
+      return;
+    }
+    setUncertainAdd(null);
+    if (findNewMatchingItems(refreshed.items, attempt.priorIds, attempt.name).length) {
+      clearAddDraft();
+      showToast(`A new item named ${attempt.name} is in the checklist. Review before adding again.`);
+    } else {
+      setAddItemError(refreshed.payday.isClosed
+        ? "No new matching item was found in the finished payday. Review your draft and selected payday before saving again."
+        : "No new matching item was found. Review your draft before saving again.");
+    }
+  }
+
   async function handleAddItem(e: FormEvent) {
     e.preventDefault();
-    if (!selectedId) return;
+    if (!selectedId || !detail || !writeTarget() || busy || addLock.current || uncertainAdd) return;
+    const attempt = { paydayId: selectedId, priorIds: detail.items.map(i => i.id), name: itemName.trim() };
     setAddItemError(null);
     setBusy(true);
+    addLock.current = true;
     try {
-      await api.post(`/api/v1/paydays/${selectedId}/items`, {
-        name: itemName.trim(),
-        fullAmount: itemAmount.trim() || "0",
+      const created = await api.post<RouteItem>(`/api/v1/paydays/${selectedId}/items`, {
+        name: attempt.name,
+        fullAmount: itemAmount.trim() || undefined,
         minimumAmount: itemMin.trim() || undefined,
         destinationId: itemDest ? Number(itemDest) : null,
         dueDate: itemDueDate.trim() || undefined,
         icon: itemIcon.trim() || undefined,
       });
-      setItemName("");
-      setItemAmount("");
-      setItemMin("");
-      setItemDueDate("");
-      setItemDest("");
-      setItemIcon("");
-      setAddOpen(false);
-      await loadAll(selectedId);
-      showToast("Added item");
+      // Confirmed creation must stay visible even when a subsequent read fails.
+      setDetail(prev => {
+        if (!prev || prev.payday.id !== attempt.paydayId || prev.items.some(i => i.id === created.id)) return prev;
+        return { ...prev, items: [...prev.items, created] };
+      });
+      clearAddDraft();
+      const refreshed = await loadAll();
+      const count = refreshed?.payday.id === attempt.paydayId
+        ? summarizeChecklist(refreshed.items).totalCount : null;
+      showToast(count === null
+        ? `Added ${created.name}. Refresh to sync your checklist.`
+        : `Added ${created.name} · ${count} planned ${count === 1 ? "item" : "items"}`);
     } catch (err) {
-      setAddItemError(err instanceof Error ? err.message : "Could not add item.");
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+        setAddItemError(err.message);
+      } else {
+        setUncertainAdd(attempt);
+        await reconcileAdd(attempt);
+      }
     } finally {
+      addLock.current = false;
       setBusy(false);
     }
   }
 
   async function handleAddMoney(e: FormEvent) {
     e.preventDefault();
-    if (!selectedId) return;
+    if (!selectedId || !writeTarget() || busy) return;
     const cleaned = moneyAmount.replace(/,/g, "").trim();
     const numeric = Number(cleaned);
     if (!cleaned || Number.isNaN(numeric) || numeric <= 0) {
       setMoneyError("Enter an amount greater than zero.");
       setMoneyShake((k) => k + 1);
+      return;
+    }
+    if (moneySource === "OTHER" && !moneyNote.trim()) {
+      setMoneyError("Enter a note for other income.");
       return;
     }
     setMoneyError(null);
@@ -466,19 +597,24 @@ export default function ActivePage() {
       setMoneyAmount("");
       setMoneyNote("");
       setMoneyInOpen(false);
-      await loadAll(selectedId);
+      await loadAll();
       showToast("Added money in");
+    } catch (error) {
+      setMoneyError(error instanceof ApiError && error.status < 500
+        ? error.message : "Couldn't confirm the entry. Refresh and check recorded money before retrying.");
+      if (!(error instanceof ApiError) || error.status >= 500) await loadAll();
     } finally {
       setBusy(false);
     }
   }
 
   async function commitReorder(itemIds: number[]) {
-    if (!selectedId || itemIds.length < 2) return;
+    if (!selectedId || !writeTarget() || itemIds.length < 2) return;
     await api.post(`/api/v1/paydays/${selectedId}/reorder`, { itemIds });
   }
 
   function handleReorder(nextOpen: RouteItem[]) {
+    if (!writeTarget()) return;
     latestOrderRef.current = nextOpen.map((i) => i.id);
     setDetail((prev) => {
       if (!prev) return prev;
@@ -489,7 +625,7 @@ export default function ActivePage() {
 
   async function saveCycleDetails(e: FormEvent) {
     e.preventDefault();
-    if (!selectedId) return;
+    if (!selectedId || !writeTarget() || busy) return;
     setBusy(true);
     try {
       await api.patch(`/api/v1/paydays/${selectedId}`, {
@@ -497,7 +633,7 @@ export default function ActivePage() {
         note: cycleNote.trim(),
       });
       setCycleSheetOpen(false);
-      await loadAll(selectedId);
+      await loadAll();
       showToast("Updated payday");
     } finally {
       setBusy(false);
@@ -530,7 +666,7 @@ export default function ActivePage() {
   }
 
   async function finishPayday() {
-    if (!selectedId || !detail) return;
+    if (!selectedId || !detail || !writeTarget() || busy) return;
     setBusy(true);
     try {
       await api.post(`/api/v1/paydays/${selectedId}/finish`);
@@ -544,15 +680,16 @@ export default function ActivePage() {
 
   const destMap = new Map(destinations.map((d) => [d.id, d.name]));
   const items = detail?.items ?? [];
-  const openItems = items.filter((i) => !i.isDone && i.decision !== "SKIPPED");
-  const doneItems = items.filter((i) => i.isDone);
-  const skippedItems = items.filter((i) => i.decision === "SKIPPED" && !i.isDone);
-
+  const {
+    open: openItems, checked: doneItems, skipped: skippedItems,
+    checkedAmount: routed, openAmount: remainingToRoute,
+    plannedAmount: planned, totalCount, blankCount,
+  } = summarizeChecklist(items);
   const moneyIn = (detail?.incomes ?? []).reduce((sum, inc) => sum + inc.amount, 0);
-  const routed = doneItems.reduce((sum, i) => sum + effectiveItemAmount(i), 0);
-  const remainingToRoute = openItems.reduce((sum, i) => sum + effectiveItemAmount(i), 0);
-  const planned = routed + remainingToRoute;
+  const hasMoney = (detail?.incomes.length ?? 0) > 0;
   const freeAfterPlanned = moneyIn - planned;
+  const checklistComplete = totalCount > 0 && openItems.length === 0;
+  const allSkipped = items.length > 0 && totalCount === 0;
 
   const allocation = draft ? cents(draft.amount) : null;
   const validAllocation = allocation !== null && allocation > 0 && allocation <= freeAfterPlanned;
@@ -569,7 +706,7 @@ export default function ActivePage() {
 
   async function saveSpendingPlan(event: FormEvent) {
     event.preventDefault();
-    if (!spendingOn || !draft || draft.paydayId !== detail?.payday.id || !validAllocation || savingBudget) return;
+    if (!spendingOn || !draft || !writeTarget() || draft.paydayId !== detail?.payday.id || !validAllocation || savingBudget) return;
     setSavingBudget(true);
     setBudgetError("");
     try {
@@ -608,6 +745,7 @@ export default function ActivePage() {
                 key={p.id}
                 type="button"
                 aria-pressed={active}
+                disabled={busy || savingPay || savingBudget || uncertainAdd !== null || pendingConfirmations.current.size > 0}
                 onClick={() => void selectPayday(p.id)}
                 className={cn(
                   "relative shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
@@ -630,7 +768,8 @@ export default function ActivePage() {
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => setMoneyInOpen(true)}
+            onClick={openMoneySheet}
+            disabled={!canWrite || busy}
             className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3.5 text-[13px] font-medium whitespace-nowrap text-[var(--ink)] shadow-[var(--shadow-card)] sm:flex"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
@@ -639,6 +778,7 @@ export default function ActivePage() {
           <button
             type="button"
             onClick={() => setAddOpen(true)}
+            disabled={!canWrite || busy}
             className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--brand-mint)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--brand-accent-ink)] shadow-xs transition-transform hover:brightness-95 active:scale-95 sm:flex"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
@@ -654,7 +794,7 @@ export default function ActivePage() {
           </Link>
           <button
             type="button"
-            onClick={() => void loadAll(selectedId)}
+            onClick={() => void loadAll()}
             aria-label="Refresh"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)] transition-transform hover:text-[var(--ink)] active:scale-95"
           >
@@ -663,7 +803,7 @@ export default function ActivePage() {
         </div>
       </div>
 
-      {detail && (
+      {paydays.length > 0 && (
         <>
           {/* Mobile payday switcher lives outside the card so nav and status stay separate */}
           <div className="flex items-center justify-between gap-2 md:hidden">
@@ -675,6 +815,7 @@ export default function ActivePage() {
                     key={p.id}
                     type="button"
                     aria-pressed={active}
+                    disabled={busy || savingPay || savingBudget || uncertainAdd !== null || pendingConfirmations.current.size > 0}
                     onClick={() => void selectPayday(p.id)}
                     className={cn(
                       "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors max-[375px]:px-2",
@@ -705,143 +846,100 @@ export default function ActivePage() {
             </div>
           </div>
 
-          {/* Self-explanatory calm hero: every label matches one segment of the bar */}
-          <section className={summaryClass}>
-            <div className="relative">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1">
-                  <span className={summaryLabelClass}>
-                    {freeAfterPlanned >= 0 ? "Left after bills" : "Short of bills"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setHideMoney((h) => !h)}
-                    aria-label={hideMoney ? "Show amounts" : "Hide amounts"}
-                    className="-my-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                  >
-                    {hideMoney ? (
-                      <Eye className="h-3.5 w-3.5" strokeWidth={2} />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5" strokeWidth={2} />
-                    )}
-                  </button>
-                </div>
-                {summaryAmount(masked(Math.abs(freeAfterPlanned)))}
-                <p className="tabular mt-1.5 text-[12px] text-[var(--ink-muted)]">
-                  {masked(moneyIn)} in · {masked(routed + remainingToRoute)} bills
-                </p>
+        </>
+      )}
+      {refreshError && (
+        <div role="status" className="surface-card flex items-center justify-between gap-3 px-4 py-3 text-sm">
+          <span>{refreshError}</span>
+          <button type="button" onClick={() => void loadAll()} className="shrink-0 font-semibold text-[var(--ink)]">Retry</button>
+        </div>
+      )}
+      {switching && !detail && (
+        <div role="status" className="surface-card p-5 text-sm text-[var(--ink-muted)]">Loading payday…</div>
+      )}
+      {detail && (
+        <>
+          {/* Payday plan and checklist progress */}
+          <section className={summaryClass} aria-label="Payday summary">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-1">
+                <span className={summaryLabelClass}>
+                  {checklistComplete ? "Checklist complete" : allSkipped ? "All items skipped" :
+                    hasMoney && blankCount === 0 && freeAfterPlanned >= 0 ? "Left after bills" :
+                    blankCount > 0 ? "Known planned bills" : "Planned bills"}
+                </span>
+                <button type="button" onClick={() => setHideMoney(h => !h)}
+                  aria-label={hideMoney ? "Show amounts" : "Hide amounts"}
+                  className="-my-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+                  {hideMoney ? <Eye className="size-3.5" strokeWidth={2} /> : <EyeOff className="size-3.5" strokeWidth={2} />}
+                </button>
               </div>
-
-              <button
-                type="button"
+              <button type="button" disabled={!canWrite || busy}
                 onClick={() => {
                   setCycleNote(detail.payday.note ?? "");
                   setCycleExpected(formatCentsInput(detail.payday.expectedAmount));
                   setCycleSheetOpen(true);
                 }}
-                aria-label="Edit payday details"
-                title="Edit payday note or expected amount"
-                className="absolute -right-2 -top-2 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-right text-[12px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              >
-                <span>{formatShortDate(detail.payday.payDate)}</span>
-                <Pencil className="h-3 w-3 opacity-70" />
+                aria-label="Edit payday details" title="Edit payday note or expected amount"
+                className="-mr-2 -mt-2 flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-right text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+                {formatShortDate(detail.payday.scheduledDate)} payday <Pencil className="size-3 opacity-70" />
               </button>
             </div>
+            {detail.payday.scheduledDate !== detail.payday.payDate && (
+              <p className="mt-1 text-right text-xs text-[var(--ink-muted)]">Pay date {formatShortDate(detail.payday.payDate)}</p>
+            )}
+            {checklistComplete ? (
+              <p className="font-display mt-1 text-[30px] leading-tight font-bold tracking-tight text-[var(--ink)] sm:text-[36px]">
+                All {totalCount} {totalCount === 1 ? "item" : "items"} checked off
+              </p>
+            ) : allSkipped ? (
+              <p className="font-display mt-1 text-[30px] leading-tight font-bold tracking-tight text-[var(--ink)]">Nothing to check off</p>
+            ) : summaryAmount(masked(hasMoney && blankCount === 0 && freeAfterPlanned >= 0 ? freeAfterPlanned : planned))}
+            <p className="tabular mt-1.5 text-[13px] leading-relaxed text-[var(--ink-muted)]">
+              {!hasMoney ? <>{checklistComplete ? `${masked(planned)} planned. ` : ""}No money in recorded yet.</> : (
+                freeAfterPlanned < 0
+                  ? <>{checklistComplete ? `${masked(planned)} planned. ` : ""}{masked(-freeAfterPlanned)} above the {masked(moneyIn)} recorded for this payday.</>
+                  : <>{masked(moneyIn)} recorded · {masked(planned)} {blankCount ? "known planned" : "planned"}{(checklistComplete || allSkipped) && blankCount === 0 ? ` · ${masked(freeAfterPlanned)} left` : ""}</>
+              )}
+            </p>
+            {!detail.incomes.some(i => i.source === "SALARY") && detail.payday.expectedAmount !== null && (
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">Expected {masked(detail.payday.expectedAmount)}</p>
+            )}
+            {blankCount > 0 && (
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">{blankCount} {blankCount === 1 ? "item still needs" : "items still need"} an amount.</p>
+            )}
 
-            {/* 3-part paycheck bar with 1-to-1 matching labels */}
-            {(() => {
-              const barTotal = Math.max(moneyIn, routed + remainingToRoute, 1);
-              const paidPct = Math.round((routed / barTotal) * 100);
-              const unpaidPct = Math.round((remainingToRoute / barTotal) * 100);
-              const freePct = Math.max(0, 100 - paidPct - unpaidPct);
-              const shortMoney = (v: number) => {
-                if (hideMoney) return "••••";
-                const abs = Math.abs(v) / 100;
-                const sym = currency === "PHP" ? "₱" : "";
-                if (abs >= 1000) return `${sym}${(abs / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-                return `${sym}${Math.round(abs)}`;
-              };
-
-              return (
-                <div className="mt-4 space-y-3">
-                  <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full bg-[var(--bg-subtle)] p-0.5">
-                    {routed > 0 && (
-                      <motion.div
-                        initial={false}
-                        animate={{ width: `${Math.max(4, paidPct)}%` }}
-                        transition={timing.progress}
-                        className="h-full rounded-full bg-[var(--accent)]"
-                      />
-                    )}
-                    {remainingToRoute > 0 && (
-                      <motion.div
-                        initial={false}
-                        animate={{ width: `${Math.max(4, unpaidPct)}%` }}
-                        transition={timing.progress}
-                        className="h-full rounded-full bg-[var(--positive-bar)] opacity-55"
-                      />
-                    )}
-                    {freeAfterPlanned > 0 && (
-                      <motion.div
-                        initial={false}
-                        animate={{ width: `${Math.max(4, freePct)}%` }}
-                        transition={timing.progress}
-                        className="h-full rounded-full bg-[var(--bg-hover)]"
-                      />
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 text-[12px]">
-                    <div className="min-w-0">
-                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                        <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
-                        Paid
-                      </span>
-                      <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
-                        {shortMoney(routed)}
-                      </p>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                        <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)] opacity-70" />
-                        Unpaid
-                      </span>
-                      <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
-                        {shortMoney(remainingToRoute)}
-                      </p>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                        <span className="h-2 w-2 rounded-full bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--line-strong)]" />
-                        Free
-                      </span>
-                      <p className="tabular mt-0.5 font-bold text-[var(--ink)]">
-                        {freeAfterPlanned >= 0 ? shortMoney(freeAfterPlanned) : `-${shortMoney(freeAfterPlanned)}`}
-                      </p>
-                    </div>
-                  </div>
-
-                  {detail.payday.note && <p className="truncate text-xs text-[var(--ink-muted)]">{detail.payday.note}</p>}
-                  <div className="flex gap-2 empty:hidden">
-                    <button type="button" onClick={() => setMoneyInOpen(true)}
-                      className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold sm:hidden">
-                      <Plus className="size-4" /> Money in
-                    </button>
-                    {spendingOn && (detail.spendingBudgetId ? (
-                      <Link href={`/spending/?budget=${detail.spendingBudgetId}`} aria-label="View spending budget"
-                        className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold">
-                        Spending <ArrowRight className="size-4" />
-                      </Link>
-                    ) : freeAfterPlanned > 0 && !hideMoney && (
-                      <button type="button" onClick={() => planSpending(detail.payday)} aria-label="Plan daily spending"
-                        className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--pastel-mint)] text-[13px] font-semibold text-[var(--pastel-mint-ink)]">
-                        Set budget <ArrowRight className="size-4" />
-                      </button>
-                    ))}
-                  </div>
+            {totalCount > 0 && (
+              <div className="mt-5 space-y-2.5 border-t border-[var(--line)] pt-4">
+                <div className="flex flex-wrap justify-between gap-1 text-[13px]">
+                  <span className="font-semibold text-[var(--ink)]">{doneItems.length} of {totalCount} checked off</span>
+                  <span className="tabular text-[var(--ink-muted)]">{openItems.length} open · {masked(remainingToRoute)}</span>
                 </div>
-              );
-            })()}
+                <div role="progressbar" aria-label="Checklist items checked off" aria-valuemin={0} aria-valuemax={totalCount} aria-valuenow={doneItems.length}
+                  className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                  <motion.div initial={false} animate={{ width: `${doneItems.length / totalCount * 100}%` }}
+                    transition={timing.progress} className="h-full rounded-full bg-[var(--accent)]" />
+                </div>
+              </div>
+            )}
+            {detail.payday.note && <p className="mt-3 truncate text-xs text-[var(--ink-muted)]">{detail.payday.note}</p>}
+            <div className="mt-4 flex gap-2 empty:hidden">
+              <button type="button" onClick={openMoneySheet} disabled={!canWrite || busy}
+                className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold sm:hidden">
+                <Plus className="size-4" /> Money in
+              </button>
+              {spendingOn && (detail.spendingBudgetId ? (
+                <Link href={`/spending/?budget=${detail.spendingBudgetId}`} aria-label="View spending budget"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold">
+                  Spending <ArrowRight className="size-4" />
+                </Link>
+              ) : freeAfterPlanned > 0 && !hideMoney && (
+                <button type="button" disabled={!canWrite || busy} onClick={() => planSpending(detail.payday)} aria-label="Plan daily spending"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--pastel-mint)] text-[13px] font-semibold text-[var(--pastel-mint-ink)]">
+                  Set budget <ArrowRight className="size-4" />
+                </button>
+              ))}
+            </div>
           </section>
 
           {syncOffline && (
@@ -849,7 +947,7 @@ export default function ActivePage() {
               role="status"
               className="rounded-[14px] bg-[var(--warning-soft)] px-4 py-2.5 text-[12.5px] font-medium text-[var(--warning)]"
             >
-              Offline, showing last synced data. Changes will retry when reconnected.
+              Offline, showing last synced data. Refresh after reconnecting.
             </div>
           )}
 
@@ -870,14 +968,14 @@ export default function ActivePage() {
                 <section className="space-y-2.5 pt-1">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <h2 className="text-[18px] font-bold tracking-tight text-[var(--ink)]">
-                      To allocate{" "}
+                      Open{" "}
                       <span className="tabular ml-1 text-[13px] font-semibold text-[var(--ink-muted)]">
-                        {visibleOpen.length}
+                        {openItems.length}
                       </span>
                     </h2>
 
                     <div className="flex items-center gap-2">
-                      {(openItems.length > 0 || doneItems.length > 0) && (
+                      {(items.length > 0) && (
                         <div className="relative flex items-center">
                           <Search
                             className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[var(--ink-muted)]"
@@ -909,11 +1007,11 @@ export default function ActivePage() {
                         </div>
                       )}
 
-                      {openItems.length === 0 && doneItems.length > 0 && (
+                      {openItems.length === 0 && items.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setFinishOpen(true)}
-                          disabled={busy}
+                          disabled={busy || !canWrite}
                           className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--positive-soft)] px-3.5 text-[12.5px] font-semibold text-[var(--positive)] transition hover:opacity-90 disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -932,6 +1030,7 @@ export default function ActivePage() {
                   )}
 
                   {visibleOpen.length === 0 ? (
+                    q && (visibleDone.length > 0 || visibleSkipped.length > 0) ? null :
                     <div className="surface-card flex flex-col items-center px-6 py-10 text-center">
                       {q ? (
                         <>
@@ -946,11 +1045,11 @@ export default function ActivePage() {
                         <>
                           <EmptyRoutedArt done={doneItems.length > 0} />
                           <p className="text-[15px] font-semibold text-[var(--ink)]">
-                            {doneItems.length > 0
-                              ? "Everything is allocated"
-                              : "Nothing to allocate yet"}
+                            {allSkipped ? "All items skipped" : checklistComplete
+                              ? "Everything is checked off"
+                              : "No open items yet"}
                           </p>
-                          {doneItems.length === 0 && <p className="mt-1 text-sm text-[var(--ink-muted)]">Add a bill or sync your defaults.</p>}
+                          {items.length === 0 && <p className="mt-1 text-sm text-[var(--ink-muted)]">Add a bill or sync your defaults.</p>}
                         </>
                       )}
                     </div>
@@ -973,7 +1072,7 @@ export default function ActivePage() {
                             showGrip={!q && openItems.length > 1}
                             brand={brand}
                             destName={dName}
-                            amountLabel={masked(effectiveItemAmount(item))}
+                            amountLabel={!hideMoney && needsItemAmount(item) ? "Amount needed" : masked(effectiveItemAmount(item))}
                             onToggle={() => void toggleDone(item)}
                             onOpen={() => openItemSheet(item)}
                             onDragEnd={() => {
@@ -991,9 +1090,9 @@ export default function ActivePage() {
                 {visibleDone.length > 0 && (
                   <section className="space-y-2 pt-1">
                     <h2 className="px-1 text-[15px] font-bold tracking-tight text-[var(--ink)]">
-                      Allocated{" "}
+                      Checked off{" "}
                       <span className="tabular ml-1 text-[13px] font-medium text-[var(--ink-muted)]">
-                        {visibleDone.length}
+                        {doneItems.length}
                       </span>
                     </h2>
                     <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
@@ -1007,7 +1106,7 @@ export default function ActivePage() {
                             item={item}
                             brand={brand}
                             destName={dName}
-                            amountLabel={masked(effectiveItemAmount(item))}
+                            amountLabel={!hideMoney && needsItemAmount(item) ? "Amount needed" : masked(effectiveItemAmount(item))}
                             onToggle={() => void toggleDone(item)}
                             onOpen={() => openItemSheet(item)}
                           />
@@ -1021,7 +1120,7 @@ export default function ActivePage() {
                   <section className="space-y-1.5 pt-2">
                     <h2 className="text-[15px] font-semibold text-[var(--ink-muted)]">
                       Skipped{" "}
-                      <span className="tabular ml-1 font-normal">{visibleSkipped.length}</span>
+                      <span className="tabular ml-1 font-normal">{skippedItems.length}</span>
                     </h2>
                     <div className="divide-y divide-[var(--line)] opacity-60">
                       {visibleSkipped.map((item) => (
@@ -1056,7 +1155,7 @@ export default function ActivePage() {
             <button
               type="button"
               onClick={() => void deleteItem(editingItem)}
-              disabled={busy}
+              disabled={busy || !canWrite}
               className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--danger-soft)] text-[13px] font-semibold text-[#b91c1c] dark:text-[var(--danger)]"
             >
               <Trash2 className="h-4 w-4" />
@@ -1069,7 +1168,7 @@ export default function ActivePage() {
           <div className="space-y-4">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !canWrite}
               onClick={() => void decide(editingItem, "FULL")}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
             >
@@ -1087,7 +1186,7 @@ export default function ActivePage() {
                   {showMin && (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !canWrite}
                       onClick={() => void decide(editingItem, "MINIMUM")}
                       className="h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
                     >
@@ -1096,7 +1195,7 @@ export default function ActivePage() {
                   )}
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !canWrite}
                     onClick={() => setSkipExpanded((v) => !v)}
                     className={cn(
                       "h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]",
@@ -1119,7 +1218,7 @@ export default function ActivePage() {
                 />
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !canWrite}
                   onClick={() => void decide(editingItem, "SKIPPED", undefined, skipReason)}
                   className="h-9 w-full rounded-full bg-[var(--pastel-butter)] text-[13px] font-semibold text-[var(--pastel-butter-ink)]"
                 >
@@ -1151,7 +1250,7 @@ export default function ActivePage() {
                 />
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || !canWrite}
                   className="h-11 rounded-full bg-[var(--pastel-mint)] px-5 text-[13px] font-semibold text-[var(--pastel-mint-ink)]"
                 >
                   Apply
@@ -1250,7 +1349,7 @@ export default function ActivePage() {
                   )}
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={busy || !canWrite}
                     className="h-10 w-full rounded-full bg-[var(--accent)] text-[13px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
                   >
                     Save details
@@ -1266,8 +1365,9 @@ export default function ActivePage() {
       <ResponsiveSheet
         open={addOpen}
         onOpenChange={(open) => {
+          if (busy || addLock.current) return;
           setAddOpen(open);
-          setAddItemError(null);
+          if (!uncertainAdd) setAddItemError(null);
         }}
         title="Add an item"
         description="A bill, statement, or transfer for this payday."
@@ -1279,7 +1379,7 @@ export default function ActivePage() {
               value={itemName}
               onChange={(e) => {
                 setItemName(e.target.value);
-                if (addItemError) setAddItemError(null);
+                if (addItemError && !uncertainAdd) setAddItemError(null);
               }}
               placeholder="e.g. Electric bill"
               className="h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
@@ -1291,7 +1391,7 @@ export default function ActivePage() {
               value={itemAmount}
               onChange={(e) => {
                 setItemAmount(e.target.value);
-                if (addItemError) setAddItemError(null);
+                if (addItemError && !uncertainAdd) setAddItemError(null);
               }}
               placeholder="0.00"
               className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
@@ -1304,7 +1404,7 @@ export default function ActivePage() {
                 value={itemMin}
                 onChange={(e) => {
                   setItemMin(e.target.value);
-                  if (addItemError) setAddItemError(null);
+                  if (addItemError && !uncertainAdd) setAddItemError(null);
                 }}
                 placeholder="Optional"
                 className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
@@ -1342,9 +1442,19 @@ export default function ActivePage() {
               {addItemError}
             </p>
           )}
+          {uncertainAdd && (
+            <button type="button" disabled={busy} onClick={async () => {
+              setBusy(true);
+              addLock.current = true;
+              try { await reconcileAdd(uncertainAdd); }
+              finally { setBusy(false); addLock.current = false; }
+            }} className="h-10 w-full rounded-full bg-[var(--bg-subtle)] text-sm font-semibold">
+              Refresh checklist
+            </button>
+          )}
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !canWrite || uncertainAdd !== null}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Save item</span>
@@ -1382,7 +1492,7 @@ export default function ActivePage() {
               ))}
             </div>
             {budgetError && <p role="alert" className="text-sm text-[var(--danger)]">{budgetError}</p>}
-            <button type="submit" aria-label="Create spending budget" disabled={savingBudget || !validAllocation}
+            <button type="submit" aria-label="Create spending budget" disabled={savingBudget || !validAllocation || !canWrite}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50">
               <span>{savingBudget ? "Saving…" : "Create budget"}</span>
               <ArrowRight className="size-4" />
@@ -1404,7 +1514,13 @@ export default function ActivePage() {
               <button
                 key={src}
                 type="button"
-                onClick={() => setMoneySource(src)}
+                onClick={() => {
+                  if (src !== moneySource) {
+                    setMoneySource(src);
+                    setMoneyAmount(src === "SALARY" ? formatCentsInput(detail?.payday.expectedAmount ?? null) : "");
+                    setMoneyError(null);
+                  }
+                }}
                 className={cn(
                   "h-9 rounded-full text-[13px] font-semibold transition-colors",
                   moneySource === src
@@ -1421,7 +1537,7 @@ export default function ActivePage() {
               required
               currency={currency}
               value={moneyAmount}
-              error={moneyError}
+              error={moneyError === "Enter an amount greater than zero." ? moneyError : null}
               shakeKey={moneyShake}
               onChange={(next) => {
                 setMoneyAmount(next);
@@ -1430,17 +1546,21 @@ export default function ActivePage() {
               placeholder="0.00"
             />
           </Field>
-          <Field label="Note (optional)">
+          <Field label={moneySource === "OTHER" ? "Note (required)" : "Note (optional)"}>
             <input
+              required={moneySource === "OTHER"}
               value={moneyNote}
-              onChange={(e) => setMoneyNote(e.target.value)}
+              onChange={(e) => { setMoneyNote(e.target.value); setMoneyError(null); }}
               placeholder="e.g. 13th month pay"
               className="h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
             />
           </Field>
+          {moneyError && moneyError !== "Enter an amount greater than zero." && (
+            <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">{moneyError}</p>
+          )}
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !canWrite}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             <span>Add money in</span>
@@ -1472,7 +1592,7 @@ export default function ActivePage() {
                     </span>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !canWrite}
                       onClick={() => void deleteIncome(inc.id)}
                       aria-label={`Remove ${inc.note || inc.source}`}
                       className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
@@ -1493,10 +1613,10 @@ export default function ActivePage() {
         onOpenChange={(open) => {
           if (!open && !savingPay) setPayDraft(null);
         }}
-        title={payDraft ? `Mark ${payDraft.item.name} paid` : "Mark bill paid"}
+        title={payDraft?.recordTransaction ? `Record payment for ${payDraft.item.name}` : "Check off item"}
         description={
           payDraft
-            ? `Allocated ${formatMoney(effectiveItemAmount(payDraft.item), currency)}`
+            ? `Planned ${masked(effectiveItemAmount(payDraft.item))}`
             : undefined
         }
       >
@@ -1506,6 +1626,7 @@ export default function ActivePage() {
           const diff = actual !== null && planned > 0 ? actual - planned : null;
           return (
             <form onSubmit={(e) => void confirmBillPayment(e)} className="space-y-4">
+              {payDraft.recordTransaction && <>
               <Field label="Actual payment">
                 <input
                   inputMode="decimal"
@@ -1521,8 +1642,8 @@ export default function ActivePage() {
               {diff !== null && diff !== 0 && (
                 <p className="text-[13px] text-[var(--ink-muted)]">
                   {diff < 0
-                    ? `${formatMoney(-diff, currency)} less than planned`
-                    : `${formatMoney(diff, currency)} more than planned`}
+                    ? `${masked(-diff)} less than planned`
+                    : `${masked(diff)} more than planned`}
                 </p>
               )}
               {destinations.length > 0 && (
@@ -1543,19 +1664,20 @@ export default function ActivePage() {
                   </select>
                 </Field>
               )}
+              </>}
               <label className="flex cursor-pointer items-start gap-3 rounded-[14px] bg-[var(--bg-canvas)] px-4 py-3 text-[13px] text-[var(--ink)]">
                 <input
                   type="checkbox"
                   checked={payDraft.recordTransaction}
                   onChange={(e) =>
-                    setPayDraft({ ...payDraft, recordTransaction: e.target.checked })
+                    setPayDraft({ ...payDraft, recordTransaction: e.target.checked, error: "" })
                   }
                   className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
                 />
                 <span>
                   <span className="font-medium">Record payment in transactions</span>
                   <span className="block text-[12px] text-[var(--ink-muted)]">
-                    Tracked outside your daily spending budget.
+                    {payDraft.recordTransaction ? "Tracked outside your daily spending budget." : "Only the checklist status will be saved."}
                   </span>
                 </span>
               </label>
@@ -1564,10 +1686,10 @@ export default function ActivePage() {
               )}
               <button
                 type="submit"
-                disabled={savingPay}
+                disabled={savingPay || !canWrite}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
               >
-                <span>{savingPay ? "Saving..." : "Confirm payment"}</span>
+                <span>{savingPay ? "Saving..." : payDraft.recordTransaction ? "Confirm payment" : "Check off item"}</span>
                 <Check className="h-4 w-4" strokeWidth={2.5} />
               </button>
             </form>
@@ -1592,18 +1714,18 @@ export default function ActivePage() {
             </div>
             <div className="rounded-[16px] bg-[var(--pastel-sky)] px-4 py-3 text-[var(--pastel-sky-ink)]">
               <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
-                Allocated
+                Checked off
               </p>
               <p className="tabular mt-0.5 text-[18px] font-bold">{masked(routed)}</p>
             </div>
           </div>
           <p className="text-[13px] text-[var(--ink-muted)]">
-            {doneItems.length} routed, {skippedItems.length} skipped. Closing moves this payday to
+            {doneItems.length} checked off, {skippedItems.length} skipped. Closing moves this payday to
             History and updates installment progress on your Defaults.
           </p>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !canWrite}
             onClick={() => void finishPayday()}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
@@ -1640,7 +1762,7 @@ export default function ActivePage() {
           </Field>
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !canWrite}
             className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
           >
             Save payday
@@ -1806,7 +1928,7 @@ function DraggableItemRow({
       <button
         type="button"
         onClick={onToggle}
-        aria-label={`Mark ${item.name} routed`}
+        aria-label={`Check off ${item.name}`}
         className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-colors group-hover:border-[var(--positive-bar)]" />
@@ -1863,10 +1985,10 @@ function ItemRow({
         </span>
       </button>
 
-      <button
+      {item.decision !== "SKIPPED" && <button
         type="button"
         onClick={onToggle}
-        aria-label={item.isDone ? `Unmark ${item.name}` : `Mark ${item.name} routed`}
+        aria-label={item.isDone ? `Unmark ${item.name}` : `Check off ${item.name}`}
         className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <span
@@ -1879,7 +2001,7 @@ function ItemRow({
         >
           {item.isDone && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
         </span>
-      </button>
+      </button>}
     </div>
   );
 }

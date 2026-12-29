@@ -1,5 +1,5 @@
 use crate::{
-    BillRow, State, format_money, format_short_money, icons, theme, KinsenaTheme,
+    State, api, format_money, icons, theme, KinsenaTheme,
 };
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
@@ -7,55 +7,51 @@ use rune::{El, Tx, col, el, row, text, text_input};
 
 pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
     let planned = s.planned_cents();
-    let routed = s.routed_cents();
     let unpaid = s.unpaid_cents();
     let free = s.unallocated_cents();
     let masked = s.hide_money;
-
+    let checked_count = s.bills.iter().filter(|b| b.paid && !b.skipped).count();
+    let open_count = s.bills.iter().filter(|b| !b.paid && !b.skipped).count();
+    let total_count = checked_count + open_count;
+    let unknown_count = s.bills.iter().filter(|b| !b.skipped && b.amount_unknown).count();
+    let complete = total_count > 0 && open_count == 0;
+    let all_skipped = total_count == 0 && !s.bills.is_empty();
     let money_str = |v: i64| {
-        if masked {
-            "••••".to_string()
-        } else {
-            format_money(v, &s.currency)
-        }
-    };
-    let short_str = |v: i64| {
-        if masked {
-            "••••".to_string()
-        } else {
-            format_short_money(v, &s.currency)
-        }
+        if masked { "••••".to_string() } else { format_money(v, &s.currency) }
     };
 
     let sheet_open = s.selected_bill_id.is_some();
-    let paid_f = routed.max(0) as f32;
-    let unpaid_f = unpaid.max(0) as f32;
-    let free_f = free.max(0) as f32;
-
-    let mut seg_bar = row().w_full().h(12.0).px(2.0).py(2.0).gap(4.0).radius(6.0).fill(t.subtle);
-    if paid_f > 0.0 {
-        seg_bar = seg_bar.child(el().key("payday-seg-paid").h(8.0).grow(paid_f).radius(4.0).fill(t.accent).motion(motion::SNAPPY));
+    let mut seg_bar = row().w_full().h(8.0).radius(4.0).fill(t.subtle);
+    if checked_count > 0 {
+        seg_bar = seg_bar.child(el().key("payday-seg-checked").h(8.0).grow(checked_count as f32).radius(4.0).fill(t.accent).motion(motion::SNAPPY));
     }
-    if unpaid_f > 0.0 {
-        seg_bar = seg_bar.child(el().key("payday-seg-unpaid").h(8.0).grow(unpaid_f).radius(4.0).fill(t.positive_bar_soft).motion(motion::SNAPPY));
-    }
-    if free_f > 0.0 {
-        seg_bar = seg_bar.child(el().key("payday-seg-free").h(8.0).grow(free_f).radius(4.0).fill(t.hover).motion(motion::SNAPPY));
+    if open_count > 0 {
+        seg_bar = seg_bar.child(el().key("payday-seg-open").h(8.0).grow(open_count as f32).radius(4.0).fill(t.subtle).motion(motion::SNAPPY));
     }
 
-    let legend_item = |dot_color: rune::Color, dot_border: Option<rune::Color>, label: &'static str, value: String| {
-        let mut dot = el().size(8.0, 8.0).radius(4.0).fill(dot_color);
-        if let Some(b) = dot_border {
-            dot = dot.border(1.0, b);
-        }
-        col()
-            .grow(1.0)
-            .gap(3.0)
-            .child(row().items_center().gap(6.0).child(dot).child(text(label).font(theme::LEGEND_LABEL).color(t.ink_muted)))
-            .child(text(value).font(theme::LEGEND_VALUE).color(t.ink))
+    let label = if complete { "CHECKLIST COMPLETE" }
+        else if all_skipped { "ALL ITEMS SKIPPED" }
+        else if !s.has_money_in || free < 0 || unknown_count > 0 { "PLANNED BILLS" }
+        else { "LEFT AFTER BILLS" };
+    let comparison = if !s.has_money_in {
+        if complete { format!("{} planned · No money in recorded yet.", money_str(planned)) }
+        else { "No money in recorded yet.".to_string() }
+    } else if free < 0 {
+        let difference = format!("{} above the {} recorded for this payday.", money_str(-free), money_str(s.received_cents));
+        if complete { format!("{} planned · {difference}", money_str(planned)) } else { difference }
+    } else if complete || all_skipped || unknown_count > 0 {
+        format!("{} in · {} planned · {} left after known bills", money_str(s.received_cents), money_str(planned), money_str(free))
+    } else {
+        format!("{} in · {} planned", money_str(s.received_cents), money_str(planned))
     };
-
-    let hero = col()
+    let headline = if complete {
+        text(format!("{checked_count} of {total_count} checked off")).font(theme::PAGE_TITLE).color(t.ink)
+    } else if all_skipped {
+        text("No open items").font(theme::PAGE_TITLE).color(t.ink)
+    } else {
+        summary_amount(if !s.has_money_in || free < 0 || unknown_count > 0 { planned } else { free }, &s.currency, masked, t)
+    };
+    let mut hero = col()
         .w_full()
         .px(24.0)
         .py(20.0)
@@ -72,7 +68,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .w_full()
                         .items_center()
                         .gap(6.0)
-                        .child(text(if free >= 0 { "LEFT AFTER BILLS" } else { "SHORT OF BILLS" }).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(label).font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(
                             row()
                                 .key("toggle-hide-money")
@@ -85,25 +81,25 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .child(icons::render(if masked { &icons::EYE } else { &icons::EYE_OFF }, 14.0, t.ink_muted)),
                         ),
                 )
-                .child(summary_amount(free.abs(), &s.currency, masked, t))
-                .child(text(format!("{} in · {} bills", money_str(s.received_cents), money_str(planned))).font(theme::ENTRY_META).color(t.ink_muted)),
-        )
-        .child(seg_bar)
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(legend_item(t.accent, None, "Paid", short_str(routed)))
-                .child(legend_item(t.positive_bar_soft, None, "Unpaid", short_str(unpaid)))
-                .child(legend_item(
-                    t.hover,
-                    Some(t.line_strong),
-                    "Free",
-                    if free >= 0 { short_str(free) } else { format!("-{}", short_str(free.abs())) },
-                )),
+                .child(headline)
+                .child(text(comparison).font(theme::ENTRY_META).color(t.ink_muted)),
         );
-    let hero = if s.spending_enabled && free > 0 {
-        hero.child(
+    if !s.has_salary && let Some(expected) = s.expected_cents {
+        hero = hero.child(text(format!("Expected salary {}", money_str(expected))).font(theme::ENTRY_META).color(t.ink_muted));
+    }
+    if unknown_count > 0 {
+        hero = hero.child(text(format!("Known amounts only · {unknown_count} awaiting an amount")).font(theme::ENTRY_META).color(t.ink_muted));
+    }
+    if total_count > 0 && !complete {
+        hero = hero.child(
+            row().w_full().items_center().gap(8.0)
+                .child(text(format!("{checked_count} of {total_count} checked off")).font(theme::FORM_LABEL).color(t.ink))
+                .child(el().grow(1.0))
+                .child(text(format!("{open_count} open · {}", money_str(unpaid))).font(theme::ENTRY_META).color(t.ink_muted)),
+        ).child(seg_bar);
+    }
+    if s.spending_enabled && free > 0 && s.has_money_in {
+        hero = hero.child(
             row()
                 .key("hero-set-budget")
                 .w_full()
@@ -116,11 +112,25 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .on_press(|s: &mut State| s.tab = crate::Tab::Spending)
                 .child(text("Set budget").font(theme::BUTTON_LABEL).color(t.chip_ink))
                 .child(icons::render(&icons::ARROW_RIGHT, 14.0, t.chip_ink)),
-        )
+        );
+    }
+    let mut payday_tabs = row().items_center().gap(4.0);
+    if s.open_paydays.is_empty() {
+        payday_tabs = payday_tabs.child(text(s.payday_title.clone()).font(theme::ENTRY_NAME).color(t.ink));
     } else {
-        hero
-    };
-
+        for payday in &s.open_paydays {
+            let id = payday.id;
+            let selected = s.payday_id == Some(id);
+            payday_tabs = payday_tabs.child(
+                row().key(format!("payday-slot-{id}")).px(12.0).h(30.0).items_center().radius(15.0)
+                    .fill(if selected { t.surface } else { t.subtle })
+                    .border(1.0, t.line)
+                    .focusable(true)
+                    .on_press(move |s: &mut State| s.select_payday(id))
+                    .child(text(payday.title.replace(" Payday", "")).font(theme::CHIP_LABEL).color(if selected { t.ink } else { t.ink_muted })),
+            );
+        }
+    }
     let mut page = col()
         .grow(1.0)
         .h_full()
@@ -132,45 +142,9 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .w_full()
                 .items_center()
                 .gap(8.0)
-                .child(
-                    row()
-                        .px(3.0)
-                        .py(3.0)
-                        .gap(2.0)
-                        .radius(999.0)
-                        .fill(t.subtle)
-                        .border(1.0, t.line)
-                        .child(
-                            row()
-                                .key("payday-slot-0")
-                                .px(14.0)
-                                .h(28.0)
-                                .items_center()
-                                .radius(14.0)
-                                .fill(if s.payday_slot == 0 { t.surface } else { theme::transparent() })
-                                .focusable(true)
-                                .on_press(|s: &mut State| s.payday_slot = 0)
-                                .child(text(s.payday_title.replace(" Payday", "")).font(theme::CHIP_LABEL).color(if s.payday_slot == 0 { t.ink } else { t.ink_muted })),
-                        )
-                        .child(
-                            row()
-                                .key("payday-slot-1")
-                                .px(14.0)
-                                .h(28.0)
-                                .items_center()
-                                .radius(14.0)
-                                .fill(if s.payday_slot == 1 { t.surface } else { theme::transparent() })
-                                .focusable(true)
-                                .on_press(|s: &mut State| s.payday_slot = 1)
-                                .child(text("July 30").font(theme::CHIP_LABEL).color(if s.payday_slot == 1 { t.ink } else { t.ink_muted })),
-                        ),
-                )
+                .child(payday_tabs)
                 .child(el().grow(1.0))
-                .child(pill_action("open-money-in", "+ Money in", false, t, |s| {
-                    s.show_money_in = !s.show_money_in;
-                    s.show_add_item = false;
-                    s.error = None;
-                }))
+                .child(pill_action("open-money-in", "+ Money in", false, t, |s| s.open_income_form()))
                 .child(
                     row()
                         .key("open-add-item")
@@ -181,6 +155,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .fill(t.brand_mint)
                         .focusable(true)
                         .on_press(|s: &mut State| {
+                            if !s.payday_can_write() { return; }
                             s.show_add_item = !s.show_add_item;
                             s.show_money_in = false;
                             s.error = None;
@@ -200,11 +175,25 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .on_press(|s: &mut State| s.refresh_workspace())
                         .child(icons::render(&icons::REFRESH, 15.0, t.ink_secondary)),
                 ),
-        )
-        .child(hero);
+        );
+    if !s.payday_date.is_empty() && s.payday_date != s.payday_scheduled_date {
+        page = page.child(text(format!("Pay date {}", s.payday_date)).font(theme::ENTRY_META).color(t.ink_muted));
+    }
+    page = page.child(hero);
+
+    if s.workspace_pending {
+        page = page.child(text("Updating payday…").font(theme::ENTRY_META).color(t.ink_muted));
+    }
+    if let Some(notice) = &s.payday_notice {
+        page = page.child(text(notice.clone()).font(theme::ENTRY_META).color(t.ink));
+    }
 
     if s.show_money_in {
-        page = page.child(
+        let mut form = col().w_full().gap(8.0)
+            .child(row().gap(6.0)
+                .child(pill_action("income-source-salary", "Salary", !s.income_other, t, |s| s.set_income_source(false)))
+                .child(pill_action("income-source-other", "Other", s.income_other, t, |s| s.set_income_source(true))));
+        form = form.child(
             row()
                 .w_full()
                 .gap(10.0)
@@ -213,7 +202,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     text_input(&s.income_amount_input, theme::INPUT_TEXT)
                         .key("income-amount")
                         .label("Income amount")
-                        .placeholder("Add income amount (e.g. 5000.00)", t.ink_muted)
+                        .placeholder("Income amount", t.ink_muted)
                         .color(t.ink)
                         .grow(1.0)
                         .h(40.0)
@@ -228,6 +217,21 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 )
                 .child(pill_action("save-income-btn", "Add income", true, t, |s| s.add_income())),
         );
+        if s.income_other {
+            form = form.child(
+                text_input(&s.income_note_input, theme::INPUT_TEXT)
+                    .key("income-note")
+                    .label("Note (required)")
+                    .placeholder("Note (required)", t.ink_muted)
+                    .color(t.ink)
+                    .w_full()
+                    .h(40.0).px(14.0).py(10.0).radius(12.0)
+                    .fill(t.surface).border(1.0, t.line).focus_border(t.accent)
+                    .on_edit(|s: &mut State| &mut s.income_note_input)
+                    .on_submit(|s: &mut State, _: &mut Tx| s.add_income()),
+            );
+        }
+        page = page.child(form);
     }
 
     if s.show_add_item {
@@ -256,7 +260,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     text_input(&s.item_amount_input, theme::INPUT_TEXT)
                         .key("new-item-amount")
                         .label("Item amount")
-                        .placeholder("1000.00", t.ink_muted)
+                        .placeholder("Amount (optional)", t.ink_muted)
                         .color(t.ink)
                         .w(120.0)
                         .h(40.0)
@@ -279,17 +283,8 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
 
     // Product invariant (AGENTS.md): skipped last, open before done, then sort order/id.
     let q = s.payday_search.text.trim().to_lowercase();
-    let mut ordered: Vec<&BillRow> = s
-        .bills
-        .iter()
-        .filter(|b| {
-            q.is_empty()
-                || b.name.to_lowercase().contains(&q)
-                || b.subtitle.to_lowercase().contains(&q)
-        })
-        .collect();
-    ordered.sort_by_key(|b| (if b.skipped { 2 } else if b.paid { 1 } else { 0 }, b.id));
-    let open_count = s.bills.iter().filter(|b| !b.paid && !b.skipped).count();
+    let ordered = s.ordered_bills(&q);
+    let today = api::today_iso();
 
     let mut list = col().w_full().radius(22.0).fill(t.surface).border(1.0, t.line);
     if ordered.is_empty() {
@@ -309,17 +304,24 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             ));
         }
     }
-    for (idx, bill) in ordered.iter().enumerate() {
+    let mut previous_group = None;
+    for bill in &ordered {
         let id = bill.id;
-        if idx > 0 {
+        let group = if bill.skipped { "Skipped" } else if bill.paid { "Checked off" } else { "Open" };
+        if previous_group != Some(group) {
+            if previous_group.is_some() { list = list.child(el().w_full().h(1.0).fill(t.line)); }
+            list = list.child(row().w_full().px(16.0).py(9.0).fill(t.subtle)
+                .child(text(group).font(theme::FORM_LABEL).color(t.ink_muted)));
+        } else {
             list = list.child(el().w_full().h(1.0).fill(t.line));
         }
-        let check = row()
+        previous_group = Some(group);
+        let check = if bill.skipped { el().size(32.0, 32.0) } else { row()
             .key(format!("bill-{id}"))
             .size(32.0, 32.0)
             .center()
             .focusable(true)
-            .label(if bill.paid { "Mark unpaid" } else { "Mark paid" })
+            .label(if bill.paid { "Undo check" } else { "Check off item" })
             .on_press(move |s: &mut State| s.toggle_bill(id))
             .child(
                 row()
@@ -333,10 +335,11 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     } else {
                         el()
                     }),
-            );
+            ) };
+        let due_warning = !bill.paid && !bill.skipped && bill.due_date.as_deref().is_some_and(|d| api::is_due_or_overdue(d, &today));
 
         let row_ink = if bill.paid || bill.skipped { t.ink_muted } else { t.ink };
-        let subtitle = if bill.skipped { "Skipped".to_string() } else { bill.subtitle.clone() };
+        let subtitle = if due_warning { format!("Due {}", bill.due_date.as_deref().unwrap_or("")) } else { bill.subtitle.clone() };
         let selected = s.selected_bill_id == Some(id);
         list = list.child(
             row()
@@ -347,7 +350,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .items_center()
                 .gap(12.0)
                 .fill(if selected { t.subtle } else { theme::transparent() })
-                .child(icons::render(&icons::GRIP_VERTICAL, 14.0, t.ink_muted))
+                .child(if bill.paid || bill.skipped { el().w(14.0) } else { icons::render(&icons::GRIP_VERTICAL, 14.0, t.ink_muted) })
                 .child(
                     row()
                         .key(format!("bill-edit-{id}"))
@@ -362,9 +365,9 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .grow(1.0)
                                 .gap(2.0)
                                 .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(row_ink))
-                                .child(text(subtitle).font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(subtitle).font(theme::ENTRY_META).color(if due_warning { t.warning } else { t.ink_muted })),
                         )
-                        .child(text(money_str(bill.amount_cents)).font(theme::ENTRY_AMOUNT).color(row_ink)),
+                        .child(text(if bill.amount_unknown && !bill.skipped { "Awaiting amount".into() } else { money_str(bill.amount_cents) }).font(theme::ENTRY_AMOUNT).color(row_ink)),
                 )
                 .child(check),
         );
@@ -375,7 +378,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         .pt(8.0)
         .items_center()
         .gap(10.0)
-        .child(text(format!("To allocate {open_count}")).font(theme::FORM_LABEL).color(t.ink_muted))
+        .child(text(format!("{total_count} planned items")).font(theme::FORM_LABEL).color(t.ink_muted))
         .child(el().grow(1.0))
         .child(
             row()
@@ -412,7 +415,20 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         .child(text("AMOUNT").font(theme::SUMMARY_LABEL).color(t.ink_muted))
         .child(el().w(16.0));
 
-    let content = page.child(list_header).child(col_header).child(list);
+    let mut content = page.child(list_header).child(col_header).child(list);
+    if s.payday_id.is_some() && (complete || all_skipped) {
+        if s.confirm_finish_payday {
+            content = content.child(row().w_full().items_center().gap(8.0)
+                .child(text("Finish this payday?").font(theme::FORM_LABEL).color(t.ink))
+                .child(el().grow(1.0))
+                .child(pill_action("cancel-finish-payday", "Cancel", false, t, |s| s.confirm_finish_payday = false))
+                .child(pill_action("confirm-finish-payday", "Finish", true, t, |s| s.finish_payday())));
+        } else {
+            content = content.child(pill_action("finish-payday", "Finish payday", true, t, |s| {
+                if s.payday_can_write() { s.confirm_finish_payday = true; }
+            }));
+        }
+    }
 
     if let Some(sel_id) = s.selected_bill_id {
         if let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {
@@ -452,7 +468,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 )
                 .child(el().w_full().h(1.0).fill(t.line))
-                .child(text("Amount").font(theme::FORM_LABEL).color(t.ink_muted))
+                .child(text("Planned amount").font(theme::FORM_LABEL).color(t.ink_muted))
                 .child(
                     text_input(&s.edit_bill_amount, theme::INPUT_TEXT)
                         .key("edit-bill-amount")
@@ -485,7 +501,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 );
         let sheet = if s.spending_enabled && !sel.skipped && !sel.paid {
             let checked = s.record_bill_tx;
-            sheet
+            let mut payment_sheet = sheet
                 .child(el().w_full().h(1.0).fill(t.line))
                 .child(
                     row()
@@ -520,8 +536,18 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .child(text("Record in transactions").font(theme::ENTRY_NAME).color(t.ink))
                                 .child(text("Outside daily budget").font(theme::ENTRY_META).color(t.ink_muted)),
                         ),
-                )
-                .child(
+                );
+            if checked {
+                payment_sheet = payment_sheet.child(text("Actual amount").font(theme::FORM_LABEL).color(t.ink_muted))
+                    .child(text_input(&s.actual_bill_amount, theme::INPUT_TEXT)
+                        .key("actual-bill-amount")
+                        .label("Actual payment amount")
+                        .placeholder("0.00", t.ink_muted)
+                        .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
+                        .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
+                        .on_edit(|s: &mut State| &mut s.actual_bill_amount));
+            }
+            payment_sheet.child(
                     row()
                         .key("sheet-confirm-pay-bill")
                         .w_full()
@@ -534,7 +560,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .motion(motion::SNAPPY)
                         .on_press(move |s: &mut State| s.confirm_bill_payment(sel_id))
                         .child(icons::render(&icons::CHECK, 14.0, t.canvas))
-                        .child(text("Confirm payment").font(theme::BUTTON_LABEL).color(t.canvas)),
+                        .child(text(if checked { "Confirm payment" } else { "Check off item" }).font(theme::BUTTON_LABEL).color(t.canvas)),
                 )
         } else {
             sheet

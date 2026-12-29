@@ -26,7 +26,7 @@ function detail(
 ): PaydayDetail {
   const items = [] as unknown[];
   if (opts.routed !== undefined) {
-    items.push({ id: id * 10, chosenAmount: opts.routed, decision: "FULL" });
+    items.push({ id: id * 10, chosenAmount: opts.routed, decision: "FULL", isDone: true });
     if (opts.skipped) items.push({ id: id * 10 + 1, chosenAmount: opts.skipped, decision: "SKIPPED" });
   }
   return {

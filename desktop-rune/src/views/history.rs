@@ -140,7 +140,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                 .grow(1.0)
                                 .gap(2.0)
                                 .child(text(h.title.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text(format!("{} · {} · {} allocated", h.year, h.date_label, format_short_money(h.routed_cents, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(format!("{} · {} · {} checked off", h.year, h.date_label, format_short_money(h.routed_cents, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted)),
                         )
                         .child(
                             col()
@@ -205,7 +205,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .child(el().w_full().h(1.0).fill(t.line))
                         .child(text("Money in").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(format_money(h.money_in_cents, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
-                        .child(text("Allocated").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text("Checked off").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(format_money(h.routed_cents, &s.currency)).font(theme::BRAND_WORDMARK).color(t.accent))
                         .child(text("Kept free").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(format!("{} ({rate}%)", format_money(free, &s.currency))).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
@@ -255,7 +255,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 let total_h = ((h.money_in_cents as f32 / max_in) * bar_max_h).max(14.0);
                 let routed_h = ((h.routed_cents as f32 / h.money_in_cents.max(1) as f32) * total_h).max(6.0);
                 let free_h = (total_h - routed_h).max(4.0);
-                let short_lbl = h.date_label.strip_prefix("Paid ").unwrap_or(&h.date_label).to_string();
+                let short_lbl = h.date_label.strip_prefix("Pay date ").unwrap_or(&h.date_label).to_string();
                 bars = bars.child(
                     col()
                         .grow(1.0)
@@ -290,7 +290,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                             row()
                                 .gap(8.0)
                                 .items_center()
-                                .child(row().gap(4.0).items_center().child(el().size(7.0, 7.0).radius(4.0).fill(t.accent)).child(text("Allocated").font(theme::LEGEND_LABEL).color(t.ink_muted)))
+                                .child(row().gap(4.0).items_center().child(el().size(7.0, 7.0).radius(4.0).fill(t.accent)).child(text("Checked off").font(theme::LEGEND_LABEL).color(t.ink_muted)))
                                 .child(row().gap(4.0).items_center().child(el().size(7.0, 7.0).radius(4.0).fill(t.hover)).child(text("Free").font(theme::LEGEND_LABEL).color(t.ink_muted))),
                         ),
                 )
@@ -306,7 +306,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     0.0
                 };
                 let pct = (rate * 100.0).round() as i64;
-                let short_lbl = h.date_label.strip_prefix("Paid ").unwrap_or(&h.date_label).to_string();
+                let short_lbl = h.date_label.strip_prefix("Pay date ").unwrap_or(&h.date_label).to_string();
                 rate_bars = rate_bars.child(
                     col()
                         .grow(1.0)
@@ -337,7 +337,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             for h in &scoped {
                 let m = h
                     .date_label
-                    .strip_prefix("Paid ")
+                    .strip_prefix("Pay date ")
                     .and_then(|d| d.split_whitespace().next())
                     .unwrap_or("Pay")
                     .to_string();

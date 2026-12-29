@@ -554,3 +554,189 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
     .unwrap();
     assert_eq!(updated.current_balance, 1_930_000);
 }
+
+#[test]
+fn payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate() {
+    use kinsena_server::services::{get_payday_detail, transactions::{record_bill_payment, BillPaymentInput}};
+
+    let db = db::Db::in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1),
+                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+             INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order)
+             VALUES (10, 1, 'Pending', 250000, 'PENDING', 0, 0, 0),
+                    (11, 1, 'Minimum', 250000, 'MINIMUM', 100000, 0, 1),
+                    (12, 1, 'Custom', 300000, 'CUSTOM', 120000, 1, 2),
+                    (13, 1, 'Skipped', 50000, 'SKIPPED', 0, 0, 3),
+                    (14, 2, 'Legacy pending payment', 250000, 'PENDING', 0, 1, 0);",
+        ).map_err(|e| e.to_string())
+    }).unwrap();
+
+    let before = get_payday_detail(&db, 1).unwrap().summary;
+    assert_eq!(before.planned, 800000, "legacy total remains the full amounts");
+    assert_eq!(before.effective_planned, 470000);
+    assert_eq!(before.checked_amount, 120000);
+    assert_eq!(before.open_amount, 350000);
+
+    let actual = record_bill_payment(&db, 10, &BillPaymentInput {
+        actual_amount: 245000,
+        expected_revision: 0,
+        record_transaction: true,
+        destination_id: None,
+        category: None,
+        occurred_on: "2026-07-15".into(),
+    }).unwrap().unwrap();
+    assert_eq!(actual.amount, 245000);
+
+    let after = get_payday_detail(&db, 1).unwrap();
+    let item = after.items.iter().find(|item| item.id == 10).unwrap();
+    assert_eq!(item.decision.as_str(), "FULL");
+    assert_eq!(item.chosen_amount, 250000);
+    assert!(item.is_done);
+    assert_eq!(after.summary.effective_planned, 470000);
+    assert_eq!(after.summary.checked_amount, 370000);
+    assert_eq!(after.summary.open_amount, 100000);
+    assert_eq!(after.summary.routed, 370000);
+
+    let legacy = get_payday_detail(&db, 2).unwrap();
+    assert_eq!(legacy.summary.effective_planned, 250000);
+    assert_eq!(legacy.summary.checked_amount, 250000);
+    assert_eq!(legacy.summary.open_amount, 0);
+    // No historical data is rewritten, and the old API field is unchanged.
+    assert_eq!(legacy.summary.routed, 0);
+    assert_eq!(legacy.items[0].decision.as_str(), "PENDING");
+    assert_eq!(legacy.items[0].chosen_amount, 0);
+}
+
+#[test]
+fn installment_progress_is_shared_across_check_pay_undo_and_retry() {
+    use axum::http::StatusCode;
+    use kinsena_server::services::{
+        get_payday_detail, set_item_done, models::SetDoneInput,
+        transactions::{record_bill_payment, undo_bill_payment, BillPaymentInput, UndoBillPaymentInput},
+    };
+    let db = db::Db::in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1),
+                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+             INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installment_per_payday, created_at)
+             VALUES (1, 'Split monthly', 500000, 'EVERY', 6, 0, 1),
+                    (2, 'Per payday', 250000, 'EVERY', 6, 1, 1);
+             INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
+             VALUES (10, 1, 'Monthly half', 250000, 'PENDING', 0, 0, 1, 1),
+                    (11, 2, 'Monthly remainder', 250000, 'PENDING', 0, 0, 1, 1),
+                    (12, 1, 'Per payday installment', 250000, 'PENDING', 0, 0, 2, 2);",
+        ).map_err(|e| e.to_string())
+    }).unwrap();
+    let revision = |id, pid| get_payday_detail(&db, pid).unwrap().items.iter().find(|i| i.id == id).unwrap().revision;
+    let completed = |template_id: i64| db.with_conn(|conn| {
+        conn.query_row("SELECT installments_completed FROM template_items WHERE id = ?1", [template_id], |r| r.get::<_, i64>(0))
+            .map_err(|e| e.to_string())
+    }).unwrap();
+
+    for (id, pid, tid, steps) in [(10, 1, 1, 0), (11, 2, 1, 1), (12, 1, 2, 1)] {
+        // Same fixture exercised with no transaction and with actual payment,
+        // followed by the Spending-disabled checklist endpoint.
+        for record in [false, true] {
+            let rev = revision(id, pid);
+            let pay = BillPaymentInput {
+                actual_amount: 245000, expected_revision: rev, record_transaction: record,
+                destination_id: None, category: None, occurred_on: "2026-07-15".into(),
+            };
+            if record {
+                let invalid = BillPaymentInput {
+                    destination_id: Some(9999),
+                    ..BillPaymentInput {
+                        actual_amount: 245000, expected_revision: rev, record_transaction: true,
+                        destination_id: None, category: None, occurred_on: "2026-07-15".into(),
+                    }
+                };
+                assert_eq!(record_bill_payment(&db, id, &invalid).unwrap_err().status, StatusCode::BAD_REQUEST);
+                assert_eq!(revision(id, pid), rev, "failed insert rolls back checklist revision");
+                assert_eq!(completed(tid), 0, "failed insert rolls back installment");
+            }
+            let tx = record_bill_payment(&db, id, &pay).unwrap();
+            assert_eq!(tx.is_some(), record);
+            let active_txs: i64 = db.with_conn(|conn| conn.query_row(
+                "SELECT COUNT(*) FROM transactions WHERE route_item_id = ?1 AND deleted_at IS NULL",
+                [id], |r| r.get(0),
+            ).map_err(|e| e.to_string())).unwrap();
+            assert_eq!(active_txs, i64::from(record));
+            assert_eq!(completed(tid), steps);
+            let stale = record_bill_payment(&db, id, &pay).unwrap_err();
+            assert_eq!(stale.status, StatusCode::CONFLICT);
+            assert_eq!(completed(tid), steps);
+            let updated = revision(id, pid);
+            let undo = UndoBillPaymentInput { expected_revision: updated };
+            undo_bill_payment(&db, id, &undo).unwrap();
+            assert_eq!(completed(tid), 0);
+            let stale = undo_bill_payment(&db, id, &undo).unwrap_err();
+            assert_eq!(stale.status, StatusCode::CONFLICT);
+            assert_eq!(completed(tid), 0);
+        }
+
+        let rev = revision(id, pid);
+        for _ in 0..2 {
+            set_item_done(&db, id, SetDoneInput { is_done: true, expected_revision: rev }).unwrap();
+            assert_eq!(completed(tid), steps);
+        }
+        let rev = revision(id, pid);
+        for _ in 0..2 {
+            set_item_done(&db, id, SetDoneInput { is_done: false, expected_revision: rev }).unwrap();
+            assert_eq!(completed(tid), 0);
+        }
+    }
+}
+
+#[test]
+fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
+    use kinsena_server::services::{
+        get_payday_detail, set_item_done, models::SetDoneInput,
+        transactions::{record_bill_payment, undo_bill_payment, BillPaymentInput, UndoBillPaymentInput},
+    };
+    let db = db::Db::in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
+             VALUES (1, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+             INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installments_completed, created_at)
+             VALUES (1, 'Installment', 250000, 'EVERY', 10, 3, 1);
+             INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
+             VALUES (10, 1, 'Legacy full', 250000, 'FULL', 250000, 1, 1, 1),
+                    (11, 1, 'Legacy pending', 250000, 'PENDING', 0, 1, 2, 1),
+                    (12, 1, 'Previously counted', 250000, 'FULL', 250000, 1, 3, 1);
+             INSERT INTO activity_events (created_at, action, payday_id, entity_type, entity_id, summary)
+             VALUES (1, 'TOGGLE_DONE', 1, 'route_item', 10, 'Marked Legacy full paid'),
+                    (2, 'toggle done', 1, 'route_item', 12, 'Marked Previously counted routed'),
+                    (3, 'TOGGLE_DONE', 1, 'route_item', 12, 'Marked Previously counted paid');",
+        ).map_err(|e| e.to_string())
+    }).unwrap();
+
+    let completed = || db.with_conn(|conn| conn.query_row(
+        "SELECT installments_completed FROM template_items WHERE id = 1", [], |r| r.get::<_, i64>(0)
+    ).map_err(|e| e.to_string())).unwrap();
+
+    undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: 0 }).unwrap();
+    set_item_done(&db, 11, SetDoneInput { is_done: false, expected_revision: 0 }).unwrap();
+    assert_eq!(completed(), 3, "old payments did not increment progress");
+    undo_bill_payment(&db, 12, &UndoBillPaymentInput { expected_revision: 0 }).unwrap();
+    assert_eq!(completed(), 2, "later legacy payment evidence did not erase the original checklist completion");
+
+    // A new completion is counted normally, even when a record was originally legacy.
+    let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
+    set_item_done(&db, 10, SetDoneInput { is_done: true, expected_revision: rev }).unwrap();
+    assert_eq!(completed(), 3);
+    let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
+    record_bill_payment(&db, 10, &BillPaymentInput {
+        actual_amount: 245000, expected_revision: rev, record_transaction: true,
+        destination_id: None, category: None, occurred_on: "2026-07-31".into(),
+    }).unwrap();
+    assert_eq!(completed(), 3, "adding transaction evidence to a checked item does not count twice");
+    let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
+    undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: rev }).unwrap();
+    assert_eq!(completed(), 2);
+}

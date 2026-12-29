@@ -77,6 +77,10 @@ pub struct Payday {
     pub title: String,
     pub pay_date: String,
     #[serde(default)]
+    pub scheduled_date: String,
+    #[serde(default)]
+    pub expected_amount: Option<i64>,
+    #[serde(default)]
     pub received_amount: Option<i64>,
     #[serde(default)]
     pub is_closed: bool,
@@ -86,6 +90,8 @@ pub struct Payday {
 #[serde(rename_all = "camelCase")]
 pub struct PaydayIncome {
     pub amount: i64,
+    #[serde(default)]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -95,6 +101,10 @@ pub struct RouteItem {
     pub name: String,
     pub full_amount: i64,
     pub chosen_amount: i64,
+    #[serde(default)]
+    pub full_amount_expr: Option<String>,
+    #[serde(default)]
+    pub due_date: Option<String>,
     pub decision: String,
     pub is_done: bool,
     #[serde(default)]
@@ -203,6 +213,7 @@ pub struct WorkspaceSnapshot {
     pub spending_enabled: bool,
     pub pay_days: (u8, u8),
     pub payday_detail: Option<PaydayDetail>,
+    pub open_paydays: Vec<Payday>,
     pub history: Vec<PaydayDetail>,
     pub defaults: Vec<TemplateItem>,
     pub destinations: Vec<Destination>,
@@ -267,6 +278,7 @@ struct UpdatePayRuleSettingsBody {
 struct AddIncomeBody<'a> {
     amount: String,
     source: &'a str,
+    note: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -362,6 +374,10 @@ pub fn logout(origin: &str, token: &str) {
 }
 
 pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, String> {
+    fetch_workspace_for(origin, token, None)
+}
+
+pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) -> Result<WorkspaceSnapshot, String> {
     let auth = format!("Bearer {token}");
     let client = agent();
 
@@ -395,7 +411,9 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         .read_json()
         .map_err(|e| format!("Invalid paydays JSON: {e}"))?;
 
-    let open = paydays.iter().find(|p| !p.is_closed);
+    let mut open_paydays: Vec<_> = paydays.iter().filter(|p| !p.is_closed).cloned().collect();
+    open_paydays.sort_by(|a, b| a.pay_date.cmp(&b.pay_date).then(a.id.cmp(&b.id)));
+    let open = open_paydays.iter().find(|p| Some(p.id) == selected_id).or_else(|| open_paydays.first());
     let payday_detail = match open {
         Some(p) => Some(
             client
@@ -477,6 +495,7 @@ pub fn fetch_workspace(origin: &str, token: &str) -> Result<WorkspaceSnapshot, S
         spending_enabled: settings.spending_enabled,
         pay_days,
         payday_detail,
+        open_paydays,
         history,
         defaults,
         destinations,
@@ -945,16 +964,21 @@ pub fn add_income(
     token: &str,
     payday_id: i64,
     amount_cents: i64,
-) -> Result<(), String> {
+    source: &str,
+    note: Option<&str>,
+) -> Result<PaydayDetail, String> {
     agent()
         .post(&format!("{origin}/api/v1/paydays/{payday_id}/incomes"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&AddIncomeBody {
             amount: format_cents_plain(amount_cents),
-            source: "SALARY",
+            source,
+            note,
         })
-        .map_err(|e| format!("Could not add income: {e}"))?;
-    Ok(())
+        .map_err(|e| format!("Could not add income: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Could not read saved income: {e}"))
 }
 
 pub fn add_route_item(
@@ -962,16 +986,27 @@ pub fn add_route_item(
     token: &str,
     payday_id: i64,
     name: &str,
-    amount_cents: i64,
-) -> Result<(), String> {
+    amount_cents: Option<i64>,
+) -> Result<RouteItem, String> {
     agent()
         .post(&format!("{origin}/api/v1/paydays/{payday_id}/items"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&AddItemBody {
             name,
-            full_amount: format_cents_plain(amount_cents),
+            full_amount: amount_cents.map(format_cents_plain).unwrap_or_default(),
         })
-        .map_err(|e| format!("Could not add item: {e}"))?;
+        .map_err(|e| format!("Could not add item: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Could not read saved item: {e}"))
+}
+
+pub fn finish_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/finish"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not finish payday: {e}"))?;
     Ok(())
 }
 
@@ -1195,6 +1230,19 @@ pub fn today_iso() -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+pub fn is_due_or_overdue(date: &str, today: &str) -> bool {
+    if date.len() != 10 || !date.bytes().enumerate().all(|(i, b)| {
+        if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }
+    }) {
+        return false;
+    }
+    let Some(year) = date.get(0..4).and_then(|v| v.parse::<i32>().ok()) else { return false; };
+    let Some(month) = date.get(5..7).and_then(|v| v.parse::<u32>().ok()) else { return false; };
+    let Some(day) = date.get(8..10).and_then(|v| v.parse::<u8>().ok()) else { return false; };
+    year > 0 && (1..=12).contains(&month) && day > 0
+        && day <= crate::views::calendar::days_in_month(year, month) && date <= today
 }
 
 fn is_valid_whole(whole: &str) -> bool {

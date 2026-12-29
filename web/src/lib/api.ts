@@ -75,15 +75,7 @@ export function formatCentsInput(cents: number | null): string {
   return (cents / 100).toFixed(2).replace(/\.00$/, "");
 }
 
-export function effectiveItemAmount(item: {
-  decision: string;
-  chosenAmount: number;
-  fullAmount: number;
-}): number {
-  if (item.decision === "SKIPPED") return 0;
-  if (item.decision === "PENDING") return item.fullAmount;
-  return item.chosenAmount;
-}
+export { effectiveItemAmount } from "./item-amount";
 
 export function effectivePaydayReceived(
   payday: { receivedAmount: number | null },

@@ -55,7 +55,7 @@ import {
 import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { api, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
+import { api, effectiveItemAmount, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
 import type {
   ActivityEvent,
   Destination,
@@ -283,11 +283,11 @@ export default function HistoryPage() {
       list.map((p) => {
       const d = closedDetails[p.id];
       const received = effectivePaydayReceived(p, d?.incomes);
-      const hasRouting = d ? d.items.length > 0 : false;
+      const hasRouting = d ? d.items.some(i => i.isDone && i.decision !== "SKIPPED") : false;
       const routed = d
         ? d.items
-            .filter((i) => i.decision !== "SKIPPED")
-            .reduce((s, i) => s + i.chosenAmount, 0)
+            .filter((i) => i.isDone && i.decision !== "SKIPPED")
+            .reduce((s, i) => s + effectiveItemAmount(i), 0)
         : 0;
       const free = Math.max(0, received - routed);
       const bonus13th = d
@@ -907,8 +907,8 @@ export default function HistoryPage() {
                 <p className="tabular mt-0.5 text-[18px] font-bold">
                   {formatMoney(
                     detail.items
-                      .filter((i) => i.decision !== "SKIPPED")
-                      .reduce((s, i) => s + i.chosenAmount, 0),
+                      .filter((i) => i.isDone && i.decision !== "SKIPPED")
+                      .reduce((s, i) => s + effectiveItemAmount(i), 0),
                     currency,
                   )}
                 </p>
@@ -996,7 +996,7 @@ export default function HistoryPage() {
                       <span className="tabular shrink-0 text-[13px] font-semibold text-[var(--ink)]">
                         {item.decision === "SKIPPED"
                           ? "Skipped"
-                          : formatMoney(item.chosenAmount, currency)}
+                          : formatMoney(effectiveItemAmount(item), currency)}
                       </span>
                     </div>
                   ))}

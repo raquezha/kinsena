@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { formatMoney, formatShortDate } from "@/lib/api";
+import { effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
 import { buildLineGeometry, bulletScale } from "@/lib/chart-geometry";
 import { barGapPx, planBarLabels } from "@/lib/chart-labels";
 import { buildMonthlyTotals } from "@/lib/insights-year";
@@ -135,18 +135,18 @@ export function buildAllocationSegments(
 
   for (const detail of details) {
     for (const item of detail.items) {
-      if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+      if (!item.isDone || effectiveItemAmount(item) <= 0) continue;
       const dest = item.destinationId ? destMap.get(item.destinationId) : undefined;
       const trimmedName = item.name.trim() || "Other";
       const key = dest ? `d:${dest.id}` : `n:${trimmedName.toLowerCase()}`;
       const label = dest ? dest.name : trimmedName;
       const prev = totals.get(key);
       if (prev) {
-        prev.amount += item.chosenAmount;
+        prev.amount += effectiveItemAmount(item);
       } else {
-        totals.set(key, { name: label, amount: item.chosenAmount });
+        totals.set(key, { name: label, amount: effectiveItemAmount(item) });
       }
-      routedSum += item.chosenAmount;
+      routedSum += effectiveItemAmount(item);
     }
   }
 
@@ -805,7 +805,7 @@ export function DestinationRankingChart({
     for (const detail of details) {
       const seenThisPayday = new Set<string>();
       for (const item of detail.items) {
-        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        if (!item.isDone || effectiveItemAmount(item) <= 0) continue;
         const dest = item.destinationId ? destMap.get(item.destinationId) : undefined;
         const key = dest ? `d:${dest.id}` : `n:${item.name.trim().toLowerCase()}`;
         const label = dest ? dest.name : item.name.trim() || "Unassigned";
@@ -815,13 +815,13 @@ export function DestinationRankingChart({
           amount: 0,
           count: 0,
         };
-        prev.amount += item.chosenAmount;
+        prev.amount += effectiveItemAmount(item);
         if (!seenThisPayday.has(key)) {
           prev.count += 1;
           seenThisPayday.add(key);
         }
         totals.set(key, prev);
-        grandTotal += item.chosenAmount;
+        grandTotal += effectiveItemAmount(item);
       }
     }
 
@@ -1057,10 +1057,10 @@ export function AccountsVsBillersCard({
 
     for (const detail of details) {
       for (const item of detail.items) {
-        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        if (!item.isDone || effectiveItemAmount(item) <= 0) continue;
         const kind = item.destinationId ? destMap.get(item.destinationId) : undefined;
-        if (kind === "ACCOUNT") accounts += item.chosenAmount;
-        else if (kind === "BILLER") billers += item.chosenAmount;
+        if (kind === "ACCOUNT") accounts += effectiveItemAmount(item);
+        else if (kind === "BILLER") billers += effectiveItemAmount(item);
       }
     }
     const total = accounts + billers;
@@ -1714,9 +1714,9 @@ export function RecurringVsOneOffCard({
     let oneOff = 0;
     for (const d of details) {
       for (const item of d.items) {
-        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
-        if (item.templateId !== null) recurring += item.chosenAmount;
-        else oneOff += item.chosenAmount;
+        if (!item.isDone || effectiveItemAmount(item) <= 0) continue;
+        if (item.templateId !== null) recurring += effectiveItemAmount(item);
+        else oneOff += effectiveItemAmount(item);
       }
     }
     const total = recurring + oneOff;
@@ -1941,10 +1941,10 @@ export function BillVolatilityChart({
     const ordered = [...details].reverse();
     for (const d of ordered) {
       for (const item of d.items) {
-        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        if (!item.isDone || effectiveItemAmount(item) <= 0) continue;
         const key = item.name.trim().toLowerCase();
         const entry = byName.get(key) ?? { name: item.name.trim(), values: [] };
-        entry.values.push(item.chosenAmount);
+        entry.values.push(effectiveItemAmount(item));
         byName.set(key, entry);
       }
     }
@@ -2094,9 +2094,9 @@ export function CashFlowForecastCard({
     const itemCounts = new Map<string, number>();
     for (const d of details) {
       for (const item of d.items) {
-        if (item.decision === "SKIPPED" || item.chosenAmount <= 0) continue;
+        if (!item.isDone || effectiveItemAmount(item) <= 0) continue;
         const k = item.name.trim().toLowerCase();
-        itemAvgs.set(k, (itemAvgs.get(k) ?? 0) + item.chosenAmount);
+        itemAvgs.set(k, (itemAvgs.get(k) ?? 0) + effectiveItemAmount(item));
         itemCounts.set(k, (itemCounts.get(k) ?? 0) + 1);
       }
     }
