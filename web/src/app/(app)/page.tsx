@@ -92,6 +92,7 @@ export default function ActivePage() {
   const [addOpen, setAddOpen] = useState(false);
   const [moneyInOpen, setMoneyInOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [finishStep, setFinishStep] = useState<"confirm" | "resolve">("confirm");
   const [cycleSheetOpen, setCycleSheetOpen] = useState(false);
   const [otherPaydayOpen, setOtherPaydayOpen] = useState(false);
   const [cycleNote, setCycleNote] = useState("");
@@ -529,12 +530,23 @@ export default function ActivePage() {
     }
   }
 
-  async function finishPayday() {
+  async function finishPayday(skipOpen = false) {
     if (!selectedId || !detail) return;
     setBusy(true);
     try {
+      if (skipOpen && openItems.length > 0) {
+        await Promise.all(
+          openItems.map((item) =>
+            api.post(`/api/v1/items/${item.id}/decide`, {
+              decision: "SKIPPED",
+              reason: "Skipped when finishing payday",
+            }),
+          ),
+        );
+      }
       await api.post(`/api/v1/paydays/${selectedId}/finish`);
       setFinishOpen(false);
+      setFinishStep("confirm");
       await loadAll(null);
       showToast(`Finished ${detail.payday.title}`);
     } finally {
@@ -1578,39 +1590,136 @@ export default function ActivePage() {
       {/* Finish Payday Confirmation Sheet */}
       <ResponsiveSheet
         open={finishOpen}
-        onOpenChange={setFinishOpen}
-        title="Finish this payday?"
+        onOpenChange={(open) => {
+          setFinishOpen(open);
+          if (!open) setFinishStep("confirm");
+        }}
+        title={
+          openItems.length > 0
+            ? finishStep === "confirm"
+              ? `You still have ${openItems.length} to allocate`
+              : "What to do with remaining items?"
+            : "Finish this payday?"
+        }
         description={detail?.payday.title}
       >
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-[16px] bg-[var(--pastel-mint)] px-4 py-3 text-[var(--pastel-mint-ink)]">
-              <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
-                Money in
-              </p>
-              <p className="tabular mt-0.5 text-[18px] font-bold">{masked(moneyIn)}</p>
+        {openItems.length > 0 && finishStep === "confirm" ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-[16px] bg-[var(--pastel-mint)] px-4 py-3 text-[var(--pastel-mint-ink)]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                  Money in
+                </p>
+                <p className="tabular mt-0.5 text-[18px] font-bold">{masked(moneyIn)}</p>
+              </div>
+              <div className="rounded-[16px] bg-[var(--pastel-sky)] px-4 py-3 text-[var(--pastel-sky-ink)]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                  Allocated
+                </p>
+                <p className="tabular mt-0.5 text-[18px] font-bold">{masked(routed)}</p>
+              </div>
             </div>
-            <div className="rounded-[16px] bg-[var(--pastel-sky)] px-4 py-3 text-[var(--pastel-sky-ink)]">
-              <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
-                Allocated
-              </p>
-              <p className="tabular mt-0.5 text-[18px] font-bold">{masked(routed)}</p>
+            <p className="text-[13px] text-[var(--ink-muted)]">
+              {openItems.length} {openItems.length === 1 ? "item is" : "items are"} still open
+              ({doneItems.length} routed, {skippedItems.length} skipped). Are you sure you want to
+              finish this payday?
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setFinishOpen(false)}
+                className="flex h-12 flex-1 items-center justify-center rounded-full border border-[var(--line)] text-[14px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setFinishStep("resolve")}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-4 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] disabled:opacity-50"
+              >
+                <span>Continue</span>
+                <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
+              </button>
             </div>
           </div>
-          <p className="text-[13px] text-[var(--ink-muted)]">
-            {doneItems.length} routed, {skippedItems.length} skipped. Closing moves this payday to
-            History and updates installment progress on your Defaults.
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void finishPayday()}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
-          >
-            <span>Confirm and finish</span>
-            <Check className="h-4 w-4" strokeWidth={2.5} />
-          </button>
-        </div>
+        ) : openItems.length > 0 && finishStep === "resolve" ? (
+          <div className="space-y-4">
+            <p className="text-[13px] text-[var(--ink-muted)]">
+              Choose whether to skip these open items before closing or leave them as they are.
+            </p>
+            <div className="max-h-56 divide-y divide-[var(--line)] overflow-y-auto rounded-[14px] border border-[var(--line)] bg-[var(--bg-subtle)]/50 px-3.5">
+              {openItems.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">
+                    {item.name}
+                  </span>
+                  <span className="tabular shrink-0 text-[13px] font-semibold text-[var(--ink-secondary)]">
+                    {masked(item.chosenAmount || item.fullAmount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void finishPayday(true)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] disabled:opacity-50"
+              >
+                <span>{busy ? "Finishing..." : "Skip remaining & finish"}</span>
+                <Check className="h-4 w-4" strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void finishPayday(false)}
+                className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--line)] text-[14px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+              >
+                Finish without skipping
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setFinishStep("confirm")}
+                className="flex h-10 w-full items-center justify-center text-[13px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                Back
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-[16px] bg-[var(--pastel-mint)] px-4 py-3 text-[var(--pastel-mint-ink)]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                  Money in
+                </p>
+                <p className="tabular mt-0.5 text-[18px] font-bold">{masked(moneyIn)}</p>
+              </div>
+              <div className="rounded-[16px] bg-[var(--pastel-sky)] px-4 py-3 text-[var(--pastel-sky-ink)]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                  Allocated
+                </p>
+                <p className="tabular mt-0.5 text-[18px] font-bold">{masked(routed)}</p>
+              </div>
+            </div>
+            <p className="text-[13px] text-[var(--ink-muted)]">
+              {doneItems.length} routed, {skippedItems.length} skipped. Closing moves this payday to
+              History and updates installment progress on your Defaults.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void finishPayday(false)}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-semibold text-[var(--bg-canvas)] transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] focus-visible:outline-none disabled:opacity-50"
+            >
+              <span>Confirm and finish</span>
+              <Check className="h-4 w-4" strokeWidth={2.5} />
+            </button>
+          </div>
+        )}
       </ResponsiveSheet>
 
       <ResponsiveSheet
@@ -1645,6 +1754,21 @@ export default function ActivePage() {
           >
             Save payday
           </button>
+          <div className="border-t border-[var(--line)] pt-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setCycleSheetOpen(false);
+                setFinishStep("confirm");
+                setFinishOpen(true);
+              }}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[var(--line)] text-[14px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" strokeWidth={2.1} />
+              <span>Finish payday</span>
+            </button>
+          </div>
         </form>
       </ResponsiveSheet>
 
