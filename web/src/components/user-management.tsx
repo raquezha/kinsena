@@ -187,47 +187,60 @@ export function UserManagement() {
 
   return (
     <section className="space-y-6">
-      {/* Page heading + primary action */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-display text-[32px] leading-tight font-bold tracking-[-0.03em] text-[var(--ink)]">
-              Users
-            </h1>
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] tabular">
-              {visibleUsers.length}
-            </span>
+      {/* Page heading + actions (grouped on right for desktop, stacked for mobile/tablet) */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-[32px] leading-tight font-bold tracking-[-0.03em] text-[var(--ink)]">
+                Users
+              </h1>
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] tabular">
+                {visibleUsers.length}
+              </span>
+            </div>
+            <p className="mt-1.5 text-[14px] text-[var(--ink-muted)]">
+              Manage accounts on this server.
+            </p>
           </div>
-          <p className="mt-1.5 text-[14px] text-[var(--ink-muted)]">
-            Manage accounts on this server.
-          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => select("create")}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50 lg:hidden"
+          >
+            <Plus size={15} strokeWidth={2.3} aria-hidden />
+            Add user
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => select("create")}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          <Plus size={15} strokeWidth={2.3} aria-hidden />
-          Add user
-        </button>
-      </div>
 
-      {/* Search bar */}
-      <div className="relative">
-        <Search
-          size={15}
-          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search users..."
-          aria-label="Search users"
-          className="h-10 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-3 pl-9 text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
-        />
+        {/* Search + desktop Add user group */}
+        <div className="flex w-full items-center gap-3 lg:w-auto">
+          <div className="relative w-full lg:w-[260px]">
+            <Search
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search users..."
+              aria-label="Search users"
+              className="h-10 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-3 pl-9 text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => select("create")}
+            className="hidden h-10 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-90 disabled:opacity-50 lg:inline-flex"
+          >
+            <Plus size={15} strokeWidth={2.3} aria-hidden />
+            Add user
+          </button>
+        </div>
       </div>
 
       {!selected && error && (
@@ -245,11 +258,11 @@ export function UserManagement() {
           <>
             {/* Desktop & tablet table */}
             <table className="hidden w-full text-left text-[14px] sm:table">
-              <thead className="border-b border-[var(--line)] bg-[var(--bg-subtle)]/40 text-[13px] font-medium text-[var(--ink-secondary)]">
+              <thead className="h-11 border-b border-[var(--line)] bg-[var(--bg-subtle)]/40 text-[13px] font-medium text-[var(--ink-secondary)]">
                 <tr>
-                  <th className="px-5 py-3">Username</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="w-20 px-5 py-3 text-right">Actions</th>
+                  <th className="px-5 font-medium">Username</th>
+                  <th className="w-40 px-5 font-medium">Status</th>
+                  <th className="w-24 px-5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
@@ -260,11 +273,11 @@ export function UserManagement() {
                     className="h-16 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                   >
                     <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
                           {Array.from(u.username)[0]?.toUpperCase()}
                         </span>
-                        <span className="truncate font-semibold text-[var(--ink)]">
+                        <span className="truncate text-[14.5px] font-medium text-[var(--ink)]">
                           {u.username}
                         </span>
                       </div>
@@ -273,11 +286,11 @@ export function UserManagement() {
                       <span className="inline-flex items-center gap-2 text-[13.5px] text-[var(--ink-secondary)]">
                         <span
                           className={cn(
-                            "h-2 w-2 rounded-full",
+                            "h-2 w-2 shrink-0 rounded-full",
                             u.banned
                               ? "bg-[var(--danger)]"
                               : u.enabled
-                                ? "bg-emerald-500"
+                                ? "bg-emerald-600 dark:bg-emerald-500"
                                 : "bg-[var(--ink-muted)]",
                           )}
                         />

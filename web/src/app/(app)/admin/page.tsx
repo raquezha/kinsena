@@ -390,15 +390,12 @@ export default function AdminPage() {
 
   return (
     <div className="flex min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--ink)]">
-      {/* Desktop & tablet sidebar (md+) */}
+      {/* Desktop sidebar (lg+) */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[var(--line)] bg-[var(--bg-surface)] lg:flex">
-        <div className="flex h-14 items-center justify-between gap-2 border-b border-[var(--line)] px-4">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size={24} />
-            <span className="font-display text-[15px] font-bold text-[var(--ink)]">kinsena</span>
-          </div>
-          <span className="rounded-full border border-[var(--line)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
-            Admin
+        <div className="flex h-14 items-center gap-2.5 border-b border-[var(--line)] px-4">
+          <BrandLogo size={26} />
+          <span className="font-display text-[16px] leading-none font-bold tracking-[-0.02em] text-[var(--ink)]">
+            Kinsena
           </span>
         </div>
 
@@ -412,42 +409,77 @@ export default function AdminPage() {
                 onClick={() => selectTab(id)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-9 w-full items-center gap-2.5 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors",
+                  "flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[14px] font-medium transition-colors",
                   active
-                    ? "bg-[var(--bg-subtle)] font-semibold text-[var(--ink)] ring-1 ring-[var(--line)]"
+                    ? "bg-[var(--bg-subtle)] text-[var(--accent)]"
                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" strokeWidth={active ? 2.1 : 1.85} />
-                <span className="flex-1">{label}</span>
-                {id === "users" && info && (
-                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[var(--bg-canvas)] px-1.5 text-[11px] font-semibold tabular text-[var(--ink-secondary)]">
-                    {info.userCount}
-                  </span>
-                )}
+                <Icon className="h-5 w-5 shrink-0" strokeWidth={active ? 2 : 1.75} />
+                <span className="flex-1 truncate">{label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-[var(--line)] p-3">
-          <div className="mb-1 flex items-center gap-2.5 px-2.5 py-1.5">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)]">
-              {(profile?.username?.[0] ?? "A").toUpperCase()}
-            </span>
-            <p className="min-w-0 truncate text-[13px] font-medium text-[var(--ink)]">
-              @{profile?.username ?? "admin"}
-            </p>
-          </div>
+        <div className="relative border-t border-[var(--line)] p-3">
           <button
             type="button"
-            disabled={loggingOut}
-            onClick={() => void logout()}
-            className="flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-50"
+            aria-expanded={accountMenuOpen}
+            aria-haspopup="menu"
+            onClick={() => setAccountMenuOpen((v) => !v)}
+            className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
           >
-            <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
-            <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
+              {(profile?.username?.[0] ?? "A").toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13.5px] leading-tight font-medium text-[var(--ink)]">
+                Admin
+              </p>
+              <p className="truncate text-[12px] leading-tight text-[var(--ink-muted)]">
+                @{profile?.username ?? "admin"}
+              </p>
+            </div>
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform",
+                accountMenuOpen && "rotate-180",
+              )}
+              strokeWidth={1.9}
+            />
           </button>
+          {accountMenuOpen && (
+            <>
+              <div
+                aria-hidden="true"
+                className="fixed inset-0 z-20"
+                onClick={() => setAccountMenuOpen(false)}
+              />
+              <div
+                role="menu"
+                className="surface-popover absolute right-3 bottom-full left-3 z-30 mb-2 overflow-hidden rounded-[12px] p-1.5"
+              >
+                <p className="truncate px-2.5 py-1.5 text-[12px] font-medium text-[var(--ink-muted)]">
+                  @{profile?.username ?? "admin"}
+                </p>
+                <div className="my-1 h-px bg-[var(--line)]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={loggingOut}
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    void logout();
+                  }}
+                  className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-50"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+                  <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </aside>
 
