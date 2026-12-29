@@ -1336,10 +1336,182 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 );
             }
 
-            settings_col = settings_col.child(settings::theme_card(s, t));
-            for part in settings::palette_section(s, t) {
-                settings_col = settings_col.child(part);
+            let active_pal = crate::palettes::palette_by_id(&s.palette_id);
+            let theme_row = row()
+                .w_full()
+                .px(20.0)
+                .py(16.0)
+                .items_center()
+                .gap(12.0)
+                .child(
+                    text("Theme")
+                        .font(rune::tok::TextStyle::new(14.0, 600.0))
+                        .color(t.ink)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .px(4.0)
+                        .py(4.0)
+                        .gap(2.0)
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .child(
+                            row()
+                                .key("admin-theme-system")
+                                .size(32.0, 32.0)
+                                .center()
+                                .radius(16.0)
+                                .fill(if s.theme_pref == crate::ThemePref::System {
+                                    t.surface
+                                } else {
+                                    theme::transparent()
+                                })
+                                .focusable(true)
+                                .on_press(|s: &mut State| {
+                                    s.theme_pref = crate::ThemePref::System;
+                                })
+                                .child(icons::render(
+                                    &icons::MONITOR,
+                                    16.0,
+                                    if s.theme_pref == crate::ThemePref::System {
+                                        t.accent
+                                    } else {
+                                        t.ink_muted
+                                    },
+                                )),
+                        )
+                        .child(
+                            row()
+                                .key("admin-theme-light")
+                                .size(32.0, 32.0)
+                                .center()
+                                .radius(16.0)
+                                .fill(if s.theme_pref == crate::ThemePref::Light {
+                                    t.surface
+                                } else {
+                                    theme::transparent()
+                                })
+                                .focusable(true)
+                                .on_press(|s: &mut State| {
+                                    s.theme_pref = crate::ThemePref::Light;
+                                    s.dark = false;
+                                })
+                                .child(icons::render(
+                                    &icons::SUN,
+                                    16.0,
+                                    if s.theme_pref == crate::ThemePref::Light {
+                                        t.accent
+                                    } else {
+                                        t.ink_muted
+                                    },
+                                )),
+                        )
+                        .child(
+                            row()
+                                .key("admin-theme-dark")
+                                .size(32.0, 32.0)
+                                .center()
+                                .radius(16.0)
+                                .fill(if s.theme_pref == crate::ThemePref::Dark {
+                                    t.surface
+                                } else {
+                                    theme::transparent()
+                                })
+                                .focusable(true)
+                                .on_press(|s: &mut State| {
+                                    s.theme_pref = crate::ThemePref::Dark;
+                                    s.dark = true;
+                                })
+                                .child(icons::render(
+                                    &icons::MOON,
+                                    16.0,
+                                    if s.theme_pref == crate::ThemePref::Dark {
+                                        t.accent
+                                    } else {
+                                        t.ink_muted
+                                    },
+                                )),
+                        ),
+                );
+
+            let pal_row = row()
+                .key("admin-palette-row")
+                .w_full()
+                .px(20.0)
+                .py(16.0)
+                .gap(12.0)
+                .items_center()
+                .focusable(true)
+                .on_press(|s: &mut State| {
+                    s.palette_picker_open = !s.palette_picker_open;
+                })
+                .child(
+                    row()
+                        .size(40.0, 40.0)
+                        .center()
+                        .radius(10.0)
+                        .fill(rune::Color::srgba_u8(
+                            active_pal.hero[0],
+                            active_pal.hero[1],
+                            active_pal.hero[2],
+                            active_pal.hero[3],
+                        ))
+                        .child(
+                            el().size(14.0, 14.0).radius(7.0).fill(rune::Color::srgba_u8(
+                                active_pal.accent[0],
+                                active_pal.accent[1],
+                                active_pal.accent[2],
+                                active_pal.accent[3],
+                            )),
+                        ),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(
+                            text("Color palette")
+                                .font(rune::tok::TextStyle::new(14.0, 600.0))
+                                .color(t.ink),
+                        )
+                        .child(
+                            text(active_pal.name)
+                                .font(rune::tok::TextStyle::new(12.5, 400.0))
+                                .color(t.ink_muted),
+                        ),
+                )
+                .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted));
+
+            let appearance_card = col()
+                .w_full()
+                .radius(14.0)
+                .clip_rounded(14.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(theme_row)
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(pal_row);
+
+            let mut appearance_section = col()
+                .w_full()
+                .gap(10.0)
+                .child(
+                    row().px(4.0).child(
+                        text("Appearance")
+                            .font(rune::tok::TextStyle::new(13.0, 500.0))
+                            .color(t.ink_muted),
+                    ),
+                )
+                .child(appearance_card);
+
+            if s.palette_picker_open {
+                for part in settings::palette_section(s, t) {
+                    appearance_section = appearance_section.child(part);
+                }
             }
+
+            settings_col = settings_col.child(appearance_section);
 
             let support_row = |key: &'static str, label: &'static str, url: &'static str| {
                 row()
@@ -1402,36 +1574,13 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .w_full()
                 .gap(10.0)
                 .child(
-                    row()
-                        .w_full()
-                        .px(4.0)
-                        .items_center()
-                        .child(
-                            text("Support")
-                                .font(rune::tok::TextStyle::new(13.0, 500.0))
-                                .color(t.ink_muted)
-                                .grow(1.0),
-                        )
-                        .child(
-                            row()
-                                .key("check-updates-settings")
-                                .focusable(true)
-                                .on_press(|s: &mut State| s.check_for_updates())
-                                .child(
-                                    text("Check for updates")
-                                        .font(rune::tok::TextStyle::new(12.5, 500.0))
-                                        .color(t.ink_secondary),
-                                ),
-                        ),
-                )
-                .child(support_card)
-                .child(
-                    row().px(4.0).child(
-                        text(s.update_status.clone())
-                            .font(rune::tok::TextStyle::new(12.0, 400.0))
+                    row().w_full().px(4.0).child(
+                        text("Support")
+                            .font(rune::tok::TextStyle::new(13.0, 500.0))
                             .color(t.ink_muted),
                     ),
-                );
+                )
+                .child(support_card);
 
             let identity_footer = col()
                 .w_full()
@@ -1454,6 +1603,18 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     text("Self-hosted · Open source")
                         .font(rune::tok::TextStyle::new(12.0, 400.0))
                         .color(t.ink_muted),
+                )
+                .child(el().h(6.0))
+                .child(
+                    row()
+                        .key("check-updates-settings")
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.check_for_updates())
+                        .child(
+                            text("Check for updates")
+                                .font(rune::tok::TextStyle::new(13.0, 500.0))
+                                .color(t.accent),
+                        ),
                 );
 
             settings_col = settings_col.child(support_section).child(identity_footer);

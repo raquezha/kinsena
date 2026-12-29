@@ -107,7 +107,6 @@ export default function AdminPage() {
     checking,
     webChanged,
     release,
-    checkedAt,
     hasUpdate,
     releaseUrl,
     check: checkUpdates,
@@ -567,7 +566,7 @@ export default function AdminPage() {
                   />
                   <div
                     role="menu"
-                    className="surface-popover absolute top-full right-0 z-30 mt-2 w-56 overflow-hidden rounded-[12px] p-1.5"
+                    className="surface-popover absolute top-full right-0 z-30 mt-2 w-48 overflow-hidden rounded-[12px] p-1.5"
                   >
                     {hasUpdate && (
                       <>
@@ -1120,104 +1119,93 @@ export default function AdminPage() {
                 </section>
               )}
 
-              <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
-                <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
-                {mounted && (
-                  <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
-                    {(
-                      [
-                        { id: "system", icon: Monitor, label: "System" },
-                        { id: "light", icon: Sun, label: "Light" },
-                        { id: "dark", icon: Moon, label: "Dark" },
-                      ] as const
-                    ).map(({ id, icon: Icon, label }) => {
-                      const active = theme === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => setTheme(id)}
-                          aria-label={label}
-                          title={label}
-                          aria-pressed={active}
-                          className={cn(
-                            "flex h-8 w-8 items-center justify-center rounded-full transition-colors",
-                            active
-                              ? "surface-card text-[var(--ink)]"
-                              : "text-[var(--ink-muted)] hover:text-[var(--ink)]",
-                          )}
-                        >
-                          <Icon className="h-4 w-4" strokeWidth={1.9} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <section className="space-y-2.5">
-                <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
-                  Color palette{" "}
-                  <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
-                    {PALETTES.length}
-                  </span>
+              <section aria-label="Appearance" className="space-y-2.5">
+                <h2 className="px-1 text-[13px] font-medium text-[var(--ink-muted)]">
+                  Appearance
                 </h2>
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={paletteSheetOpen}
-                  aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
-                  onClick={() => setPaletteSheetOpen(true)}
-                  className="surface-card flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] shadow-xs"
-                      style={{ background: activePalette.hero }}
-                      aria-hidden="true"
-                    >
-                      <PaletteIcon name={activePalette.icon} color={activePalette.accent} className="h-6 w-6" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-bold text-[var(--ink)]">
-                        {activePalette.personality}
-                      </span>
-                      <span className="block truncate text-[12px] text-[var(--ink-muted)]">
-                        {activePalette.name}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-3">
-                    <span className="flex items-center gap-1.5" aria-hidden="true">
+                <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+                  <div className="flex items-center justify-between gap-4 px-5 py-4">
+                    <p className="text-[14px] font-semibold text-[var(--ink)]">Theme</p>
+                    {mounted && (
+                      <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] p-1">
+                        {(
+                          [
+                            { id: "system", icon: Monitor, label: "System" },
+                            { id: "light", icon: Sun, label: "Light" },
+                            { id: "dark", icon: Moon, label: "Dark" },
+                          ] as const
+                        ).map(({ id, icon: Icon, label }) => {
+                          const active = theme === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setTheme(id)}
+                              aria-label={label}
+                              title={label}
+                              aria-pressed={active}
+                              className={cn(
+                                "flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+                                active
+                                  ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs"
+                                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]",
+                              )}
+                            >
+                              <Icon className="h-4 w-4" strokeWidth={1.9} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={paletteSheetOpen}
+                    aria-label={`Color palette: ${activePalette.personality}, ${activePalette.name}`}
+                    onClick={() => setPaletteSheetOpen(true)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
                       <span
-                        className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
                         style={{ background: activePalette.hero }}
-                      />
-                      <span
-                        className="h-4 w-4 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
-                        style={{ background: activePalette.accent }}
-                      />
+                        aria-hidden="true"
+                      >
+                        <PaletteIcon name={activePalette.icon} color={activePalette.accent} className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[14px] font-semibold text-[var(--ink)]">
+                          Color palette
+                        </span>
+                        <span className="block truncate text-[12.5px] text-[var(--ink-muted)]">
+                          {activePalette.personality}
+                        </span>
+                      </span>
                     </span>
-                    <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" strokeWidth={2} aria-hidden="true" />
-                  </span>
-                </button>
+                    <span className="flex shrink-0 items-center gap-2.5">
+                      <span className="flex items-center gap-1.5" aria-hidden="true">
+                        <span
+                          className="h-3.5 w-3.5 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                          style={{ background: activePalette.hero }}
+                        />
+                        <span
+                          className="h-3.5 w-3.5 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                          style={{ background: activePalette.accent }}
+                        />
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" strokeWidth={2} aria-hidden="true" />
+                    </span>
+                  </button>
+                </div>
               </section>
 
               <section aria-label="Support" className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[13px] font-medium text-[var(--ink-muted)]">
-                    Support
-                  </h2>
-                  <button
-                    type="button"
-                    disabled={checking}
-                    onClick={() => void checkUpdates(true)}
-                    className="text-[12.5px] font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink)] disabled:opacity-50"
-                  >
-                    {checking ? "Checking..." : "Check for updates"}
-                  </button>
-                </div>
-                <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] divide-y divide-[var(--line)]">
+                <h2 className="px-1 text-[13px] font-medium text-[var(--ink-muted)]">
+                  Support
+                </h2>
+                <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
                   {[
                     { label: "What's new", href: releases },
                     { label: "GitHub repository", href: "https://github.com/raquezha/kinsena" },
@@ -1236,17 +1224,6 @@ export default function AdminPage() {
                     </a>
                   ))}
                 </div>
-                <p role="status" className="px-1 text-[12px] text-[var(--ink-muted)]">
-                  {webChanged === null || release === null
-                    ? "Unable to check for updates right now."
-                    : hasUpdate
-                      ? `Update available${checkedAt ? ` · Checked ${checkedAt}` : ""}`
-                      : release && release.order < 0
-                        ? `Ahead of latest release${checkedAt ? ` · Checked ${checkedAt}` : ""}`
-                        : checkedAt
-                          ? `Up to date · Checked ${checkedAt}`
-                          : "Checks GitHub releases automatically once per day."}
-                </p>
               </section>
 
               <footer className="flex flex-col items-center py-10 text-center">
@@ -1260,6 +1237,19 @@ export default function AdminPage() {
                 <p className="mt-1 text-[12px] text-[var(--ink-muted)]">
                   Self-hosted · Open source
                 </p>
+                <button
+                  type="button"
+                  disabled={checking}
+                  onClick={() => void checkUpdates(true)}
+                  className="mt-3 text-[13px] font-medium text-[var(--accent)] transition-opacity hover:opacity-80 disabled:opacity-50"
+                >
+                  {checking ? "Checking..." : "Check for updates"}
+                </button>
+                {(webChanged === null || release === null) && (
+                  <p role="status" className="mt-1.5 text-[12px] text-[var(--ink-muted)]">
+                    Unable to check for updates right now.
+                  </p>
+                )}
               </footer>
 
               <ResponsiveSheet
