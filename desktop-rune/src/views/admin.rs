@@ -294,7 +294,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                     .child(admin_action("dismiss", "Done", false, t, State::close_admin_panel));
             } else {
                 match s.user_panel {
-                    UserPanel::List => {
+                    UserPanel::List | UserPanel::Create => {
                         let total = s.admin_users.len();
                         let q = s.admin_user_search.text.trim().to_lowercase();
                         let filtered: Vec<_> = s
@@ -645,99 +645,6 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             t,
                             State::close_admin_panel,
                         ));
-                    }
-                    UserPanel::Create => {
-                        card = col()
-                            .w_full()
-                            .px(26.0)
-                            .py(24.0)
-                            .gap(22.0)
-                            .radius(22.0)
-                            .fill(t.surface)
-                            .border(1.0, t.line)
-                            .child(
-                                col()
-                                    .gap(6.0)
-                                    .child(text("Add user").font(theme::ADMIN_HEADING).color(t.ink)),
-                            )
-                            .child(
-                                col()
-                                    .w_full()
-                                    .gap(8.0)
-                                    .child(text("Username").font(theme::FORM_LABEL).color(t.ink_secondary))
-                                    .child(
-                                        text_input(&s.admin_new_user, theme::INPUT_TEXT)
-                                            .key("admin-new-user")
-                                            .label("Username")
-                                            .w_full()
-                                            .h(48.0)
-                                            .px(14.0)
-                                            .py(12.0)
-                                            .radius(14.0)
-                                            .fill(t.subtle)
-                                            .color(t.ink)
-                                            .focus_border(t.accent)
-                                            .on_edit(|s: &mut State| &mut s.admin_new_user),
-                                    ),
-                            )
-                            .child(
-                                col()
-                                    .w_full()
-                                    .gap(8.0)
-                                    .child(text("Password").font(theme::FORM_LABEL).color(t.ink_secondary))
-                                    .child(
-                                        text_input(&s.admin_new_user_pw, theme::INPUT_TEXT)
-                                            .key("admin-new-user-pw")
-                                            .label("Password")
-                                            .placeholder("At least 8 characters", t.ink_muted)
-                                            .w_full()
-                                            .h(48.0)
-                                            .px(14.0)
-                                            .py(12.0)
-                                            .radius(14.0)
-                                            .fill(t.subtle)
-                                            .color(t.ink)
-                                            .focus_border(t.accent)
-                                            .on_edit(|s: &mut State| &mut s.admin_new_user_pw)
-                                            .on_submit(|s: &mut State, _: &mut Tx| s.create_admin_user()),
-                                    ),
-                            )
-                            .child(
-                                col()
-                                    .w_full()
-                                    .gap(8.0)
-                                    .child(text("Account type").font(theme::FORM_LABEL).color(t.ink_secondary))
-                                    .child(
-                                        row()
-                                            .w_full()
-                                            .px(4.0)
-                                            .py(4.0)
-                                            .radius(16.0)
-                                            .fill(t.subtle)
-                                            .child(account_type("Private user", false, s.new_demo, t))
-                                            .child(account_type("Demo", true, s.new_demo, t)),
-                                    ),
-                            )
-                            .child(
-                                row()
-                                    .w_full()
-                                    .items_center()
-                                    .gap(12.0)
-                                    .child(admin_action(
-                                        "admin-create-user-btn",
-                                        "Create user",
-                                        true,
-                                        t,
-                                        State::create_admin_user,
-                                    ))
-                                    .child(admin_action(
-                                        "cancel-create",
-                                        "Cancel",
-                                        false,
-                                        t,
-                                        State::close_admin_panel,
-                                    )),
-                            );
                     }
                 }
             }
@@ -1363,6 +1270,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
 
     let main_area = col()
         .grow(1.0)
+        .w(0.0)
         .h_full()
         .fill(t.canvas)
         .child(top_bar)
@@ -1378,5 +1286,167 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .child(page),
         );
 
-    row().w_full().h_full().fill(t.canvas).child(sidebar).child(main_area)
+    let mut root = row().w_full().h_full().fill(t.canvas).child(sidebar).child(main_area);
+    if s.admin_tab == AdminTab::Users && s.user_panel == UserPanel::Create {
+        let drawer = row()
+            .h_full()
+            .child(el().w(1.0).h_full().fill(t.line))
+            .child(
+                col()
+                    .w(380.0)
+                    .h_full()
+                    .fill(t.surface)
+                    // Fixed header
+                    .child(
+                        row()
+                            .w_full()
+                            .px(24.0)
+                            .py(20.0)
+                            .items_center()
+                            .gap(12.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(3.0)
+                                    .child(
+                                        text("Add user")
+                                            .font(rune::tok::TextStyle::new(18.0, 600.0))
+                                            .color(t.ink),
+                                    )
+                                    .child(
+                                        text("Create an account on this server.")
+                                            .font(theme::ENTRY_META)
+                                            .color(t.ink_muted),
+                                    ),
+                            )
+                            .child(
+                                row()
+                                    .key("close-create-drawer")
+                                    .size(32.0, 32.0)
+                                    .center()
+                                    .radius(16.0)
+                                    .fill(t.subtle)
+                                    .focusable(true)
+                                    .label("Close")
+                                    .on_press(State::close_admin_panel)
+                                    .child(icons::render(&icons::X, 15.0, t.ink_secondary)),
+                            ),
+                    )
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    // Scrollable form body
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .w_full()
+                            .px(24.0)
+                            .py(22.0)
+                            .gap(24.0)
+                            .key("create-user-scroll")
+                            .scroll(rune::ScrollSpec { stick_bottom: false })
+                            .child(
+                                col()
+                                    .w_full()
+                                    .gap(8.0)
+                                    .child(
+                                        text("Username")
+                                            .font(rune::tok::TextStyle::new(14.0, 500.0))
+                                            .color(t.ink_secondary),
+                                    )
+                                    .child(
+                                        text_input(&s.admin_new_user, theme::INPUT_TEXT)
+                                            .key("admin-new-user")
+                                            .label("Username")
+                                            .placeholder("Enter username", t.ink_muted)
+                                            .w_full()
+                                            .h(48.0)
+                                            .px(14.0)
+                                            .py(12.0)
+                                            .radius(8.0)
+                                            .fill(t.canvas)
+                                            .border(1.0, t.line)
+                                            .color(t.ink)
+                                            .focus_border(t.accent)
+                                            .on_edit(|s: &mut State| &mut s.admin_new_user),
+                                    ),
+                            )
+                            .child(
+                                col()
+                                    .w_full()
+                                    .gap(8.0)
+                                    .child(
+                                        text("Password")
+                                            .font(rune::tok::TextStyle::new(14.0, 500.0))
+                                            .color(t.ink_secondary),
+                                    )
+                                    .child(
+                                        text_input(&s.admin_new_user_pw, theme::INPUT_TEXT)
+                                            .key("admin-new-user-pw")
+                                            .label("Password")
+                                            .placeholder("Enter password", t.ink_muted)
+                                            .w_full()
+                                            .h(48.0)
+                                            .px(14.0)
+                                            .py(12.0)
+                                            .radius(8.0)
+                                            .fill(t.canvas)
+                                            .border(1.0, t.line)
+                                            .color(t.ink)
+                                            .focus_border(t.accent)
+                                            .on_edit(|s: &mut State| &mut s.admin_new_user_pw)
+                                            .on_submit(|s: &mut State, _: &mut Tx| s.create_admin_user()),
+                                    )
+                                    .child(
+                                        text("At least 8 characters.")
+                                            .font(rune::tok::TextStyle::new(12.5, 400.0))
+                                            .color(t.ink_muted),
+                                    ),
+                            )
+                            .child(
+                                col()
+                                    .w_full()
+                                    .gap(8.0)
+                                    .child(
+                                        text("Account type")
+                                            .font(rune::tok::TextStyle::new(14.0, 500.0))
+                                            .color(t.ink_secondary),
+                                    )
+                                    .child(
+                                        row()
+                                            .w_full()
+                                            .px(4.0)
+                                            .py(4.0)
+                                            .radius(10.0)
+                                            .fill(t.subtle)
+                                            .border(1.0, t.line)
+                                            .child(account_type("Private", false, s.new_demo, t))
+                                            .child(account_type("Demo", true, s.new_demo, t)),
+                                    )
+                                    .child(
+                                        text(if s.new_demo {
+                                            "Temporary in-memory workspace that resets at sign-out."
+                                        } else {
+                                            "Keeps data in a persistent private workspace."
+                                        })
+                                        .font(rune::tok::TextStyle::new(12.5, 400.0))
+                                        .color(t.ink_muted),
+                                    ),
+                            ),
+                    )
+                    // Fixed footer
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(
+                        row()
+                            .w_full()
+                            .px(24.0)
+                            .py(16.0)
+                            .gap(10.0)
+                            .items_center()
+                            .child(el().grow(1.0))
+                            .child(admin_action("cancel-create", "Cancel", false, t, State::close_admin_panel))
+                            .child(admin_action("admin-create-user-btn", "Create user", true, t, State::create_admin_user)),
+                    ),
+            );
+        root = root.child(drawer);
+    }
+    root
 }
