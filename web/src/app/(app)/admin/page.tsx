@@ -462,11 +462,11 @@ export default function AdminPage() {
         </header>
 
         {/* Mobile & tablet compact header with Admin account menu */}
-        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
-          <div className="flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg-surface)] pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
+          <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-8">
             <div className="flex items-center gap-2.5">
-              <BrandLogo size={26} />
-              <span className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+              <BrandLogo size={28} />
+              <span className="font-display text-[17px] leading-none font-bold tracking-[-0.02em] text-[var(--ink)]">
                 Kinsena
               </span>
             </div>
@@ -476,13 +476,16 @@ export default function AdminPage() {
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
                 onClick={() => setAccountMenuOpen((v) => !v)}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--bg-subtle)] pr-2.5 pl-1 text-[13px] font-medium text-[var(--ink)] ring-1 ring-[var(--line)]"
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--bg-subtle)] pr-3 pl-1 text-[13px] leading-none font-medium text-[var(--ink)] ring-1 ring-[var(--line)] transition-colors hover:bg-[var(--bg-hover)]"
               >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--ink-secondary)]">
                   {(profile?.username?.[0] ?? "A").toUpperCase()}
                 </span>
                 <span>Admin</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={2} />
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform ${accountMenuOpen ? "rotate-180" : ""}`}
+                  strokeWidth={2}
+                />
               </button>
               {accountMenuOpen && (
                 <>
