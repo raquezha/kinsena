@@ -287,7 +287,7 @@ pub const CONTRAST: Icon = Icon {
 pub const MORE_HORIZONTAL: Icon = Icon {
     name: "ellipsis",
     view: 24.0,
-    body: stroke(r#"<circle cx="12" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="5" cy="12" r="1" fill="currentColor" stroke="currentColor" stroke-width="2"/>"#),
+    body: stroke(r#"<circle cx="12" cy="12" r="1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="12" r="1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="12" r="1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#),
 };
 
 pub fn render(i: &'static Icon, size: f32, color: Color) -> El {
@@ -543,6 +543,9 @@ mod tests {
             &PANEL_LEFT_OPEN,
             &USER,
             &KEY_ROUND,
+            &ARROW_UP_RIGHT,
+            &CONTRAST,
+            &MORE_HORIZONTAL,
         ];
         assert_eq!(defined.len(), bundle.icons.len());
         for icon in defined {
