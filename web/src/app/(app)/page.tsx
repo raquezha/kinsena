@@ -110,12 +110,14 @@ export default function ActivePage() {
   const [editDueDate, setEditDueDate] = useState("");
   const [editDest, setEditDest] = useState("");
   const [editIcon, setEditIcon] = useState("");
+  const [editItemError, setEditItemError] = useState<string | null>(null);
   const [itemName, setItemName] = useState("");
   const [itemAmount, setItemAmount] = useState("");
   const [itemMin, setItemMin] = useState("");
   const [itemDueDate, setItemDueDate] = useState("");
   const [itemDest, setItemDest] = useState<string>("");
   const [itemIcon, setItemIcon] = useState("");
+  const [addItemError, setAddItemError] = useState<string | null>(null);
   const [moneyAmount, setMoneyAmount] = useState("");
   const [moneyNote, setMoneyNote] = useState("");
   const [moneySource, setMoneySource] = useState<"SALARY" | "OTHER">("SALARY");
@@ -333,6 +335,7 @@ export default function ActivePage() {
     setSkipExpanded(false);
     setSkipReason(item.decisionReason ?? "");
     setEditDetailsOpen(false);
+    setEditItemError(null);
     setEditName(item.name);
     setEditAmount(formatCentsInput(item.fullAmount));
     setEditMin(formatCentsInput(item.minimumAmount));
@@ -365,6 +368,7 @@ export default function ActivePage() {
   async function saveItemDetails(e: FormEvent) {
     e.preventDefault();
     if (!editingItem) return;
+    setEditItemError(null);
     setBusy(true);
     try {
       await api.patch(`/api/v1/items/${editingItem.id}`, {
@@ -378,6 +382,10 @@ export default function ActivePage() {
       await loadAll(selectedId);
       setEditingItem(null);
       showToast(`Saved ${editName.trim()}`);
+    } catch (err) {
+      setEditItemError(
+        err instanceof Error ? err.message : "Could not save item details.",
+      );
     } finally {
       setBusy(false);
     }
@@ -410,6 +418,7 @@ export default function ActivePage() {
   async function handleAddItem(e: FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
+    setAddItemError(null);
     setBusy(true);
     try {
       await api.post(`/api/v1/paydays/${selectedId}/items`, {
@@ -429,6 +438,8 @@ export default function ActivePage() {
       setAddOpen(false);
       await loadAll(selectedId);
       showToast("Added item");
+    } catch (err) {
+      setAddItemError(err instanceof Error ? err.message : "Could not add item.");
     } finally {
       setBusy(false);
     }
@@ -1172,7 +1183,10 @@ export default function ActivePage() {
                     <input
                       required
                       value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
+                      onChange={(e) => {
+                        setEditName(e.target.value);
+                        if (editItemError) setEditItemError(null);
+                      }}
                       className="h-10 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
                     />
                   </Field>
@@ -1181,7 +1195,10 @@ export default function ActivePage() {
                       <input
                         inputMode="decimal"
                         value={editAmount}
-                        onChange={(e) => setEditAmount(e.target.value)}
+                        onChange={(e) => {
+                          setEditAmount(e.target.value);
+                          if (editItemError) setEditItemError(null);
+                        }}
                         className="tabular h-10 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
                       />
                     </Field>
@@ -1189,7 +1206,10 @@ export default function ActivePage() {
                       <input
                         inputMode="decimal"
                         value={editMin}
-                        onChange={(e) => setEditMin(e.target.value)}
+                        onChange={(e) => {
+                          setEditMin(e.target.value);
+                          if (editItemError) setEditItemError(null);
+                        }}
                         placeholder="Optional"
                         className="tabular h-10 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
                       />
@@ -1220,6 +1240,14 @@ export default function ActivePage() {
                     </Field>
                   </div>
                   <IconPicker value={editIcon} onChange={setEditIcon} />
+                  {editItemError && (
+                    <p
+                      role="alert"
+                      className="text-[13px] font-medium text-[var(--danger)]"
+                    >
+                      {editItemError}
+                    </p>
+                  )}
                   <button
                     type="submit"
                     disabled={busy}
@@ -1237,7 +1265,10 @@ export default function ActivePage() {
       {/* Add Item Sheet */}
       <ResponsiveSheet
         open={addOpen}
-        onOpenChange={setAddOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          setAddItemError(null);
+        }}
         title="Add an item"
         description="A bill, statement, or transfer for this payday."
       >
@@ -1246,7 +1277,10 @@ export default function ActivePage() {
             <input
               required
               value={itemName}
-              onChange={(e) => setItemName(e.target.value)}
+              onChange={(e) => {
+                setItemName(e.target.value);
+                if (addItemError) setAddItemError(null);
+              }}
               placeholder="e.g. Electric bill"
               className="h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
             />
@@ -1255,7 +1289,10 @@ export default function ActivePage() {
             <input
               inputMode="decimal"
               value={itemAmount}
-              onChange={(e) => setItemAmount(e.target.value)}
+              onChange={(e) => {
+                setItemAmount(e.target.value);
+                if (addItemError) setAddItemError(null);
+              }}
               placeholder="0.00"
               className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
             />
@@ -1265,7 +1302,10 @@ export default function ActivePage() {
               <input
                 inputMode="decimal"
                 value={itemMin}
-                onChange={(e) => setItemMin(e.target.value)}
+                onChange={(e) => {
+                  setItemMin(e.target.value);
+                  if (addItemError) setAddItemError(null);
+                }}
                 placeholder="Optional"
                 className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
               />
@@ -1294,6 +1334,14 @@ export default function ActivePage() {
             </Select>
           </Field>
           <IconPicker value={itemIcon} onChange={setItemIcon} />
+          {addItemError && (
+            <p
+              role="alert"
+              className="text-[13px] font-medium text-[var(--danger)]"
+            >
+              {addItemError}
+            </p>
+          )}
           <button
             type="submit"
             disabled={busy}

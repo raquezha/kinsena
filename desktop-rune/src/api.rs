@@ -1197,31 +1197,54 @@ pub fn today_iso() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+fn is_valid_whole(whole: &str) -> bool {
+    if whole.is_empty() {
+        return false;
+    }
+    if whole.contains(',') {
+        let mut parts = whole.split(',');
+        let Some(first) = parts.next() else {
+            return false;
+        };
+        if first.is_empty() || first.len() > 3 || !first.chars().all(|c| c.is_ascii_digit()) {
+            return false;
+        }
+        parts.all(|group| group.len() == 3 && group.chars().all(|c| c.is_ascii_digit()))
+    } else {
+        whole.chars().all(|c| c.is_ascii_digit())
+    }
+}
+
 /// Strictly parses a positive currency string into integer centavos.
-/// Rejects negative values, multiple decimal points, and overflow.
+/// Accepts optional leading currency symbols, validates comma grouping, and
+/// rejects negative values, malformed commas, multiple decimal points, and overflow.
 pub fn parse_cents(raw: &str) -> Option<i64> {
-    let trimmed = raw.trim();
+    let trimmed = raw
+        .trim()
+        .trim_start_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != '-' && c != ',');
     if trimmed.is_empty() || trimmed.contains('-') {
         return None;
     }
-    let cleaned: String = trimmed
-        .chars()
-        .filter(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    if cleaned.is_empty() || cleaned.chars().filter(|c| *c == '.').count() > 1 {
-        return None;
-    }
-    let (whole_s, frac_s) = match cleaned.split_once('.') {
-        Some((w, f)) => (w, f),
-        None => (cleaned.as_str(), ""),
+    let (whole_raw, frac_s) = match trimmed.split_once('.') {
+        Some((w, f)) => {
+            if f.contains('.') || f.len() > 2 || !f.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            (w, f)
+        }
+        None => (trimmed, ""),
     };
-    if frac_s.len() > 2 || (whole_s.is_empty() && frac_s.is_empty()) {
+    if whole_raw.is_empty() && frac_s.is_empty() {
         return None;
     }
-    let whole: i64 = if whole_s.is_empty() {
+    let whole: i64 = if whole_raw.is_empty() {
         0
     } else {
-        whole_s.parse().ok()?
+        if !is_valid_whole(whole_raw) {
+            return None;
+        }
+        let whole_clean: String = whole_raw.chars().filter(|&c| c != ',').collect();
+        whole_clean.parse().ok()?
     };
     let frac: i64 = match frac_s.len() {
         0 => 0,
@@ -1266,7 +1289,12 @@ mod tests {
     fn parses_money_into_integer_centavos() {
         assert_eq!(parse_cents("180"), Some(18_000));
         assert_eq!(parse_cents("₱1,250.50"), Some(125_050));
+        assert_eq!(parse_cents("1,234.56"), Some(123_456));
+        assert_eq!(parse_cents("1345.01"), Some(134_501));
         assert_eq!(parse_cents("12.5"), Some(1_250));
+        assert_eq!(parse_cents("1345,01"), None);
+        assert_eq!(parse_cents("1,23"), None);
+        assert_eq!(parse_cents("1,2345"), None);
         assert_eq!(parse_cents("0"), None);
         assert_eq!(parse_cents("-50"), None);
         assert_eq!(parse_cents("12.345"), None);
