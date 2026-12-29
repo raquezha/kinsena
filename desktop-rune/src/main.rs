@@ -151,6 +151,13 @@ struct DefaultTemplateRow {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum FinishStep {
+    #[default]
+    Confirm,
+    Resolve,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum UserPanel {
     #[default]
     List,
@@ -241,6 +248,8 @@ struct State {
     selected_bill_id: Option<i64>,
     edit_bill_amount: TextEdit,
     record_bill_tx: bool,
+    finish_open: bool,
+    finish_step: FinishStep,
 
     // Spending state.
     budget_id: Option<i64>,
@@ -390,6 +399,8 @@ impl Default for State {
             selected_bill_id: None,
             edit_bill_amount: TextEdit::new(""),
             record_bill_tx: true,
+            finish_open: false,
+            finish_step: FinishStep::Confirm,
 
             budget_id: Some(1),
             budget_name: "Everyday spending".into(),
@@ -917,8 +928,60 @@ impl State {
         if let Some(b) = self.bills.iter().find(|b| b.id == id) {
             self.edit_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
             self.selected_bill_id = Some(id);
+            self.finish_open = false;
             self.error = None;
         }
+    }
+
+    fn open_finish_payday(&mut self) {
+        if self.finish_open {
+            self.finish_open = false;
+            self.finish_step = FinishStep::Confirm;
+            return;
+        }
+        self.selected_bill_id = None;
+        self.finish_step = FinishStep::Confirm;
+        self.finish_open = true;
+        self.error = None;
+    }
+
+    fn finish_payday(&mut self, skip_open: bool) {
+        let open_ids: Vec<i64> = self
+            .bills
+            .iter()
+            .filter(|b| !b.paid && !b.skipped)
+            .map(|b| b.id)
+            .collect();
+        if self.mode == Mode::Demo {
+            if skip_open {
+                for b in &mut self.bills {
+                    if !b.paid && !b.skipped {
+                        b.skipped = true;
+                    }
+                }
+            }
+            let title = self.payday_title.clone();
+            self.finish_open = false;
+            self.finish_step = FinishStep::Confirm;
+            self.status = format!("Finished {title}");
+            return;
+        }
+        let Some(payday_id) = self.payday_id else {
+            self.error = Some("No open payday to finish.".into());
+            return;
+        };
+        let title = self.payday_title.clone();
+        self.finish_open = false;
+        self.finish_step = FinishStep::Confirm;
+        self.status = format!("Finished {title}");
+        self.spawn_live(move |origin, token| {
+            if skip_open {
+                for id in open_ids {
+                    api::decide_item(origin, token, id, "SKIPPED")?;
+                }
+            }
+            api::finish_payday(origin, token, payday_id)
+        });
     }
 
     fn save_bill_amount(&mut self, id: i64) {
@@ -2099,6 +2162,16 @@ fn main() {
             ("payday-sheet", |s| {
                 s.tab = Tab::Payday;
                 s.open_bill_sheet(6);
+            }),
+            ("payday-finish-confirm", |s| {
+                s.tab = Tab::Payday;
+                s.finish_open = true;
+                s.finish_step = FinishStep::Confirm;
+            }),
+            ("payday-finish-resolve", |s| {
+                s.tab = Tab::Payday;
+                s.finish_open = true;
+                s.finish_step = FinishStep::Resolve;
             }),
             ("payday-light", |s| {
                 s.theme_pref = ThemePref::Light;

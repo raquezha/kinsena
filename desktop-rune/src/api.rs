@@ -975,6 +975,15 @@ pub fn add_route_item(
     Ok(())
 }
 
+pub fn finish_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/finish"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not finish payday: {e}"))?;
+    Ok(())
+}
+
 pub fn create_default(
     origin: &str,
     token: &str,

@@ -1,5 +1,5 @@
 use crate::{
-    BillRow, State, format_money, format_short_money, icons, theme, KinsenaTheme,
+    BillRow, FinishStep, State, format_money, format_short_money, icons, theme, KinsenaTheme,
 };
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
@@ -27,7 +27,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         }
     };
 
-    let sheet_open = s.selected_bill_id.is_some();
+    let sheet_open = s.selected_bill_id.is_some() || s.finish_open;
     let paid_f = routed.max(0) as f32;
     let unpaid_f = unpaid.max(0) as f32;
     let free_f = free.max(0) as f32;
@@ -143,7 +143,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .child(
                             row()
                                 .key("payday-slot-0")
-                                .px(14.0)
+                                .px(if sheet_open { 10.0 } else { 14.0 })
                                 .h(28.0)
                                 .items_center()
                                 .radius(14.0)
@@ -155,7 +155,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .child(
                             row()
                                 .key("payday-slot-1")
-                                .px(14.0)
+                                .px(if sheet_open { 10.0 } else { 14.0 })
                                 .h(28.0)
                                 .items_center()
                                 .radius(14.0)
@@ -186,6 +186,19 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                             s.error = None;
                         })
                         .child(text("+ Item").font(theme::CHIP_LABEL).color(t.brand_accent_ink)),
+                )
+                .child(
+                    row()
+                        .key("open-finish-payday")
+                        .size(34.0, 34.0)
+                        .center()
+                        .radius(17.0)
+                        .fill(if s.finish_open { t.subtle } else { t.surface })
+                        .border(1.0, if s.finish_open { t.line_strong } else { t.line })
+                        .focusable(true)
+                        .label("Finish payday")
+                        .on_press(|s: &mut State| s.open_finish_payday())
+                        .child(icons::render(&icons::CHECK, 15.0, t.ink_secondary)),
                 )
                 .child(
                     row()
@@ -413,6 +426,245 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
         .child(el().w(16.0));
 
     let content = page.child(list_header).child(col_header).child(list);
+
+    if s.finish_open {
+        let open_items: Vec<&BillRow> = s.bills.iter().filter(|b| !b.paid && !b.skipped).collect();
+        let done_count = s.bills.iter().filter(|b| b.paid).count();
+        let skipped_count = s.bills.iter().filter(|b| b.skipped).count();
+        let open_n = open_items.len();
+
+        let title = if open_n > 0 {
+            match s.finish_step {
+                FinishStep::Confirm => format!("{open_n} left to allocate"),
+                FinishStep::Resolve => "Remaining items".to_string(),
+            }
+        } else {
+            "Finish this payday?".to_string()
+        };
+
+        let header = row()
+            .w_full()
+            .items_center()
+            .gap(10.0)
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(2.0)
+                    .child(text(title).font(theme::ENTRY_NAME).color(t.ink))
+                    .child(text(s.payday_title.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+            )
+            .child(
+                row()
+                    .key("close-finish-sheet")
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(14.0)
+                    .fill(t.subtle)
+                    .focusable(true)
+                    .label("Close")
+                    .on_press(|s: &mut State| {
+                        s.finish_open = false;
+                        s.finish_step = FinishStep::Confirm;
+                    })
+                    .child(icons::render(&icons::X, 14.0, t.ink_muted)),
+            );
+
+        let summary_cards = col()
+            .w_full()
+            .gap(8.0)
+            .child(
+                row()
+                    .w_full()
+                    .px(12.0)
+                    .py(10.0)
+                    .items_center()
+                    .radius(12.0)
+                    .fill(t.subtle)
+                    .border(1.0, t.line)
+                    .child(text("MONEY IN").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                    .child(el().grow(1.0))
+                    .child(text(money_str(s.received_cents)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .px(12.0)
+                    .py(10.0)
+                    .items_center()
+                    .radius(12.0)
+                    .fill(t.subtle)
+                    .border(1.0, t.line)
+                    .child(text("ALLOCATED").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                    .child(el().grow(1.0))
+                    .child(text(money_str(routed)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+            );
+
+        let mut sheet = col()
+            .w(260.0)
+            .h_full()
+            .px(20.0)
+            .py(20.0)
+            .gap(14.0)
+            .radius(22.0)
+            .fill(t.surface)
+            .border(1.0, t.line)
+            .child(header)
+            .child(el().w_full().h(1.0).fill(t.line));
+
+        if open_n > 0 && s.finish_step == FinishStep::Confirm {
+            let noun = if open_n == 1 { "item is" } else { "items are" };
+            sheet = sheet
+                .child(summary_cards)
+                .child(
+                    text(format!(
+                        "{open_n} {noun} still open ({done_count} routed,\n{skipped_count} skipped). Finish anyway?"
+                    ))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(
+                            row()
+                                .key("finish-cancel-btn")
+                                .grow(1.0)
+                                .h(40.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focusable(true)
+                                .on_press(|s: &mut State| {
+                                    s.finish_open = false;
+                                    s.finish_step = FinishStep::Confirm;
+                                })
+                                .child(text("Cancel").font(theme::BUTTON_LABEL).color(t.ink_secondary)),
+                        )
+                        .child(
+                            row()
+                                .key("finish-continue-btn")
+                                .grow(1.0)
+                                .h(40.0)
+                                .gap(6.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(t.accent)
+                                .focusable(true)
+                                .motion(motion::SNAPPY)
+                                .on_press(|s: &mut State| s.finish_step = FinishStep::Resolve)
+                                .child(text("Continue").font(theme::BUTTON_LABEL).color(t.accent_ink))
+                                .child(icons::render(&icons::ARROW_RIGHT, 14.0, t.accent_ink)),
+                        ),
+                );
+        } else if open_n > 0 && s.finish_step == FinishStep::Resolve {
+            let mut items_box = col()
+                .w_full()
+                .px(12.0)
+                .radius(14.0)
+                .fill(t.subtle)
+                .border(1.0, t.line);
+            for (idx, item) in open_items.iter().enumerate() {
+                if idx > 0 {
+                    items_box = items_box.child(el().w_full().h(1.0).fill(t.line));
+                }
+                items_box = items_box.child(
+                    row()
+                        .w_full()
+                        .py(9.0)
+                        .gap(8.0)
+                        .items_center()
+                        .child(text(item.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                        .child(el().grow(1.0))
+                        .child(text(money_str(item.amount_cents)).font(theme::ENTRY_META).color(t.ink_secondary)),
+                );
+            }
+            sheet = sheet
+                .child(
+                    text("Skip these open items before\nclosing, or leave them as is.")
+                        .font(theme::ENTRY_META)
+                        .color(t.ink_muted),
+                )
+                .child(items_box)
+                .child(
+                    col()
+                        .w_full()
+                        .gap(8.0)
+                        .child(
+                            row()
+                                .key("finish-skip-btn")
+                                .w_full()
+                                .h(42.0)
+                                .gap(6.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(t.accent)
+                                .focusable(true)
+                                .motion(motion::SNAPPY)
+                                .on_press(|s: &mut State| s.finish_payday(true))
+                                .child(text("Skip remaining & finish").font(theme::BUTTON_LABEL).color(t.accent_ink))
+                                .child(icons::render(&icons::CHECK, 14.0, t.accent_ink)),
+                        )
+                        .child(
+                            row()
+                                .key("finish-without-skip-btn")
+                                .w_full()
+                                .h(40.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focusable(true)
+                                .on_press(|s: &mut State| s.finish_payday(false))
+                                .child(text("Finish without skipping").font(theme::BUTTON_LABEL).color(t.ink)),
+                        )
+                        .child(
+                            row()
+                                .key("finish-back-btn")
+                                .w_full()
+                                .h(34.0)
+                                .center()
+                                .radius(999.0)
+                                .focusable(true)
+                                .on_press(|s: &mut State| s.finish_step = FinishStep::Confirm)
+                                .child(text("Back").font(theme::SMALL_LABEL).color(t.ink_muted)),
+                        ),
+                );
+        } else {
+            sheet = sheet
+                .child(summary_cards)
+                .child(
+                    text(format!(
+                        "{done_count} routed, {skipped_count} skipped. Closing moves this payday to History."
+                    ))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+                )
+                .child(
+                    row()
+                        .key("finish-confirm-btn")
+                        .w_full()
+                        .h(42.0)
+                        .gap(6.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.accent)
+                        .focusable(true)
+                        .motion(motion::SNAPPY)
+                        .on_press(|s: &mut State| s.finish_payday(false))
+                        .child(text("Confirm and finish").font(theme::BUTTON_LABEL).color(t.accent_ink))
+                        .child(icons::render(&icons::CHECK, 14.0, t.accent_ink)),
+                );
+        }
+
+        return row()
+            .grow(1.0)
+            .h_full()
+            .gap(8.0)
+            .child(content)
+            .child(col().w(272.0).h_full().py(12.0).pr(12.0).child(sheet));
+    }
 
     if let Some(sel_id) = s.selected_bill_id {
         if let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {
