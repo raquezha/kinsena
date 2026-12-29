@@ -33,6 +33,7 @@ fn admin_nav_item(
     target: AdminTab,
     active: bool,
     has_dot: bool,
+    collapsed: bool,
     t: &KinsenaTheme,
 ) -> El {
     let bg = if active { t.subtle } else { theme::transparent() };
@@ -59,16 +60,17 @@ fn admin_nav_item(
                     ),
             );
     }
-    row()
+    let mut item = row()
         .key(format!("admin-tab-{label}"))
         .w_full()
         .h(40.0)
-        .px(12.0)
-        .gap(12.0)
+        .px(if collapsed { 0.0 } else { 12.0 })
+        .gap(if collapsed { 0.0 } else { 12.0 })
         .items_center()
         .radius(9.0)
         .fill(bg)
         .focusable(true)
+        .label(label)
         .on_press(move |s: &mut State| {
             if s.admin_pending {
                 return;
@@ -77,9 +79,15 @@ fn admin_nav_item(
             s.admin_current_pw = rune::TextEdit::new("").secure();
             s.admin_new_pw = rune::TextEdit::new("").secure();
             s.admin_tab = target;
-        })
-        .child(icon_el)
-        .child(text(label).font(font).color(fg).grow(1.0))
+        });
+    if collapsed {
+        item = item.center().child(icon_el);
+    } else {
+        item = item
+            .child(icon_el)
+            .child(text(label).font(font).color(fg).grow(1.0));
+    }
+    item
 }
 
 fn toggle_row(
@@ -145,20 +153,46 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         .map(|tag| tag.to_string())
         .unwrap_or_default();
 
+    let collapsed = s.admin_sidebar_collapsed;
+    let sidebar_w = if collapsed { 72.0 } else { 232.0 };
+    let header_row = if collapsed {
+        row()
+            .w_full()
+            .h(56.0)
+            .center()
+            .child(brand_logo(26.0, t))
+    } else {
+        row()
+            .w_full()
+            .h(56.0)
+            .px(16.0)
+            .items_center()
+            .gap(10.0)
+            .child(brand_logo(26.0, t))
+            .child(
+                text("Kinsena")
+                    .font(rune::tok::TextStyle::new(16.0, 700.0))
+                    .color(t.ink)
+                    .grow(1.0),
+            )
+            .child(
+                row()
+                    .key("admin-sidebar-collapse")
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(8.0)
+                    .focusable(true)
+                    .label("Collapse sidebar")
+                    .on_press(|s: &mut State| s.admin_sidebar_collapsed = true)
+                    .child(icons::render(&icons::CHEVRON_LEFT, 16.0, t.ink_muted)),
+            )
+    };
+
     let mut sidebar_col = col()
-        .w(232.0)
+        .w(sidebar_w)
         .h_full()
         .fill(t.surface)
-        .child(
-            row()
-                .w_full()
-                .h(56.0)
-                .px(16.0)
-                .items_center()
-                .gap(10.0)
-                .child(brand_logo(26.0, t))
-                .child(text("Kinsena").font(rune::tok::TextStyle::new(16.0, 700.0)).color(t.ink)),
-        )
+        .child(header_row)
         .child(el().w_full().h(1.0).fill(t.line))
         .child(
             col()
@@ -166,13 +200,29 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .px(12.0)
                 .py(12.0)
                 .gap(4.0)
-                .child(admin_nav_item(&icons::USERS, "Users", AdminTab::Users, s.admin_tab == AdminTab::Users, false, t))
-                .child(admin_nav_item(&icons::SHIELD, "Security", AdminTab::Security, s.admin_tab == AdminTab::Security, false, t))
-                .child(admin_nav_item(&icons::SERVER, "Server", AdminTab::Server, s.admin_tab == AdminTab::Server, false, t))
-                .child(admin_nav_item(&icons::DATABASE, "Backups", AdminTab::Backups, s.admin_tab == AdminTab::Backups, false, t))
-                .child(admin_nav_item(&icons::SETTINGS, "Settings", AdminTab::Settings, s.admin_tab == AdminTab::Settings, has_update, t)),
+                .child(admin_nav_item(&icons::USERS, "Users", AdminTab::Users, s.admin_tab == AdminTab::Users, false, collapsed, t))
+                .child(admin_nav_item(&icons::SHIELD, "Security", AdminTab::Security, s.admin_tab == AdminTab::Security, false, collapsed, t))
+                .child(admin_nav_item(&icons::SERVER, "Server", AdminTab::Server, s.admin_tab == AdminTab::Server, false, collapsed, t))
+                .child(admin_nav_item(&icons::DATABASE, "Backups", AdminTab::Backups, s.admin_tab == AdminTab::Backups, false, collapsed, t))
+                .child(admin_nav_item(&icons::SETTINGS, "Settings", AdminTab::Settings, s.admin_tab == AdminTab::Settings, has_update, collapsed, t)),
         )
         .child(el().grow(1.0));
+
+    if collapsed {
+        sidebar_col = sidebar_col.child(
+            row().w_full().pb(8.0).center().child(
+                row()
+                    .key("admin-sidebar-expand")
+                    .size(34.0, 34.0)
+                    .center()
+                    .radius(9.0)
+                    .focusable(true)
+                    .label("Expand sidebar")
+                    .on_press(|s: &mut State| s.admin_sidebar_collapsed = false)
+                    .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted)),
+            ),
+        );
+    }
 
     let mut avatar_widget = row()
         .size(32.0, 32.0)
@@ -201,6 +251,35 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             );
     }
 
+    let mut account_btn = row()
+        .key("admin-account-settings-btn")
+        .w_full()
+        .px(if collapsed { 0.0 } else { 10.0 })
+        .py(8.0)
+        .gap(if collapsed { 0.0 } else { 10.0 })
+        .items_center()
+        .radius(10.0)
+        .focusable(true)
+        .label(if has_update { "Open Settings, update available" } else { "Open Settings" })
+        .on_press(|s: &mut State| {
+            if s.admin_pending {
+                return;
+            }
+            s.close_admin_panel();
+            s.admin_tab = AdminTab::Settings;
+        });
+    if collapsed {
+        account_btn = account_btn.center().child(avatar_widget);
+    } else {
+        account_btn = account_btn.child(avatar_widget).child(
+            col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(text("Admin").font(rune::tok::TextStyle::new(13.5, 500.0)).color(t.ink))
+                .child(text(admin_handle).font(rune::tok::TextStyle::new(12.0, 400.0)).color(t.ink_muted)),
+        );
+    }
+
     sidebar_col = sidebar_col
         .child(el().w_full().h(1.0).fill(t.line))
         .child(
@@ -208,33 +287,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 .w_full()
                 .px(12.0)
                 .py(12.0)
-                .child(
-                    row()
-                        .key("admin-account-settings-btn")
-                        .w_full()
-                        .px(10.0)
-                        .py(8.0)
-                        .gap(10.0)
-                        .items_center()
-                        .radius(10.0)
-                        .focusable(true)
-                        .label(if has_update { "Open Settings, update available" } else { "Open Settings" })
-                        .on_press(|s: &mut State| {
-                            if s.admin_pending {
-                                return;
-                            }
-                            s.close_admin_panel();
-                            s.admin_tab = AdminTab::Settings;
-                        })
-                        .child(avatar_widget)
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(2.0)
-                                .child(text("Admin").font(rune::tok::TextStyle::new(13.5, 500.0)).color(t.ink))
-                                .child(text(admin_handle).font(rune::tok::TextStyle::new(12.0, 400.0)).color(t.ink_muted)),
-                        ),
-                ),
+                .child(account_btn),
         );
 
     let sidebar = row()

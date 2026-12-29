@@ -7,16 +7,24 @@ use rune::tok::motion;
 use rune::{El, TextEdit, Tx, col, el, row, text, text_input};
 
 pub(crate) fn theme_card(s: &State, t: &KinsenaTheme) -> El {
+    let active_pal = palettes::palette_by_id(&s.palette_id);
+    let pal_hero = rune::Color::srgba_u8(active_pal.hero[0], active_pal.hero[1], active_pal.hero[2], active_pal.hero[3]);
+    let pal_accent = rune::Color::srgba_u8(active_pal.accent[0], active_pal.accent[1], active_pal.accent[2], active_pal.accent[3]);
+    let theme_subtitle = match s.theme_pref {
+        ThemePref::System => "System",
+        ThemePref::Light => "Light",
+        ThemePref::Dark => "Dark",
+    };
+
     let theme_mode_btn = |key: &'static str, icon: &'static rune::Icon, label: &'static str, pref: ThemePref| {
         let is_active = s.theme_pref == pref;
-        let fg = if is_active { t.ink } else { t.ink_muted };
+        let fg = if is_active { t.accent } else { t.ink_muted };
         row()
             .key(key)
             .size(32.0, 32.0)
             .center()
             .radius(16.0)
             .fill(if is_active { t.surface } else { theme::transparent() })
-            .border(if is_active { 1.0 } else { 0.0 }, if is_active { t.line } else { theme::transparent() })
             .focusable(true)
             .label(label)
             .on_press(move |s: &mut State| {
@@ -25,72 +33,86 @@ pub(crate) fn theme_card(s: &State, t: &KinsenaTheme) -> El {
             .child(icons::render(icon, 16.0, fg))
     };
 
-    row()
+    let theme_row = row()
         .w_full()
+        .h(72.0)
         .px(20.0)
-        .py(14.0)
-        .items_center()
-        .radius(22.0)
-        .fill(t.surface)
-        .border(1.0, t.line)
-        .child(text("Theme").font(theme::ENTRY_NAME).color(t.ink))
-        .child(el().grow(1.0))
-        .child(
-            row()
-                .px(4.0)
-                .py(4.0)
-                .gap(2.0)
-                .radius(20.0)
-                .fill(t.subtle)
-                .child(theme_mode_btn("theme-system", &icons::MONITOR, "System", ThemePref::System))
-                .child(theme_mode_btn("theme-light", &icons::SUN, "Light", ThemePref::Light))
-                .child(theme_mode_btn("theme-dark", &icons::MOON, "Dark", ThemePref::Dark)),
-        )
-}
-
-pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
-    let active_pal = palettes::palette_by_id(&s.palette_id);
-    let sw_hero = rune::Color::srgba_u8(active_pal.hero[0], active_pal.hero[1], active_pal.hero[2], active_pal.hero[3]);
-    let sw_acc = rune::Color::srgba_u8(active_pal.accent[0], active_pal.accent[1], active_pal.accent[2], active_pal.accent[3]);
-    let palette_trigger = row()
-        .key("palette-trigger")
-        .w_full()
-        .px(20.0)
-        .py(14.0)
         .gap(12.0)
         .items_center()
-        .radius(22.0)
-        .fill(t.surface)
-        .border(1.0, t.line)
-        .focusable(true)
-        .on_press(|s: &mut State| s.palette_picker_open = !s.palette_picker_open)
         .child(
             row()
-                .size(38.0, 38.0)
+                .size(40.0, 40.0)
                 .center()
-                .radius(12.0)
-                .fill(sw_hero)
-                .child(el().size(14.0, 14.0).radius(7.0).fill(sw_acc)),
+                .radius(10.0)
+                .fill(pal_hero)
+                .child(icons::render(&icons::CONTRAST, 20.0, pal_accent)),
         )
         .child(
             col()
                 .grow(1.0)
                 .gap(2.0)
-                .child(text(active_pal.name).font(theme::ENTRY_NAME).color(t.ink))
-                .child(text(active_pal.note).font(theme::ENTRY_META).color(t.ink_muted)),
+                .child(text("Theme").font(rune::tok::TextStyle::new(14.0, 600.0)).color(t.ink))
+                .child(text(theme_subtitle).font(rune::tok::TextStyle::new(12.5, 400.0)).color(t.ink_muted)),
         )
-        .child(el().size(16.0, 16.0).radius(8.0).fill(sw_hero).border(1.0, t.line_strong))
-        .child(el().size(16.0, 16.0).radius(8.0).fill(sw_acc).border(1.0, t.line_strong))
         .child(
-            text(if s.palette_picker_open { "Close palette" } else { "Choose palette" })
-                .font(theme::CHIP_LABEL)
-                .color(t.ink_muted),
+            row()
+                .px(4.0)
+                .py(4.0)
+                .gap(2.0)
+                .radius(999.0)
+                .fill(t.subtle)
+                .child(theme_mode_btn("theme-system", &icons::MONITOR, "System", ThemePref::System))
+                .child(theme_mode_btn("theme-light", &icons::SUN, "Light", ThemePref::Light))
+                .child(theme_mode_btn("theme-dark", &icons::MOON, "Dark", ThemePref::Dark)),
         );
 
-    let mut els = vec![
-        text("Color palette").font(theme::FORM_LABEL).color(t.ink_muted),
-        palette_trigger,
-    ];
+    let pal_row = row()
+        .key("palette-trigger")
+        .w_full()
+        .h(72.0)
+        .px(20.0)
+        .gap(12.0)
+        .items_center()
+        .focusable(true)
+        .on_press(|s: &mut State| s.palette_picker_open = !s.palette_picker_open)
+        .child(
+            row()
+                .size(40.0, 40.0)
+                .center()
+                .radius(10.0)
+                .fill(pal_hero)
+                .child(el().size(14.0, 14.0).radius(7.0).fill(pal_accent)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(text("Color palette").font(rune::tok::TextStyle::new(14.0, 600.0)).color(t.ink))
+                .child(text(active_pal.name).font(rune::tok::TextStyle::new(12.5, 400.0)).color(t.ink_muted)),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(el().size(14.0, 14.0).radius(7.0).fill(pal_hero).border(1.0, t.line_strong))
+                .child(el().size(14.0, 14.0).radius(7.0).fill(pal_accent))
+                .child(el().w(4.0))
+                .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted)),
+        );
+
+    col()
+        .w_full()
+        .radius(14.0)
+        .clip_rounded(14.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
+        .child(theme_row)
+        .child(el().w_full().h(1.0).fill(t.line))
+        .child(pal_row)
+}
+
+pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
+    let mut els = Vec::new();
     if s.palette_picker_open {
         let per_page = 8usize;
         let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
@@ -662,6 +684,84 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         })),
                 );
 
+            let mut password_card = col()
+                .w_full()
+                .px(20.0)
+                .py(16.0)
+                .gap(12.0)
+                .radius(22.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(text("Change password").font(theme::ENTRY_NAME).color(t.ink))
+                        .child(
+                            text("Minimum 8 characters. Updating your password signs out your other sessions.")
+                                .font(theme::ENTRY_META)
+                                .color(t.ink_muted),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .child(
+                            text_input(&s.user_current_pw, theme::INPUT_TEXT)
+                                .key("user-current-pw-input")
+                                .label("Current password")
+                                .placeholder("Current password", t.ink_muted)
+                                .color(t.ink)
+                                .grow(1.0)
+                                .h(38.0)
+                                .px(12.0)
+                                .py(8.0)
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.user_current_pw),
+                        )
+                        .child(
+                            text_input(&s.user_new_pw, theme::INPUT_TEXT)
+                                .key("user-new-pw-input")
+                                .label("New password")
+                                .placeholder("At least 8 characters", t.ink_muted)
+                                .color(t.ink)
+                                .grow(1.0)
+                                .h(38.0)
+                                .px(12.0)
+                                .py(8.0)
+                                .radius(10.0)
+                                .fill(t.subtle)
+                                .border(1.0, t.line)
+                                .focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.user_new_pw)
+                                .on_submit(|s: &mut State, _: &mut Tx| s.change_user_password()),
+                        )
+                        .child(pill_action(
+                            "update-password-btn",
+                            if s.user_pw_busy { "Updating..." } else { "Update password" },
+                            true,
+                            t,
+                            |s| s.change_user_password(),
+                        )),
+                );
+            if !s.user_pw_error.is_empty() {
+                password_card = password_card.child(
+                    text(s.user_pw_error.clone())
+                        .font(theme::ENTRY_META)
+                        .color(t.danger),
+                );
+            }
+            if !s.user_pw_status.is_empty() {
+                password_card = password_card.child(
+                    text(s.user_pw_status.clone())
+                        .font(theme::ENTRY_META)
+                        .color(t.positive),
+                );
+            }
+
             let updates_card = updates_card(s, t);
 
             let session_card = row()
@@ -706,7 +806,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 }));
             }
             if s.session_role != "demo" {
-                page = page.child(profile_card);
+                page = page.child(profile_card).child(password_card);
             }
             page = page.child(updates_card).child(session_card);
         }

@@ -176,6 +176,7 @@ enum WorkerEvent {
     Backups(String, Result<Vec<api::Backup>, String>),
     ServerSettings(String, Result<api::AdminSettings, String>),
     UpdateChecked(String),
+    PasswordChanged(String, Result<(), String>),
     Error(String),
 }
 
@@ -293,6 +294,12 @@ struct State {
     admin_pending: bool,
     settings_loaded: bool,
     admin_tab: AdminTab,
+    admin_sidebar_collapsed: bool,
+    user_current_pw: TextEdit,
+    user_new_pw: TextEdit,
+    user_pw_status: String,
+    user_pw_error: String,
+    user_pw_busy: bool,
     admin_user_search: TextEdit,
     admin_role_filter: &'static str,
     admin_users: Vec<api::AdminUser>,
@@ -479,6 +486,12 @@ impl Default for State {
             admin_pending: false,
             settings_loaded: false,
             admin_tab: AdminTab::Users,
+            admin_sidebar_collapsed: false,
+            user_current_pw: TextEdit::new("").secure(),
+            user_new_pw: TextEdit::new("").secure(),
+            user_pw_status: String::new(),
+            user_pw_error: String::new(),
+            user_pw_busy: false,
             admin_user_search: TextEdit::new(""),
             admin_role_filter: "all",
             admin_users: vec![
@@ -1259,6 +1272,45 @@ impl State {
         });
     }
 
+    fn change_user_password(&mut self) {
+        if self.user_pw_busy {
+            return;
+        }
+        let cur = self.user_current_pw.text.clone();
+        let next = self.user_new_pw.text.clone();
+        if cur.is_empty() {
+            self.user_pw_error = "Enter your current password.".into();
+            self.user_pw_status.clear();
+            return;
+        }
+        if next.trim().chars().count() < 8 {
+            self.user_pw_error = "New password must be at least 8 characters.".into();
+            self.user_pw_status.clear();
+            return;
+        }
+        self.user_pw_error.clear();
+        self.user_pw_status.clear();
+        if self.mode == Mode::Demo {
+            self.user_current_pw = TextEdit::new("").secure();
+            self.user_new_pw = TextEdit::new("").secure();
+            self.user_pw_status = "Password updated (demo).".into();
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.user_pw_busy = true;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let res = api::change_own_password(&origin, &token, &cur, &next);
+            let _ = tx.send(WorkerEvent::PasswordChanged(token, res));
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
     fn change_admin_password(&mut self) {
         let cur = self.admin_current_pw.text.clone();
         let next = self.admin_new_pw.text.clone();
@@ -1639,6 +1691,11 @@ impl State {
         self.close_admin_panel();
         self.admin_current_pw = TextEdit::new("").secure();
         self.admin_new_pw = TextEdit::new("").secure();
+        self.user_current_pw = TextEdit::new("").secure();
+        self.user_new_pw = TextEdit::new("").secure();
+        self.user_pw_status.clear();
+        self.user_pw_error.clear();
+        self.user_pw_busy = false;
         self.session_role.clear();
         self.profile_username = TextEdit::new("");
         self.profile_display_name = TextEdit::new("");
@@ -1858,6 +1915,24 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     s.update_available_tag = None;
                 }
                 s.update_status = msg;
+            }
+            WorkerEvent::PasswordChanged(token, result) => {
+                if s.session_token.as_ref() != Some(&token) {
+                    continue;
+                }
+                s.user_pw_busy = false;
+                match result {
+                    Ok(()) => {
+                        s.user_current_pw = TextEdit::new("").secure();
+                        s.user_new_pw = TextEdit::new("").secure();
+                        s.user_pw_error.clear();
+                        s.user_pw_status = "Password updated. Other sessions were signed out.".into();
+                    }
+                    Err(e) => {
+                        s.user_pw_status.clear();
+                        s.user_pw_error = e;
+                    }
+                }
             }
             WorkerEvent::Error(msg) => {
                 s.error = Some(msg);

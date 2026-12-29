@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { AlertTriangle, ArrowUpRight, ChevronRight, Contrast, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronRight, Contrast, Database, Info, LogOut, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -102,6 +102,7 @@ export default function AdminPage() {
     () => false,
   );
   const [tab, setTab] = useState<AdminTab>("users");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteSheetOpen, setPaletteSheetOpen] = useState(false);
   const {
     checking,
@@ -383,12 +384,37 @@ export default function AdminPage() {
   return (
     <div className="flex min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--ink)]">
       {/* Desktop sidebar (lg+) */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[var(--line)] bg-[var(--bg-surface)] lg:flex">
-        <div className="flex h-14 items-center gap-2.5 border-b border-[var(--line)] px-4">
-          <BrandLogo size={26} />
-          <span className="font-display text-[16px] leading-none font-bold tracking-[-0.02em] text-[var(--ink)]">
-            Kinsena
-          </span>
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-[var(--line)] bg-[var(--bg-surface)] transition-[width] duration-200 lg:flex",
+          sidebarCollapsed ? "w-[74px]" : "w-[232px]",
+        )}
+      >
+        <div
+          className={cn(
+            "flex h-14 items-center border-b border-[var(--line)]",
+            sidebarCollapsed ? "justify-center px-2" : "justify-between px-4",
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={26} />
+            {!sidebarCollapsed && (
+              <span className="font-display text-[16px] leading-none font-bold tracking-[-0.02em] text-[var(--ink)]">
+                Kinsena
+              </span>
+            )}
+          </div>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="flex h-7 w-7 items-center justify-center rounded-[9px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+            >
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.9} />
+            </button>
+          )}
         </div>
 
         <nav aria-label="Admin sections" className="flex flex-1 flex-col gap-1 px-3 py-3">
@@ -399,9 +425,12 @@ export default function AdminPage() {
                 key={id}
                 type="button"
                 onClick={() => selectTab(id)}
+                aria-label={label}
+                title={sidebarCollapsed ? label : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[14px] font-medium transition-colors",
+                  "flex h-10 w-full items-center rounded-[9px] text-left text-[14px] font-medium transition-colors",
+                  sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3",
                   active
                     ? "bg-[var(--bg-subtle)] text-[var(--accent)]"
                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--ink)]",
@@ -419,11 +448,23 @@ export default function AdminPage() {
                     />
                   )}
                 </span>
-                <span className="flex-1 truncate">{label}</span>
+                {!sidebarCollapsed && <span className="flex-1 truncate">{label}</span>}
               </button>
             );
           })}
         </nav>
+
+        {sidebarCollapsed && (
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(false)}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+          >
+            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.9} />
+          </button>
+        )}
 
         <div className="border-t border-[var(--line)] p-3">
           <button
@@ -431,7 +472,10 @@ export default function AdminPage() {
             aria-label={hasUpdate ? "Open Settings, update available" : "Open Settings"}
             title={hasUpdate ? "Update available" : "Settings"}
             onClick={() => selectTab("settings")}
-            className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className={cn(
+              "flex w-full items-center rounded-[10px] py-2 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+              sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
+            )}
           >
             <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--ink-secondary)]">
               {(profile?.username?.[0] ?? "A").toUpperCase()}
@@ -442,20 +486,27 @@ export default function AdminPage() {
                 />
               )}
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13.5px] leading-tight font-medium text-[var(--ink)]">
-                Admin
-              </p>
-              <p className="truncate text-[12px] leading-tight text-[var(--ink-muted)]">
-                @{profile?.username ?? "admin"}
-              </p>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] leading-tight font-medium text-[var(--ink)]">
+                  Admin
+                </p>
+                <p className="truncate text-[12px] leading-tight text-[var(--ink-muted)]">
+                  @{profile?.username ?? "admin"}
+                </p>
+              </div>
+            )}
           </button>
         </div>
       </aside>
 
       {/* Main content area */}
-      <div className="flex min-h-dvh w-full flex-col lg:pl-[232px]">
+      <div
+        className={cn(
+          "flex min-h-dvh w-full flex-col transition-[padding] duration-200",
+          sidebarCollapsed ? "lg:pl-[74px]" : "lg:pl-[232px]",
+        )}
+      >
         {/* Desktop top breadcrumb bar */}
         <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] lg:flex">
           <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-4 px-8">
