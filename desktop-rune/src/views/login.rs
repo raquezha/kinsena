@@ -167,7 +167,7 @@ pub(crate) fn view_login(s: &State, t: &KinsenaTheme, window_w: f32) -> El {
                         .gap(14.0)
                         .child(brand_logo(52.0, t))
                         .child(
-                            text("Kinsena")
+                            text("kinsena")
                                 .font(rune::tok::TextStyle::new(26.0, 700.0))
                                 .color(t.ink),
                         ),

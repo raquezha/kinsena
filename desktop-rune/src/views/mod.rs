@@ -25,18 +25,18 @@ use rune::{El, col, el, row, text};
 
 pub(crate) fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
     let radius = size * 0.24;
-    let pill_w = size * 0.42;
-    let pill_h = size * 0.27;
-    let pill_r = size * 0.06;
-    let main_font = rune::tok::TextStyle::new(size * 0.44, 800.0).family(theme::DISPLAY);
+    let pill_w = size * 0.344;
+    let pill_h = size * 0.234;
+    let pill_r = size * 0.055;
+    let main_font = rune::tok::TextStyle::new(size * 0.50, 800.0).family(theme::DISPLAY);
     let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0).family(theme::DISPLAY);
 
     col()
         .size(size, size)
         .radius(radius)
         .fill(t.hero_bg)
-        .border(1.0, t.hero_line)
-        .px(size * 0.11)
+        .border((size / 64.0).max(1.0), t.hero_line)
+        .px(size * 0.13)
         .py(size * 0.09)
         .child(
             row()

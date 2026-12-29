@@ -424,7 +424,7 @@ impl Default for State {
             currency: "PHP".into(),
             spending_enabled: true,
 
-            server_input: TextEdit::new("https://kinsena.example.com"),
+            server_input: TextEdit::new(""),
             server_settings_open: false,
             user_input: TextEdit::new(""),
             pass_input: TextEdit::new("").secure(),

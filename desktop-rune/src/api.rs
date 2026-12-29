@@ -338,6 +338,8 @@ struct CreateEntryBody<'a> {
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .timeout_resolve(Some(Duration::from_secs(5)))
+        .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(12)))
         .build()
         .into()
@@ -361,7 +363,12 @@ pub fn login(origin: &str, username: &str, passphrase: &str) -> Result<String, S
     let mut res = agent()
         .post(&format!("{origin}/api/v1/auth/login"))
         .send_json(&body)
-        .map_err(|e| format!("Sign in failed: {e}"))?;
+        .map_err(|e| match e {
+            ureq::Error::HostNotFound | ureq::Error::Timeout(_) | ureq::Error::ConnectionFailed => {
+                "Could not reach server. Check the server address and try again.".to_string()
+            }
+            other => format!("Sign in failed: {other}"),
+        })?;
     let parsed: LoginResponse = res
         .body_mut()
         .read_json()
