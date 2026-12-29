@@ -297,8 +297,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
 
     let top_bar_inner = row()
         .w_full()
-        .max_w(1200.0)
-        .px(32.0)
+        .max_w(720.0)
         .items_center()
         .gap(6.0)
         .child(text("Admin").font(theme::SMALL_LABEL).color(t.ink_muted))
@@ -308,10 +307,10 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
 
     let top_bar = col()
         .w_full()
-        .child(row().w_full().h(56.0).center().child(top_bar_inner))
+        .child(row().w_full().h(56.0).px(32.0).center().child(top_bar_inner))
         .child(el().w_full().h(1.0).fill(t.line));
 
-    let mut page = col().w_full().max_w(1200.0).gap(24.0);
+    let mut page = col().w_full().max_w(720.0).gap(24.0);
 
     if let Some(err) = &s.error {
         page = page.child(error_banner(err.clone(), t));

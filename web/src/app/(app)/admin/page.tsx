@@ -509,7 +509,7 @@ export default function AdminPage() {
       >
         {/* Desktop top breadcrumb bar */}
         <header className="hidden h-14 items-center border-b border-[var(--line)] bg-[var(--bg-canvas)] lg:flex">
-          <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-4 px-8">
+          <div className="mx-auto flex w-full max-w-[720px] items-center justify-between gap-4 px-8">
             <p className="text-[13.5px] text-[var(--ink-muted)]">
               Admin <span className="mx-1.5 text-[var(--line-strong)]">/</span>
               <span className="font-semibold text-[var(--ink)]">{activeLabel}</span>
@@ -519,7 +519,7 @@ export default function AdminPage() {
 
         {/* Mobile & tablet compact header (scrolls with page) */}
         <header className="border-b border-[var(--line)] bg-[var(--bg-surface)] pt-[calc(0.75rem+var(--safe-top))] pb-3 lg:hidden">
-          <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-8">
+          <div className="mx-auto flex w-full max-w-[720px] items-center justify-between gap-3 px-4 sm:px-8">
             <div className="flex items-center gap-2.5">
               <BrandLogo size={28} />
               <span className="font-display text-[17px] leading-none font-bold tracking-[-0.02em] text-[var(--ink)]">
@@ -547,7 +547,7 @@ export default function AdminPage() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-6 pb-28 sm:px-8 lg:py-7">
+        <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pt-6 pb-28 sm:px-8 lg:py-7">
           {error && (
             <p role="alert" className="mb-5 rounded-[10px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger)]">
               {error}

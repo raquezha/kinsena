@@ -28,23 +28,26 @@ pub(crate) fn brand_logo(size: f32, t: &KinsenaTheme) -> El {
     let pill_w = size * 0.344;
     let pill_h = size * 0.234;
     let pill_r = size * 0.055;
-    let main_font = rune::tok::TextStyle::new(size * 0.50, 800.0).family(theme::DISPLAY);
-    let badge_font = rune::tok::TextStyle::new(size * 0.17, 700.0).family(theme::DISPLAY);
+    let main_font = rune::tok::TextStyle::new(size * 0.56, 800.0).family(theme::DISPLAY);
+    let badge_font = rune::tok::TextStyle::new(size * 0.18, 700.0).family(theme::DISPLAY);
 
     col()
         .size(size, size)
         .radius(radius)
         .fill(t.hero_bg)
         .border((size / 64.0).max(1.0), t.hero_line)
-        .px(size * 0.13)
-        .py(size * 0.09)
+        .pl(size * 0.16)
+        .pr(size * 0.13)
+        .pt(size * 0.06)
+        .pb(size * 0.13)
         .child(
             row()
                 .w_full()
+                .h(size * 0.55)
+                .items_center()
                 .child(text("15").font(main_font).color(t.hero_ink))
                 .child(el().grow(1.0)),
         )
-        .child(el().grow(1.0))
         .child(
             row()
                 .w_full()
