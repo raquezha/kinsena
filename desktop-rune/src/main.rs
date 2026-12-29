@@ -2140,6 +2140,13 @@ fn main() {
                 s.tab = Tab::Settings;
                 s.settings_tab = SettingsTab::Appearance;
             }),
+            ("settings-light", |s| {
+                s.theme_pref = ThemePref::Light;
+                s.dark = false;
+                s.palette_id = "espresso".into();
+                s.tab = Tab::Settings;
+                s.settings_tab = SettingsTab::Appearance;
+            }),
             ("admin", |s| s.tab = Tab::Admin),
             ("admin-update", |s| {
                 s.tab = Tab::Admin;
