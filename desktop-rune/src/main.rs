@@ -1754,6 +1754,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.recap = Some(recap);
             }
             WorkerEvent::UpdateChecked(msg) => {
+                s.busy = false;
                 if let Some(tag) = msg.strip_prefix("Update available: ") {
                     s.update_available_tag = Some(tag.to_string());
                 } else if msg.starts_with("Current (") {

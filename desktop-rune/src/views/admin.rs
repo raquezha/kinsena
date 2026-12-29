@@ -142,7 +142,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
     let update_ver_label = s
         .update_available_tag
         .as_deref()
-        .map(|tag| format!("{tag} available"))
+        .map(|tag| tag.to_string())
         .unwrap_or_default();
 
     let mut sidebar_col = col()
@@ -1263,7 +1263,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                 .grow(1.0)
                                 .gap(2.0)
                                 .child(
-                                    text("Update to latest version")
+                                    text("Update available")
                                         .font(rune::tok::TextStyle::new(14.5, 600.0))
                                         .color(t.ink),
                                 )
@@ -1273,7 +1273,11 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                                         .color(t.ink_muted),
                                 ),
                         )
-                        .child(icons::render(&icons::ARROW_UP_RIGHT, 16.0, t.ink_secondary)),
+                        .child(
+                            text("View release")
+                                .font(rune::tok::TextStyle::new(13.5, 500.0))
+                                .color(t.accent),
+                        ),
                 );
             }
 
@@ -1523,40 +1527,55 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                 )
                 .child(support_card);
 
-            let identity_footer = col()
+            let mut identity_footer = col()
                 .w_full()
-                .py(28.0)
+                .pt(20.0)
+                .pb(28.0)
                 .items_center()
-                .gap(6.0)
                 .child(brand_logo(52.0, t))
-                .child(el().h(6.0))
+                .child(el().h(12.0))
                 .child(
                     text("Kinsena")
                         .font(rune::tok::TextStyle::new(17.0, 700.0))
                         .color(t.ink),
                 )
+                .child(el().h(6.0))
                 .child(
                     text(format!("Desktop v{}", env!("CARGO_PKG_VERSION")))
                         .font(rune::tok::TextStyle::new(13.0, 400.0))
                         .color(t.ink_muted),
                 )
+                .child(el().h(4.0))
                 .child(
                     text("Self-hosted · Open source")
                         .font(rune::tok::TextStyle::new(12.0, 400.0))
                         .color(t.ink_muted),
                 )
-                .child(el().h(6.0))
+                .child(el().h(12.0))
                 .child(
                     row()
                         .key("check-updates-settings")
                         .focusable(true)
                         .on_press(|s: &mut State| s.check_for_updates())
                         .child(
-                            text("Check for updates")
-                                .font(rune::tok::TextStyle::new(13.0, 500.0))
-                                .color(t.accent),
+                            text(if s.update_status == "Checking..." {
+                                "Checking..."
+                            } else {
+                                "Check for updates"
+                            })
+                            .font(rune::tok::TextStyle::new(13.0, 500.0))
+                            .color(t.accent),
                         ),
                 );
+            if s.update_status == "Update check unavailable."
+                || s.update_status.starts_with("Current (")
+            {
+                identity_footer = identity_footer.child(el().h(6.0)).child(
+                    text(s.update_status.clone())
+                        .font(rune::tok::TextStyle::new(12.0, 400.0))
+                        .color(t.ink_muted),
+                );
+            }
 
             let account_section = col()
                 .w_full()

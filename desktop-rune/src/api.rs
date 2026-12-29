@@ -1134,7 +1134,7 @@ pub fn check_desktop_update(current_version: &str) -> Result<Option<String>, Str
     let cur = parse_desktop_version(&format!("desktop-v{current_version}"))
         .ok_or_else(|| "Invalid local desktop version.".to_string())?;
     let releases: Vec<GithubRelease> = agent()
-        .get("https://api.github.com/repos/raquezha/kinsena/releases?per_page=20")
+        .get("https://api.github.com/repos/raquezha/kinsena/releases?per_page=100")
         .header("Accept", "application/vnd.github+json")
         .header("User-Agent", "kinsena-rune-desktop")
         .call()

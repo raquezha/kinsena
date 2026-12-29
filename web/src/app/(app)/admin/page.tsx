@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { AlertTriangle, ArrowUpRight, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, RefreshCw, Server, Settings, Shield, Sun, Users } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronRight, Database, Info, LogOut, Monitor, Moon, Plus, Server, Settings, Shield, Sun, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -952,9 +952,7 @@ export default function AdminPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (window.confirm("Refresh Kinsena to update? Unsaved changes will be lost.")) {
-                          window.location.reload();
-                        }
+                        window.location.reload();
                       }}
                       className="flex w-full items-center gap-3.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)]"
                     >
@@ -964,15 +962,17 @@ export default function AdminPage() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14.5px] font-semibold text-[var(--ink)]">
-                          Update to latest version
+                          Update available
                         </span>
-                        <span className="mt-0.5 block text-[13px] text-[var(--ink-muted)]">
+                        <span className="mt-0.5 block text-[13px] text-[var(--ink-muted)] tabular">
                           {release && release.order > 0
-                            ? `Version ${release.tag.replace(/^v/, "")} available · Refresh to update`
-                            : "Refresh to update"}
+                            ? `Version ${release.tag.replace(/^v/, "")}`
+                            : "New web build ready"}
                         </span>
                       </span>
-                      <RefreshCw className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" strokeWidth={2} aria-hidden="true" />
+                      <span className="shrink-0 text-[13.5px] font-medium text-[var(--accent)]">
+                        Refresh
+                      </span>
                     </button>
                   ) : releaseUrl && release ? (
                     <a
@@ -987,13 +987,15 @@ export default function AdminPage() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14.5px] font-semibold text-[var(--ink)]">
-                          Update to latest version
+                          Update available
                         </span>
-                        <span className="mt-0.5 block text-[13px] text-[var(--ink-muted)]">
-                          Version {release.tag.replace(/^v/, "")} available
+                        <span className="mt-0.5 block text-[13px] text-[var(--ink-muted)] tabular">
+                          Version {release.tag.replace(/^v/, "")}
                         </span>
                       </span>
-                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" strokeWidth={2} aria-hidden="true" />
+                      <span className="shrink-0 text-[13.5px] font-medium text-[var(--accent)]">
+                        View release
+                      </span>
                     </a>
                   ) : null}
                 </section>
@@ -1123,12 +1125,12 @@ export default function AdminPage() {
                 </div>
               </section>
 
-              <footer className="flex flex-col items-center py-10 text-center">
+              <footer className="flex flex-col items-center pt-5 pb-8 text-center">
                 <BrandLogo size={52} />
-                <p className="mt-3.5 font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+                <p className="mt-3 font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
                   Kinsena
                 </p>
-                <p className="mt-1 text-[13px] text-[var(--ink-muted)] tabular">
+                <p className="mt-1.5 text-[13px] text-[var(--ink-muted)] tabular">
                   Version {info?.version ?? "unknown"}
                 </p>
                 <p className="mt-1 text-[12px] text-[var(--ink-muted)]">

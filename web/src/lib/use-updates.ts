@@ -70,9 +70,15 @@ export function useUpdateStatus({ checkServer }: { checkServer: boolean }) {
         checkServer ? serverUpdate().catch(() => null) : Promise.resolve(undefined),
       ]);
       const now = Date.now();
-      setWebChanged(nextWeb);
+      setWebChanged((prev) => (nextWeb === null ? (prev === true ? true : null) : nextWeb));
       if (checkServer) {
-        setRelease(nextServer ?? null);
+        setRelease((prev) =>
+          nextServer === null || nextServer === undefined
+            ? prev && prev.order > 0
+              ? prev
+              : null
+            : nextServer,
+        );
       }
       setCheckedAt(
         new Date(now).toLocaleTimeString([], {
@@ -80,7 +86,7 @@ export function useUpdateStatus({ checkServer }: { checkServer: boolean }) {
           minute: "2-digit",
         }),
       );
-      if (checkServer) {
+      if (checkServer && (nextWeb !== null || (nextServer !== null && nextServer !== undefined))) {
         writeCache({
           checkedAtMs: now,
           webChanged: nextWeb,
