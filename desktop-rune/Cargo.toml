@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 
 [dependencies]
+base64 = "0.22"
+ed25519-dalek = "2"
+flate2 = "1"
 getrandom = "0.4"
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
     "a11y-tree",
@@ -29,6 +32,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
 ureq = { version = "3", features = ["json"] }
 
 [features]

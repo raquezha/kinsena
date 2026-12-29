@@ -166,6 +166,44 @@ pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
 }
 
 pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
+    let has_key = crate::updater::configured_public_key().is_some();
+    let status_text = match &s.update_stage {
+        crate::UpdateStage::Downloading(Some(p)) => {
+            format!("Downloading update ({}%)...", (p * 100.0).round() as u32)
+        }
+        crate::UpdateStage::Downloading(None) => "Downloading update...".into(),
+        crate::UpdateStage::Verifying => "Verifying Ed25519 signature...".into(),
+        crate::UpdateStage::ReadyToRestart(_) => "Update verified. Restart to apply.".into(),
+        crate::UpdateStage::Failed(err) => err.clone(),
+        crate::UpdateStage::Idle => s.update_status.clone(),
+    };
+
+    let action = match &s.update_stage {
+        crate::UpdateStage::ReadyToRestart(_) => {
+            pill_action("restart-update-btn", "Restart to update", true, t, |s| {
+                s.restart_updated_app();
+            })
+        }
+        crate::UpdateStage::Downloading(_) | crate::UpdateStage::Verifying => {
+            pill_action("updating-btn", "Updating...", false, t, |_| {})
+        }
+        _ if s.update_available_tag.is_some() && has_key => {
+            pill_action("install-update-btn", "Download & install", true, t, |s| {
+                s.start_self_update();
+            })
+        }
+        _ if s.update_available_tag.is_some() => {
+            let tag = s.update_available_tag.clone().unwrap_or_default();
+            let url = format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
+            pill_action("view-release-btn", "View release", true, t, move |_| {
+                crate::views::open_url(&url);
+            })
+        }
+        _ => pill_action("check-updates-btn", "Check updates", false, t, |s| {
+            s.check_for_updates();
+        }),
+    };
+
     row()
         .w_full()
         .px(20.0)
@@ -176,14 +214,12 @@ pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
         .border(1.0, t.line)
         .child(
             col()
+                .grow(1.0)
                 .gap(2.0)
                 .child(text("Desktop updates").font(theme::ENTRY_NAME).color(t.ink))
-                .child(text(s.update_status.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
+                .child(text(status_text).font(theme::ENTRY_META).color(t.ink_muted)),
         )
-        .child(el().grow(1.0))
-        .child(pill_action("check-updates-btn", "Check updates", false, t, |s| {
-            s.check_for_updates();
-        }))
+        .child(action)
 }
 
 pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {

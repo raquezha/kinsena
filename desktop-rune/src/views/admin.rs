@@ -1287,43 +1287,95 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
             if let Some(tag) = &s.update_available_tag {
                 let release_url =
                     format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
-                settings_col = settings_col.child(
-                    row()
-                        .key("settings-update-row")
-                        .w_full()
-                        .px(20.0)
-                        .py(16.0)
-                        .gap(14.0)
-                        .items_center()
-                        .radius(14.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focusable(true)
-                        .on_press(move |_s: &mut State| {
+                let has_key = crate::updater::configured_public_key().is_some();
+                let (subtitle, action_label) = match &s.update_stage {
+                    crate::UpdateStage::Downloading(Some(p)) => (
+                        format!("{update_ver_label} · Downloading {}%", (p * 100.0).round() as u32),
+                        "Downloading...",
+                    ),
+                    crate::UpdateStage::Downloading(None) => (
+                        format!("{update_ver_label} · Downloading..."),
+                        "Downloading...",
+                    ),
+                    crate::UpdateStage::Verifying => (
+                        format!("{update_ver_label} · Verifying Ed25519 signature..."),
+                        "Verifying...",
+                    ),
+                    crate::UpdateStage::ReadyToRestart(_) => (
+                        format!("{update_ver_label} · Verified and ready"),
+                        "Restart to update",
+                    ),
+                    crate::UpdateStage::Failed(err) => (
+                        err.clone(),
+                        if has_key { "Retry install" } else { "View release" },
+                    ),
+                    crate::UpdateStage::Idle => (
+                        update_ver_label,
+                        if has_key { "Download & install" } else { "View release" },
+                    ),
+                };
+                let ready = matches!(s.update_stage, crate::UpdateStage::ReadyToRestart(_));
+                let mut update_row = row()
+                    .key("settings-update-row")
+                    .w_full()
+                    .px(20.0)
+                    .py(16.0)
+                    .gap(14.0)
+                    .items_center()
+                    .radius(14.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .focusable(true)
+                    .on_press(move |s: &mut State| {
+                        if ready {
+                            s.restart_updated_app();
+                        } else if has_key {
+                            s.start_self_update();
+                        } else {
                             crate::views::open_url(&release_url);
-                        })
-                        .child(el().size(10.0, 10.0).radius(5.0).fill(t.accent))
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(2.0)
-                                .child(
-                                    text("Update available")
-                                        .font(rune::tok::TextStyle::new(14.5, 600.0))
-                                        .color(t.ink),
-                                )
-                                .child(
-                                    text(update_ver_label)
-                                        .font(rune::tok::TextStyle::new(13.0, 400.0))
-                                        .color(t.ink_muted),
-                                ),
-                        )
-                        .child(
-                            text("View release")
-                                .font(rune::tok::TextStyle::new(13.5, 500.0))
-                                .color(t.accent),
-                        ),
-                );
+                        }
+                    })
+                    .child(el().size(10.0, 10.0).radius(5.0).fill(t.accent))
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .gap(2.0)
+                            .child(
+                                text("Update available")
+                                    .font(rune::tok::TextStyle::new(14.5, 600.0))
+                                    .color(t.ink),
+                            )
+                            .child(
+                                text(subtitle)
+                                    .font(rune::tok::TextStyle::new(13.0, 400.0))
+                                    .color(t.ink_muted),
+                            ),
+                    )
+                    .child(
+                        text(action_label)
+                            .font(rune::tok::TextStyle::new(13.5, 500.0))
+                            .color(t.accent),
+                    );
+                if matches!(s.update_stage, crate::UpdateStage::Failed(_)) && has_key {
+                    let fallback_url = format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
+                    update_row = update_row.child(
+                        row()
+                            .key("settings-update-fallback")
+                            .px(10.0)
+                            .py(6.0)
+                            .radius(8.0)
+                            .focusable(true)
+                            .on_press(move |_s: &mut State| {
+                                crate::views::open_url(&fallback_url);
+                            })
+                            .child(
+                                text("Release page")
+                                    .font(rune::tok::TextStyle::new(12.5, 500.0))
+                                    .color(t.ink_secondary),
+                            ),
+                    );
+                }
+                settings_col = settings_col.child(update_row);
             }
 
             let active_pal = crate::palettes::palette_by_id(&s.palette_id);

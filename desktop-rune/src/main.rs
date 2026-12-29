@@ -5,6 +5,7 @@ mod icons;
 mod palette_icons;
 mod palettes;
 mod theme;
+mod updater;
 mod views;
 
 use api::WorkspaceSnapshot;
@@ -177,11 +178,24 @@ enum WorkerEvent {
     Backups(String, Result<Vec<api::Backup>, String>),
     ServerSettings(String, Result<api::AdminSettings, String>),
     UpdateChecked(String),
+    UpdateProgress(Option<f32>),
+    UpdateVerifying,
+    UpdateReady(std::path::PathBuf),
+    UpdateFailed(String),
     PasswordChanged(String, Result<(), String>),
     Error(String),
 }
 
 const EXPENSE_CATEGORIES: &[&str] = &["Food", "Transport", "Bills", "Shopping", "Other"];
+
+#[derive(Clone, Debug, PartialEq)]
+enum UpdateStage {
+    Idle,
+    Downloading(Option<f32>),
+    Verifying,
+    ReadyToRestart(std::path::PathBuf),
+    Failed(String),
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SecuritySheet {
@@ -320,6 +334,7 @@ struct State {
     admin_user_status: String,
     update_status: String,
     update_available_tag: Option<String>,
+    update_stage: UpdateStage,
     checking_updates: bool,
     last_sync_at: f64,
 
@@ -530,6 +545,7 @@ impl Default for State {
             admin_user_status: String::new(),
             update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
             update_available_tag: None,
+            update_stage: UpdateStage::Idle,
             checking_updates: false,
             last_sync_at: 0.0,
 
@@ -1690,6 +1706,76 @@ impl State {
         });
     }
 
+    fn start_self_update(&mut self) {
+        if matches!(self.update_stage, UpdateStage::Downloading(_) | UpdateStage::Verifying) {
+            return;
+        }
+        let Some(tag) = self.update_available_tag.clone() else {
+            return;
+        };
+        let Some(pub_pem) = updater::configured_public_key() else {
+            self.update_stage = UpdateStage::Failed(
+                "Self-update disabled: no trusted Ed25519 public key configured.".into(),
+            );
+            return;
+        };
+        let Some(platform) = updater::current_platform() else {
+            self.update_stage = UpdateStage::Failed("Unsupported platform for self-update.".into());
+            return;
+        };
+        let target_exe = match std::env::current_exe() {
+            Ok(p) => p,
+            Err(e) => {
+                self.update_stage = UpdateStage::Failed(format!("Could not locate current binary: {e}"));
+                return;
+            }
+        };
+        self.update_stage = UpdateStage::Downloading(None);
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let res = (|| -> Result<std::path::PathBuf, String> {
+                let assets = updater::fetch_release_assets(&tag, platform)?;
+                let tx_prog = tx.clone();
+                let waker_prog = waker.clone();
+                let archive = updater::download_and_verify(&assets, &pub_pem, platform, |p| {
+                    let _ = tx_prog.send(WorkerEvent::UpdateProgress(p));
+                    if let Some(w) = &waker_prog {
+                        w();
+                    }
+                })?;
+                let _ = tx.send(WorkerEvent::UpdateVerifying);
+                if let Some(w) = &waker {
+                    w();
+                }
+                let swap_res = updater::extract_and_swap(&archive, &target_exe);
+                let _ = std::fs::remove_file(&archive);
+                swap_res?;
+                Ok(target_exe)
+            })();
+            match res {
+                Ok(exe) => {
+                    let _ = tx.send(WorkerEvent::UpdateReady(exe));
+                }
+                Err(e) => {
+                    let _ = tx.send(WorkerEvent::UpdateFailed(e));
+                }
+            }
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
+    fn restart_updated_app(&mut self) {
+        if let UpdateStage::ReadyToRestart(exe) = &self.update_stage {
+            match updater::restart_app(exe) {
+                Ok(()) => std::process::exit(0),
+                Err(e) => self.update_stage = UpdateStage::Failed(e),
+            }
+        }
+    }
+
     fn logout(&mut self) {
         self.close_admin_panel();
         self.admin_current_pw = TextEdit::new("").secure();
@@ -1937,8 +2023,22 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     s.update_available_tag = Some(tag.to_string());
                 } else if msg.starts_with("Current (") {
                     s.update_available_tag = None;
+                    s.update_stage = UpdateStage::Idle;
                 }
                 s.update_status = msg;
+            }
+            WorkerEvent::UpdateProgress(progress) => {
+                s.update_stage = UpdateStage::Downloading(progress);
+            }
+            WorkerEvent::UpdateVerifying => {
+                s.update_stage = UpdateStage::Verifying;
+            }
+            WorkerEvent::UpdateReady(exe) => {
+                s.update_stage = UpdateStage::ReadyToRestart(exe);
+                s.update_status = "Update verified and ready. Restart to finish.".into();
+            }
+            WorkerEvent::UpdateFailed(err) => {
+                s.update_stage = UpdateStage::Failed(err);
             }
             WorkerEvent::PasswordChanged(token, result) => {
                 if s.session_token.as_ref() != Some(&token) {
