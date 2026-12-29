@@ -20,11 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-22.04, platform: linux, arch: x64 }
-          - { os: macos-15, platform: darwin, arch: arm64 }
-          - { os: macos-15-intel, platform: darwin, arch: x64 }
-          - { os: windows-latest, platform: windows, arch: x64 }
+        include: ${{ github.event_name == 'workflow_dispatch' && fromJson('[{"os":"ubuntu-22.04","platform":"linux","arch":"x64"},{"os":"macos-15","platform":"darwin","arch":"arm64"},{"os":"macos-15-intel","platform":"darwin","arch":"x64"},{"os":"windows-latest","platform":"windows","arch":"x64"}]') || fromJson('[{"os":"ubuntu-22.04","platform":"linux","arch":"x64"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
