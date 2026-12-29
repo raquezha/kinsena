@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 
 export const target = process.platform + '-' + process.arch;
-export const supported = ['linux-x64', 'darwin-x64', 'darwin-arm64'];
+export const supported = ['linux-x64', 'darwin-x64', 'darwin-arm64', 'windows-x64'];
 export const defaultReleasesUrl = 'https://api.github.com/repos/raquezha/kinsena/releases';
 
 const MAX_SIG_BYTES = 4096;

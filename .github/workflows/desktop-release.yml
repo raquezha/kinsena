@@ -20,8 +20,9 @@ jobs:
           - { os: ubuntu-22.04, platform: linux, arch: x64 }
           - { os: macos-15, platform: darwin, arch: arm64 }
           - { os: macos-15-intel, platform: darwin, arch: x64 }
+          - { os: windows-latest, platform: windows, arch: x64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: desktop-rune
@@ -53,6 +54,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop-rune
+          cache-on-failure: false
       - name: Run unit and headless UI tests
         run: cargo test --locked
       - name: Build lean release binary
@@ -90,8 +92,12 @@ jobs:
           stage="$RUNNER_TEMP/pkg"
           archive_dir="$RUNNER_TEMP/archive"
           mkdir -p "$stage" "$archive_dir"
-          cp target/release/kinsena-rune "$stage/kinsena-rune"
-          chmod +x "$stage/kinsena-rune"
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            cp target/release/kinsena-rune.exe "$stage/kinsena-rune.exe"
+          else
+            cp target/release/kinsena-rune "$stage/kinsena-rune"
+            chmod +x "$stage/kinsena-rune"
+          fi
           COPYFILE_DISABLE=1 tar -czf "$archive_dir/Kinsena-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz" -C "$stage" .
       - uses: actions/upload-artifact@v4
         with:
@@ -148,7 +154,7 @@ jobs:
             fs.writeFileSync(process.argv[2], pub, { mode: 0o600 });
           ' "$key_file" "$pub_file"
 
-          platforms=(linux-x64 darwin-arm64 darwin-x64)
+          platforms=(linux-x64 darwin-arm64 darwin-x64 windows-x64)
           assets=()
           for platform in "${platforms[@]}"; do
             archive="$stage/Kinsena-${platform}.tar.gz"

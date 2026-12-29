@@ -24,8 +24,9 @@ jobs:
           - { os: ubuntu-22.04, platform: linux, arch: x64 }
           - { os: macos-15, platform: darwin, arch: arm64 }
           - { os: macos-15-intel, platform: darwin, arch: x64 }
+          - { os: windows-latest, platform: windows, arch: x64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: desktop-rune
@@ -44,6 +45,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop-rune
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: false
       - name: Run unit and headless UI tests
         run: cargo test --locked
       - name: Build lean release binary

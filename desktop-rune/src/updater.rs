@@ -87,6 +87,8 @@ pub fn current_platform() -> Option<&'static str> {
         Some("darwin-x64")
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         Some("linux-x64")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some("windows-x64")
     } else {
         None
     }
@@ -475,7 +477,12 @@ pub fn extract_and_swap(archive_path: &Path, target_exe: &Path) -> Result<(), St
             let Some(base) = entry_path.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
-            if base == "kinsena-rune" {
+            let expected_bin = if cfg!(target_os = "windows") {
+                "kinsena-rune.exe"
+            } else {
+                "kinsena-rune"
+            };
+            if base == expected_bin {
                 if found {
                     return Err("Archive contains duplicate binary entries.".into());
                 }
