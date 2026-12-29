@@ -298,6 +298,15 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                 .radius(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
+                .gap(12.0)
+                .child(
+                    row()
+                        .size(40.0, 40.0)
+                        .center()
+                        .radius(10.0)
+                        .fill(t.subtle)
+                        .child(icons::render(crate::palette_icons::for_name("globe"), 20.0, t.ink_secondary)),
+                )
                 .child(
                     col()
                         .gap(2.0)

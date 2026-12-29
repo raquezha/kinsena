@@ -4,7 +4,7 @@ import { build, releases, serverUpdate, webUpdate } from "@/lib/updates";
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Cat, Check, ChevronRight, Contrast, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, Wallet, X } from "lucide-react";
+import { Cat, Check, ChevronRight, Contrast, Globe, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
@@ -567,12 +567,20 @@ export default function SettingsPage() {
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
             className="space-y-6"
           >
-            <div className="surface-card flex items-center justify-between gap-4 px-5 py-4">
-              <div>
-                <p className="text-[14px] font-semibold text-[var(--ink)]">Currency</p>
-                <p className="text-[12px] text-[var(--ink-muted)]">
-                  Display symbol for amounts
-                </p>
+            <div className="flex items-center justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                  aria-hidden="true"
+                >
+                  <Globe className="h-5 w-5" strokeWidth={1.9} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold text-[var(--ink)]">Currency</p>
+                  <p className="text-[12px] text-[var(--ink-muted)]">
+                    Display symbol for amounts
+                  </p>
+                </div>
               </div>
               <Select
                 aria-label="Currency"
