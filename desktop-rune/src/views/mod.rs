@@ -138,11 +138,7 @@ pub(crate) fn open_url(url: &str) {
     let _ = url;
 }
 
-pub(crate) fn nav_button(icon: &'static rune::Icon, label: &'static str, target: Tab, active: bool, t: &KinsenaTheme) -> El {
-    nav_button_dot(icon, label, target, active, false, t)
-}
-
-pub(crate) fn nav_button_dot(icon: &'static rune::Icon, label: &'static str, target: Tab, active: bool, has_dot: bool, t: &KinsenaTheme) -> El {
+pub(crate) fn nav_button_dot(icon: &'static rune::Icon, label: &'static str, target: Tab, active: bool, has_dot: bool, collapsed: bool, t: &KinsenaTheme) -> El {
     let bg = if active { t.accent } else { theme::transparent() };
     let fg = if active { t.accent_ink } else { t.ink_muted };
     let font = if active {
@@ -171,53 +167,79 @@ pub(crate) fn nav_button_dot(icon: &'static rune::Icon, label: &'static str, tar
                     ),
             );
     }
-    row()
+    let mut btn = row()
         .key(format!("nav-{label}"))
         .w_full()
         .h(38.0)
-        .px(12.0)
-        .gap(10.0)
+        .px(if collapsed { 0.0 } else { 12.0 })
+        .gap(if collapsed { 0.0 } else { 10.0 })
         .items_center()
         .radius(13.0)
         .fill(bg)
         .focusable(true)
+        .label(label)
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| {
             s.error = None;
             s.tab = target;
-        })
-        .child(icon_el)
-        .child(text(label).font(font).color(fg))
+        });
+    if collapsed {
+        btn = btn.center().child(icon_el);
+    } else {
+        btn = btn.child(icon_el).child(text(label).font(font).color(fg));
+    }
+    btn
 }
 
 pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
+    let collapsed = s.user_sidebar_collapsed;
+    let header = if collapsed {
+        row()
+            .w_full()
+            .pb(18.0)
+            .center()
+            .child(brand_logo(32.0, t))
+    } else {
+        row()
+            .w_full()
+            .items_center()
+            .gap(10.0)
+            .px(8.0)
+            .pb(18.0)
+            .child(brand_logo(32.0, t))
+            .child(text("kinsena").font(theme::BRAND_WORDMARK).color(t.ink).grow(1.0))
+            .child(
+                row()
+                    .key("user-sidebar-collapse")
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(8.0)
+                    .focusable(true)
+                    .label("Collapse sidebar")
+                    .on_press(|s: &mut State| s.user_sidebar_collapsed = true)
+                    .child(icons::render(&icons::CHEVRON_LEFT, 16.0, t.ink_muted)),
+            )
+    };
+
     let mut side = col()
-        .w(238.0)
+        .w(if collapsed { 74.0 } else { 238.0 })
         .h_full()
-        .px(14.0)
+        .px(if collapsed { 12.0 } else { 14.0 })
         .py(20.0)
         .gap(4.0)
         .fill(t.surface)
-        .child(
-            row()
-                .items_center()
-                .gap(10.0)
-                .px(8.0)
-                .pb(18.0)
-                .child(brand_logo(32.0, t))
-                .child(text("kinsena").font(theme::BRAND_WORDMARK).color(t.ink)),
-        )
-        .child(nav_button(&icons::CHECK_SQUARE, "Payday", Tab::Payday, s.tab == Tab::Payday, t));
+        .child(header)
+        .child(nav_button_dot(&icons::CHECK_SQUARE, "Payday", Tab::Payday, s.tab == Tab::Payday, false, collapsed, t));
 
     if s.spending_enabled {
-        side = side.child(nav_button(&icons::WALLET, "Spending", Tab::Spending, s.tab == Tab::Spending, t));
+        side = side.child(nav_button_dot(&icons::WALLET, "Spending", Tab::Spending, s.tab == Tab::Spending, false, collapsed, t));
     }
 
     side = side
-        .child(nav_button(&icons::CLOCK, "History", Tab::History, s.tab == Tab::History, t))
-        .child(nav_button(&icons::BOOKMARK, "Defaults", Tab::Defaults, s.tab == Tab::Defaults, t))
-        .child(nav_button(&icons::CALENDAR, "Calendar", Tab::Calendar, s.tab == Tab::Calendar, t))
-        .child(nav_button_dot(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, s.update_available_tag.is_some(), t))
+        .child(nav_button_dot(&icons::CLOCK, "History", Tab::History, s.tab == Tab::History, false, collapsed, t))
+        .child(nav_button_dot(&icons::BOOKMARK, "Defaults", Tab::Defaults, s.tab == Tab::Defaults, false, collapsed, t))
+        .child(nav_button_dot(&icons::CALENDAR, "Calendar", Tab::Calendar, s.tab == Tab::Calendar, false, collapsed, t))
+        .child(nav_button_dot(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, s.update_available_tag.is_some(), collapsed, t))
         .child(el().grow(1.0));
 
     if s.toby_enabled {
@@ -250,6 +272,22 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         side = side.child(toby_dock);
     }
 
+    if collapsed {
+        side = side.child(
+            row().w_full().pt(4.0).pb(4.0).center().child(
+                row()
+                    .key("user-sidebar-expand")
+                    .size(34.0, 34.0)
+                    .center()
+                    .radius(9.0)
+                    .focusable(true)
+                    .label("Expand sidebar")
+                    .on_press(|s: &mut State| s.user_sidebar_collapsed = false)
+                    .child(icons::render(&icons::CHEVRON_RIGHT, 16.0, t.ink_muted)),
+            ),
+        );
+    }
+
     if s.mode == Mode::Live {
         let display = if !s.profile_display_name.text.trim().is_empty() {
             s.profile_display_name.text.trim().to_string()
@@ -259,61 +297,69 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
             "Account".to_string()
         };
         let initial = display.chars().next().unwrap_or('U').to_uppercase().to_string();
+        let meta = if s.profile_username.text.trim().is_empty() {
+            format!("v{}", env!("CARGO_PKG_VERSION"))
+        } else {
+            format!("@{} · v{}", s.profile_username.text.trim(), env!("CARGO_PKG_VERSION"))
+        };
+        let mut account_row = row()
+            .w_full()
+            .px(if collapsed { 0.0 } else { 6.0 })
+            .py(4.0)
+            .gap(if collapsed { 0.0 } else { 8.0 })
+            .items_center()
+            .radius(9.0)
+            .focusable(true)
+            .label("Open Account settings")
+            .on_press(|s: &mut State| {
+                s.tab = Tab::Settings;
+                s.settings_tab = crate::SettingsTab::Account;
+            });
+        let avatar = row()
+            .size(28.0, 28.0)
+            .center()
+            .radius(14.0)
+            .fill(t.subtle)
+            .child(text(initial).font(theme::ENTRY_META).color(t.ink_secondary));
+        if collapsed {
+            account_row = account_row.center().child(avatar);
+        } else {
+            account_row = account_row.child(avatar).child(
+                col()
+                    .grow(1.0)
+                    .child(text(display).font(theme::SMALL_LABEL).color(t.ink))
+                    .child(text(meta).font(theme::ENTRY_META).color(t.ink_muted)),
+            );
+        }
+
+        let mut logout_row = row()
+            .key("logout-btn")
+            .w_full()
+            .h(34.0)
+            .px(if collapsed { 0.0 } else { 10.0 })
+            .gap(if collapsed { 0.0 } else { 8.0 })
+            .items_center()
+            .radius(10.0)
+            .focusable(true)
+            .label("Log out")
+            .on_press(|s: &mut State| s.logout());
+        if collapsed {
+            logout_row = logout_row
+                .center()
+                .child(icons::render(&icons::LOG_OUT, 15.0, t.ink_secondary));
+        } else {
+            logout_row = logout_row
+                .child(icons::render(&icons::LOG_OUT, 15.0, t.ink_secondary))
+                .child(text("Log out").font(theme::SMALL_LABEL).color(t.ink_secondary));
+        }
+
         let footer = col()
             .w_full()
             .pt(10.0)
             .gap(6.0)
             .child(el().w_full().h(1.0).fill(t.line))
-            .child(
-                row()
-                    .w_full()
-                    .px(6.0)
-                    .py(4.0)
-                    .gap(8.0)
-                    .items_center()
-                    .radius(9.0)
-                    .focusable(true)
-                    .on_press(|s: &mut State| {
-                        s.tab = Tab::Settings;
-                        s.settings_tab = crate::SettingsTab::Account;
-                    })
-                    .child(
-                        row()
-                            .size(28.0, 28.0)
-                            .center()
-                            .radius(14.0)
-                            .fill(t.subtle)
-                            .child(text(initial).font(theme::ENTRY_META).color(t.ink_secondary)),
-                    )
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .child(text(display).font(theme::SMALL_LABEL).color(t.ink))
-                            .child(
-                                text(if s.profile_username.text.trim().is_empty() {
-                                    "".into()
-                                } else {
-                                    format!("@{}", s.profile_username.text.trim())
-                                })
-                                .font(theme::ENTRY_META)
-                                .color(t.ink_muted),
-                            ),
-                    ),
-            )
-            .child(
-                row()
-                    .key("logout-btn")
-                    .w_full()
-                    .h(34.0)
-                    .px(10.0)
-                    .gap(8.0)
-                    .items_center()
-                    .radius(10.0)
-                    .focusable(true)
-                    .on_press(|s: &mut State| s.logout())
-                    .child(icons::render(&icons::LOG_OUT, 15.0, t.danger))
-                    .child(text("Log out").font(theme::SMALL_LABEL).color(t.danger)),
-            );
+            .child(account_row)
+            .child(logout_row);
         side = side.child(footer);
     }
 

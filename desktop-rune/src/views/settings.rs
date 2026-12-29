@@ -234,7 +234,8 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
         SettingsTab::Appearance => {
             let switches_card = col()
                 .w_full()
-                .radius(22.0)
+                .radius(14.0)
+                .clip_rounded(14.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(
