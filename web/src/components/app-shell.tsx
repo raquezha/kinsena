@@ -370,7 +370,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             else if (pathname === "/") window.dispatchEvent(new CustomEvent("kinsena:quick-add"));
             else router.push("/?add=1");
           }}
-          className="surface-dock flex size-14 shrink-0 items-center justify-center rounded-full bg-[var(--brand-mint)] text-[var(--brand-accent-ink)] transition-transform active:scale-95 active:brightness-95 md:fixed md:right-6 md:bottom-[max(14px,calc(env(safe-area-inset-bottom)+8px))] md:z-30"
+          className="surface-dock flex size-14 shrink-0 items-center justify-center rounded-full bg-[var(--brand-mint)] text-[var(--brand-accent-ink)] transition-transform active:scale-95 active:brightness-95 md:hidden"
         >
           <Plus className="size-6" strokeWidth={2.3} />
         </button>
