@@ -635,7 +635,12 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let archive_path = dir.join("bad.tar.gz");
-        let target_exe = dir.join("kinsena-rune");
+        let bin_name = if cfg!(target_os = "windows") {
+            "kinsena-rune.exe"
+        } else {
+            "kinsena-rune"
+        };
+        let target_exe = dir.join(bin_name);
         fs::write(&target_exe, b"original").unwrap();
 
         {
@@ -646,7 +651,7 @@ mod tests {
                 header.set_size(payload.len() as u64);
                 header.set_mode(0o755);
                 header.set_cksum();
-                builder.append_data(&mut header, "kinsena-rune", payload).unwrap();
+                builder.append_data(&mut header, bin_name, payload).unwrap();
             }
             builder.into_inner().unwrap().finish().unwrap();
         }
@@ -668,8 +673,13 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
+        let bin_name = if cfg!(target_os = "windows") {
+            "kinsena-rune.exe"
+        } else {
+            "kinsena-rune"
+        };
         let archive_path = dir.join("update.tar.gz");
-        let target_exe = dir.join("kinsena-rune");
+        let target_exe = dir.join(bin_name);
         fs::write(&target_exe, b"old-binary").unwrap();
 
         {
@@ -680,13 +690,13 @@ mod tests {
             header.set_size(new_bin.len() as u64);
             header.set_mode(0o755);
             header.set_cksum();
-            builder.append_data(&mut header, "kinsena-rune", &new_bin[..]).unwrap();
+            builder.append_data(&mut header, bin_name, &new_bin[..]).unwrap();
             builder.into_inner().unwrap().finish().unwrap();
         }
 
         extract_and_swap(&archive_path, &target_exe).expect("swap should succeed");
         assert_eq!(fs::read(&target_exe).unwrap(), b"new-verified-binary");
-        assert!(!dir.join(".kinsena-rune.old").exists());
+        assert!(!dir.join(format!(".{bin_name}.old")).exists());
 
         let _ = fs::remove_dir_all(&dir);
     }
