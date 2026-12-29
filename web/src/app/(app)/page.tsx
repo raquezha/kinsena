@@ -1679,14 +1679,6 @@ export default function ActivePage() {
               >
                 Finish without skipping
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setFinishStep("confirm")}
-                className="flex h-10 w-full items-center justify-center text-[13px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                Back
-              </button>
             </div>
           </div>
         ) : (

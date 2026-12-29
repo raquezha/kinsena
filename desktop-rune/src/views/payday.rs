@@ -618,17 +618,6 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .focusable(true)
                                 .on_press(|s: &mut State| s.finish_payday(false))
                                 .child(text("Finish without skipping").font(theme::BUTTON_LABEL).color(t.ink)),
-                        )
-                        .child(
-                            row()
-                                .key("finish-back-btn")
-                                .w_full()
-                                .h(34.0)
-                                .center()
-                                .radius(999.0)
-                                .focusable(true)
-                                .on_press(|s: &mut State| s.finish_step = FinishStep::Confirm)
-                                .child(text("Back").font(theme::SMALL_LABEL).color(t.ink_muted)),
                         ),
                 );
         } else {
