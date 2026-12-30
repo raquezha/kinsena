@@ -88,6 +88,7 @@ export default function ActivePage() {
     occurredOn: string;
     budgetId: number | null;
     detachedFromRouteItemId: number | null;
+    revision: number;
   }[]>([]);
   const [linkExcludeBudget, setLinkExcludeBudget] = useState(false);
   const [undoDraft, setUndoDraft] = useState<{
@@ -475,6 +476,7 @@ export default function ActivePage() {
           budgetId: number | null;
           routeItemId: number | null;
           detachedFromRouteItemId?: number | null;
+          revision: number;
         }[]>("/api/v1/transactions")
         .then((rows) => {
           const candidates = rows
@@ -487,6 +489,7 @@ export default function ActivePage() {
               occurredOn: r.occurredOn,
               budgetId: r.budgetId ?? null,
               detachedFromRouteItemId: r.detachedFromRouteItemId ?? null,
+              revision: r.revision,
             }))
             .sort((a, b) => {
               const aKept = a.detachedFromRouteItemId === item.id ? 0 : 1;
@@ -2047,6 +2050,8 @@ export default function ActivePage() {
                             .post(`/api/v1/items/${itemId}/link-transaction`, {
                               transactionId: cand.id,
                               excludeFromBudget: linkExcludeBudget,
+                              expectedRevision: payDraft.item.revision,
+                              expectedTxRevision: cand.revision,
                             })
                             .then(async () => {
                               setPayDraft(null);

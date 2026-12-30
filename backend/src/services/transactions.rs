@@ -125,6 +125,12 @@ pub struct LinkTransactionInput {
 	/// True: explicitly exclude the linked expense from its spending budget.
 	#[serde(default)]
 	pub exclude_from_budget: bool,
+	/// Optional optimistic concurrency check against the route item revision.
+	#[serde(default)]
+	pub expected_revision: Option<i64>,
+	/// Optional optimistic concurrency check against the transaction revision.
+	#[serde(default)]
+	pub expected_tx_revision: Option<i64>,
 }
 
 fn default_true() -> bool {
@@ -389,17 +395,20 @@ pub fn update_transaction(
 	validate_tx(input)?;
 	let now = now_ms();
 	db.with_conn(|conn| {
-		let existing: Option<(Option<i64>, Option<String>)> = conn
+		let existing: Option<(Option<i64>, Option<String>, Option<i64>)> = conn
 			.query_row(
-				"SELECT budget_id, payment_method FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+				"SELECT budget_id, payment_method, route_item_id FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![id],
-				|r| Ok((r.get(0)?, r.get(1)?)),
+				|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
 			)
 			.optional()
 			.map_err(|e| e.to_string())?;
-		let Some((existing_budget, existing_pm)) = existing else {
+		let Some((existing_budget, existing_pm, existing_route_item_id)) = existing else {
 			return Ok(None);
 		};
+		// Preserve existing route_item_id when omitted so editing a linked expense cannot
+		// accidentally break its Payday association. Detaching uses /items/{id}/undo-pay.
+		let resolved_route_item_id = input.route_item_id.or(existing_route_item_id);
 		// Preserve existing budget membership and payment_method when omitted by older clients.
 		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
 		let resolved_budget = if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
@@ -437,7 +446,7 @@ pub fn update_transaction(
 					input.destination_id,
 					input.to_destination_id,
 					resolved_budget,
-					input.route_item_id,
+					resolved_route_item_id,
 					input.category.trim(),
 					input.merchant.trim(),
 					input.note.trim(),
@@ -734,15 +743,16 @@ pub fn link_transaction_to_item(
 			return Err("SKIPPED".to_string());
 		}
 
-		let target: Option<(String, Option<i64>)> = tx
+		let target: Option<(String, Option<i64>, Option<i64>, i64, Option<i64>)> = tx
 			.query_row(
-				"SELECT type, route_item_id FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+				"SELECT type, route_item_id, budget_id, revision, detached_from_route_item_id
+				 FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![input.transaction_id],
-				|r| Ok((r.get(0)?, r.get(1)?)),
+				|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
 			)
 			.optional()
 			.map_err(|e| e.to_string())?;
-		let Some((tx_type, current_route_item_id)) = target else {
+		let Some((tx_type, current_route_item_id, current_budget_id, current_tx_rev, current_detached)) = target else {
 			return Err("TX_NOT_FOUND".to_string());
 		};
 		if tx_type != "EXPENSE" {
@@ -752,6 +762,28 @@ pub fn link_transaction_to_item(
 			&& other_id != item_id
 		{
 			return Err("TX_ALREADY_LINKED".to_string());
+		}
+		// Idempotent retry: if this exact transaction is already linked to this item with the
+		// requested budget state, return it without bumping revision again.
+		let already_linked_matches = current_route_item_id == Some(item_id)
+			&& current_detached.is_none()
+			&& (!input.exclude_from_budget || current_budget_id.is_none());
+		if already_linked_matches {
+			let sql = format!("SELECT {SELECT_COLS} FROM transactions WHERE id = ?1");
+			let saved = tx
+				.query_row(&sql, params![input.transaction_id], tx_row)
+				.map_err(|e| e.to_string())?;
+			return Ok(saved);
+		}
+		if let Some(expected_rev) = input.expected_revision
+			&& item.revision != expected_rev
+		{
+			return Err("STALE_ITEM".to_string());
+		}
+		if let Some(expected_tx_rev) = input.expected_tx_revision
+			&& current_tx_rev != expected_tx_rev
+		{
+			return Err("STALE_TX".to_string());
 		}
 
 		let existing_on_item: Option<i64> = tx
@@ -805,6 +837,14 @@ pub fn link_transaction_to_item(
 		"ITEM_ALREADY_LINKED" => AppError {
 			status: axum::http::StatusCode::CONFLICT,
 			message: "This Payday item already has a linked expense.".into(),
+		},
+		"STALE_ITEM" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "Item changed on another device. Refresh and try again.".into(),
+		},
+		"STALE_TX" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "Expense changed on another device. Refresh and try again.".into(),
 		},
 		_ => AppError::internal(e),
 	})
