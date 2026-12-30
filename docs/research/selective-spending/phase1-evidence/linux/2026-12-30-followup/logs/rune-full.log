@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "<checkout>/docs/research/selective-spending/phase1-evidence/linux/2026-12-30-followup/rune-runtime.py", line 352, in <module>
+    main()
+    ~~~~^^
+  File "<checkout>/docs/research/selective-spending/phase1-evidence/linux/2026-12-30-followup/rune-runtime.py", line 300, in main
+    w.find(r"Fixture budget")
+    ~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "<checkout>/docs/research/selective-spending/phase1-evidence/linux/2026-12-30-followup/rune-runtime.py", line 71, in find
+    raise AssertionError((pattern, lines))
+AssertionError: ('Fixture budget', [('15', 27, 24, 14), ('Categories', 994, 35, 12), ('Spending', 448, 26, 33), ('& Payday', 28, 86, 15), ('BUDGET LEFT', 472, 104, 8), ('Recap', 895, 104, 12), ('Edit budget', 966, 104, 10), ('@ History', 28, 170, 15), ('2413 00', 472, 146, 32), ('87,00 spent of P500.00', 472, 204, 9), ('[ Defaults', 30, 212, 15), ('34.41/ day', 472, 245, 11), ('12 days left', 984, 247, 9), ('£ Calendar', 28, 254, 15), ('B Settings', 28, 296, 15), ('Lunch or coffee', 463, 305, 11), ('Food', 803, 306, 10), ('180.00', 867, 305, 11), ('Auto budget', 984, 355, 10), ('Payment method (optional, e.g. Card, Cash)', 461, 354, 14), ('Entries', 449, 392, 10), ('Fixture automatic', 510, 430, 13), ('©', 474, 438, 15), ('-P87.00', 950, 439, 12), ('x', 1034, 441, 9), ('-2026-12-30 - Fixture card', 513, 452, 9), (')', 93, 701, 31), ('e', 106, 729, 13), ('N', 101, 750, 17), ('p  phasel', 31, 817, 9), ('@phaset - v013', 57, 824, 12), ('& Logout', 25, 857, 13)])

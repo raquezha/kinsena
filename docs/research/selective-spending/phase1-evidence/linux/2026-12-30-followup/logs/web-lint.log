@@ -1,0 +1,13 @@
+
+> web@0.1.0 lint
+> eslint
+
+
+<checkout>/web/src/app/(app)/history/page.tsx
+  333:6  warning  React Hook useEffect has a missing dependency: 'closedDetails'. Either include it or remove the dependency array          react-hooks/exhaustive-deps
+  423:5  warning  React Hook useCallback has an unnecessary dependency: 'summaryRowById'. Either exclude it or remove the dependency array  react-hooks/exhaustive-deps
+
+<checkout>/web/src/app/login/page.tsx
+  177:9  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+✖ 3 problems (0 errors, 3 warnings)
