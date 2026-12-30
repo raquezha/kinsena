@@ -198,8 +198,10 @@ export default function HistoryPage() {
       }
       if (hsRes.status === "fulfilled") {
         setHistorySummary(hsRes.value);
-        // Do NOT bulk-fetch up to 600 payday details on Overview load.
-        // Individual details load on demand when opening a sheet or switching to Insights.
+        // Invalidate Insights detail cache after any refresh/financial change.
+        setInsightsVersion((v) => v + 1);
+        setInsightsStatus("idle");
+        setInsightsError(null);
       }
       if (aRes.status === "fulfilled") {
         setActivityTotal(aRes.value.length);
@@ -222,7 +224,7 @@ export default function HistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [fetchDetailsMap]);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -273,11 +275,14 @@ export default function HistoryPage() {
     };
   }, [fetchDetailsMap]);
 
-  // Lazy-load payday details only when the user opens Insights (payslip/forecast cards).
-  const insightsLoadedRef = useRef(false);
+  // Explicit Insights detail loading with invalidation, retry, and stale-response protection.
+  const [insightsVersion, setInsightsVersion] = useState(0);
+  const [insightsStatus, setInsightsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [insightsError, setInsightsError] = useState<string | null>(null);
+  const insightsReqId = useRef(0);
   useEffect(() => {
-    if (tab !== "insights" || !historySummary || insightsLoadedRef.current) return;
-    insightsLoadedRef.current = true;
+    if (tab !== "insights" || !historySummary) return;
+    const reqId = ++insightsReqId.current;
     const targets: Payday[] = historySummary.paydays
       .filter((hp) => !closedDetails[hp.id])
       .map((hp) => ({
@@ -293,15 +298,29 @@ export default function HistoryPage() {
         isClosed: hp.isClosed,
         createdAt: 0,
       }));
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      setInsightsStatus("ready");
+      setInsightsError(null);
+      return;
+    }
+    setInsightsStatus("loading");
+    setInsightsError(null);
     let alive = true;
-    void fetchDetailsMap(targets).then((map) => {
-      if (alive) setClosedDetails((prev) => ({ ...prev, ...map }));
-    });
+    void fetchDetailsMap(targets)
+      .then((map) => {
+        if (!alive || reqId !== insightsReqId.current) return;
+        setClosedDetails((prev) => ({ ...prev, ...map }));
+        setInsightsStatus("ready");
+      })
+      .catch((err) => {
+        if (!alive || reqId !== insightsReqId.current) return;
+        setInsightsStatus("error");
+        setInsightsError(err instanceof Error ? err.message : "Could not load Insights details.");
+      });
     return () => {
       alive = false;
     };
-  }, [tab, historySummary, closedDetails, fetchDetailsMap]);
+  }, [tab, historySummary, insightsVersion, fetchDetailsMap]);
 
   useLiveSync(() => void load());
 
@@ -316,18 +335,33 @@ export default function HistoryPage() {
     : closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0);
   const finishedCount = historySummary ? historySummary.finishedCount : closed.length;
 
+  const summaryRowById = useMemo(
+    () => new Map((historySummary?.paydays ?? []).map((hp) => [hp.id, hp])),
+    [historySummary],
+  );
   const buildPoints = useCallback(
     (list: Payday[]): PaydayChartPoint[] =>
       list.map((p) => {
+      const sr = summaryRowById.get(p.id);
       const d = closedDetails[p.id];
-      const received = effectivePaydayReceived(p, d?.incomes);
-      const hasRouting = d ? d.items.some(i => i.isDone && i.decision !== "SKIPPED") : false;
-      const routed = d
-        ? d.items
-            .filter((i) => i.isDone && i.decision !== "SKIPPED")
-            .reduce((s, i) => s + effectiveItemAmount(i), 0)
-        : 0;
-      const free = d ? Math.max(0, received - routed) : 0;
+      const received = sr ? sr.received : effectivePaydayReceived(p, d?.incomes);
+      const hasRouting = sr
+        ? sr.hasRouting
+        : d
+          ? d.items.some((i) => i.isDone && i.decision !== "SKIPPED")
+          : false;
+      const routed = sr
+        ? sr.checkedAllocations
+        : d
+          ? d.items
+              .filter((i) => i.isDone && i.decision !== "SKIPPED")
+              .reduce((s, i) => s + effectiveItemAmount(i), 0)
+          : 0;
+      const free = sr
+        ? (sr.free ?? 0)
+        : d
+          ? Math.max(0, received - routed)
+          : 0;
       const bonus13th = d
         ? d.incomes
             .filter((inc) => inc.source === "OTHER" && is13thNote(inc.note))
@@ -339,7 +373,7 @@ export default function HistoryPage() {
         : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
       return { payday: p, received, routed, free, bonus13th, label, hasRouting };
       }),
-    [closedDetails],
+    [closedDetails, summaryRowById],
   );
 
   // Historical cards follow the year pill using all authoritative History paydays (including reopened ones).
@@ -375,7 +409,7 @@ export default function HistoryPage() {
 
   const detailsFor = useCallback(
     (list: Payday[]) => list.map((p) => closedDetails[p.id]).filter((d): d is PaydayDetail => Boolean(d)),
-    [closedDetails],
+    [closedDetails, summaryRowById],
   );
   const liveDetails = useMemo(() => detailsFor(latestPaydays(insightPaydays, 24)), [detailsFor, insightPaydays]);
   const yearSummary = useMemo(() => summarizeYear(detailsFor(yearClosed)), [detailsFor, yearClosed]);
@@ -585,6 +619,21 @@ export default function HistoryPage() {
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                 className="space-y-5"
               >
+                {insightsStatus === "error" && (
+                  <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px] text-[var(--danger)]">
+                    <span>{insightsError ?? "Could not load Insights details."}</span>
+                    <button
+                      type="button"
+                      onClick={() => setInsightsVersion((v) => v + 1)}
+                      className="rounded-full border border-[var(--line)] px-3 py-1 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {insightsStatus === "loading" && (
+                  <p className="text-[12.5px] text-[var(--ink-muted)]">Loading Insights details...</p>
+                )}
                 {closed.length === 0 &&
                 templates.every(
                   (t) =>

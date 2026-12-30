@@ -1,63 +1,48 @@
 # Phase 1 Financial Architecture Migration Inventory
 
-This document records the authoritative ownership of financial rules after completing the Phase 1 migration on `feat/phase1-financial-correctness` (PR #9).
+This document records the exact ownership, client consumption, and remaining gaps for Phase 1 on `feat/phase1-financial-correctness` (PR #9).
 
-## Architecture before and after
+## Architecture
 
-Before:
-- **Rust backend** exposed individual paydays and transactions, plus a partial `GET /api/v1/history/summary`.
-- **Web** downloaded up to `600` individual payday details on `/history` load and computed totals, monthly totals, and year summaries locally.
-- **Rune** downloaded up to `120` individual payday details plus one summary request per available year on workspace init, and computed monthly totals via a local `BTreeMap`, local free rates, and local destination fallback from `s.defaults`.
-
-After:
-- **Pure domain layer** (`backend/src/domain/history.rs`): zero SQLite, HTTP, or UI dependencies. Owns `effective_allocation_amount`, `classify_routing_status`, `month_short_label`, and `compute_history_summary`. Unit tested directly.
-- **Application / data layer** (`backend/src/services/history.rs`, `backend/src/services/transactions.rs`): thin SQLite loaders and transactional use cases (`record_bill_payment`, `undo_bill_payment`, `update_transaction`).
-- **API layer** (`GET /api/v1/history/summary?year=<optional>`): serves typed, documented financial results consumed by both Web and Rune.
-- **Web** (`web/src/app/(app)/history/page.tsx`): loads `GET /api/v1/history/summary` on Overview load (zero bulk payday-detail requests on Overview). Individual payday details load on demand when opening a drill-down sheet or switching to Insights.
-- **Rune** (`desktop-rune/src/api.rs`, `main.rs`, `views/history.rs`, `views/spending.rs`): makes **1** `GET /api/v1/history/summary` request on workspace init (zero bulk payday-detail requests and zero eager per-year summary fetches). Renders `Monthly totals`, `Total received`, `Finished`, `Free rate`, `Destination ranking`, and `Cutoff compare` directly from the authoritative backend summary.
+- **Pure domain layer** (`backend/src/domain/history.rs`): deterministic financial calculations (`effective_allocation_amount`, `classify_routing_status`, `month_short_label`, `compute_history_summary`). Zero SQLite, HTTP, or UI dependencies. Directly unit tested.
+- **Application / persistence layer** (`backend/src/services/history.rs`, `backend/src/services/transactions.rs`, `backend/src/db/migrations.rs`): SQLite loaders, migrations (`0018_transaction_payment_method`, `0019_detached_expense_provenance`), and transactional use cases (`record_bill_payment`, `undo_bill_payment`, `create_transaction`, `update_transaction`).
+- **API layer** (`backend/src/api/paydays.rs`, `backend/src/api/transactions.rs`): typed endpoints including `GET /api/v1/history/summary?year=<optional>`, `POST /api/v1/items/{id}/pay`, and `POST /api/v1/items/{id}/undo-pay`.
+- **Clients** (`web/`, `desktop-rune/`): presentation, navigation, formatting, and responsive interaction layers consuming authoritative backend summaries.
 
 ## Financial rule ownership inventory
 
-| Rule / Metric | Authoritative Location | Web Consumption | Rune Consumption | Status |
-| --- | --- | --- | --- | --- |
-| Received income | `backend/src/domain/history.rs` | `historySummary.receivedTotal` | `active_summary.received_total` | Migrated |
-| Checked allocations | `backend/src/domain/history.rs` | `historySummary.checkedAllocationTotal` | `active_summary.checked_allocation_total` | Migrated |
-| Actual payments | `backend/src/services/mod.rs` / `domain/history.rs` | `RouteItem.actualPaidAmount`, `historySummary.actualPaidTotal` | `BillRow.actual_paid_amount`, `active_summary.actual_paid_total` | Migrated |
-| Free amount & over-allocation | `backend/src/domain/history.rs` | `Option<number>` (`null` when missing) | `Option<i64>` (`None` when missing) | Migrated |
-| Free rate (%) | `backend/src/domain/history.rs` | `historySummary.freeRatePct` | `active_summary.free_rate_pct` | Migrated |
-| Monthly totals (`YYYY-MM`) | `backend/src/domain/history.rs` | `historySummary.monthlyTotals` / chronological | `active_summary.monthly_totals` (no local `BTreeMap` in Live mode) | Migrated |
-| Yearly totals (`YYYY`) | `backend/src/domain/history.rs` | `historySummary.yearlyTotals` | `active_summary.yearly_totals` / `fetch_history_summary(Some(y))` | Migrated |
-| Historical destination ranking | `backend/src/domain/history.rs` | `historySummary.destinationRanking` | `active_summary.destination_ranking` (no `s.defaults` fallback) | Migrated |
-| Cutoff comparisons | `backend/src/domain/history.rs` | By `cadence` | `active_summary.cutoff_comparison` (by `cadence`, never title) | Migrated |
-| Expected vs actual metadata | `backend/src/domain/history.rs` | `HistoryPaydayRow.expectedAmount`, `scheduledDate` | `HistoryPaydayRow.expected_amount`, `scheduled_date` | Migrated |
-| Income-only vs missing details | `backend/src/domain/history.rs::classify_routing_status` | Stable across reopen | Stable across reopen | Migrated |
-| Tri-state budget participation | `backend/src/services/transactions.rs` | `Budget` selector (`Automatic`, `Excluded`, specific budget) + `autoBudget` on edit | `cycle-budget-mode` pill (`Auto budget`, `Excluded`, `This budget`) | Migrated |
-| Payment-method persistence | Migration `0018_transaction_payment_method` + `transactions.rs` | Entry sheet input + wire round-trip | Entry bar input + wire round-trip + undo panel display | Migrated |
-| Linked-expense keep/remove/cancel | Migration `0019_detached_expense_provenance` + `transactions.rs` | `ResponsiveSheet` (desktop side panel, tablet dialog, mobile bottom sheet) | Native side panel (`Uncheck only (keep expense)`, `Uncheck and remove expense`, `Cancel`) | Migrated |
-| Duplicate guard on keep+recheck | `backend/src/services/transactions.rs` | `shouldDefaultRecordTransaction` + `409` guard | `!has_kept_expense && !is_account` + `409` guard | Migrated |
-| 13th-month & payslip breakdown forecasts | `web/src/lib/thirteenth-forecast.ts` | Lazy-loaded on Insights tab | Not yet implemented on Rune | Documented limitation (requires full payslip lines) |
+| Metric / Rule | Backend Rule Implemented | Web Consuming Authoritative Result | Rune Consuming Authoritative Result | Runtime Parity Verified | Remaining Client-Side Calculations | Explicitly Approved Deferrals |
+| --- | --- | --- | --- | --- | --- | --- |
+| Received income | Yes (`domain/history.rs`) | Yes (`historySummary.receivedTotal`) | Yes (`active_summary.received_total`, on-demand year fetch) | Yes (macOS arm64; Web API + unit) | None for Overview | None |
+| Checked allocations | Yes (`domain/history.rs`) | Yes (`historySummary.checkedAllocationTotal`) | Yes (`active_summary.checked_allocation_total`) | Yes | None for Overview | None |
+| Actual paid amounts | Yes (`services/mod.rs`, `domain/history.rs`) | Yes (`RouteItem.actualPaidAmount`, `historySummary.actualPaidTotal`) | Yes (`BillRow.actual_paid_amount`, `active_summary.actual_paid_total`) | Yes | None | None |
+| Free amount & over-allocation | Yes (`Option<i64>`, `domain/history.rs`) | Yes in `buildPoints` (`sr.free ?? 0` for chart coords) | Yes (`active_summary.free_total`) | Partial (`MISSING_DETAILS` tested in domain unit test) | Chart-level clamping for visual layout | None |
+| Free rate (%) | Yes (`domain/history.rs`) | Partial (Overview uses summary; `FreeRateChart` still plots per-payday bars) | Yes (`active_summary.free_rate_pct`; `"Unavailable"` if fetch fails in Live mode) | Yes | Per-payday bar rendering in `FreeRateChart` | Chart visual polish deferred to Phase 4 (#8) |
+| Monthly totals (`YYYY-MM`) | Yes (`domain/history.rs`) | Partial (Overview/points use `summaryRowById`; `MonthlyTotalsCard` groups passed points) | Yes (`active_summary.monthly_totals`; no local `BTreeMap` in Live mode) | Yes | Demo-only local grouping in Rune | None |
+| Yearly totals (`YYYY`) | Yes (`domain/history.rs`) | Partial (`summarizeYear` / `summaryDeltas` still run when Insights details load) | Yes (`active_summary.yearly_totals` + on-demand `?year={y}`) | Partial | `summarizeYear` / `summaryDeltas` in Web `insights-year.ts` | Needs product-owner sign-off if deferred past Phase 1 |
+| Historical destination ranking | Yes (`domain/history.rs`) | Partial (`buildAllocationSegments` still uses Insights details) | Yes (`active_summary.destination_ranking`; never falls back to `s.defaults`) | Partial | Web `buildAllocationSegments` in `history-charts.tsx` | None |
+| Cutoff comparisons | Yes (`domain/history.rs`, by `cadence`) | Partial (`CutoffCompareCard` uses passed points) | Yes (`active_summary.cutoff_comparison`, by `cadence`) | Partial | Web `CutoffCompareCard` grouping | None |
+| Expected vs actual income | Yes (`scheduledDate`, `expectedAmount` on `HistoryPaydayRow`) | Yes (preserves `scheduledDate` and `expectedAmount` from backend) | Metadata carried on DTO | Yes | None | None |
+| Income-only vs missing details | Yes (`classify_routing_status`) | Yes (no longer conflates reopened income-only with missing) | Yes | Yes (reopened bonus stays `INCOME_ONLY`) | None | None |
+| 13th-month & payslip forecasts | Not yet centralized | Local (`web/src/lib/thirteenth-forecast.ts`, lazy-loaded on Insights) | Not implemented | No | Full payslip breakdown forecast in Web | Requires raw payslip lines; proposed future backend endpoint |
+| Linked-expense undo (keep/remove/cancel) | Yes (`undo_bill_payment`, migration `0019`) | Yes (`ResponsiveSheet`: desktop side panel, tablet dialog, mobile bottom sheet) | Yes (native side panel, independent of `spending_enabled`) | Yes (Web screenshots + backend tests) | None | None |
+| Duplicate guard (keep + recheck) | Yes (`409 Conflict` unless `allowDuplicate: true`) | Yes (`shouldDefaultRecordTransaction`) | Yes (`!has_kept_expense && !is_account`) | Yes | None | None |
+| Transaction classification | Yes (`txType: "EXPENSE"` enforced in `record_bill_payment`) | Yes (sends explicit `txType: "EXPENSE"`) | Yes (sends explicit `tx_type: Some("EXPENSE")`) | Yes | None | Full transfer/settlement UI stays Phase 2+ |
+| Tri-state budget participation | Yes (`budget_id: Option<Option<i64>>`, `auto_budget: bool`) | Yes (`Automatic`, `Excluded`, specific budget selector) | Yes (`Auto budget`, `Excluded`, `This budget` cycle pill) | Yes | None | None |
+| Payment-method persistence | Yes (migration `0018`, `payment_method`) | Yes (entry sheet + wire round-trip) | Yes (entry bar + wire round-trip + undo panel display) | Yes | None | None |
 
-## Removed redundant code paths
+## Request counts (measured vs source limits)
 
-- Removed eager `fetchDetailsMap(...)` bulk payday-detail downloads on Web History Overview load (previously up to `600` HTTP requests).
-- Removed bulk `paydays/{id}` loop in Rune `fetch_workspace_for` (previously up to `120` HTTP requests).
-- Removed eager per-year `GET /api/v1/history/summary?year={y}` loop in Rune `fetch_workspace_for`.
-- Removed Rune local `BTreeMap` monthly aggregation in Live mode (`desktop-rune/src/views/history.rs`).
-- Removed Rune fallback to `s.defaults` for historical destination rankings.
-- Removed unconditional `undo_pay_item(..., true)` deletion in Rune `set_bill_checked`.
-- Removed `is_closed`-coupled `INCOME_ONLY` classification so reopening an income-only payday preserves its financial meaning.
+- **Web `/history` Overview load (measured on 3-payday synthetic fixture via Playwright)**:
+  - Measured `paydayDetailRequests`: **0** (`13` total `/api/v1/*` requests including auth, settings, sync, profile, feed, destinations, defaults, paydays, and `GET /api/v1/history/summary`).
+  - Source-code upper limit before this refactor: up to `600` individual `GET /api/v1/paydays/{id}` requests on Overview load.
+- **Rune workspace initialization (source-verified)**:
+  - After this refactor: `1` `GET /api/v1/history/summary` request (`0` payday-detail requests, `0` eager per-year summary requests). Selecting a specific year pill fires `1` on-demand `GET /api/v1/history/summary?year={y}` request, cached until the next workspace refresh or financial mutation.
+  - Source-code upper limit before this refactor: up to `120` individual `GET /api/v1/paydays/{id}` requests plus `Y` per-year summary requests on init.
 
-## Request count impact (synthetic fixture: 2 paydays)
+## Remaining blockers for independent review
 
-- **Web History Overview**:
-  - Before: `5` base requests + `N` payday detail requests (up to `605` on large histories).
-  - After: `5` base requests + `0` payday detail requests on Overview load.
-- **Rune workspace init**:
-  - Before: base requests + up to `120` payday detail requests + `Y` per-year summary requests.
-  - After: base requests + `1` `GET /api/v1/history/summary` request (`0` payday detail requests, `0` extra per-year summary requests).
-
-## Remaining uncertainties and limitations
-
-- Web `Insights` cards that require individual payslip lines (`IncomeMixCard`, `ThirteenthMonthCard`, `TopBillVolatilityCard`) still lazy-load details when switching to the Insights tab. Migrating full payslip-line forecast logic to the backend is intentionally documented here rather than claimed complete.
-- Rune `Payday trend` chart overflow and visual polish remain deferred to Phase 4 (#8).
-- Verification ran on macOS 27.3 arm64; Linux native execution and authenticated live Rune desktop window rendering were not executed in this environment.
+- **Authenticated live Rune desktop window verification**: headless `--scene` renders demo state only; authenticated Rune runtime screenshots were not captured on this macOS 27.3 arm64 host.
+- **Linux native build and runtime**: not executed on this macOS 27.3 arm64 host.
+- **Web Insights payslip-line cards** (`IncomeMixCard`, `ThirteenthMonthCard`, `TopBillVolatilityCard`, `summarizeYear`, `summaryDeltas`, `buildAllocationSegments`): still lazy-load payday details when the user opens Insights, with explicit loading, error, retry, and stale-response protection.
+- **Rune `Payday trend` chart overflow and visual polish**: deferred to Phase 4 (#8).

@@ -701,6 +701,8 @@ struct PayItemBody<'a> {
     actual_amount: i64,
     expected_revision: i64,
     record_transaction: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tx_type: Option<&'a str>,
     occurred_on: &'a str,
 }
 
@@ -727,6 +729,7 @@ pub fn pay_item(
             actual_amount,
             expected_revision,
             record_transaction,
+            tx_type: if record_transaction { Some("EXPENSE") } else { None },
             occurred_on,
         })
         .map_err(|e| format!("Could not record bill payment: {e}"))?;

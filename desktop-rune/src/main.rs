@@ -227,6 +227,11 @@ enum WorkerEvent {
         id: i64,
         error: Option<String>,
     },
+    HistoryYearLoaded {
+        token: String,
+        year: u16,
+        result: Result<api::HistorySummary, String>,
+    },
     PaydayCreated {
         token: String,
         payday_id: i64,
@@ -345,6 +350,8 @@ struct State {
     history: Vec<HistoryRow>,
     history_summary: Option<api::HistorySummary>,
     history_summary_by_year: std::collections::HashMap<u16, api::HistorySummary>,
+    history_loading_year: Option<u16>,
+    history_error: Option<String>,
     history_tab: HistoryTab,
     insight_group: InsightGroup,
     history_year: Option<u16>,
@@ -546,6 +553,8 @@ impl Default for State {
             ],
             history_summary: None,
             history_summary_by_year: std::collections::HashMap::new(),
+            history_loading_year: None,
+            history_error: None,
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
             history_year: None,
@@ -994,7 +1003,12 @@ impl State {
             }
             self.history_summary = snap.history_summary;
             self.history_summary_by_year = snap.history_summary_by_year;
+            self.history_loading_year = None;
+            self.history_error = None;
             let _ = snap.history;
+            if let Some(active_year) = self.history_year {
+                self.fetch_history_year_summary(active_year);
+            }
         }
 
         self.defaults = snap
@@ -1292,6 +1306,45 @@ impl State {
         self.finish_step = FinishStep::Confirm;
         self.finish_open = true;
         self.error = None;
+    }
+
+    fn select_history_year(&mut self, year: Option<u16>) {
+        self.history_year = year;
+        self.history_error = None;
+        self.selected_history_idx = None;
+        let Some(y) = year else {
+            self.history_loading_year = None;
+            return;
+        };
+        if self.mode == Mode::Demo || self.history_summary_by_year.contains_key(&y) {
+            self.history_loading_year = None;
+            return;
+        }
+        self.fetch_history_year_summary(y);
+    }
+
+    fn fetch_history_year_summary(&mut self, year: u16) {
+        if self.mode != Mode::Live {
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.history_loading_year = Some(year);
+        self.history_error = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::fetch_history_summary(&origin, &token, Some(year));
+            let _ = tx.send(WorkerEvent::HistoryYearLoaded {
+                token,
+                year,
+                result,
+            });
+            if let Some(w) = waker {
+                w();
+            }
+        });
     }
 
     fn finish_payday(&mut self, skip_open: bool) {
@@ -2302,6 +2355,8 @@ impl State {
         self.history = fresh.history;
         self.history_summary = None;
         self.history_summary_by_year.clear();
+        self.history_loading_year = None;
+        self.history_error = None;
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
         self.holidays = fresh.holidays;
@@ -2544,6 +2599,25 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         } else {
                             format!("Save not confirmed. Refresh before retrying. {msg}")
                         });
+                    }
+                }
+            }
+            WorkerEvent::HistoryYearLoaded { token, year, result } => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.history_loading_year == Some(year) {
+                    s.history_loading_year = None;
+                }
+                match result {
+                    Ok(summary) => {
+                        s.history_summary_by_year.insert(year, summary);
+                        if s.history_year == Some(year) {
+                            s.history_error = None;
+                        }
+                    }
+                    Err(e) => {
+                        if s.history_year == Some(year) {
+                            s.history_error = Some(e);
+                        }
                     }
                 }
             }

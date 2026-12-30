@@ -469,6 +469,7 @@ export default function ActivePage() {
           actualAmount,
           expectedRevision: payDraft.item.revision,
           recordTransaction: true,
+          txType: "EXPENSE",
           destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
           occurredOn: today,
         });

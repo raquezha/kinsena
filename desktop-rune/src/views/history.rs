@@ -43,7 +43,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             .fill(if active { t.accent } else { t.surface })
             .border(if active { 0.0 } else { 1.0 }, t.line)
             .focusable(true)
-            .on_press(move |s: &mut State| s.history_year = year)
+            .on_press(move |s: &mut State| s.select_history_year(year))
             .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
     };
 
@@ -77,18 +77,28 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         Some(y) => s.history_summary_by_year.get(&y),
         None => s.history_summary.as_ref(),
     };
-    let total_received: i64 = active_summary
-        .map(|hs| hs.received_total)
-        .unwrap_or(total_in);
-    let finished_count: usize = active_summary
-        .map(|hs| hs.finished_count)
-        .unwrap_or_else(|| scoped.iter().filter(|h| h.is_closed).count());
-    let free_rate_label = active_summary
-        .map(|hs| match hs.free_rate_pct {
+    let is_live = s.mode == crate::Mode::Live;
+    let total_received_label = match active_summary {
+        Some(hs) => format_money(hs.received_total, &s.currency),
+        None if is_live && s.history_loading_year.is_some() => "Loading...".into(),
+        None if is_live => "Unavailable".into(),
+        None => format_money(total_in, &s.currency),
+    };
+    let finished_label = match active_summary {
+        Some(hs) => format!("{}", hs.finished_count),
+        None if is_live && s.history_loading_year.is_some() => "...".into(),
+        None if is_live => "N/A".into(),
+        None => format!("{}", scoped.iter().filter(|h| h.is_closed).count()),
+    };
+    let free_rate_label = match active_summary {
+        Some(hs) => match hs.free_rate_pct {
             Some(pct) => format!("{}%", pct.round() as i64),
             None => "Unknown".into(),
-        })
-        .unwrap_or_else(|| format!("{free_rate}%"));
+        },
+        None if is_live && s.history_loading_year.is_some() => "...".into(),
+        None if is_live => "Unavailable".into(),
+        None => format!("{free_rate}%"),
+    };
     let sum_col = |label: &'static str, value: String| {
         col()
             .grow(1.0)
@@ -103,9 +113,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .radius(18.0)
         .fill(t.surface)
         .border(1.0, t.line)
-        .child(sum_col("Total received", format_money(total_received, &s.currency)))
+        .child(sum_col("Total received", total_received_label))
         .child(el().w(1.0).h(54.0).fill(t.line))
-        .child(sum_col("Finished", format!("{finished_count}")))
+        .child(sum_col("Finished", finished_label))
         .child(el().w(1.0).h(54.0).fill(t.line))
         .child(sum_col("Free rate", free_rate_label));
 
@@ -124,6 +134,34 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(tab_bar),
         )
         .child(summary_strip);
+
+    if let (Some(y), Some(err)) = (s.history_year, s.history_error.as_ref()) {
+        page = page.child(
+            row()
+                .w_full()
+                .px(16.0)
+                .py(10.0)
+                .gap(10.0)
+                .items_center()
+                .radius(14.0)
+                .fill(t.surface)
+                .border(1.0, t.danger)
+                .child(text(format!("Could not load {y} summary: {err}")).font(theme::ENTRY_META).color(t.danger).grow(1.0))
+                .child(
+                    row()
+                        .key("retry-history-year")
+                        .px(12.0)
+                        .h(28.0)
+                        .items_center()
+                        .radius(14.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| s.fetch_history_year_summary(y))
+                        .child(text("Retry").font(theme::CHIP_LABEL).color(t.ink)),
+                ),
+        );
+    }
 
     match s.history_tab {
         HistoryTab::Overview => {
