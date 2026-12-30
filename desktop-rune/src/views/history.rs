@@ -347,41 +347,79 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
             let top_pair = row().w_full().gap(12.0).child(trend_card.clone()).child(free_card);
 
-            // Monthly totals grouping sorted chronologically by YYYY-MM (never alphabetically by month name).
-            let mut by_month: BTreeMap<String, (String, i64, i64)> = BTreeMap::new();
-            for h in &scoped {
-                let ym = h.pay_date.get(0..7).unwrap_or(&h.pay_date).to_string();
-                let lbl = h
-                    .date_label
-                    .strip_prefix("Pay date ")
-                    .and_then(|d| d.split_whitespace().next())
-                    .unwrap_or(&ym)
-                    .to_string();
-                let entry = by_month.entry(ym).or_insert((lbl, 0, 0));
-                entry.1 += h.money_in_cents;
-                entry.2 += h.routed_cents;
-            }
-            let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
+            // Monthly totals directly from authoritative backend summary (no local BTreeMap aggregation in Live mode).
             let mut monthly_rows = col().w_full().gap(8.0);
-            for (_ym, (m, m_in, m_routed)) in &by_month {
-                let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
-                let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
-                monthly_rows = monthly_rows.child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(10.0)
-                        .child(text(m.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
-                        .child(
-                            row()
-                                .grow(1.0)
-                                .gap(2.0)
-                                .items_center()
-                                .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
-                                .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
-                        )
-                        .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
-                );
+            if let Some(summary) = active_summary {
+                let max_m = summary
+                    .monthly_totals
+                    .iter()
+                    .map(|m| m.received)
+                    .max()
+                    .unwrap_or(1)
+                    .max(1) as f32;
+                for m in &summary.monthly_totals {
+                    let r_w = ((m.checked_allocations as f32 / max_m) * 320.0).max(8.0);
+                    let f_w = match m.free {
+                        Some(free) => ((free.max(0) as f32 / max_m) * 320.0).max(4.0),
+                        None => 0.0,
+                    };
+                    let total_lbl = match m.free {
+                        Some(_) => format_short_money(m.received, &s.currency),
+                        None => format!("{} (partial)", format_short_money(m.received, &s.currency)),
+                    };
+                    monthly_rows = monthly_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
+                            .child(
+                                row()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .items_center()
+                                    .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
+                                    .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                            )
+                            .child(text(total_lbl).font(theme::LEGEND_VALUE).color(t.ink)),
+                    );
+                }
+            } else {
+                // Demo-only fallback (no backend session).
+                let mut by_month: BTreeMap<String, (String, i64, i64)> = BTreeMap::new();
+                for h in &scoped {
+                    let ym = h.pay_date.get(0..7).unwrap_or(&h.pay_date).to_string();
+                    let lbl = h
+                        .date_label
+                        .strip_prefix("Pay date ")
+                        .and_then(|d| d.split_whitespace().next())
+                        .unwrap_or(&ym)
+                        .to_string();
+                    let entry = by_month.entry(ym).or_insert((lbl, 0, 0));
+                    entry.1 += h.money_in_cents;
+                    entry.2 += h.routed_cents;
+                }
+                let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
+                for (_ym, (m, m_in, m_routed)) in &by_month {
+                    let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
+                    let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
+                    monthly_rows = monthly_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .child(text(m.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
+                            .child(
+                                row()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .items_center()
+                                    .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
+                                    .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                            )
+                            .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
+                    );
+                }
             }
             let monthly_card = col()
                 .w_full()

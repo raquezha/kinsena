@@ -337,6 +337,9 @@ struct State {
     exp_category_idx: usize,
     exp_amount_input: TextEdit,
     exp_name_input: TextEdit,
+    exp_payment_method: TextEdit,
+    /// 0 = Automatic (omit budgetId), 1 = Excluded (explicit null), 2 = Current budget (explicit ID).
+    exp_budget_mode: u8,
 
     // History / Insights state.
     history: Vec<HistoryRow>,
@@ -510,6 +513,8 @@ impl Default for State {
             exp_category_idx: 0,
             exp_amount_input: TextEdit::new(""),
             exp_name_input: TextEdit::new(""),
+            exp_payment_method: TextEdit::new(""),
+            exp_budget_mode: 0,
 
             history: vec![
                 HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
@@ -970,41 +975,26 @@ impl State {
         }
 
         {
+            if let Some(ref hs) = snap.history_summary {
+                self.history = hs
+                    .paydays
+                    .iter()
+                    .map(|hp| HistoryRow {
+                        year: hp.year.max(0) as u16,
+                        pay_date: hp.pay_date.clone(),
+                        title: hp.title.clone(),
+                        date_label: format!("Pay date {}", hp.pay_date),
+                        money_in_cents: hp.received,
+                        routed_cents: hp.checked_allocations,
+                        is_closed: hp.is_closed,
+                    })
+                    .collect();
+            } else {
+                self.history.clear();
+            }
             self.history_summary = snap.history_summary;
             self.history_summary_by_year = snap.history_summary_by_year;
-            self.history = snap
-                .history
-                .into_iter()
-                .map(|h| {
-                    let year = h.payday.pay_date.get(0..4).and_then(|s| s.parse().ok()).unwrap_or(2026);
-                    let money_in_cents = h
-                        .summary
-                        .as_ref()
-                        .map(|s| s.money_in)
-                        .filter(|&v| v > 0)
-                        .unwrap_or_else(|| {
-                            let sum: i64 = h.incomes.iter().map(|i| i.amount).sum();
-                            if sum > 0 {
-                                sum
-                            } else {
-                                h.payday.received_amount.unwrap_or(0)
-                            }
-                        });
-                    let routed_cents = h.items.iter()
-                        .filter(|i| i.is_done && i.decision != "SKIPPED")
-                        .map(|i| i.effective_amount())
-                        .sum();
-                    HistoryRow {
-                        year,
-                        pay_date: h.payday.pay_date.clone(),
-                        title: h.payday.title,
-                        date_label: format!("Pay date {}", h.payday.pay_date),
-                        money_in_cents,
-                        routed_cents,
-                        is_closed: h.payday.is_closed,
-                    }
-                })
-                .collect();
+            let _ = snap.history;
         }
 
         self.defaults = snap
@@ -1609,25 +1599,44 @@ impl State {
 
         if self.mode == Mode::Demo {
             let id = self.alloc_id();
+            let pm = self.exp_payment_method.text.trim();
+            let meta = if pm.is_empty() {
+                format!("{category} · Jul 19")
+            } else {
+                format!("{category} · Jul 19 · {pm}")
+            };
             self.expenses.push(ExpenseRow {
                 id,
                 name: display_name,
                 category: category.into(),
-                meta: format!("{category} · Jul 19"),
+                meta,
                 amount_cents: cents,
             });
             self.exp_amount_input = TextEdit::new("");
             self.exp_name_input = TextEdit::new("");
+            self.exp_payment_method = TextEdit::new("");
+            self.exp_budget_mode = 0;
             self.error = None;
             return;
         }
 
         if self.workspace_pending || self.workspace_needs_refresh { return; }
+        let pm = self.exp_payment_method.text.trim().to_string();
+        let budget_id = match self.exp_budget_mode {
+            1 => Some(None),
+            2 => self.budget_id.map(Some),
+            _ => None,
+        };
         self.exp_amount_input = TextEdit::new("");
         self.exp_name_input = TextEdit::new("");
+        self.exp_payment_method = TextEdit::new("");
+        self.exp_budget_mode = 0;
         let cat = category.to_string();
         let date = api::today_iso();
-        self.spawn_live(move |origin, token| api::create_expense(origin, token, cents, &cat, &display_name, &date));
+        self.spawn_live(move |origin, token| {
+            let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
+            api::create_expense(origin, token, cents, &cat, &display_name, &date, pm_opt, budget_id)
+        });
     }
 
     fn delete_expense(&mut self, id: i64) {

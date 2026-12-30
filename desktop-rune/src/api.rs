@@ -209,7 +209,11 @@ pub struct HistorySummary {
     pub received_total: i64,
     pub checked_allocation_total: i64,
     pub actual_paid_total: i64,
+    #[serde(default)]
+    pub average_received: Option<i64>,
     pub free_total: Option<i64>,
+    #[serde(default)]
+    pub average_free: Option<i64>,
     pub is_over_allocated: Option<bool>,
     pub free_rate_pct: Option<f64>,
     pub finished_count: usize,
@@ -243,6 +247,7 @@ pub struct PaydayDetail {
     #[serde(default)]
     pub items: Vec<RouteItem>,
     #[serde(default)]
+    #[allow(dead_code)]
     pub summary: Option<PaydaySummary>,
 }
 
@@ -453,6 +458,12 @@ struct CreateEntryBody<'a> {
     category: &'a str,
     merchant: &'a str,
     note: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payment_method: Option<&'a str>,
+    /// Tri-state: None = omitted (auto-match EXPENSE), Some(None) = explicit null (excluded),
+    /// Some(Some(id)) = explicit budget.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    budget_id: Option<Option<i64>>,
     occurred_on: &'a str,
 }
 
@@ -568,6 +579,8 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
             return Err("Selected payday changed. Refresh again.".into());
         }
     }
+    // Single authoritative History summary request on workspace init.
+    // Do NOT bulk-fetch 120 payday details or every year's summary eagerly.
     let history_summary: Option<HistorySummary> = client
         .get(&format!("{origin}/api/v1/history/summary"))
         .header("Authorization", &auth)
@@ -575,39 +588,8 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         .ok()
         .and_then(|mut r| r.body_mut().read_json().ok());
 
-    let mut history_summary_by_year = std::collections::HashMap::new();
-    if let Some(ref hs) = history_summary {
-        for &y in &hs.available_years {
-            if y > 0
-                && let Ok(mut res) = client
-                    .get(&format!("{origin}/api/v1/history/summary?year={y}"))
-                    .header("Authorization", &auth)
-                    .call()
-                && let Ok(ys) = res.body_mut().read_json::<HistorySummary>()
-            {
-                history_summary_by_year.insert(y as u16, ys);
-            }
-        }
-    }
-
-    // Fetch details for all paydays in HistorySummary (including reopened ones with activity)
-    // rather than only closed paydays, so History and Insights stay consistent.
-    let mut history = Vec::new();
-    let history_ids: Vec<i64> = if let Some(ref hs) = history_summary {
-        hs.paydays.iter().map(|p| p.id).take(120).collect()
-    } else {
-        paydays.iter().filter(|p| p.is_closed).take(60).map(|p| p.id).collect()
-    };
-    for pid in history_ids {
-        if let Ok(mut res) = client
-            .get(&format!("{origin}/api/v1/paydays/{pid}"))
-            .header("Authorization", &auth)
-            .call()
-            && let Ok(detail) = res.body_mut().read_json::<PaydayDetail>()
-        {
-            history.push(detail);
-        }
-    }
+    let history_summary_by_year = std::collections::HashMap::new();
+    let history = Vec::new();
 
     let defaults: Vec<TemplateItem> = client
         .get(&format!("{origin}/api/v1/defaults"))
@@ -673,6 +655,26 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         budgets,
         entries,
     })
+}
+
+#[allow(dead_code)]
+pub fn fetch_history_summary(
+    origin: &str,
+    token: &str,
+    year: Option<u16>,
+) -> Result<HistorySummary, String> {
+    let url = match year {
+        Some(y) => format!("{origin}/api/v1/history/summary?year={y}"),
+        None => format!("{origin}/api/v1/history/summary"),
+    };
+    agent()
+        .get(&url)
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load history summary: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid history summary JSON: {e}"))
 }
 
 pub fn set_item_done(
@@ -1307,7 +1309,10 @@ pub fn create_expense(
     category: &str,
     merchant: &str,
     occurred_on: &str,
+    payment_method: Option<&str>,
+    budget_id: Option<Option<i64>>,
 ) -> Result<(), String> {
+    let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
     agent()
         .post(&format!("{origin}/api/v1/transactions"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -1317,6 +1322,8 @@ pub fn create_expense(
             category,
             merchant,
             note: "",
+            payment_method: pm,
+            budget_id,
             occurred_on,
         })
         .map_err(|e| format!("Could not save expense: {e}"))?;

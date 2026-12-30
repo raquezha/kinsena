@@ -252,7 +252,37 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(pill_action("add-expense-btn", "Add expense", true, t, |s| s.add_expense()));
 
-    page = page.child(add_bar);
+    let budget_mode_label = match s.exp_budget_mode {
+        1 => "Excluded",
+        2 => "This budget",
+        _ => "Auto budget",
+    };
+    let options_bar = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(
+            text_input(&s.exp_payment_method, theme::INPUT_TEXT)
+                .key("exp-payment-method")
+                .label("Payment method")
+                .placeholder("Payment method (optional, e.g. Card, Cash)", t.ink_muted)
+                .color(t.ink)
+                .grow(1.0)
+                .h(34.0)
+                .px(12.0)
+                .py(7.0)
+                .radius(12.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focus_border(t.accent)
+                .on_edit(|s: &mut State| &mut s.exp_payment_method),
+        )
+        .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == 1, t, |s| {
+            let max_mode = if s.budget_id.is_some() { 3 } else { 2 };
+            s.exp_budget_mode = (s.exp_budget_mode + 1) % max_mode;
+        }));
+
+    page = page.child(add_bar).child(options_bar);
 
     if let Some(err) = &s.error {
         page = page.child(error_banner(err.clone(), t));

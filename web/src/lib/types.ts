@@ -186,19 +186,33 @@ export interface HistoryCoverage {
   missingRoutingCount: number;
 }
 
+export interface HistoryYearlyTotal {
+  year: number;
+  received: number;
+  checkedAllocations: number;
+  actualPaid: number;
+  free: number | null;
+  paydayCount: number;
+  finishedCount: number;
+  missingRoutingCount: number;
+}
+
 export interface HistorySummary {
   selectedYear: number | null;
   availableYears: number[];
   receivedTotal: number;
   checkedAllocationTotal: number;
   actualPaidTotal: number;
+  averageReceived: number | null;
   freeTotal: number | null;
+  averageFree: number | null;
   isOverAllocated: boolean | null;
   freeRatePct: number | null;
   finishedCount: number;
   openWithActivityCount: number;
   coverage: HistoryCoverage;
   monthlyTotals: HistoryMonthlyTotal[];
+  yearlyTotals: HistoryYearlyTotal[];
   destinationRanking: HistoryDestinationRank[];
   cutoffComparison: HistoryCutoffBucket[];
   paydays: HistoryPaydayRow[];

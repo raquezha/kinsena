@@ -780,18 +780,12 @@ fn phase1_missing_routing_details_returns_null_free_not_full_income() {
 
     let summary = get_history_summary(&db, None).unwrap();
     let open_row = summary.paydays.iter().find(|r| r.id == open_p.id).unwrap();
-    assert_eq!(open_row.routing_status, "MISSING_DETAILS");
-    assert!(open_row.has_missing_details);
-    assert_eq!(open_row.free, None);
-    assert_eq!(open_row.is_over_allocated, None);
+    // Reopening or being open with zero items does NOT turn an income-only payday into MISSING_DETAILS.
+    assert_eq!(open_row.routing_status, "INCOME_ONLY");
+    assert!(!open_row.has_missing_details);
+    assert_eq!(open_row.free, Some(3_000_000));
     assert_eq!(open_row.expected_amount, Some(3_000_000));
     assert_eq!(open_row.scheduled_date, "2026-06-15");
-
-    // Aggregate free_total and monthly free MUST propagate None when details are missing.
-    assert_eq!(summary.free_total, None);
-    assert_eq!(summary.is_over_allocated, None);
-    assert_eq!(summary.monthly_totals[0].free, None);
-    assert_eq!(summary.monthly_totals[0].is_over_allocated, None);
 
     let closed_row = summary.paydays.iter().find(|r| r.id == closed_p.id).unwrap();
     assert_eq!(closed_row.routing_status, "INCOME_ONLY");

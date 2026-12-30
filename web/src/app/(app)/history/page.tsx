@@ -4,7 +4,7 @@ import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import { Activity, ChevronDown, ChevronRight, Clock, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
 import { useTobyEnabled } from "@/lib/toby-pref";
 import { CategoryIcon } from "@/components/category-icon";
@@ -198,25 +198,8 @@ export default function HistoryPage() {
       }
       if (hsRes.status === "fulfilled") {
         setHistorySummary(hsRes.value);
-        // Load details for all paydays in HistorySummary (including reopened ones) so Insights stays in sync.
-        const detailTargets: Payday[] = hsRes.value.paydays.map((hp) => ({
-          id: hp.id,
-          title: hp.title,
-          cadence: hp.cadence,
-          scheduledDate: hp.scheduledDate,
-          payDate: hp.payDate,
-          expectedAmount: hp.expectedAmount,
-          receivedAmount: hp.received,
-          receivedAt: hp.payDate,
-          note: null,
-          isClosed: hp.isClosed,
-          createdAt: 0,
-        }));
-        const map = await fetchDetailsMap(detailTargets);
-        setClosedDetails(map);
-      } else if (pRes.status === "fulfilled") {
-        const map = await fetchDetailsMap(pRes.value);
-        setClosedDetails(map);
+        // Do NOT bulk-fetch up to 600 payday details on Overview load.
+        // Individual details load on demand when opening a sheet or switching to Insights.
       }
       if (aRes.status === "fulfilled") {
         setActivityTotal(aRes.value.length);
@@ -262,24 +245,6 @@ export default function HistoryPage() {
         }
         if (hsRes.status === "fulfilled" && alive) {
           setHistorySummary(hsRes.value);
-          const detailTargets: Payday[] = hsRes.value.paydays.map((hp) => ({
-            id: hp.id,
-            title: hp.title,
-            cadence: hp.cadence,
-            scheduledDate: hp.payDate,
-            payDate: hp.payDate,
-            expectedAmount: null,
-            receivedAmount: hp.received,
-            receivedAt: hp.payDate,
-            note: null,
-            isClosed: hp.isClosed,
-            createdAt: 0,
-          }));
-          const map = await fetchDetailsMap(detailTargets);
-          if (alive) setClosedDetails(map);
-        } else if (pRes.status === "fulfilled" && alive) {
-          const map = await fetchDetailsMap(pRes.value);
-          if (alive) setClosedDetails(map);
         }
         if (aRes.status === "fulfilled") {
           setActivityTotal(aRes.value.length);
@@ -307,6 +272,36 @@ export default function HistoryPage() {
       alive = false;
     };
   }, [fetchDetailsMap]);
+
+  // Lazy-load payday details only when the user opens Insights (payslip/forecast cards).
+  const insightsLoadedRef = useRef(false);
+  useEffect(() => {
+    if (tab !== "insights" || !historySummary || insightsLoadedRef.current) return;
+    insightsLoadedRef.current = true;
+    const targets: Payday[] = historySummary.paydays
+      .filter((hp) => !closedDetails[hp.id])
+      .map((hp) => ({
+        id: hp.id,
+        title: hp.title,
+        cadence: hp.cadence,
+        scheduledDate: hp.scheduledDate,
+        payDate: hp.payDate,
+        expectedAmount: hp.expectedAmount,
+        receivedAmount: hp.received,
+        receivedAt: hp.payDate,
+        note: null,
+        isClosed: hp.isClosed,
+        createdAt: 0,
+      }));
+    if (targets.length === 0) return;
+    let alive = true;
+    void fetchDetailsMap(targets).then((map) => {
+      if (alive) setClosedDetails((prev) => ({ ...prev, ...map }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tab, historySummary, closedDetails, fetchDetailsMap]);
 
   useLiveSync(() => void load());
 
