@@ -105,6 +105,7 @@ struct BillRow {
 #[derive(Clone)]
 struct ExpenseRow {
     id: i64,
+    revision: i64,
     name: String,
     category: String,
     meta: String,
@@ -524,9 +525,9 @@ impl Default for State {
             budget_cents: 1_200_000, // ₱12,000.00
             days_left: 12,
             expenses: vec![
-                ExpenseRow { id: 1, name: "Groceries".into(), category: "Food".into(), meta: "Food · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 2, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 3, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Food".into(), meta: "Food · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
             show_recap: false,
@@ -1116,6 +1117,7 @@ impl State {
                 let in_budget = active_budget_id.is_none() || e.budget_id == active_budget_id;
                 ExpenseRow {
                     id: e.id,
+                    revision: e.revision,
                     name: title,
                     category: e.category.clone(),
                     meta,
@@ -1310,8 +1312,15 @@ impl State {
 
     fn link_expense_to_bill(&mut self, item_id: i64, tx_id: i64) {
         if !self.payday_can_write() { return; }
+        let Some(expected_revision) = self.bills.iter().find(|b| b.id == item_id).map(|b| b.revision) else { return; };
+        let Some(expected_tx_revision) = self.expenses.iter().find(|e| e.id == tx_id).map(|e| e.revision) else { return; };
+        if self.selected_bill_id != Some(item_id) || self.selected_bill_revision != Some(expected_revision) {
+            self.error = Some("Item changed. Reopen its details before linking.".into());
+            return;
+        }
         let exclude = self.link_exclude_budget;
         self.selected_bill_id = None;
+        self.selected_bill_revision = None;
         self.link_exclude_budget = false;
         self.error = None;
         if self.mode == Mode::Demo {
@@ -1333,7 +1342,7 @@ impl State {
             return;
         }
         self.spawn_live(move |origin, token| {
-            api::link_transaction(origin, token, item_id, tx_id, exclude)
+            api::link_transaction(origin, token, item_id, tx_id, exclude, expected_revision, expected_tx_revision)
         });
     }
 
@@ -1840,6 +1849,7 @@ impl State {
                 };
                 self.expenses.push(ExpenseRow {
                     id,
+                    revision: 0,
                     name: display_name,
                     category: category.into(),
                     meta,

@@ -325,6 +325,8 @@ pub struct SpendingEntry {
     pub detached_from_route_item_id: Option<i64>,
     pub budget_id: Option<i64>,
     pub id: i64,
+    #[serde(default)]
+    pub revision: i64,
     #[serde(rename = "type", alias = "kind")]
     pub kind: String,
     pub amount: i64,
@@ -729,6 +731,8 @@ struct PayItemBody<'a> {
 struct LinkTransactionBody {
     transaction_id: i64,
     exclude_from_budget: bool,
+    expected_revision: i64,
+    expected_tx_revision: i64,
 }
 
 #[derive(Serialize)]
@@ -772,6 +776,8 @@ pub fn link_transaction(
     item_id: i64,
     transaction_id: i64,
     exclude_from_budget: bool,
+    expected_revision: i64,
+    expected_tx_revision: i64,
 ) -> Result<(), String> {
     agent()
         .post(&format!("{origin}/api/v1/items/{item_id}/link-transaction"))
@@ -779,6 +785,8 @@ pub fn link_transaction(
         .send_json(&LinkTransactionBody {
             transaction_id,
             exclude_from_budget,
+            expected_revision,
+            expected_tx_revision,
         })
         .map_err(|e| format!("Could not link existing expense: {e}"))?;
     Ok(())
@@ -1849,4 +1857,19 @@ fn daily_entries_exclude_transfers_income_bills_and_other_budgets() {
     assert!(entry.belongs_to_spending(None));
     entry.route_item_id = Some(4);
     assert!(!entry.belongs_to_spending(None));
+}
+
+#[test]
+fn link_transaction_body_serializes_expected_revisions() {
+    let body = LinkTransactionBody {
+        transaction_id: 42,
+        exclude_from_budget: true,
+        expected_revision: 7,
+        expected_tx_revision: 3,
+    };
+    let json: serde_json::Value = serde_json::to_value(&body).unwrap();
+    assert_eq!(json["transactionId"], 42);
+    assert_eq!(json["excludeFromBudget"], true);
+    assert_eq!(json["expectedRevision"], 7);
+    assert_eq!(json["expectedTxRevision"], 3);
 }

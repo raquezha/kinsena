@@ -1,0 +1,139 @@
+[
+  {
+    "path": "/api/v1/items/4/link-transaction",
+    "requestBody": {
+      "transactionId": 1,
+      "excludeFromBudget": false,
+      "expectedRevision": 0,
+      "expectedTxRevision": 0
+    },
+    "status": 200,
+    "responseBody": {
+      "id": 1,
+      "type": "EXPENSE",
+      "amount": 12000,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": 1,
+      "routeItemId": 4,
+      "detachedFromRouteItemId": null,
+      "category": "Food",
+      "merchant": "Keep Coffee",
+      "note": "",
+      "paymentMethod": "Visa",
+      "source": "MANUAL",
+      "clientTxId": null,
+      "occurredOn": "2026-12-31",
+      "revision": 1,
+      "createdAt": 1798657621910,
+      "updatedAt": 1798657664725
+    }
+  },
+  {
+    "path": "/api/v1/items/5/link-transaction",
+    "requestBody": {
+      "transactionId": 2,
+      "excludeFromBudget": true,
+      "expectedRevision": 0,
+      "expectedTxRevision": 0
+    },
+    "status": 200,
+    "responseBody": {
+      "id": 2,
+      "type": "EXPENSE",
+      "amount": 8000,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": null,
+      "routeItemId": 5,
+      "detachedFromRouteItemId": null,
+      "category": "Food",
+      "merchant": "Exclude Lunch",
+      "note": "",
+      "paymentMethod": "Debit",
+      "source": "MANUAL",
+      "clientTxId": null,
+      "occurredOn": "2026-12-31",
+      "revision": 1,
+      "createdAt": 1798657621912,
+      "updatedAt": 1798657676952
+    }
+  },
+  {
+    "path": "/api/v1/items/6/link-transaction",
+    "requestBody": {
+      "transactionId": 5,
+      "excludeFromBudget": false,
+      "expectedRevision": 3,
+      "expectedTxRevision": 1
+    },
+    "status": 200,
+    "responseBody": {
+      "id": 5,
+      "type": "EXPENSE",
+      "amount": 6500,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": null,
+      "routeItemId": 6,
+      "detachedFromRouteItemId": null,
+      "category": "Bills",
+      "merchant": "Internet reuse",
+      "note": "",
+      "paymentMethod": "Maya",
+      "source": "PAYDAY",
+      "clientTxId": null,
+      "occurredOn": "2026-12-30",
+      "revision": 2,
+      "createdAt": 1798657688946,
+      "updatedAt": 1798657707467
+    }
+  },
+  {
+    "path": "/api/v1/items/7/link-transaction",
+    "requestBody": {
+      "transactionId": 3,
+      "excludeFromBudget": false,
+      "expectedRevision": 0,
+      "expectedTxRevision": 0
+    },
+    "status": 409,
+    "responseBody": {
+      "error": "Expense changed on another device. Refresh and try again."
+    }
+  },
+  {
+    "path": "/api/v1/items/7/link-transaction",
+    "requestBody": {
+      "transactionId": 3,
+      "excludeFromBudget": false,
+      "expectedRevision": 0,
+      "expectedTxRevision": 1
+    },
+    "status": 200,
+    "responseBody": {
+      "id": 3,
+      "type": "EXPENSE",
+      "amount": 4200,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": 1,
+      "routeItemId": 7,
+      "detachedFromRouteItemId": null,
+      "category": "Food",
+      "merchant": "Stale Snack",
+      "note": "",
+      "paymentMethod": "Cash",
+      "source": "MANUAL",
+      "clientTxId": null,
+      "occurredOn": "2026-12-31",
+      "revision": 2,
+      "createdAt": 1798657621915,
+      "updatedAt": 1798657730400
+    }
+  }
+]
