@@ -230,6 +230,7 @@ enum WorkerEvent {
     HistoryYearLoaded {
         token: String,
         year: u16,
+        req_id: u64,
         result: Result<api::HistorySummary, String>,
     },
     PaydayCreated {
@@ -351,6 +352,7 @@ struct State {
     history_summary: Option<api::HistorySummary>,
     history_summary_by_year: std::collections::HashMap<u16, api::HistorySummary>,
     history_loading_year: Option<u16>,
+    history_year_req_id: u64,
     history_error: Option<String>,
     history_tab: HistoryTab,
     insight_group: InsightGroup,
@@ -554,6 +556,7 @@ impl Default for State {
             history_summary: None,
             history_summary_by_year: std::collections::HashMap::new(),
             history_loading_year: None,
+            history_year_req_id: 0,
             history_error: None,
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
@@ -1004,6 +1007,7 @@ impl State {
             self.history_summary = snap.history_summary;
             self.history_summary_by_year = snap.history_summary_by_year;
             self.history_loading_year = None;
+            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
             self.history_error = None;
             let _ = snap.history;
             if let Some(active_year) = self.history_year {
@@ -1313,10 +1317,12 @@ impl State {
         self.history_error = None;
         self.selected_history_idx = None;
         let Some(y) = year else {
+            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
             self.history_loading_year = None;
             return;
         };
         if self.mode == Mode::Demo || self.history_summary_by_year.contains_key(&y) {
+            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
             self.history_loading_year = None;
             return;
         }
@@ -1330,6 +1336,8 @@ impl State {
         let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
             return;
         };
+        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
+        let req_id = self.history_year_req_id;
         self.history_loading_year = Some(year);
         self.history_error = None;
         let tx = self.tx.clone();
@@ -1339,12 +1347,43 @@ impl State {
             let _ = tx.send(WorkerEvent::HistoryYearLoaded {
                 token,
                 year,
+                req_id,
                 result,
             });
             if let Some(w) = waker {
                 w();
             }
         });
+    }
+
+    fn apply_history_year_loaded(
+        &mut self,
+        token: &str,
+        year: u16,
+        req_id: u64,
+        result: Result<api::HistorySummary, String>,
+    ) {
+        if self.session_token.as_deref() != Some(token) {
+            return;
+        }
+        if req_id != self.history_year_req_id {
+            // Stale overlapping response from an earlier year selection.
+            return;
+        }
+        self.history_loading_year = None;
+        match result {
+            Ok(summary) => {
+                self.history_summary_by_year.insert(year, summary);
+                if self.history_year == Some(year) {
+                    self.history_error = None;
+                }
+            }
+            Err(e) => {
+                if self.history_year == Some(year) {
+                    self.history_error = Some(e);
+                }
+            }
+        }
     }
 
     fn finish_payday(&mut self, skip_open: bool) {
@@ -2356,6 +2395,7 @@ impl State {
         self.history_summary = None;
         self.history_summary_by_year.clear();
         self.history_loading_year = None;
+        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
         self.history_error = None;
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
@@ -2602,24 +2642,8 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     }
                 }
             }
-            WorkerEvent::HistoryYearLoaded { token, year, result } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
-                if s.history_loading_year == Some(year) {
-                    s.history_loading_year = None;
-                }
-                match result {
-                    Ok(summary) => {
-                        s.history_summary_by_year.insert(year, summary);
-                        if s.history_year == Some(year) {
-                            s.history_error = None;
-                        }
-                    }
-                    Err(e) => {
-                        if s.history_year == Some(year) {
-                            s.history_error = Some(e);
-                        }
-                    }
-                }
+            WorkerEvent::HistoryYearLoaded { token, year, req_id, result } => {
+                s.apply_history_year_loaded(&token, year, req_id, result);
             }
             WorkerEvent::Backups(token, result) => {
                 if s.session_token.as_ref() != Some(&token) { continue; }
@@ -3210,6 +3234,51 @@ mod tests {
         // A non-toggle payday write still blocks toggles.
         s.pending_bill_ids.clear();
         assert!(!s.payday_can_toggle_bill(2));
+    }
+
+    #[test]
+    fn history_year_req_id_ignores_stale_overlapping_responses() {
+        let mut s = State::default();
+        s.mode = Mode::Live;
+        s.session_token = Some("tok-1".into());
+        s.history_year = Some(2025);
+        s.history_loading_year = Some(2025);
+        s.history_year_req_id = 2;
+
+        let make_summary = |year: i32, received: i64| api::HistorySummary {
+            selected_year: Some(year),
+            available_years: vec![2026, 2025],
+            received_total: received,
+            checked_allocation_total: 0,
+            actual_paid_total: 0,
+            average_received: Some(received),
+            free_total: Some(received),
+            average_free: Some(received),
+            is_over_allocated: Some(false),
+            free_rate_pct: None,
+            finished_count: 1,
+            open_with_activity_count: 0,
+            monthly_totals: vec![],
+            destination_ranking: vec![],
+            cutoff_comparison: vec![],
+            paydays: vec![],
+        };
+
+        // Stale response (req_id = 1 for 2026) MUST be ignored and must not clear 2025 loading state.
+        s.apply_history_year_loaded("tok-1", 2026, 1, Ok(make_summary(2026, 9_900_000)));
+        assert!(!s.history_summary_by_year.contains_key(&2026));
+        assert_eq!(s.history_loading_year, Some(2025));
+
+        // Stale error (req_id = 1) MUST NOT show an error for the newer 2025 selection.
+        s.apply_history_year_loaded("tok-1", 2025, 1, Err("timeout".into()));
+        assert_eq!(s.history_error, None);
+        assert_eq!(s.history_loading_year, Some(2025));
+
+        // Current response (req_id = 2 for 2025) MUST be applied and clear loading state.
+        s.apply_history_year_loaded("tok-1", 2025, 2, Ok(make_summary(2025, 1_500_000)));
+        assert_eq!(s.history_summary_by_year[&2025].received_total, 1_500_000);
+        assert_eq!(s.history_loading_year, None);
+        assert_eq!(s.history_error, None);
     }
 
     #[test]

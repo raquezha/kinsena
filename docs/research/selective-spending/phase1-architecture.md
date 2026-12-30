@@ -40,9 +40,12 @@ This document records the exact ownership, client consumption, and remaining gap
   - After this refactor: `1` `GET /api/v1/history/summary` request (`0` payday-detail requests, `0` eager per-year summary requests). Selecting a specific year pill fires `1` on-demand `GET /api/v1/history/summary?year={y}` request, cached until the next workspace refresh or financial mutation.
   - Source-code upper limit before this refactor: up to `120` individual `GET /api/v1/paydays/{id}` requests plus `Y` per-year summary requests on init.
 
-## Remaining blockers for independent review
+## Approved deferrals (product owner sign-off, 2026-12-30)
+
+- **Specialized payslip forecasting** (`IncomeMixCard`, `ThirteenthMonthCard`, `TopBillVolatilityCard`, `summarizeYear`, `summaryDeltas`, `buildAllocationSegments` requiring raw payslip lines): approved deferral past Phase 1. Web lazy-loads details when opening Insights with full cache invalidation on refresh, partial-failure error reporting, retry, and stale-response protection.
+- **Visualization polish and chart layout improvements** (including Rune `Payday trend` bar overflow): approved deferral to Phase 4 (#8).
+
+## Remaining environment limitations
 
 - **Authenticated live Rune desktop window verification**: headless `--scene` renders demo state only; authenticated Rune runtime screenshots were not captured on this macOS 27.3 arm64 host.
 - **Linux native build and runtime**: not executed on this macOS 27.3 arm64 host.
-- **Web Insights payslip-line cards** (`IncomeMixCard`, `ThirteenthMonthCard`, `TopBillVolatilityCard`, `summarizeYear`, `summaryDeltas`, `buildAllocationSegments`): still lazy-load payday details when the user opens Insights, with explicit loading, error, retry, and stale-response protection.
-- **Rune `Payday trend` chart overflow and visual polish**: deferred to Phase 4 (#8).

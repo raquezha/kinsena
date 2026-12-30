@@ -157,8 +157,9 @@ export default function HistoryPage() {
   const [editingIncome, setEditingIncome] = useState<PaydayIncome | null>(null);
 
   const fetchDetailsMap = useCallback(async (paydays: Payday[]) => {
-    // Insights can switch to any year, so load every closed payday (in small batches) instead of only the latest ones.
+    // Load payday details in small batches and track failures so partial coverage is never silent.
     const map: Record<number, PaydayDetail> = {};
+    const failedIds: number[] = [];
     const BATCH = 24;
     const all = paydays.slice(0, 600);
     for (let i = 0; i < all.length; i += BATCH) {
@@ -166,17 +167,18 @@ export default function HistoryPage() {
         all.slice(i, i + BATCH).map(async (p) => {
           try {
             const d = await api.get<PaydayDetail>(`/api/v1/paydays/${p.id}`);
-            return [p.id, d] as const;
+            return { ok: true as const, id: p.id, detail: d };
           } catch {
-            return null;
+            return { ok: false as const, id: p.id };
           }
         }),
       );
       for (const entry of entries) {
-        if (entry) map[entry[0]] = entry[1];
+        if (entry.ok) map[entry.id] = entry.detail;
+        else failedIds.push(entry.id);
       }
     }
-    return map;
+    return { map, failedIds };
   }, []);
 
   const load = useCallback(async () => {
@@ -198,7 +200,8 @@ export default function HistoryPage() {
       }
       if (hsRes.status === "fulfilled") {
         setHistorySummary(hsRes.value);
-        // Invalidate Insights detail cache after any refresh/financial change.
+        // Clear cached payday details on refresh so edited/reopened paydays revalidate cleanly.
+        setClosedDetails({});
         setInsightsVersion((v) => v + 1);
         setInsightsStatus("idle");
         setInsightsError(null);
@@ -307,10 +310,17 @@ export default function HistoryPage() {
     setInsightsError(null);
     let alive = true;
     void fetchDetailsMap(targets)
-      .then((map) => {
+      .then(({ map, failedIds }) => {
         if (!alive || reqId !== insightsReqId.current) return;
         setClosedDetails((prev) => ({ ...prev, ...map }));
-        setInsightsStatus("ready");
+        if (failedIds.length > 0) {
+          setInsightsStatus("error");
+          setInsightsError(
+            `Could not load details for ${failedIds.length} of ${targets.length} paydays. Some Insights cards may be incomplete.`,
+          );
+        } else {
+          setInsightsStatus("ready");
+        }
       })
       .catch((err) => {
         if (!alive || reqId !== insightsReqId.current) return;
@@ -346,7 +356,7 @@ export default function HistoryPage() {
       const d = closedDetails[p.id];
       const received = sr ? sr.received : effectivePaydayReceived(p, d?.incomes);
       const hasRouting = sr
-        ? sr.hasRouting
+        ? sr.hasRouting && !sr.hasMissingDetails
         : d
           ? d.items.some((i) => i.isDone && i.decision !== "SKIPPED")
           : false;
@@ -357,6 +367,7 @@ export default function HistoryPage() {
               .filter((i) => i.isDone && i.decision !== "SKIPPED")
               .reduce((s, i) => s + effectiveItemAmount(i), 0)
           : 0;
+      const freeKnown = sr ? sr.free !== null && !sr.hasMissingDetails : Boolean(d);
       const free = sr
         ? (sr.free ?? 0)
         : d
@@ -371,7 +382,7 @@ export default function HistoryPage() {
       const label = Number.isNaN(dt.getTime())
         ? p.payDate.slice(5)
         : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      return { payday: p, received, routed, free, bonus13th, label, hasRouting };
+      return { payday: p, received, routed, free, freeUnknown: !freeKnown, bonus13th, label, hasRouting };
       }),
     [closedDetails, summaryRowById],
   );
@@ -428,7 +439,7 @@ export default function HistoryPage() {
   }, [insightPaydays, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
 
   const routedPoints = useMemo(
-    () => chartPoints.filter((pt) => pt.hasRouting),
+    () => chartPoints.filter((pt) => pt.hasRouting && !pt.freeUnknown),
     [chartPoints],
   );
 

@@ -26,6 +26,7 @@ export interface PaydayChartPoint {
   bonus13th?: number;
   label: string;
   hasRouting?: boolean;
+  freeUnknown?: boolean;
 }
 
 export interface AllocationSegment {
