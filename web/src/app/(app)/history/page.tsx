@@ -59,6 +59,7 @@ import { api, effectiveItemAmount, effectivePaydayReceived, formatMoney, formatS
 import type {
   ActivityEvent,
   Destination,
+  HistorySummary,
   Payday,
   PaydayDetail,
   PaydayIncome,
@@ -108,6 +109,7 @@ export default function HistoryPage() {
   const timing = useMotionTiming();
   const [closed, setClosed] = useState<Payday[]>([]);
   const [closedDetails, setClosedDetails] = useState<Record<number, PaydayDetail>>({});
+  const [historySummary, setHistorySummary] = useState<HistorySummary | null>(null);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
@@ -179,8 +181,9 @@ export default function HistoryPage() {
 
   const load = useCallback(async () => {
     try {
-      const [pRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
+      const [pRes, hsRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
         api.get<Payday[]>("/api/v1/paydays?closed=true"),
+        api.get<HistorySummary>("/api/v1/history/summary"),
         api.get<ActivityEvent[]>("/api/v1/feed"),
         api.get<Settings>("/api/v1/settings"),
         api.get<Destination[]>("/api/v1/destinations"),
@@ -194,6 +197,9 @@ export default function HistoryPage() {
       } else {
         const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
         failed.push(`paydays (${msg})`);
+      }
+      if (hsRes.status === "fulfilled") {
+        setHistorySummary(hsRes.value);
       }
       if (aRes.status === "fulfilled") {
         setActivityTotal(aRes.value.length);
@@ -222,12 +228,13 @@ export default function HistoryPage() {
     let alive = true;
     Promise.allSettled([
       api.get<Payday[]>("/api/v1/paydays?closed=true"),
+      api.get<HistorySummary>("/api/v1/history/summary"),
       api.get<ActivityEvent[]>("/api/v1/feed"),
       api.get<Settings>("/api/v1/settings"),
       api.get<Destination[]>("/api/v1/destinations"),
       api.get<TemplateItem[]>("/api/v1/defaults"),
     ])
-      .then(async ([pRes, aRes, sRes, dRes, tRes]) => {
+      .then(async ([pRes, hsRes, aRes, sRes, dRes, tRes]) => {
         if (!alive) return;
         const failed: string[] = [];
         if (pRes.status === "fulfilled") {
@@ -237,6 +244,9 @@ export default function HistoryPage() {
         } else {
           const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
           failed.push(`paydays (${msg})`);
+        }
+        if (hsRes.status === "fulfilled" && alive) {
+          setHistorySummary(hsRes.value);
         }
         if (aRes.status === "fulfilled") {
           setActivityTotal(aRes.value.length);
@@ -273,10 +283,10 @@ export default function HistoryPage() {
   );
   const brandIcons = useBrandIcons(brandNames);
 
-  const totalReceived = useMemo(
-    () => closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0),
-    [closed, closedDetails],
-  );
+  const totalReceived = historySummary
+    ? historySummary.receivedTotal
+    : closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0);
+  const finishedCount = historySummary ? historySummary.finishedCount : closed.length;
 
   const buildPoints = useCallback(
     (list: Payday[]): PaydayChartPoint[] =>
@@ -289,7 +299,7 @@ export default function HistoryPage() {
             .filter((i) => i.isDone && i.decision !== "SKIPPED")
             .reduce((s, i) => s + effectiveItemAmount(i), 0)
         : 0;
-      const free = Math.max(0, received - routed);
+      const free = d ? Math.max(0, received - routed) : 0;
       const bonus13th = d
         ? d.incomes
             .filter((inc) => inc.source === "OTHER" && is13thNote(inc.note))
@@ -505,7 +515,7 @@ export default function HistoryPage() {
                 Finished
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
-                {closed.length}
+                {finishedCount}
               </p>
             </div>
             <div className="px-5 py-3.5 sm:py-4">
@@ -603,7 +613,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "trends" && (
                           <>
-                            <MonthlyTotalsCard points={routedPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
                             <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
                               <DivergingVarianceChart points={chartPoints} currency={currency} />
                               <ExpectedVarianceCard points={chartPoints} currency={currency} />
@@ -613,7 +623,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "all" && (
                           <>
-                            <MonthlyTotalsCard points={routedPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                           </>
                         )}

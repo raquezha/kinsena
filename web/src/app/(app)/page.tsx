@@ -79,6 +79,10 @@ export default function ActivePage() {
     recordTransaction: boolean;
     error: string;
   } | null>(null);
+  const [undoDraft, setUndoDraft] = useState<{
+    item: RouteItem;
+    error: string;
+  } | null>(null);
   const [savingPay, setSavingPay] = useState(false);
   const [budgetError, setBudgetError] = useState("");
   const [savingBudget, setSavingBudget] = useState(false);
@@ -369,6 +373,11 @@ export default function ActivePage() {
       });
       return;
     }
+    if (item.isDone && item.linkedTransactionId != null) {
+      if (busy) return;
+      setUndoDraft({ item, error: "" });
+      return;
+    }
     const pending = pendingConfirmations.current;
     // Block other busy operations (reorder, finish, edit) while allowing distinct rapid item toggles.
     if (busy && pending.size === 0) return;
@@ -379,16 +388,10 @@ export default function ActivePage() {
     let message: string;
     try {
       try {
-        if (spendingOn && item.isDone) {
-          await api.post(`/api/v1/items/${item.id}/undo-pay`, {
-            expectedRevision: item.revision,
-          });
-        } else {
-          await api.put(`/api/v1/items/${item.id}/done`, {
-            isDone: !item.isDone,
-            expectedRevision: item.revision,
-          });
-        }
+        await api.put(`/api/v1/items/${item.id}/done`, {
+          isDone: !item.isDone,
+          expectedRevision: item.revision,
+        });
         message = item.isDone ? `Unmarked ${item.name}` : `Checked off ${item.name}`;
       } catch (error) {
         message = error instanceof ApiError && error.status === 409
@@ -414,6 +417,39 @@ export default function ActivePage() {
       } else {
         setPendingToggleIds(new Set(pending));
       }
+    }
+  }
+
+  async function confirmUndoLinkedExpense(removeTransaction: boolean) {
+    if (!undoDraft || savingPay || !writeTarget(undoDraft.item)) return;
+    setSavingPay(true);
+    setUndoDraft({ ...undoDraft, error: "" });
+    try {
+      await api.post(`/api/v1/items/${undoDraft.item.id}/undo-pay`, {
+        expectedRevision: undoDraft.item.revision,
+        removeTransaction,
+      });
+      const name = undoDraft.item.name;
+      setUndoDraft(null);
+      await loadAll();
+      showToast(
+        removeTransaction
+          ? `Unchecked ${name} and removed linked expense`
+          : `Unchecked ${name} and kept expense`,
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setUndoDraft(null);
+        await loadAll();
+        showToast(`${undoDraft.item.name} changed. Review its current status.`);
+      } else {
+        setUndoDraft({
+          ...undoDraft,
+          error: error instanceof Error ? error.message : "Could not update item.",
+        });
+      }
+    } finally {
+      setSavingPay(false);
     }
   }
 
@@ -1749,6 +1785,57 @@ export default function ActivePage() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+      </ResponsiveSheet>
+
+      {/* Linked-expense uncheck confirmation (same semantics with Spending on or off) */}
+      <ResponsiveSheet
+        open={undoDraft !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingPay) setUndoDraft(null);
+        }}
+        title={undoDraft ? `Uncheck ${undoDraft.item.name}?` : "Uncheck item"}
+        description={
+          undoDraft?.item.actualPaidAmount != null
+            ? `Linked expense: ${masked(undoDraft.item.actualPaidAmount)}${undoDraft.item.paidOn ? ` on ${undoDraft.item.paidOn}` : ""}`
+            : "This item has a linked expense recorded."
+        }
+      >
+        {undoDraft && (
+          <div className="space-y-4">
+            <p className="text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
+              Choose whether to keep the recorded expense or remove it. Keeping it detaches it from this checklist item so you can check the item again without duplicates.
+            </p>
+            {undoDraft.error && (
+              <p className="text-[13px] font-medium text-[var(--danger)]">{undoDraft.error}</p>
+            )}
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={savingPay || !canWrite}
+                onClick={() => void confirmUndoLinkedExpense(false)}
+                className="flex h-12 w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] disabled:opacity-50"
+              >
+                {savingPay ? "Updating..." : "Uncheck only (keep expense)"}
+              </button>
+              <button
+                type="button"
+                disabled={savingPay || !canWrite}
+                onClick={() => void confirmUndoLinkedExpense(true)}
+                className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--danger)]/40 text-[14px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger)]/10 disabled:opacity-50"
+              >
+                Uncheck and remove expense
+              </button>
+              <button
+                type="button"
+                disabled={savingPay}
+                onClick={() => setUndoDraft(null)}
+                className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--line)] text-[14px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
             </div>
           </div>
         )}

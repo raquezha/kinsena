@@ -180,11 +180,12 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
             currency: None,
             destination_id: None,
             to_destination_id: None,
-            budget_id: Some(201),
+            budget_id: Some(Some(201)),
             route_item_id: None,
             category: "Food".into(),
             merchant: "Starbucks".into(),
             note: "".into(),
+            payment_method: None,
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-16".into(),
@@ -199,6 +200,7 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
         record_transaction: true,
         destination_id: None,
         category: Some("Utilities".into()),
+        payment_method: None,
         occurred_on: "2026-07-19".into(),
     };
     let saved_tx = kinsena_server::services::transactions::record_bill_payment(&db, 54, &pay_input)
@@ -230,7 +232,7 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
     kinsena_server::services::transactions::undo_bill_payment(
         &db,
         54,
-        &kinsena_server::services::transactions::UndoBillPaymentInput { expected_revision: 1 },
+        &kinsena_server::services::transactions::UndoBillPaymentInput { remove_transaction: true, expected_revision: 1 },
     )
     .expect("undo succeeds");
 
@@ -298,13 +300,14 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             record_transaction: true,
             destination_id: None,
             category: None,
-            occurred_on: "2026-07-15".into(),
+            payment_method: None,
+        occurred_on: "2026-07-15".into(),
         },
     )
     .unwrap_err();
     assert_eq!(closed_pay.status, StatusCode::BAD_REQUEST);
 
-    let closed_undo = undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: 0 }).unwrap_err();
+    let closed_undo = undo_bill_payment(&db, 10, &UndoBillPaymentInput { remove_transaction: true, expected_revision: 0 }).unwrap_err();
     assert_eq!(closed_undo.status, StatusCode::BAD_REQUEST);
 
     // 2. Skipped item rejected on pay.
@@ -317,7 +320,8 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             record_transaction: false,
             destination_id: None,
             category: None,
-            occurred_on: "2026-07-31".into(),
+            payment_method: None,
+        occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap_err();
@@ -333,7 +337,8 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             record_transaction: true,
             destination_id: None,
             category: Some("x".repeat(51)),
-            occurred_on: "2026-07-31".into(),
+            payment_method: None,
+        occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap_err();
@@ -349,7 +354,8 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             record_transaction: true,
             destination_id: Some(9999),
             category: None,
-            occurred_on: "2026-07-31".into(),
+            payment_method: None,
+        occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap_err();
@@ -365,7 +371,8 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             record_transaction: false,
             destination_id: None,
             category: None,
-            occurred_on: "2026-07-31".into(),
+            payment_method: None,
+        occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap();
@@ -378,7 +385,8 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             record_transaction: false,
             destination_id: None,
             category: None,
-            occurred_on: "2026-07-31".into(),
+            payment_method: None,
+        occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap();
@@ -402,6 +410,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         category: "Food".into(),
         merchant: "Cafe".into(),
         note: "".into(),
+        payment_method: None,
         source: Some("MANUAL".into()),
         client_tx_id: None,
         occurred_on: "2026-07-31".into(),
@@ -439,6 +448,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
+            payment_method: None,
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-31".into(),
@@ -462,6 +472,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
+            payment_method: None,
             source: Some("MANUAL".into()),
             client_tx_id: Some("idem-del-1".into()),
             occurred_on: "2026-07-31".into(),
@@ -517,6 +528,7 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         category: "".into(),
         merchant: "".into(),
         note: "".into(),
+        payment_method: None,
         source: Some("MANUAL".into()),
         client_tx_id: None,
         occurred_on: "2026-07-20".into(),
@@ -586,6 +598,7 @@ fn payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate() {
         record_transaction: true,
         destination_id: None,
         category: None,
+        payment_method: None,
         occurred_on: "2026-07-15".into(),
     }).unwrap().unwrap();
     assert_eq!(actual.amount, 245000);
@@ -645,14 +658,14 @@ fn installment_progress_is_shared_across_check_pay_undo_and_retry() {
             let rev = revision(id, pid);
             let pay = BillPaymentInput {
                 actual_amount: 245000, expected_revision: rev, record_transaction: record,
-                destination_id: None, category: None, occurred_on: "2026-07-15".into(),
+                destination_id: None, category: None, payment_method: None, occurred_on: "2026-07-15".into(),
             };
             if record {
                 let invalid = BillPaymentInput {
                     destination_id: Some(9999),
                     ..BillPaymentInput {
                         actual_amount: 245000, expected_revision: rev, record_transaction: true,
-                        destination_id: None, category: None, occurred_on: "2026-07-15".into(),
+                        destination_id: None, category: None, payment_method: None, occurred_on: "2026-07-15".into(),
                     }
                 };
                 assert_eq!(record_bill_payment(&db, id, &invalid).unwrap_err().status, StatusCode::BAD_REQUEST);
@@ -671,7 +684,7 @@ fn installment_progress_is_shared_across_check_pay_undo_and_retry() {
             assert_eq!(stale.status, StatusCode::CONFLICT);
             assert_eq!(completed(tid), steps);
             let updated = revision(id, pid);
-            let undo = UndoBillPaymentInput { expected_revision: updated };
+            let undo = UndoBillPaymentInput { remove_transaction: true, expected_revision: updated };
             undo_bill_payment(&db, id, &undo).unwrap();
             assert_eq!(completed(tid), 0);
             let stale = undo_bill_payment(&db, id, &undo).unwrap_err();
@@ -720,10 +733,10 @@ fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
         "SELECT installments_completed FROM template_items WHERE id = 1", [], |r| r.get::<_, i64>(0)
     ).map_err(|e| e.to_string())).unwrap();
 
-    undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: 0 }).unwrap();
+    undo_bill_payment(&db, 10, &UndoBillPaymentInput { remove_transaction: true, expected_revision: 0 }).unwrap();
     set_item_done(&db, 11, SetDoneInput { is_done: false, expected_revision: 0 }).unwrap();
     assert_eq!(completed(), 3, "old payments did not increment progress");
-    undo_bill_payment(&db, 12, &UndoBillPaymentInput { expected_revision: 0 }).unwrap();
+    undo_bill_payment(&db, 12, &UndoBillPaymentInput { remove_transaction: true, expected_revision: 0 }).unwrap();
     assert_eq!(completed(), 2, "later legacy payment evidence did not erase the original checklist completion");
 
     // A new completion is counted normally, even when a record was originally legacy.
@@ -733,11 +746,11 @@ fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
     let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
     record_bill_payment(&db, 10, &BillPaymentInput {
         actual_amount: 245000, expected_revision: rev, record_transaction: true,
-        destination_id: None, category: None, occurred_on: "2026-07-31".into(),
+        destination_id: None, category: None, payment_method: None, occurred_on: "2026-07-31".into(),
     }).unwrap();
     assert_eq!(completed(), 3, "adding transaction evidence to a checked item does not count twice");
     let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
-    undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: rev }).unwrap();
+    undo_bill_payment(&db, 10, &UndoBillPaymentInput { remove_transaction: true, expected_revision: rev }).unwrap();
     assert_eq!(completed(), 2);
 }
 
@@ -781,11 +794,11 @@ fn installment_undo_reverses_original_step_when_template_rules_change() {
     // reverse that step even if the setting is restored in between.
     record_bill_payment(&db, 10, &BillPaymentInput {
         actual_amount: 125000, expected_revision: revision(10), record_transaction: true,
-        destination_id: None, category: None, occurred_on: "2026-07-15".into(),
+        destination_id: None, category: None, payment_method: None, occurred_on: "2026-07-15".into(),
     }).unwrap();
     assert_eq!(completed(1), 4);
     set_per_payday(0);
-    undo_bill_payment(&db, 10, &UndoBillPaymentInput { expected_revision: revision(10) }).unwrap();
+    undo_bill_payment(&db, 10, &UndoBillPaymentInput { remove_transaction: true, expected_revision: revision(10) }).unwrap();
     assert_eq!(completed(1), 3);
 
     // Normal recurring bills have no installment counter.
@@ -821,7 +834,7 @@ fn custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evi
 
     let payment = record_bill_payment(&db, 11, &BillPaymentInput {
         actual_amount: 245000, expected_revision: 0, record_transaction: true,
-        destination_id: None, category: None, occurred_on: "2026-07-12".into(),
+        destination_id: None, category: None, payment_method: None, occurred_on: "2026-07-12".into(),
     }).unwrap().unwrap();
     assert_eq!(progress(), 4);
     delete_payday(&db, 1).unwrap();

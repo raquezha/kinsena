@@ -36,12 +36,24 @@ function daysRemaining(end: string): number {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) + 1;
 }
 
-type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
+type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; paymentMethod?: string | null; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
 function fromTx(t: TxWire): Entry {
-  return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
+  return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
 }
 function toTx(e: EntryForm, amount: number) {
-  return { type: e.kind, destinationId: e.destinationId, toDestinationId: e.toDestinationId, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
+  return {
+    type: e.kind,
+    destinationId: e.destinationId,
+    toDestinationId: e.toDestinationId,
+    amount,
+    category: e.category,
+    merchant: e.merchant,
+    paymentMethod: e.paymentMethod.trim() || null,
+    note: e.note,
+    occurredOn: e.occurredOn,
+    // Keep explicit null when excluded; omit only for new EXPENSE when user hasn't picked one.
+    ...(e.budgetId !== null ? { budgetId: e.budgetId } : e.kind === "REFUND" ? { budgetId: null } : {}),
+  };
 }
 
 export default function SpendingPage() {

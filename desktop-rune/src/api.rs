@@ -99,6 +99,7 @@ pub struct PaydayIncome {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct RouteItem {
     pub id: i64,
     pub name: String,
@@ -114,6 +115,78 @@ pub struct RouteItem {
     pub revision: i64,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub linked_transaction_id: Option<i64>,
+    #[serde(default)]
+    pub actual_paid_amount: Option<i64>,
+    #[serde(default)]
+    pub paid_on: Option<String>,
+    #[serde(default)]
+    pub payment_method: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryMonthlyTotal {
+    pub key: String,
+    pub label: String,
+    pub year: i32,
+    pub received: i64,
+    pub checked_allocations: i64,
+    pub actual_paid: i64,
+    pub free: i64,
+    pub is_over_allocated: bool,
+    pub payday_count: usize,
+    pub routed_count: usize,
+    pub income_only_count: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryDestinationRank {
+    pub key: String,
+    pub destination_id: Option<i64>,
+    pub name: String,
+    pub amount: i64,
+    pub item_count: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryCutoffBucket {
+    pub cadence: String,
+    pub label: String,
+    pub payday_count: usize,
+    pub received_total: i64,
+    pub checked_total: i64,
+    pub average_received: i64,
+    pub average_checked: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistorySummary {
+    pub selected_year: Option<i32>,
+    #[serde(default)]
+    pub available_years: Vec<i32>,
+    pub received_total: i64,
+    pub checked_allocation_total: i64,
+    pub actual_paid_total: i64,
+    pub free_total: i64,
+    pub is_over_allocated: bool,
+    pub free_rate_pct: Option<f64>,
+    pub finished_count: usize,
+    pub open_with_activity_count: usize,
+    #[serde(default)]
+    pub monthly_totals: Vec<HistoryMonthlyTotal>,
+    #[serde(default)]
+    pub destination_ranking: Vec<HistoryDestinationRank>,
+    #[serde(default)]
+    pub cutoff_comparison: Vec<HistoryCutoffBucket>,
 }
 
 impl RouteItem {
@@ -226,6 +299,7 @@ pub struct WorkspaceSnapshot {
     pub payday_detail: Option<PaydayDetail>,
     pub open_paydays: Vec<Payday>,
     pub history: Vec<PaydayDetail>,
+    pub history_summary: Option<HistorySummary>,
     pub defaults: Vec<TemplateItem>,
     pub destinations: Vec<Destination>,
     pub holidays: Vec<Holiday>,
@@ -518,6 +592,13 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         .and_then(|mut r| r.body_mut().read_json().ok())
         .unwrap_or_default();
 
+    let history_summary: Option<HistorySummary> = client
+        .get(&format!("{origin}/api/v1/history/summary"))
+        .header("Authorization", &auth)
+        .call()
+        .ok()
+        .and_then(|mut r| r.body_mut().read_json().ok());
+
     Ok(WorkspaceSnapshot {
         currency: settings.currency,
         spending_enabled: settings.spending_enabled,
@@ -525,6 +606,7 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         payday_detail,
         open_paydays,
         history,
+        history_summary,
         defaults,
         destinations,
         holidays,
@@ -564,6 +646,7 @@ struct PayItemBody<'a> {
 #[serde(rename_all = "camelCase")]
 struct UndoPayItemBody {
     expected_revision: i64,
+    remove_transaction: bool,
 }
 
 pub fn pay_item(
@@ -593,11 +676,15 @@ pub fn undo_pay_item(
     token: &str,
     item_id: i64,
     expected_revision: i64,
+    remove_transaction: bool,
 ) -> Result<(), String> {
     agent()
         .post(&format!("{origin}/api/v1/items/{item_id}/undo-pay"))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&UndoPayItemBody { expected_revision })
+        .send_json(&UndoPayItemBody {
+            expected_revision,
+            remove_transaction,
+        })
         .map_err(|e| format!("Could not undo bill payment: {e}"))?;
     Ok(())
 }

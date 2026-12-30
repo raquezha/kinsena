@@ -73,7 +73,22 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         0
     };
 
-    let all_received: i64 = s.history.iter().map(|h| h.money_in_cents).sum();
+        let total_received: i64 = if s.history_year.is_none() {
+        s.history_summary
+            .as_ref()
+            .map(|hs| hs.received_total)
+            .unwrap_or(total_in)
+    } else {
+        total_in
+    };
+    let finished_count: usize = if s.history_year.is_none() {
+        s.history_summary
+            .as_ref()
+            .map(|hs| hs.finished_count)
+            .unwrap_or(scoped.len())
+    } else {
+        scoped.len()
+    };
     let sum_col = |label: &'static str, value: String| {
         col()
             .grow(1.0)
@@ -88,9 +103,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .radius(18.0)
         .fill(t.surface)
         .border(1.0, t.line)
-        .child(sum_col("Total received", format_money(all_received, &s.currency)))
+        .child(sum_col("Total received", format_money(total_received, &s.currency)))
         .child(el().w(1.0).h(54.0).fill(t.line))
-        .child(sum_col("Finished", format!("{}", s.history.len())))
+        .child(sum_col("Finished", format!("{finished_count}")))
         .child(el().w(1.0).h(54.0).fill(t.line))
         .child(sum_col("Free rate", format!("{free_rate}%")));
 
@@ -332,22 +347,23 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
             let top_pair = row().w_full().gap(12.0).child(trend_card.clone()).child(free_card);
 
-            // Monthly totals grouping (mirrors MonthlyTotalsCard on web).
-            let mut by_month: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+            // Monthly totals grouping sorted chronologically by YYYY-MM (never alphabetically by month name).
+            let mut by_month: BTreeMap<String, (String, i64, i64)> = BTreeMap::new();
             for h in &scoped {
-                let m = h
+                let ym = h.pay_date.get(0..7).unwrap_or(&h.pay_date).to_string();
+                let lbl = h
                     .date_label
                     .strip_prefix("Pay date ")
                     .and_then(|d| d.split_whitespace().next())
-                    .unwrap_or("Pay")
+                    .unwrap_or(&ym)
                     .to_string();
-                let entry = by_month.entry(m).or_insert((0, 0));
-                entry.0 += h.money_in_cents;
-                entry.1 += h.routed_cents;
+                let entry = by_month.entry(ym).or_insert((lbl, 0, 0));
+                entry.1 += h.money_in_cents;
+                entry.2 += h.routed_cents;
             }
-            let max_m = by_month.values().map(|v| v.0).max().unwrap_or(1).max(1) as f32;
+            let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
             let mut monthly_rows = col().w_full().gap(8.0);
-            for (m, (m_in, m_routed)) in &by_month {
+            for (_ym, (m, m_in, m_routed)) in &by_month {
                 let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
                 let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
                 monthly_rows = monthly_rows.child(
@@ -407,31 +423,58 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Variance vs average").font(theme::ENTRY_NAME).color(t.ink))
                 .child(var_rows);
 
-            // Bills allocation ranking (from defaults).
-            let max_def = s.defaults.iter().map(|d| d.amount_cents).max().unwrap_or(1).max(1) as f32;
+            // Destination ranking from authoritative historical checked allocations (never defaults).
             let mut bills_rows = col().w_full().gap(10.0);
-            for d in &s.defaults {
-                let w = ((d.amount_cents as f32 / max_def) * 320.0).max(12.0);
-                bills_rows = bills_rows.child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(10.0)
-                        .child(icons::item_badge(&d.name, &d.destination, d.icon.as_deref(), t))
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(4.0)
-                                .child(
-                                    row()
-                                        .w_full()
-                                        .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                        .child(el().grow(1.0))
-                                        .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
-                                )
-                                .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
-                        ),
-                );
+            if let Some(summary) = &s.history_summary {
+                let max_rank = summary.destination_ranking.iter().map(|d| d.amount).max().unwrap_or(1).max(1) as f32;
+                for d in &summary.destination_ranking {
+                    let w = ((d.amount as f32 / max_rank) * 320.0).max(12.0);
+                    bills_rows = bills_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .child(icons::item_badge(&d.name, &d.name, None, t))
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(4.0)
+                                    .child(
+                                        row()
+                                            .w_full()
+                                            .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                            .child(el().grow(1.0))
+                                            .child(text(format_money(d.amount, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                                    )
+                                    .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
+                            ),
+                    );
+                }
+            } else {
+                let max_def = s.defaults.iter().map(|d| d.amount_cents).max().unwrap_or(1).max(1) as f32;
+                for d in &s.defaults {
+                    let w = ((d.amount_cents as f32 / max_def) * 320.0).max(12.0);
+                    bills_rows = bills_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .child(icons::item_badge(&d.name, &d.destination, d.icon.as_deref(), t))
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(4.0)
+                                    .child(
+                                        row()
+                                            .w_full()
+                                            .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                            .child(el().grow(1.0))
+                                            .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                                    )
+                                    .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
+                            ),
+                    );
+                }
             }
             let bills_card = col()
                 .w_full()
@@ -444,17 +487,32 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Destination ranking").font(theme::ENTRY_NAME).color(t.ink))
                 .child(bills_rows);
 
-            // Income cutoff compare (15 vs 30).
-            let (mut sum_15, mut cnt_15, mut sum_30, mut cnt_30) = (0i64, 0i64, 0i64, 0i64);
-            for h in &scoped {
-                if h.title.contains("15") {
-                    sum_15 += h.money_in_cents;
-                    cnt_15 += 1;
-                } else {
-                    sum_30 += h.money_in_cents;
-                    cnt_30 += 1;
+            // Income cutoff compare from authoritative backend cadence buckets (never title text).
+            let (sum_15, cnt_15, sum_30, cnt_30) = if let Some(hs) = &s.history_summary {
+                let mut m = (0i64, 0i64, 0i64, 0i64);
+                for b in &hs.cutoff_comparison {
+                    if b.cadence == "MID_MONTH" {
+                        m.0 = b.received_total;
+                        m.1 = b.payday_count as i64;
+                    } else if b.cadence == "MONTH_END" {
+                        m.2 = b.received_total;
+                        m.3 = b.payday_count as i64;
+                    }
                 }
-            }
+                m
+            } else {
+                let (mut s15, mut c15, mut s30, mut c30) = (0i64, 0i64, 0i64, 0i64);
+                for h in &scoped {
+                    if h.title.contains("15") {
+                        s15 += h.money_in_cents;
+                        c15 += 1;
+                    } else {
+                        s30 += h.money_in_cents;
+                        c30 += 1;
+                    }
+                }
+                (s15, c15, s30, c30)
+            };
             let avg_15 = sum_15 / cnt_15.max(1);
             let avg_30 = sum_30 / cnt_30.max(1);
             let income_card = row()

@@ -19,6 +19,29 @@ pub struct ListPaydaysQuery {
 	pub closed: Option<bool>,
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct HistorySummaryQuery {
+	pub year: Option<i32>,
+}
+
+#[utoipa::path(
+	get,
+	path = "/history/summary",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(HistorySummaryQuery),
+	responses((status = 200, description = "Authoritative shared History summary", body = crate::services::history::HistorySummary))
+)]
+pub async fn history_summary(
+	auth: AuthSession,
+	Query(query): Query<HistorySummaryQuery>,
+) -> Result<Json<crate::services::history::HistorySummary>, AppError> {
+	Ok(Json(services::history::get_history_summary(
+		&auth.db,
+		query.year,
+	)?))
+}
+
 #[utoipa::path(
 	get,
 	path = "/paydays",
@@ -261,6 +284,7 @@ pub async fn remove_income(
 pub fn router() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(list_paydays, create_payday))
+		.routes(routes!(history_summary))
 		.routes(routes!(ensure_upcoming))
 		.routes(routes!(get_payday, update_payday, delete_payday))
 		.routes(routes!(add_income))

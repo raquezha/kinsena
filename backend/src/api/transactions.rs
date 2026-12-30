@@ -1,5 +1,6 @@
 use crate::{
 	api::spending::SpendingSession,
+	auth::AuthSession,
 	error::AppError,
 	services::transactions::{
 		self, BillPaymentInput, Transaction, TransactionInput, UndoBillPaymentInput,
@@ -80,11 +81,11 @@ pub async fn delete_transaction(
 	responses((status = 200, description = "Bill marked paid with optional linked transaction", body = Option<Transaction>))
 )]
 pub async fn pay_item(
-	auth: SpendingSession,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 	Json(input): Json<BillPaymentInput>,
 ) -> Result<Json<Option<Transaction>>, AppError> {
-	Ok(Json(transactions::record_bill_payment(auth.db_ref(), id, &input)?))
+	Ok(Json(transactions::record_bill_payment(&auth.db, id, &input)?))
 }
 
 #[utoipa::path(
@@ -94,14 +95,14 @@ pub async fn pay_item(
 	security(("bearer_auth" = [])),
 	params(("id" = i64, Path, description = "Route item ID")),
 	request_body = UndoBillPaymentInput,
-	responses((status = 204, description = "Bill unmarked and linked transaction soft-deleted"))
+	responses((status = 204, description = "Bill unmarked and linked transaction removed or detached"))
 )]
 pub async fn undo_pay_item(
-	auth: SpendingSession,
+	auth: AuthSession,
 	Path(id): Path<i64>,
 	Json(input): Json<UndoBillPaymentInput>,
 ) -> Result<StatusCode, AppError> {
-	transactions::undo_bill_payment(auth.db_ref(), id, &input)?;
+	transactions::undo_bill_payment(&auth.db, id, &input)?;
 	Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,3 +1,4 @@
+pub mod history;
 pub mod models;
 pub mod transactions;
 
@@ -84,6 +85,10 @@ fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
         template_id: row.get(13)?,
         icon: row.get(14)?,
         revision: row.get(15)?,
+        linked_transaction_id: None,
+        actual_paid_amount: None,
+        paid_on: None,
+        payment_method: None,
     })
 }
 
@@ -102,11 +107,17 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
     let mut routed: i64 = 0;
     let mut checked_amount: i64 = 0;
     let mut open_amount: i64 = 0;
+    let mut actual_paid_total: i64 = 0;
+    let mut linked_payment_count = 0usize;
     let mut done_count = 0usize;
     let mut open_count = 0usize;
     let mut blank_count = 0usize;
 
     for item in items {
+        if let Some(actual) = item.actual_paid_amount {
+            actual_paid_total += actual;
+            linked_payment_count += 1;
+        }
         if item.decision != Decision::Skipped {
             if item.full_amount == 0 && item.full_amount_expr.as_deref().unwrap_or("").is_empty() {
                 blank_count += 1;
@@ -132,6 +143,8 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
         effective_planned: checked_amount + open_amount,
         checked_amount,
         open_amount,
+        actual_paid_total,
+        linked_payment_count,
         done_count,
         open_count,
         blank_count,
@@ -196,14 +209,26 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 
 		let mut item_stmt = conn
 			.prepare(
-				"SELECT id, payday_id, destination_id, name, full_amount, full_amount_expr, minimum_amount, chosen_amount, decision, decision_reason, due_date, is_done, sort_order, template_id, icon, revision
-				 FROM route_items
-				 WHERE payday_id = ?1
-				 ORDER BY CASE WHEN decision = 'SKIPPED' THEN 2 WHEN is_done = 1 THEN 1 ELSE 0 END ASC, sort_order ASC, id ASC",
+				"SELECT ri.id, ri.payday_id, ri.destination_id, ri.name, ri.full_amount, ri.full_amount_expr,
+				        ri.minimum_amount, ri.chosen_amount, ri.decision, ri.decision_reason, ri.due_date,
+				        ri.is_done, ri.sort_order, ri.template_id, ri.icon, ri.revision,
+				        t.id, t.amount, t.occurred_on, t.payment_method
+				 FROM route_items ri
+				 LEFT JOIN transactions t
+				   ON t.route_item_id = ri.id AND t.deleted_at IS NULL
+				 WHERE ri.payday_id = ?1
+				 ORDER BY CASE WHEN ri.decision = 'SKIPPED' THEN 2 WHEN ri.is_done = 1 THEN 1 ELSE 0 END ASC, ri.sort_order ASC, ri.id ASC",
 			)
 			.map_err(|e| e.to_string())?;
 		let items = item_stmt
-			.query_map([payday_id], row_to_item)
+			.query_map([payday_id], |row| {
+				let mut item = row_to_item(row)?;
+				item.linked_transaction_id = row.get(16)?;
+				item.actual_paid_amount = row.get(17)?;
+				item.paid_on = row.get(18)?;
+				item.payment_method = row.get(19)?;
+				Ok(item)
+			})
 			.map_err(|e| e.to_string())?
 			.collect::<Result<Vec<_>, _>>()
 			.map_err(|e| e.to_string())?;

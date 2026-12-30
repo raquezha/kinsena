@@ -1,0 +1,25 @@
+{
+  "initiallyClosed": {
+    "received": 6000000,
+    "checked": 5300000,
+    "finished": 2,
+    "actualPaid": 320000
+  },
+  "reopened": {
+    "received": 6000000,
+    "checked": 5300000,
+    "finished": 1,
+    "openWithActivity": 1
+  },
+  "excludedTx": {
+    "id": 2,
+    "budgetId": null,
+    "paymentMethod": "CARD"
+  },
+  "refundTx": {
+    "id": 3,
+    "budgetId": null,
+    "paymentMethod": "CARD"
+  },
+  "budgetNetSpent": 0
+}

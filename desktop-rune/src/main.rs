@@ -331,6 +331,7 @@ struct State {
 
     // History / Insights state.
     history: Vec<HistoryRow>,
+    history_summary: Option<api::HistorySummary>,
     history_tab: HistoryTab,
     insight_group: InsightGroup,
     history_year: Option<u16>,
@@ -527,6 +528,7 @@ impl Default for State {
                 HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
                 HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
             ],
+            history_summary: None,
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
             history_year: None,
@@ -949,6 +951,7 @@ impl State {
         }
 
         {
+            self.history_summary = snap.history_summary;
             self.history = snap
                 .history
                 .into_iter()
@@ -1132,7 +1135,7 @@ impl State {
         let waker = self.waker.clone();
         thread::spawn(move || {
             let result = if spending_on && !next_done {
-                api::undo_pay_item(&origin, &token, id, revision)
+                api::undo_pay_item(&origin, &token, id, revision, true)
             } else {
                 api::set_item_done(&origin, &token, id, next_done, revision)
             };
@@ -2209,6 +2212,7 @@ impl State {
         self.expenses = fresh.expenses;
         self.recap = fresh.recap;
         self.history = fresh.history;
+        self.history_summary = None;
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
         self.holidays = fresh.holidays;

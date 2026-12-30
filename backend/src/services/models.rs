@@ -102,6 +102,14 @@ pub struct RouteItem {
 	pub sort_order: i64,
 	pub template_id: Option<i64>,
 	pub icon: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub linked_transaction_id: Option<i64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub actual_paid_amount: Option<i64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub paid_on: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub payment_method: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -119,6 +127,9 @@ pub struct PaydaySummary {
 	pub checked_amount: i64,
 	/// Effective plan for open items.
 	pub open_amount: i64,
+	/// Sum of actual recorded linked payment transactions for items in this payday.
+	pub actual_paid_total: i64,
+	pub linked_payment_count: usize,
 	pub done_count: usize,
 	pub open_count: usize,
 	pub blank_count: usize,
