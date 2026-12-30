@@ -214,6 +214,11 @@ enum WorkerEvent {
         result: Result<WorkspaceSnapshot, String>,
         saved: bool,
     },
+    BillToggled {
+        token: String,
+        id: i64,
+        error: Option<String>,
+    },
     PaydayCreated {
         token: String,
         payday_id: i64,
@@ -288,6 +293,7 @@ struct State {
     income_note_input: TextEdit,
     open_paydays: Vec<api::Payday>,
     workspace_pending: bool,
+    pending_bill_ids: std::collections::HashSet<i64>,
     workspace_needs_refresh: bool,
     payday_notice: Option<String>,
     confirm_finish_payday: bool,
@@ -446,6 +452,7 @@ impl Default for State {
             income_note_input: TextEdit::new(""),
             open_paydays: vec![],
             workspace_pending: false,
+            pending_bill_ids: std::collections::HashSet::new(),
             workspace_needs_refresh: false,
             payday_notice: None,
             confirm_finish_payday: false,
@@ -683,6 +690,29 @@ impl State {
     fn alloc_id(&mut self) -> i64 {
         self.next_id += 1;
         self.next_id
+    }
+
+    fn payday_can_toggle_bill(&mut self, id: i64) -> bool {
+        if self.workspace_pending && self.pending_bill_ids.is_empty() {
+            self.error = Some("Wait for the current payday request to finish.".into());
+            return false;
+        }
+        if self.pending_bill_ids.contains(&id) {
+            return false;
+        }
+        if self.workspace_needs_refresh || self.pending_create.is_some() {
+            self.error = Some("Refresh the payday before making another change.".into());
+            return false;
+        }
+        if self.mode == Mode::Live && (self.session_origin.is_none() || self.session_token.is_none()) {
+            self.error = Some("Sign in again before changing the payday.".into());
+            return false;
+        }
+        if self.payday_id.is_none() {
+            self.error = Some("No open payday.".into());
+            return false;
+        }
+        true
     }
 
     fn payday_can_write(&mut self) -> bool {
@@ -1070,10 +1100,11 @@ impl State {
     }
 
     fn toggle_bill(&mut self, id: i64) {
-        if !self.payday_can_write() { return; }
+        if !self.payday_can_toggle_bill(id) { return; }
         let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
         if bill.skipped { return; }
         if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
+            if !self.payday_can_write() { return; }
             if self.selected_bill_id != Some(id) { self.open_bill_sheet(id); }
             return;
         }
@@ -1081,7 +1112,7 @@ impl State {
     }
 
     fn set_bill_checked(&mut self, id: i64) {
-        if !self.payday_can_write() { return; }
+        if !self.payday_can_toggle_bill(id) { return; }
         let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
         if bill.skipped { return; }
         let next_done = !bill.paid;
@@ -1091,9 +1122,28 @@ impl State {
         }
         let revision = bill.revision;
         let spending_on = self.spending_enabled;
-        self.spawn_live(move |origin, token| {
-            if spending_on && !next_done { api::undo_pay_item(origin, token, id, revision) }
-            else { api::set_item_done(origin, token, id, next_done, revision) }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.pending_bill_ids.insert(id);
+        self.workspace_pending = true;
+        self.error = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = if spending_on && !next_done {
+                api::undo_pay_item(&origin, &token, id, revision)
+            } else {
+                api::set_item_done(&origin, &token, id, next_done, revision)
+            };
+            let _ = tx.send(WorkerEvent::BillToggled {
+                token,
+                id,
+                error: result.err(),
+            });
+            if let Some(w) = waker {
+                w();
+            }
         });
     }
 
@@ -2165,6 +2215,7 @@ impl State {
         self.currency = fresh.currency;
         self.mode = Mode::Demo;
         self.workspace_pending = false;
+        self.pending_bill_ids.clear();
         self.workspace_needs_refresh = false;
         self.pending_create = None;
         self.payday_notice = None;
@@ -2325,6 +2376,17 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     }
                 } else {
                     s.tab = Tab::Payday;
+                }
+            }
+            WorkerEvent::BillToggled { token, id, error } => {
+                if s.session_token.as_ref() != Some(&token) { continue; }
+                s.pending_bill_ids.remove(&id);
+                if let Some(msg) = error {
+                    s.error = Some(msg);
+                }
+                if s.pending_bill_ids.is_empty() {
+                    s.workspace_pending = false;
+                    s.refresh_workspace();
                 }
             }
             WorkerEvent::Refreshed { token, result, saved } => {
@@ -2970,6 +3032,19 @@ mod tests {
         assert_eq!(relaunched.received_cents, original_received);
         assert_eq!(relaunched.bills.len(), original_bill_count);
         assert_eq!(relaunched.spent_cents(), original_spent);
+    }
+
+    #[test]
+    fn rapid_bill_toggles_allow_distinct_items_only() {
+        let mut s = State::default();
+        s.workspace_pending = true;
+        s.pending_bill_ids.insert(1);
+        assert!(!s.payday_can_toggle_bill(1));
+        assert!(s.payday_can_toggle_bill(2));
+
+        // A non-toggle payday write still blocks toggles.
+        s.pending_bill_ids.clear();
+        assert!(!s.payday_can_toggle_bill(2));
     }
 
     #[test]
