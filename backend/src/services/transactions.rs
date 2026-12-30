@@ -39,6 +39,10 @@ pub struct TransactionInput {
 	pub budget_id: Option<Option<i64>>,
 	#[serde(default)]
 	pub route_item_id: Option<i64>,
+	/// When true on EXPENSE create/update, resolve budgetId from the active budget covering occurredOn.
+	/// Omitting both budgetId and autoBudget on update preserves existing budget membership.
+	#[serde(default)]
+	pub auto_budget: bool,
 	#[serde(default)]
 	pub category: String,
 	#[serde(default)]
@@ -95,6 +99,10 @@ pub struct BillPaymentInput {
 	pub payment_method: Option<String>,
 	#[serde(default)]
 	pub allow_duplicate: bool,
+	/// Explicit transaction classification when recording a payment. Only "EXPENSE" is recorded
+	/// through this route; transfers and settlements must remain unrecorded or use /transactions.
+	#[serde(default)]
+	pub tx_type: Option<String>,
 	pub occurred_on: String,
 }
 
@@ -385,10 +393,21 @@ pub fn update_transaction(
 			return Ok(None);
 		};
 		// Preserve existing budget membership and payment_method when omitted by older clients.
+		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
 		let resolved_budget = if input.route_item_id.is_some()
 			|| !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND")
 		{
 			None
+		} else if input.auto_budget && input.tx_type == "EXPENSE" {
+			conn.query_row(
+				"SELECT id FROM spending_budgets
+				 WHERE ?1 BETWEEN start_date AND end_date
+				 ORDER BY start_date DESC, id DESC LIMIT 1",
+				params![input.occurred_on],
+				|r| r.get::<_, i64>(0),
+			)
+			.optional()
+			.map_err(|e| e.to_string())?
 		} else {
 			match input.budget_id {
 				Some(explicit) => explicit,
@@ -471,6 +490,14 @@ pub fn record_bill_payment(
 	}
 	if !date_valid(&input.occurred_on) {
 		return Err(AppError::bad_request("Enter a valid YYYY-MM-DD date"));
+	}
+	if input.record_transaction
+		&& let Some(kind) = input.tx_type.as_deref()
+		&& kind != "EXPENSE"
+	{
+		return Err(AppError::bad_request(
+			"Transfers and settlements cannot be recorded as purchase expenses here",
+		));
 	}
 	if let Some(cat) = input.category.as_deref()
 		&& cat.chars().count() > 50

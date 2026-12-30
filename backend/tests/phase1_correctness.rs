@@ -152,7 +152,7 @@ fn phase1_history_lifecycle_reopen_preserves_income_and_allocations() {
             destination_id: Some(bank.id),
             category: Some("Bills".into()),
             payment_method: Some("BANK".into()),
-            allow_duplicate: false, occurred_on: "2026-01-30".into(),
+            tx_type: None, allow_duplicate: false, occurred_on: "2026-01-30".into(),
         },
     )
     .unwrap();
@@ -267,7 +267,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
@@ -291,7 +291,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: Some(None),
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Gadget".into(),
             merchant: "Shop".into(),
             note: "".into(),
@@ -315,7 +315,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Gadget".into(),
             merchant: "Shop".into(),
             note: "".into(),
@@ -339,7 +339,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None, // omitted -> preserve Some(1)
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe Updated".into(),
             note: "".into(),
@@ -363,7 +363,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None, // omitted -> preserve None (excluded)
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Gadget".into(),
             merchant: "Shop Updated".into(),
             note: "".into(),
@@ -419,7 +419,7 @@ fn phase1_linked_expense_keep_vs_remove_and_spending_disabled() {
             destination_id: None,
             category: Some("Bills".into()),
             payment_method: Some("E-WALLET".into()),
-            allow_duplicate: false, occurred_on: "2026-03-15".into(),
+            tx_type: None, allow_duplicate: false, occurred_on: "2026-03-15".into(),
         },
     )
     .unwrap()
@@ -597,8 +597,8 @@ fn phase1_history_chronological_months_income_only_year_filter_and_historical_ra
     assert_eq!(all.monthly_totals[0].received, 1_500_000);
     assert_eq!(all.monthly_totals[0].income_only_count, 1);
     // Over-allocated month flagged accurately
-    assert!(all.monthly_totals[1].is_over_allocated);
-    assert_eq!(all.monthly_totals[1].free, -200_000);
+    assert_eq!(all.monthly_totals[1].is_over_allocated, Some(true));
+    assert_eq!(all.monthly_totals[1].free, Some(-200_000));
     // Destination ranking uses historical checked items, never unrouted defaults
     assert_eq!(all.destination_ranking.len(), 1);
     assert_eq!(all.destination_ranking[0].name, "Bill");
@@ -658,7 +658,7 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             destination_id: None,
             category: Some("Bills".into()),
             payment_method: Some("BANK".into()),
-            allow_duplicate: false,
+            tx_type: None, allow_duplicate: false,
             occurred_on: "2026-05-15".into(),
         },
     )
@@ -692,7 +692,7 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             destination_id: None,
             category: Some("Bills".into()),
             payment_method: Some("BANK".into()),
-            allow_duplicate: false,
+            tx_type: None, allow_duplicate: false,
             occurred_on: "2026-05-15".into(),
         },
     )
@@ -710,7 +710,7 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             destination_id: None,
             category: None,
             payment_method: None,
-            allow_duplicate: false,
+            tx_type: None, allow_duplicate: false,
             occurred_on: "2026-05-15".into(),
         },
     )
@@ -784,9 +784,127 @@ fn phase1_missing_routing_details_returns_null_free_not_full_income() {
     assert!(open_row.has_missing_details);
     assert_eq!(open_row.free, None);
     assert_eq!(open_row.is_over_allocated, None);
+    assert_eq!(open_row.expected_amount, Some(3_000_000));
+    assert_eq!(open_row.scheduled_date, "2026-06-15");
+
+    // Aggregate free_total and monthly free MUST propagate None when details are missing.
+    assert_eq!(summary.free_total, None);
+    assert_eq!(summary.is_over_allocated, None);
+    assert_eq!(summary.monthly_totals[0].free, None);
+    assert_eq!(summary.monthly_totals[0].is_over_allocated, None);
 
     let closed_row = summary.paydays.iter().find(|r| r.id == closed_p.id).unwrap();
     assert_eq!(closed_row.routing_status, "INCOME_ONLY");
     assert!(!closed_row.has_missing_details);
     assert_eq!(closed_row.free, Some(1_500_000));
+}
+
+#[test]
+fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_bill_payment() {
+    let dir = TempDir::new().unwrap();
+    let db = db::Db::open(&dir.path().join("auto_edit.db")).unwrap();
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO spending_budgets (id, name, amount, start_date, end_date, created_at)
+             VALUES (1, 'Aug Budget', 500000, '2026-08-01', '2026-08-31', 1)",
+            [],
+        )
+        .unwrap();
+        Ok::<(), String>(())
+    })
+    .unwrap();
+
+    // Create explicitly excluded expense
+    let excl = create_transaction(
+        &db,
+        &TransactionInput {
+            tx_type: "EXPENSE".into(),
+            amount: 50_000,
+            currency: None,
+            destination_id: None,
+            to_destination_id: None,
+            budget_id: Some(None),
+            auto_budget: false,
+            route_item_id: None,
+            category: "Food".into(),
+            merchant: "Cafe".into(),
+            note: "".into(),
+            payment_method: Some(Some("CASH".into())),
+            source: Some("MANUAL".into()),
+            client_tx_id: None,
+            occurred_on: "2026-08-10".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(excl.budget_id, None);
+
+    // Editing with auto_budget: true resolves the active budget for occurred_on!
+    let reattached = update_transaction(
+        &db,
+        excl.id,
+        &TransactionInput {
+            tx_type: "EXPENSE".into(),
+            amount: 50_000,
+            currency: None,
+            destination_id: None,
+            to_destination_id: None,
+            budget_id: None,
+            auto_budget: true,
+            route_item_id: None,
+            category: "Food".into(),
+            merchant: "Cafe".into(),
+            note: "".into(),
+            payment_method: None,
+            source: Some("MANUAL".into()),
+            client_tx_id: None,
+            occurred_on: "2026-08-10".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(reattached.budget_id, Some(1));
+    assert_eq!(reattached.payment_method.as_deref(), Some("CASH"));
+
+    // record_bill_payment rejects tx_type: TRANSFER when record_transaction is true.
+    let p = services::create_payday(
+        &db,
+        CreatePaydayInput {
+            title: "Aug 15".into(),
+            cadence: PaydayCadence::MidMonth,
+            scheduled_date: "2026-08-15".into(),
+            pay_date: Some("2026-08-15".into()),
+            expected_amount: Some("30000".into()),
+            note: None,
+        },
+    )
+    .unwrap();
+    let item = services::add_route_item(
+        &db,
+        p.id,
+        CreateRouteItemInput {
+            name: "Savings".into(),
+            full_amount: Some("5000".into()),
+            minimum_amount: None,
+            destination_id: None,
+            due_date: None,
+            icon: None,
+        },
+    )
+    .unwrap();
+    let err = record_bill_payment(
+        &db,
+        item.id,
+        &BillPaymentInput {
+            actual_amount: 500_000,
+            expected_revision: item.revision,
+            record_transaction: true,
+            destination_id: None,
+            category: None,
+            payment_method: None,
+            tx_type: Some("TRANSFER".into()),
+            allow_duplicate: false,
+            occurred_on: "2026-08-15".into(),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 }

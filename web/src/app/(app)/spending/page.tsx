@@ -43,7 +43,7 @@ function fromTx(t: TxWire): Entry {
   const budgetMode: BudgetMode = budgetId !== null ? "budget" : "excluded";
   return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn, budgetId, budgetMode, routeItemId: t.routeItemId ?? null };
 }
-function toTx(e: EntryForm, amount: number) {
+function toTx(e: EntryForm, amount: number, isEdit = false) {
   return {
     type: e.kind,
     destinationId: e.destinationId,
@@ -54,7 +54,7 @@ function toTx(e: EntryForm, amount: number) {
     paymentMethod: e.paymentMethod.trim() || null,
     note: e.note,
     occurredOn: e.occurredOn,
-    ...serializeBudgetChoice(e.budgetMode, e.budgetId, e.kind),
+    ...serializeBudgetChoice(e.budgetMode, e.budgetId, e.kind, isEdit),
   };
 }
 
@@ -236,8 +236,8 @@ export default function SpendingPage() {
     }
     setSaving(true); setError("");
     try {
-      if (entryId === null) await api.post("/api/v1/transactions", toTx(entry, amount));
-      else await api.put(`/api/v1/transactions/${entryId}`, toTx(entry, amount));
+      if (entryId === null) await api.post("/api/v1/transactions", toTx(entry, amount, false));
+      else await api.put(`/api/v1/transactions/${entryId}`, toTx(entry, amount, true));
       const pending = reviewing !== null && drafts ? drafts.filter((_, i) => i !== reviewing) : [];
       setReviewing(null);
       if (pending.length) {

@@ -12,7 +12,9 @@ pub struct HistoryPaydayRow {
 	pub id: i64,
 	pub title: String,
 	pub cadence: PaydayCadence,
+	pub scheduled_date: String,
 	pub pay_date: String,
+	pub expected_amount: Option<i64>,
 	pub year: i32,
 	pub is_closed: bool,
 	pub received: i64,
@@ -38,11 +40,13 @@ pub struct HistoryMonthlyTotal {
 	pub received: i64,
 	pub checked_allocations: i64,
 	pub actual_paid: i64,
-	pub free: i64,
-	pub is_over_allocated: bool,
+	/// None if any payday in this month has missing routing details.
+	pub free: Option<i64>,
+	pub is_over_allocated: Option<bool>,
 	pub payday_count: usize,
 	pub routed_count: usize,
 	pub income_only_count: usize,
+	pub missing_routing_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -85,8 +89,9 @@ pub struct HistorySummary {
 	pub received_total: i64,
 	pub checked_allocation_total: i64,
 	pub actual_paid_total: i64,
-	pub free_total: i64,
-	pub is_over_allocated: bool,
+	/// None when any included payday has missing routing details.
+	pub free_total: Option<i64>,
+	pub is_over_allocated: Option<bool>,
 	/// Average kept-free percentage (0..100, 1 decimal). None when no routed payday with income exists.
 	pub free_rate_pct: Option<f64>,
 	pub finished_count: usize,
@@ -157,7 +162,9 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 			id: i64,
 			title: String,
 			cadence: PaydayCadence,
+			scheduled_date: String,
 			pay_date: String,
+			expected_amount: Option<i64>,
 			year: i32,
 			is_closed: bool,
 			received_fallback: i64,
@@ -167,8 +174,8 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 		{
 			let mut stmt = conn
 				.prepare(
-					"SELECT p.id, p.title, p.cadence, p.pay_date, p.is_closed,
-					        COALESCE(p.received_amount, 0)
+					"SELECT p.id, p.title, p.cadence, p.scheduled_date, p.pay_date, p.expected_amount,
+					        p.is_closed, COALESCE(p.received_amount, 0)
 					 FROM paydays p
 					 WHERE p.is_closed = 1
 					    OR COALESCE(p.received_amount, 0) > 0
@@ -182,7 +189,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 				.map_err(|e| e.to_string())?;
 			let rows = stmt
 				.query_map([], |r| {
-					let pay_date: String = r.get(3)?;
+					let pay_date: String = r.get(4)?;
 					let y = pay_date
 						.get(0..4)
 						.and_then(|s| s.parse::<i32>().ok())
@@ -191,10 +198,12 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 						id: r.get(0)?,
 						title: r.get(1)?,
 						cadence: PaydayCadence::from_db(&r.get::<_, String>(2)?),
+						scheduled_date: r.get(3)?,
 						pay_date,
+						expected_amount: r.get(5)?,
 						year: y,
-						is_closed: r.get::<_, i64>(4)? != 0,
-						received_fallback: r.get(5)?,
+						is_closed: r.get::<_, i64>(6)? != 0,
+						received_fallback: r.get(7)?,
 					})
 				})
 				.map_err(|e| e.to_string())?;
@@ -383,22 +392,32 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 				received: 0,
 				checked_allocations: 0,
 				actual_paid: 0,
-				free: 0,
-				is_over_allocated: false,
+				free: Some(0),
+				is_over_allocated: Some(false),
 				payday_count: 0,
 				routed_count: 0,
 				income_only_count: 0,
+				missing_routing_count: 0,
 			});
 			m_entry.received += received;
 			m_entry.checked_allocations += checked_alloc;
 			m_entry.actual_paid += actual_paid;
-			m_entry.free = m_entry.received - m_entry.checked_allocations;
-			m_entry.is_over_allocated = m_entry.free < 0;
 			m_entry.payday_count += 1;
-			if has_routing {
-				m_entry.routed_count += 1;
-			} else if received > 0 {
-				m_entry.income_only_count += 1;
+			if has_missing_details {
+				m_entry.missing_routing_count += 1;
+				m_entry.free = None;
+				m_entry.is_over_allocated = None;
+			} else {
+				if m_entry.missing_routing_count == 0 {
+					let f = m_entry.received - m_entry.checked_allocations;
+					m_entry.free = Some(f);
+					m_entry.is_over_allocated = Some(f < 0);
+				}
+				if has_routing {
+					m_entry.routed_count += 1;
+				} else if received > 0 {
+					m_entry.income_only_count += 1;
+				}
 			}
 
 			match p.cadence {
@@ -419,7 +438,9 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 				id: p.id,
 				title: p.title,
 				cadence: p.cadence,
+				scheduled_date: p.scheduled_date,
 				pay_date: p.pay_date,
+				expected_amount: p.expected_amount,
 				year: p.year,
 				is_closed: p.is_closed,
 				received,
@@ -433,8 +454,12 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 			});
 		}
 
-		let free_total = received_total - checked_allocation_total;
-		let is_over_allocated = free_total < 0;
+		let (free_total, is_over_allocated) = if missing_routing_count > 0 {
+			(None, None)
+		} else {
+			let f = received_total - checked_allocation_total;
+			(Some(f), Some(f < 0))
+		};
 		let free_rate_pct = {
 			let routed_received: i64 = payday_rows
 				.iter()

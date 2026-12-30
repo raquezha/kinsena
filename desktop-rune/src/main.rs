@@ -99,6 +99,7 @@ struct BillRow {
     payment_method: Option<String>,
     has_kept_expense: bool,
     kept_expense_amount: Option<i64>,
+    destination_id: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -118,6 +119,7 @@ struct HistoryRow {
     date_label: String,
     money_in_cents: i64,
     routed_cents: i64,
+    is_closed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -339,6 +341,7 @@ struct State {
     // History / Insights state.
     history: Vec<HistoryRow>,
     history_summary: Option<api::HistorySummary>,
+    history_summary_by_year: std::collections::HashMap<u16, api::HistorySummary>,
     history_tab: HistoryTab,
     insight_group: InsightGroup,
     history_year: Option<u16>,
@@ -466,12 +469,12 @@ impl Default for State {
             confirm_finish_payday: false,
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
-                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()), linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
-                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()), linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
-                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
-                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
-                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
-                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()), linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()), destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()), destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()), destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
             ],
             show_money_in: false,
             show_add_item: false,
@@ -509,34 +512,35 @@ impl Default for State {
             exp_name_input: TextEdit::new(""),
 
             history: vec![
-                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000 },
-                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000 },
-                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000 },
-                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000 },
-                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000 },
-                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000 },
-                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000 },
-                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000 },
-                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000 },
-                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000 },
-                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000 },
-                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000 },
-                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000 },
-                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000 },
-                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000 },
-                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000 },
-                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000 },
-                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000 },
-                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000 },
-                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000 },
-                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
-                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
+                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000, is_closed: true },
+                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000, is_closed: true },
+                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000, is_closed: true },
             ],
             history_summary: None,
+            history_summary_by_year: std::collections::HashMap::new(),
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
             history_year: None,
@@ -819,6 +823,7 @@ impl State {
             payment_method: i.payment_method,
             has_kept_expense: i.has_kept_expense,
             kept_expense_amount: i.kept_expense_amount,
+            destination_id: i.destination_id,
         }
     }
 
@@ -966,6 +971,7 @@ impl State {
 
         {
             self.history_summary = snap.history_summary;
+            self.history_summary_by_year = snap.history_summary_by_year;
             self.history = snap
                 .history
                 .into_iter()
@@ -995,6 +1001,7 @@ impl State {
                         date_label: format!("Pay date {}", h.payday.pay_date),
                         money_in_cents,
                         routed_cents,
+                        is_closed: h.payday.is_closed,
                     }
                 })
                 .collect();
@@ -1272,9 +1279,12 @@ impl State {
             return;
         }
         if let Some(b) = self.bills.iter().find(|b| b.id == id) {
+            let is_account = b.destination_id.is_some_and(|did| {
+                self.destinations.iter().any(|d| d.id == did && d.kind == "ACCOUNT")
+            });
             self.edit_bill_amount = TextEdit::new(if b.amount_unknown { String::new() } else { api::format_cents_plain(b.full_amount_cents) });
             self.actual_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
-            self.record_bill_tx = true;
+            self.record_bill_tx = !b.has_kept_expense && !is_account;
             self.selected_bill_id = Some(id);
             self.finish_open = false;
             self.selected_bill_revision = Some(b.revision);
@@ -1485,7 +1495,7 @@ impl State {
                 skipped: false,
                 revision: 0,
                 icon: None,
-                linked_transaction_id: None,
+                destination_id: None, linked_transaction_id: None,
                 actual_paid_amount: None,
                 paid_on: None,
                 payment_method: None,
@@ -2282,6 +2292,7 @@ impl State {
         self.recap = fresh.recap;
         self.history = fresh.history;
         self.history_summary = None;
+        self.history_summary_by_year.clear();
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
         self.holidays = fresh.holidays;

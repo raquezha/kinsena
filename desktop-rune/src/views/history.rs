@@ -73,22 +73,22 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         0
     };
 
-        let total_received: i64 = if s.history_year.is_none() {
-        s.history_summary
-            .as_ref()
-            .map(|hs| hs.received_total)
-            .unwrap_or(total_in)
-    } else {
-        total_in
+    let active_summary = match s.history_year {
+        Some(y) => s.history_summary_by_year.get(&y),
+        None => s.history_summary.as_ref(),
     };
-    let finished_count: usize = if s.history_year.is_none() {
-        s.history_summary
-            .as_ref()
-            .map(|hs| hs.finished_count)
-            .unwrap_or(scoped.len())
-    } else {
-        scoped.len()
-    };
+    let total_received: i64 = active_summary
+        .map(|hs| hs.received_total)
+        .unwrap_or(total_in);
+    let finished_count: usize = active_summary
+        .map(|hs| hs.finished_count)
+        .unwrap_or_else(|| scoped.iter().filter(|h| h.is_closed).count());
+    let free_rate_label = active_summary
+        .map(|hs| match hs.free_rate_pct {
+            Some(pct) => format!("{}%", pct.round() as i64),
+            None => "Unknown".into(),
+        })
+        .unwrap_or_else(|| format!("{free_rate}%"));
     let sum_col = |label: &'static str, value: String| {
         col()
             .grow(1.0)
@@ -107,7 +107,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .child(el().w(1.0).h(54.0).fill(t.line))
         .child(sum_col("Finished", format!("{finished_count}")))
         .child(el().w(1.0).h(54.0).fill(t.line))
-        .child(sum_col("Free rate", format!("{free_rate}%")));
+        .child(sum_col("Free rate", free_rate_label));
 
     let mut page = col()
         .grow(1.0)
@@ -423,9 +423,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Variance vs average").font(theme::ENTRY_NAME).color(t.ink))
                 .child(var_rows);
 
-            // Destination ranking from authoritative historical checked allocations only (never defaults).
+            // Destination ranking from authoritative year-scoped backend summary (never defaults).
             let mut bills_rows = col().w_full().gap(10.0);
-            if let Some(summary) = &s.history_summary {
+            if let Some(summary) = active_summary {
                 if summary.destination_ranking.is_empty() {
                     bills_rows = bills_rows.child(
                         text("No routed history yet.")
@@ -476,8 +476,8 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Destination ranking").font(theme::ENTRY_NAME).color(t.ink))
                 .child(bills_rows);
 
-            // Income cutoff compare from authoritative backend cadence buckets (never title text).
-            let (sum_15, cnt_15, sum_30, cnt_30) = if let Some(hs) = &s.history_summary {
+            // Income cutoff compare from authoritative year-scoped backend cadence buckets (never title text).
+            let (sum_15, cnt_15, sum_30, cnt_30) = if let Some(hs) = active_summary {
                 let mut m = (0i64, 0i64, 0i64, 0i64);
                 for b in &hs.cutoff_comparison {
                     if b.cadence == "MID_MONTH" {

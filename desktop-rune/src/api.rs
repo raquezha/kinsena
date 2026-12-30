@@ -102,6 +102,8 @@ pub struct PaydayIncome {
 #[allow(dead_code)]
 pub struct RouteItem {
     pub id: i64,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
     pub name: String,
     pub full_amount: i64,
     pub chosen_amount: i64,
@@ -139,11 +141,13 @@ pub struct HistoryMonthlyTotal {
     pub received: i64,
     pub checked_allocations: i64,
     pub actual_paid: i64,
-    pub free: i64,
-    pub is_over_allocated: bool,
+    pub free: Option<i64>,
+    pub is_over_allocated: Option<bool>,
     pub payday_count: usize,
     pub routed_count: usize,
     pub income_only_count: usize,
+    #[serde(default)]
+    pub missing_routing_count: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -177,7 +181,11 @@ pub struct HistoryPaydayRow {
     pub id: i64,
     pub title: String,
     pub cadence: String,
+    #[serde(default)]
+    pub scheduled_date: String,
     pub pay_date: String,
+    #[serde(default)]
+    pub expected_amount: Option<i64>,
     pub year: i32,
     pub is_closed: bool,
     pub received: i64,
@@ -201,8 +209,8 @@ pub struct HistorySummary {
     pub received_total: i64,
     pub checked_allocation_total: i64,
     pub actual_paid_total: i64,
-    pub free_total: i64,
-    pub is_over_allocated: bool,
+    pub free_total: Option<i64>,
+    pub is_over_allocated: Option<bool>,
     pub free_rate_pct: Option<f64>,
     pub finished_count: usize,
     pub open_with_activity_count: usize,
@@ -329,6 +337,7 @@ pub struct WorkspaceSnapshot {
     pub open_paydays: Vec<Payday>,
     pub history: Vec<PaydayDetail>,
     pub history_summary: Option<HistorySummary>,
+    pub history_summary_by_year: std::collections::HashMap<u16, HistorySummary>,
     pub defaults: Vec<TemplateItem>,
     pub destinations: Vec<Destination>,
     pub holidays: Vec<Holiday>,
@@ -566,6 +575,21 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         .ok()
         .and_then(|mut r| r.body_mut().read_json().ok());
 
+    let mut history_summary_by_year = std::collections::HashMap::new();
+    if let Some(ref hs) = history_summary {
+        for &y in &hs.available_years {
+            if y > 0
+                && let Ok(mut res) = client
+                    .get(&format!("{origin}/api/v1/history/summary?year={y}"))
+                    .header("Authorization", &auth)
+                    .call()
+                && let Ok(ys) = res.body_mut().read_json::<HistorySummary>()
+            {
+                history_summary_by_year.insert(y as u16, ys);
+            }
+        }
+    }
+
     // Fetch details for all paydays in HistorySummary (including reopened ones with activity)
     // rather than only closed paydays, so History and Insights stay consistent.
     let mut history = Vec::new();
@@ -642,6 +666,7 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         open_paydays,
         history,
         history_summary,
+        history_summary_by_year,
         defaults,
         destinations,
         holidays,
@@ -1520,8 +1545,8 @@ mod tests {
                 "receivedTotal": 3000000,
                 "checkedAllocationTotal": 0,
                 "actualPaidTotal": 0,
-                "freeTotal": 0,
-                "isOverAllocated": false,
+                "freeTotal": null,
+                "isOverAllocated": null,
                 "freeRatePct": null,
                 "finishedCount": 0,
                 "openWithActivityCount": 1,
@@ -1530,7 +1555,8 @@ mod tests {
                 "cutoffComparison": [],
                 "paydays": [{
                     "id": 1, "title": "June 15", "cadence": "MID_MONTH",
-                    "payDate": "2026-06-15", "year": 2026, "isClosed": false,
+                    "scheduledDate": "2026-06-15", "payDate": "2026-06-15",
+                    "expectedAmount": 3000000, "year": 2026, "isClosed": false,
                     "received": 3000000, "checkedAllocations": 0, "actualPaid": 0,
                     "free": null, "isOverAllocated": null, "hasRouting": false,
                     "hasMissingDetails": true, "routingStatus": "MISSING_DETAILS"

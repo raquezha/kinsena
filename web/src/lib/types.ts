@@ -130,7 +130,9 @@ export interface HistoryPaydayRow {
   id: number;
   title: string;
   cadence: PaydayCadence;
+  scheduledDate: string;
   payDate: string;
+  expectedAmount: number | null;
   year: number;
   isClosed: boolean;
   received: number;
@@ -150,11 +152,12 @@ export interface HistoryMonthlyTotal {
   received: number;
   checkedAllocations: number;
   actualPaid: number;
-  free: number;
-  isOverAllocated: boolean;
+  free: number | null;
+  isOverAllocated: boolean | null;
   paydayCount: number;
   routedCount: number;
   incomeOnlyCount: number;
+  missingRoutingCount?: number;
 }
 
 export interface HistoryDestinationRank {
@@ -189,8 +192,8 @@ export interface HistorySummary {
   receivedTotal: number;
   checkedAllocationTotal: number;
   actualPaidTotal: number;
-  freeTotal: number;
-  isOverAllocated: boolean;
+  freeTotal: number | null;
+  isOverAllocated: boolean | null;
   freeRatePct: number | null;
   finishedCount: number;
   openWithActivityCount: number;

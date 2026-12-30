@@ -15,8 +15,11 @@ export interface MinimalRouteItem {
 
 /**
  * Serializes the three-state budget participation choice for transaction requests.
- * - "auto": omit budgetId on EXPENSE so the server auto-matches; send null on REFUND so
- *   unrelated budgets are never credited silently.
+ * - "auto": on create, omit budgetId on EXPENSE so the server auto-matches; on edit,
+ *   send `autoBudget: true` so switching an excluded expense back to Automatic actually
+ *   re-resolves the active budget instead of preserving NULL.
+ *   Refunds default to explicit exclusion (`budgetId: null`) so unrelated budgets are
+ *   never credited silently.
  * - "excluded": send explicit `budgetId: null`.
  * - "budget": send explicit `budgetId: <id>`.
  */
@@ -24,10 +27,12 @@ export function serializeBudgetChoice(
   mode: BudgetMode,
   budgetId: number | null,
   kind: TxKind,
-): { budgetId?: number | null } {
-  if (mode === "excluded") return { budgetId: null };
-  if (mode === "budget" && budgetId !== null) return { budgetId };
-  return kind === "REFUND" ? { budgetId: null } : {};
+  isEdit = false,
+): { budgetId?: number | null; autoBudget?: boolean } {
+  if (mode === "excluded") return { budgetId: null, autoBudget: false };
+  if (mode === "budget" && budgetId !== null) return { budgetId, autoBudget: false };
+  if (kind === "REFUND") return { budgetId: null, autoBudget: false };
+  return isEdit ? { autoBudget: true } : {};
 }
 
 /**

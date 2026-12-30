@@ -181,7 +181,7 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
             destination_id: None,
             to_destination_id: None,
             budget_id: Some(Some(201)),
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Food".into(),
             merchant: "Starbucks".into(),
             note: "".into(),
@@ -201,7 +201,7 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
         destination_id: None,
         category: Some("Utilities".into()),
         payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-19".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-19".into(),
     };
     let saved_tx = kinsena_server::services::transactions::record_bill_payment(&db, 54, &pay_input)
         .expect("bill payment succeeds")
@@ -301,7 +301,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             category: None,
             payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-15".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
         },
     )
     .unwrap_err();
@@ -321,7 +321,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             category: None,
             payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap_err();
@@ -338,7 +338,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             category: Some("x".repeat(51)),
             payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap_err();
@@ -355,7 +355,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: Some(9999),
             category: None,
             payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap_err();
@@ -372,7 +372,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             category: None,
             payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap();
@@ -386,7 +386,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             category: None,
             payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
         },
     )
     .unwrap();
@@ -406,7 +406,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         destination_id: None,
         to_destination_id: None,
         budget_id: None,
-        route_item_id: None,
+        auto_budget: false, route_item_id: None,
         category: "Food".into(),
         merchant: "Cafe".into(),
         note: "".into(),
@@ -444,7 +444,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: Some(9999),
             to_destination_id: None,
             budget_id: None,
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
@@ -468,7 +468,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            route_item_id: None,
+            auto_budget: false, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
@@ -524,7 +524,7 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         destination_id: dest,
         to_destination_id: to,
         budget_id: None,
-        route_item_id: None,
+        auto_budget: false, route_item_id: None,
         category: "".into(),
         merchant: "".into(),
         note: "".into(),
@@ -599,7 +599,7 @@ fn payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate() {
         destination_id: None,
         category: None,
         payment_method: None,
-        allow_duplicate: false, occurred_on: "2026-07-15".into(),
+        tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
     }).unwrap().unwrap();
     assert_eq!(actual.amount, 245000);
 
@@ -658,14 +658,14 @@ fn installment_progress_is_shared_across_check_pay_undo_and_retry() {
             let rev = revision(id, pid);
             let pay = BillPaymentInput {
                 actual_amount: 245000, expected_revision: rev, record_transaction: record,
-                destination_id: None, category: None, payment_method: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
+                destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
             };
             if record {
                 let invalid = BillPaymentInput {
                     destination_id: Some(9999),
                     ..BillPaymentInput {
                         actual_amount: 245000, expected_revision: rev, record_transaction: true,
-                        destination_id: None, category: None, payment_method: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
+                        destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
                     }
                 };
                 assert_eq!(record_bill_payment(&db, id, &invalid).unwrap_err().status, StatusCode::BAD_REQUEST);
@@ -746,7 +746,7 @@ fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
     let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
     record_bill_payment(&db, 10, &BillPaymentInput {
         actual_amount: 245000, expected_revision: rev, record_transaction: true,
-        destination_id: None, category: None, payment_method: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
     }).unwrap();
     assert_eq!(completed(), 3, "adding transaction evidence to a checked item does not count twice");
     let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
@@ -794,7 +794,7 @@ fn installment_undo_reverses_original_step_when_template_rules_change() {
     // reverse that step even if the setting is restored in between.
     record_bill_payment(&db, 10, &BillPaymentInput {
         actual_amount: 125000, expected_revision: revision(10), record_transaction: true,
-        destination_id: None, category: None, payment_method: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
+        destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
     }).unwrap();
     assert_eq!(completed(1), 4);
     set_per_payday(0);
@@ -834,7 +834,7 @@ fn custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evi
 
     let payment = record_bill_payment(&db, 11, &BillPaymentInput {
         actual_amount: 245000, expected_revision: 0, record_transaction: true,
-        destination_id: None, category: None, payment_method: None, allow_duplicate: false, occurred_on: "2026-07-12".into(),
+        destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-12".into(),
     }).unwrap().unwrap();
     assert_eq!(progress(), 4);
     delete_payday(&db, 1).unwrap();

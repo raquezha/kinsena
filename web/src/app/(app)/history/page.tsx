@@ -203,9 +203,9 @@ export default function HistoryPage() {
           id: hp.id,
           title: hp.title,
           cadence: hp.cadence,
-          scheduledDate: hp.payDate,
+          scheduledDate: hp.scheduledDate,
           payDate: hp.payDate,
-          expectedAmount: null,
+          expectedAmount: hp.expectedAmount,
           receivedAmount: hp.received,
           receivedAt: hp.payDate,
           note: null,
@@ -351,21 +351,24 @@ export default function HistoryPage() {
   const insightPaydays = useMemo<Payday[]>(
     () =>
       historySummary
-        ? historySummary.paydays.map((hp) => ({
-            id: hp.id,
-            title: hp.title,
-            cadence: hp.cadence,
-            scheduledDate: hp.payDate,
-            payDate: hp.payDate,
-            expectedAmount: null,
-            receivedAmount: hp.received,
-            receivedAt: hp.payDate,
-            note: null,
-            isClosed: hp.isClosed,
-            createdAt: 0,
-          }))
+        ? historySummary.paydays.map(
+            (hp) =>
+              closedDetails[hp.id]?.payday ?? {
+                id: hp.id,
+                title: hp.title,
+                cadence: hp.cadence,
+                scheduledDate: hp.scheduledDate,
+                payDate: hp.payDate,
+                expectedAmount: hp.expectedAmount,
+                receivedAmount: hp.received,
+                receivedAt: hp.payDate,
+                note: null,
+                isClosed: hp.isClosed,
+                createdAt: 0,
+              },
+          )
         : closed,
-    [historySummary, closed],
+    [historySummary, closed, closedDetails],
   );
   const insightYears = useMemo(() => deriveInsightYears(insightPaydays), [insightPaydays]);
   const insightYear = resolveInsightYear(insightYears, insightYearPick);
