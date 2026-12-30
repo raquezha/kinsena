@@ -6,6 +6,38 @@ use rune::tok::motion;
 use rune::{El, col, el, row, text};
 use std::collections::BTreeMap;
 
+fn row_free(row: &HistoryRow, live: Option<&crate::api::HistoryPaydayRow>, is_live: bool) -> Option<i64> {
+    if is_live {
+        live.and_then(|payday| payday.free)
+    } else {
+        Some(row.money_in_cents - row.routed_cents)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_history_keeps_unknown_zero_and_negative_free() {
+        let state = State::default();
+        let demo_row = &state.history[0];
+        let mut live: crate::api::HistoryPaydayRow = serde_json::from_value(serde_json::json!({
+            "id": 2, "title": "Synthetic", "cadence": "OTHER", "payDate": "2026-01-15",
+            "year": 2026, "isClosed": true, "received": 100, "checkedAllocations": 0,
+            "actualPaid": 0, "free": null, "isOverAllocated": null, "hasRouting": false,
+            "hasMissingDetails": true
+        })).unwrap();
+        assert_eq!(row_free(demo_row, Some(&live), true), None);
+        assert_eq!(row_free(demo_row, None, true), None);
+        live.free = Some(0);
+        assert_eq!(row_free(demo_row, Some(&live), true), Some(0));
+        live.free = Some(-100);
+        assert_eq!(row_free(demo_row, Some(&live), true), Some(-100));
+        assert_eq!(row_free(demo_row, None, false), Some(demo_row.money_in_cents - demo_row.routed_cents));
+    }
+}
+
 pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     let tab_btn = |key: &'static str, label: &'static str, target: HistoryTab| {
         let active = s.history_tab == target;
@@ -43,7 +75,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             .fill(if active { t.accent } else { t.surface })
             .border(if active { 0.0 } else { 1.0 }, t.line)
             .focusable(true)
-            .on_press(move |s: &mut State| s.history_year = year)
+            .on_press(move |s: &mut State| s.select_history_year(year))
             .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
     };
 
@@ -73,7 +105,40 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         0
     };
 
-    let all_received: i64 = s.history.iter().map(|h| h.money_in_cents).sum();
+    let active_summary = match s.history_year {
+        Some(y) => s.history_summary_by_year.get(&y),
+        None => s.history_summary.as_ref(),
+    };
+    let is_live = s.mode == crate::Mode::Live;
+    let live_rows: Vec<_> = s.history_summary.iter().flat_map(|summary| &summary.paydays)
+        .filter(|row| s.history_year.is_none_or(|year| i32::from(year) == row.year))
+        .collect();
+    let free_at = |index: usize, row: &HistoryRow| row_free(row, live_rows.get(index).copied(), is_live);
+    let latest_closed = s.history_summary.as_ref().and_then(crate::api::HistorySummary::latest_closed_id);
+    let average_free = active_summary.and_then(|summary| summary.average_free)
+        .or_else(|| (!is_live).then_some(avg_free));
+    let avg_free_label = average_free.map_or_else(|| "Unknown".into(), |free| format_short_money(free, &s.currency));
+    let total_received_label = match active_summary {
+        Some(hs) => format_money(hs.received_total, &s.currency),
+        None if is_live && s.history_loading_year.is_some() => "Loading...".into(),
+        None if is_live => "Unavailable".into(),
+        None => format_money(total_in, &s.currency),
+    };
+    let finished_label = match active_summary {
+        Some(hs) => format!("{}", hs.finished_count),
+        None if is_live && s.history_loading_year.is_some() => "...".into(),
+        None if is_live => "N/A".into(),
+        None => format!("{}", scoped.iter().filter(|h| h.is_closed).count()),
+    };
+    let free_rate_label = match active_summary {
+        Some(hs) => match hs.free_rate_pct {
+            Some(pct) => format!("{}%", pct.round() as i64),
+            None => "Unknown".into(),
+        },
+        None if is_live && s.history_loading_year.is_some() => "...".into(),
+        None if is_live => "Unavailable".into(),
+        None => format!("{free_rate}%"),
+    };
     let sum_col = |label: &'static str, value: String| {
         col()
             .grow(1.0)
@@ -88,11 +153,11 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .radius(18.0)
         .fill(t.surface)
         .border(1.0, t.line)
-        .child(sum_col("Total received", format_money(all_received, &s.currency)))
+        .child(sum_col("Total received", total_received_label))
         .child(el().w(1.0).h(54.0).fill(t.line))
-        .child(sum_col("Finished", format!("{}", s.history.len())))
+        .child(sum_col("Finished", finished_label))
         .child(el().w(1.0).h(54.0).fill(t.line))
-        .child(sum_col("Free rate", format!("{free_rate}%")));
+        .child(sum_col("Free rate", free_rate_label.clone()));
 
     let mut page = col()
         .grow(1.0)
@@ -110,6 +175,38 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(summary_strip);
 
+    if let Some(err) = &s.error {
+        page = page.child(super::error_banner(err.clone(), t));
+    }
+
+    if let (Some(y), Some(err)) = (s.history_year, s.history_error.as_ref()) {
+        page = page.child(
+            row()
+                .w_full()
+                .px(16.0)
+                .py(10.0)
+                .gap(10.0)
+                .items_center()
+                .radius(14.0)
+                .fill(t.surface)
+                .border(1.0, t.danger)
+                .child(text(format!("Could not load {y} summary: {err}")).font(theme::ENTRY_META).color(t.danger).grow(1.0))
+                .child(
+                    row()
+                        .key("retry-history-year")
+                        .px(12.0)
+                        .h(28.0)
+                        .items_center()
+                        .radius(14.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| s.fetch_history_year_summary(y))
+                        .child(text("Retry").font(theme::CHIP_LABEL).color(t.ink)),
+                ),
+        );
+    }
+
     match s.history_tab {
         HistoryTab::Overview => {
             let mut list = col().w_full().radius(22.0).fill(t.surface).border(1.0, t.line);
@@ -117,7 +214,10 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 if idx > 0 {
                     list = list.child(el().w_full().h(1.0).fill(t.line));
                 }
-                let free = h.money_in_cents - h.routed_cents;
+                let free = free_at(idx, h).map_or_else(
+                    || "Free amount unknown".into(),
+                    |free| format!("{} free", format_short_money(free, &s.currency)),
+                );
                 let selected = s.selected_history_idx == Some(idx);
                 list = list.child(
                     row()
@@ -146,7 +246,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                             col()
                                 .gap(2.0)
                                 .child(text(format_money(h.money_in_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink))
-                                .child(text(format!("{} free", format_short_money(free, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(free).font(theme::ENTRY_META).color(t.ink_muted)),
                         ),
                 );
             }
@@ -155,7 +255,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .items_center()
-                        .child(text("Finished paydays").font(theme::FORM_LABEL).color(t.ink_muted))
+                        .child(text("Payday history").font(theme::FORM_LABEL).color(t.ink_muted))
                         .child(el().grow(1.0))
                         .child(year_bar),
                 )
@@ -163,13 +263,16 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
             if let Some(sel_idx) = s.selected_history_idx {
                 if let Some(h) = scoped.get(sel_idx) {
-                    let free = h.money_in_cents - h.routed_cents;
-                    let rate = if h.money_in_cents > 0 {
-                        ((free as f64 / h.money_in_cents as f64) * 100.0).round() as i64
-                    } else {
-                        0
-                    };
-                    let detail = col()
+                    let free = free_at(sel_idx, h).map_or_else(|| "Unknown".into(), |free| {
+                        let money = format_money(free, &s.currency);
+                        if h.money_in_cents > 0 {
+                            let rate = ((free as f64 / h.money_in_cents as f64) * 100.0).round() as i64;
+                            format!("{money} ({rate}%)")
+                        } else {
+                            money
+                        }
+                    });
+                    let mut detail = col()
                         .w(268.0)
                         .h_full()
                         .px(20.0)
@@ -208,7 +311,22 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .child(text("Checked off").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(format_money(h.routed_cents, &s.currency)).font(theme::BRAND_WORDMARK).color(t.accent))
                         .child(text("Kept free").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(format!("{} ({rate}%)", format_money(free, &s.currency))).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
+                        .child(text(free).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
+                    if let Some(id) = live_rows.get(sel_idx).map(|p| p.id).filter(|id| Some(*id) == latest_closed) {
+                        if !s.workspace_pending && !s.workspace_needs_refresh {
+                            detail = detail.child(
+                                row()
+                                    .key("reopen-payday")
+                                    .h(44.0)
+                                    .center()
+                                    .radius(22.0)
+                                    .fill(t.accent)
+                                    .focusable(true)
+                                    .on_press(move |s: &mut State| s.reopen_payday(id))
+                                    .child(text("Reopen payday").font(theme::CHIP_LABEL).color(t.accent_ink)),
+                            );
+                        }
+                    }
                     return row()
                         .grow(1.0)
                         .h_full()
@@ -251,10 +369,11 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             let max_in = scoped.iter().map(|h| h.money_in_cents).max().unwrap_or(1).max(1) as f32;
             let bar_max_h = 92.0_f32;
             let mut bars = row().w_full().h(bar_max_h + 22.0).gap(8.0).items_end();
-            for h in scoped.iter().rev() {
+            for (idx, h) in scoped.iter().enumerate().rev() {
                 let total_h = ((h.money_in_cents as f32 / max_in) * bar_max_h).max(14.0);
                 let routed_h = ((h.routed_cents as f32 / h.money_in_cents.max(1) as f32) * total_h).max(6.0);
-                let free_h = (total_h - routed_h).max(4.0);
+                let free_h = free_at(idx, h).filter(|&free| free > 0)
+                    .map_or(0.0, |_| (total_h - routed_h).max(4.0));
                 let short_lbl = h.date_label.strip_prefix("Pay date ").unwrap_or(&h.date_label).to_string();
                 bars = bars.child(
                     col()
@@ -299,21 +418,19 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
             let max_rate_h = 74.0_f32;
             let mut rate_bars = row().w_full().h(max_rate_h + 38.0).gap(6.0).items_end();
-            for h in scoped.iter().rev() {
-                let rate = if h.money_in_cents > 0 {
-                    ((h.money_in_cents - h.routed_cents) as f32 / h.money_in_cents as f32).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let pct = (rate * 100.0).round() as i64;
+            for (idx, h) in scoped.iter().enumerate().rev() {
+                let rate = free_at(idx, h).filter(|_| h.money_in_cents > 0)
+                    .map(|free| free as f32 / h.money_in_cents as f32);
+                let pct = rate.map_or_else(|| "—".into(), |rate| format!("{}%", (rate * 100.0).round() as i64));
+                let height = rate.filter(|&rate| rate > 0.0).map_or(0.0, |rate| (rate.min(1.0) * max_rate_h).max(6.0));
                 let short_lbl = h.date_label.strip_prefix("Pay date ").unwrap_or(&h.date_label).to_string();
                 rate_bars = rate_bars.child(
                     col()
                         .grow(1.0)
                         .gap(4.0)
                         .items_center()
-                        .child(text(format!("{pct}%")).font(rune::tok::TextStyle::new(9.5, 600.0)).color(t.ink_secondary))
-                        .child(el().w(18.0).h((rate * max_rate_h).max(6.0)).radius(5.0).fill(t.positive_bar_soft))
+                        .child(text(pct).font(rune::tok::TextStyle::new(9.5, 600.0)).color(t.ink_secondary))
+                        .child(el().w(18.0).h(height).radius(5.0).fill(t.positive_bar_soft))
                         .child(text(short_lbl).font(rune::tok::TextStyle::new(9.5, 500.0)).color(t.ink_muted)),
                 );
             }
@@ -327,45 +444,84 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .fill(t.surface)
                 .border(1.0, t.line)
                 .child(text("Kept free rate").font(theme::ENTRY_NAME).color(t.ink))
-                .child(text(format!("{free_rate}% avg · {} kept", format_short_money(avg_free, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text(format!("{free_rate_label} avg · {avg_free_label} kept")).font(theme::ENTRY_META).color(t.ink_muted))
                 .child(rate_bars);
 
             let top_pair = row().w_full().gap(12.0).child(trend_card.clone()).child(free_card);
 
-            // Monthly totals grouping (mirrors MonthlyTotalsCard on web).
-            let mut by_month: BTreeMap<String, (i64, i64)> = BTreeMap::new();
-            for h in &scoped {
-                let m = h
-                    .date_label
-                    .strip_prefix("Pay date ")
-                    .and_then(|d| d.split_whitespace().next())
-                    .unwrap_or("Pay")
-                    .to_string();
-                let entry = by_month.entry(m).or_insert((0, 0));
-                entry.0 += h.money_in_cents;
-                entry.1 += h.routed_cents;
-            }
-            let max_m = by_month.values().map(|v| v.0).max().unwrap_or(1).max(1) as f32;
+            // Monthly totals directly from authoritative backend summary (no local BTreeMap aggregation in Live mode).
             let mut monthly_rows = col().w_full().gap(8.0);
-            for (m, (m_in, m_routed)) in &by_month {
-                let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
-                let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
-                monthly_rows = monthly_rows.child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(10.0)
-                        .child(text(m.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
-                        .child(
-                            row()
-                                .grow(1.0)
-                                .gap(2.0)
-                                .items_center()
-                                .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
-                                .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
-                        )
-                        .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
-                );
+            if let Some(summary) = active_summary {
+                let max_m = summary
+                    .monthly_totals
+                    .iter()
+                    .map(|m| m.received)
+                    .max()
+                    .unwrap_or(1)
+                    .max(1) as f32;
+                for m in &summary.monthly_totals {
+                    let r_w = ((m.checked_allocations as f32 / max_m) * 320.0).max(8.0);
+                    let f_w = match m.free {
+                        Some(free) => ((free.max(0) as f32 / max_m) * 320.0).max(4.0),
+                        None => 0.0,
+                    };
+                    let total_lbl = match m.free {
+                        Some(_) => format_short_money(m.received, &s.currency),
+                        None => format!("{} (partial)", format_short_money(m.received, &s.currency)),
+                    };
+                    monthly_rows = monthly_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
+                            .child(
+                                row()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .items_center()
+                                    .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
+                                    .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                            )
+                            .child(text(total_lbl).font(theme::LEGEND_VALUE).color(t.ink)),
+                    );
+                }
+            } else {
+                // Demo-only fallback (no backend session).
+                let mut by_month: BTreeMap<String, (String, i64, i64)> = BTreeMap::new();
+                for h in &scoped {
+                    let ym = h.pay_date.get(0..7).unwrap_or(&h.pay_date).to_string();
+                    let lbl = h
+                        .date_label
+                        .strip_prefix("Pay date ")
+                        .and_then(|d| d.split_whitespace().next())
+                        .unwrap_or(&ym)
+                        .to_string();
+                    let entry = by_month.entry(ym).or_insert((lbl, 0, 0));
+                    entry.1 += h.money_in_cents;
+                    entry.2 += h.routed_cents;
+                }
+                let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
+                for (_ym, (m, m_in, m_routed)) in &by_month {
+                    let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
+                    let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
+                    monthly_rows = monthly_rows.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .child(text(m.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
+                            .child(
+                                row()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .items_center()
+                                    .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
+                                    .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                            )
+                            .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
+                    );
+                }
             }
             let monthly_card = col()
                 .w_full()
@@ -407,30 +563,46 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Variance vs average").font(theme::ENTRY_NAME).color(t.ink))
                 .child(var_rows);
 
-            // Bills allocation ranking (from defaults).
-            let max_def = s.defaults.iter().map(|d| d.amount_cents).max().unwrap_or(1).max(1) as f32;
+            // Destination ranking from authoritative year-scoped backend summary (never defaults).
             let mut bills_rows = col().w_full().gap(10.0);
-            for d in &s.defaults {
-                let w = ((d.amount_cents as f32 / max_def) * 320.0).max(12.0);
-                bills_rows = bills_rows.child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .gap(10.0)
-                        .child(icons::item_badge(&d.name, &d.destination, d.icon.as_deref(), t))
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .gap(4.0)
+            if let Some(summary) = active_summary {
+                if summary.destination_ranking.is_empty() {
+                    bills_rows = bills_rows.child(
+                        text("No routed history yet.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    );
+                } else {
+                    let max_rank = summary.destination_ranking.iter().map(|d| d.amount).max().unwrap_or(1).max(1) as f32;
+                    for d in &summary.destination_ranking {
+                        let w = ((d.amount as f32 / max_rank) * 320.0).max(12.0);
+                        bills_rows = bills_rows.child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(10.0)
+                                .child(icons::item_badge(&d.name, &d.name, None, t))
                                 .child(
-                                    row()
-                                        .w_full()
-                                        .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                        .child(el().grow(1.0))
-                                        .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
-                                )
-                                .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
-                        ),
+                                    col()
+                                        .grow(1.0)
+                                        .gap(4.0)
+                                        .child(
+                                            row()
+                                                .w_full()
+                                                .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                                .child(el().grow(1.0))
+                                                .child(text(format_money(d.amount, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                                        )
+                                        .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
+                                ),
+                        );
+                    }
+                }
+            } else {
+                bills_rows = bills_rows.child(
+                    text("Historical ranking unavailable.")
+                        .font(theme::ENTRY_META)
+                        .color(t.ink_muted),
                 );
             }
             let bills_card = col()
@@ -444,17 +616,32 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Destination ranking").font(theme::ENTRY_NAME).color(t.ink))
                 .child(bills_rows);
 
-            // Income cutoff compare (15 vs 30).
-            let (mut sum_15, mut cnt_15, mut sum_30, mut cnt_30) = (0i64, 0i64, 0i64, 0i64);
-            for h in &scoped {
-                if h.title.contains("15") {
-                    sum_15 += h.money_in_cents;
-                    cnt_15 += 1;
-                } else {
-                    sum_30 += h.money_in_cents;
-                    cnt_30 += 1;
+            // Income cutoff compare from authoritative year-scoped backend cadence buckets (never title text).
+            let (sum_15, cnt_15, sum_30, cnt_30) = if let Some(hs) = active_summary {
+                let mut m = (0i64, 0i64, 0i64, 0i64);
+                for b in &hs.cutoff_comparison {
+                    if b.cadence == "MID_MONTH" {
+                        m.0 = b.received_total;
+                        m.1 = b.payday_count as i64;
+                    } else if b.cadence == "MONTH_END" {
+                        m.2 = b.received_total;
+                        m.3 = b.payday_count as i64;
+                    }
                 }
-            }
+                m
+            } else {
+                let (mut s15, mut c15, mut s30, mut c30) = (0i64, 0i64, 0i64, 0i64);
+                for h in &scoped {
+                    if h.title.contains("15") {
+                        s15 += h.money_in_cents;
+                        c15 += 1;
+                    } else {
+                        s30 += h.money_in_cents;
+                        c30 += 1;
+                    }
+                }
+                (s15, c15, s30, c30)
+            };
             let avg_15 = sum_15 / cnt_15.max(1);
             let avg_30 = sum_30 / cnt_30.max(1);
             let income_card = row()

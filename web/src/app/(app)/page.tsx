@@ -34,6 +34,7 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import { canStartItemToggle, createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
+import { shouldDefaultRecordTransaction } from "@/lib/phase1-rules";
 import { dueAttention, localDay } from "@/lib/due-attention";
 import type {
   Destination,
@@ -77,6 +78,10 @@ export default function ActivePage() {
     amount: string;
     destinationId: string;
     recordTransaction: boolean;
+    error: string;
+  } | null>(null);
+  const [undoDraft, setUndoDraft] = useState<{
+    item: RouteItem;
     error: string;
   } | null>(null);
   const [savingPay, setSavingPay] = useState(false);
@@ -357,16 +362,9 @@ export default function ActivePage() {
   async function toggleDone(item: RouteItem) {
     if (!writeTarget(item) || savingPay || addLock.current) return;
     if (item.decision === "SKIPPED") return;
-    if (spendingOn && !item.isDone) {
+    if (item.isDone && item.linkedTransactionId != null) {
       if (busy) return;
-      const planned = effectiveItemAmount(item);
-      setPayDraft({
-        item,
-        amount: formatCentsInput(planned > 0 ? planned : item.fullAmount),
-        destinationId: item.destinationId?.toString() ?? "",
-        recordTransaction: true,
-        error: "",
-      });
+      setUndoDraft({ item, error: "" });
       return;
     }
     const pending = pendingConfirmations.current;
@@ -379,16 +377,10 @@ export default function ActivePage() {
     let message: string;
     try {
       try {
-        if (spendingOn && item.isDone) {
-          await api.post(`/api/v1/items/${item.id}/undo-pay`, {
-            expectedRevision: item.revision,
-          });
-        } else {
-          await api.put(`/api/v1/items/${item.id}/done`, {
-            isDone: !item.isDone,
-            expectedRevision: item.revision,
-          });
-        }
+        await api.put(`/api/v1/items/${item.id}/done`, {
+          isDone: !item.isDone,
+          expectedRevision: item.revision,
+        });
         message = item.isDone ? `Unmarked ${item.name}` : `Checked off ${item.name}`;
       } catch (error) {
         message = error instanceof ApiError && error.status === 409
@@ -417,6 +409,39 @@ export default function ActivePage() {
     }
   }
 
+  async function confirmUndoLinkedExpense(removeTransaction: boolean) {
+    if (!undoDraft || savingPay || !writeTarget(undoDraft.item)) return;
+    setSavingPay(true);
+    setUndoDraft({ ...undoDraft, error: "" });
+    try {
+      await api.post(`/api/v1/items/${undoDraft.item.id}/undo-pay`, {
+        expectedRevision: undoDraft.item.revision,
+        removeTransaction,
+      });
+      const name = undoDraft.item.name;
+      setUndoDraft(null);
+      await loadAll();
+      showToast(
+        removeTransaction
+          ? `Unchecked ${name} and removed linked expense`
+          : `Unchecked ${name} and kept expense`,
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setUndoDraft(null);
+        await loadAll();
+        showToast(`${undoDraft.item.name} changed. Review its current status.`);
+      } else {
+        setUndoDraft({
+          ...undoDraft,
+          error: error instanceof Error ? error.message : "Could not update item.",
+        });
+      }
+    } finally {
+      setSavingPay(false);
+    }
+  }
+
   async function confirmBillPayment(event: FormEvent) {
     event.preventDefault();
     if (!payDraft || savingPay || !writeTarget(payDraft.item)) return;
@@ -432,6 +457,7 @@ export default function ActivePage() {
           actualAmount,
           expectedRevision: payDraft.item.revision,
           recordTransaction: true,
+          txType: "EXPENSE",
           destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
           occurredOn: today,
         });
@@ -1334,6 +1360,27 @@ export default function ActivePage() {
               );
             })()}
 
+            {spendingOn && !editingItem.isDone && editingItem.decision !== "SKIPPED" && (
+              <button
+                type="button"
+                disabled={busy || !canWrite}
+                onClick={() => {
+                  const planned = effectiveItemAmount(editingItem);
+                  setPayDraft({
+                    item: editingItem,
+                    amount: formatCentsInput(planned > 0 ? planned : editingItem.fullAmount),
+                    destinationId: editingItem.destinationId?.toString() ?? "",
+                    recordTransaction: shouldDefaultRecordTransaction(editingItem, destinations),
+                    error: "",
+                  });
+                  setEditingItem(null);
+                }}
+                className="h-11 w-full rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              >
+                Record payment
+              </button>
+            )}
+
             {editingItem.isDone && (
               <p className="text-xs text-[var(--ink-muted)]">Unmark this item before skipping it.</p>
             )}
@@ -1754,6 +1801,57 @@ export default function ActivePage() {
         )}
       </ResponsiveSheet>
 
+      {/* Linked-expense uncheck confirmation (same semantics with Spending on or off) */}
+      <ResponsiveSheet
+        open={undoDraft !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingPay) setUndoDraft(null);
+        }}
+        title={undoDraft ? `Uncheck ${undoDraft.item.name}?` : "Uncheck item"}
+        description={
+          undoDraft?.item.actualPaidAmount != null
+            ? `Linked expense: ${masked(undoDraft.item.actualPaidAmount)}${undoDraft.item.paidOn ? ` on ${undoDraft.item.paidOn}` : ""}`
+            : "This item has a linked expense recorded."
+        }
+      >
+        {undoDraft && (
+          <div className="space-y-4">
+            <p className="text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
+              Choose whether to keep the recorded expense or remove it. Keeping it detaches it from this checklist item so you can check the item again without duplicates.
+            </p>
+            {undoDraft.error && (
+              <p className="text-[13px] font-medium text-[var(--danger)]">{undoDraft.error}</p>
+            )}
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={savingPay || !canWrite}
+                onClick={() => void confirmUndoLinkedExpense(false)}
+                className="flex h-12 w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 text-[14px] font-semibold text-[var(--accent-ink)] transition-transform active:scale-[0.98] disabled:opacity-50"
+              >
+                {savingPay ? "Updating..." : "Uncheck only (keep expense)"}
+              </button>
+              <button
+                type="button"
+                disabled={savingPay || !canWrite}
+                onClick={() => void confirmUndoLinkedExpense(true)}
+                className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--danger)]/40 text-[14px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger)]/10 disabled:opacity-50"
+              >
+                Uncheck and remove expense
+              </button>
+              <button
+                type="button"
+                disabled={savingPay}
+                onClick={() => setUndoDraft(null)}
+                className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--line)] text-[14px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </ResponsiveSheet>
+
       {/* Optional Bill Payment Sheet (shown when Spending is enabled) */}
       <ResponsiveSheet
         open={payDraft !== null}
@@ -1763,7 +1861,9 @@ export default function ActivePage() {
         title={payDraft?.recordTransaction ? `Record payment for ${payDraft.item.name}` : "Check off item"}
         description={
           payDraft
-            ? `Planned ${masked(effectiveItemAmount(payDraft.item))}`
+            ? payDraft.item.hasKeptExpense && payDraft.item.keptExpenseAmount != null
+              ? `Planned ${masked(effectiveItemAmount(payDraft.item))} · Kept expense exists: ${masked(payDraft.item.keptExpenseAmount)}`
+              : `Planned ${masked(effectiveItemAmount(payDraft.item))}`
             : undefined
         }
       >

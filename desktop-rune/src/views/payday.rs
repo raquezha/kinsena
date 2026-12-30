@@ -790,7 +790,63 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .on_press(move |s: &mut State| s.save_bill_amount(sel_id))
                         .child(text("Save amount").font(theme::BUTTON_LABEL).color(t.accent_ink)),
                 );
-        let sheet = if s.spending_enabled && !sel.skipped && !sel.paid {
+        let sheet = if sel.paid && sel.linked_transaction_id.is_some() && s.undo_linked_bill_id == Some(sel_id) {
+            let linked_amt = sel.actual_paid_amount.unwrap_or(sel.amount_cents);
+            let mut undo_panel = sheet
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(text(format!("Uncheck {}?", sel.name)).font(theme::ENTRY_NAME).color(t.ink))
+                .child(text(format!("Linked expense: {}", format_money(linked_amt, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text("Keep detaches the expense so rechecking does not duplicate it.").font(theme::SMALL_LABEL).color(t.ink_muted))
+                .child(
+                    row()
+                        .key("sheet-undo-keep-expense")
+                        .w_full()
+                        .h(40.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.accent)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| s.confirm_undo_linked_bill(sel_id, false))
+                        .child(text("Uncheck only (keep expense)").font(theme::BUTTON_LABEL).color(t.accent_ink)),
+                )
+                .child(
+                    row()
+                        .key("sheet-undo-remove-expense")
+                        .w_full()
+                        .h(40.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.danger)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| s.confirm_undo_linked_bill(sel_id, true))
+                        .child(text("Uncheck and remove expense").font(theme::BUTTON_LABEL).color(t.danger)),
+                )
+                .child(
+                    row()
+                        .key("sheet-undo-cancel")
+                        .w_full()
+                        .h(38.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(|s: &mut State| {
+                            s.undo_linked_bill_id = None;
+                            s.selected_bill_id = None;
+                        })
+                        .child(text("Cancel").font(theme::BUTTON_LABEL).color(t.ink_secondary)),
+                );
+            if let Some(ref date) = sel.paid_on {
+                let meta = match sel.payment_method.as_deref() {
+                    Some(pm) if !pm.is_empty() => format!("Paid on {date} · {pm}"),
+                    _ => format!("Paid on {date}"),
+                };
+                undo_panel = undo_panel.child(text(meta).font(theme::SMALL_LABEL).color(t.ink_muted));
+            }
+            undo_panel
+        } else if s.spending_enabled && !sel.skipped && !sel.paid {
             let checked = s.record_bill_tx;
             let mut payment_sheet = sheet
                 .child(el().w_full().h(1.0).fill(t.line))
@@ -828,6 +884,13 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                 .child(text(if checked { "Outside daily budget" } else { "Only the checklist status is saved" }).font(theme::ENTRY_META).color(t.ink_muted)),
                         ),
                 );
+            if let Some(kept_amt) = sel.kept_expense_amount {
+                payment_sheet = payment_sheet.child(
+                    text(format!("Kept expense exists: {}", format_money(kept_amt, &s.currency)))
+                        .font(theme::SMALL_LABEL)
+                        .color(t.ink_muted),
+                );
+            }
             if checked {
                 payment_sheet = payment_sheet.child(text("Actual amount").font(theme::FORM_LABEL).color(t.ink_muted))
                     .child(text_input(&s.actual_bill_amount, theme::INPUT_TEXT)

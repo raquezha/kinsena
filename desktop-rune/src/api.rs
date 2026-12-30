@@ -99,8 +99,11 @@ pub struct PaydayIncome {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct RouteItem {
     pub id: i64,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
     pub name: String,
     pub full_amount: i64,
     pub chosen_amount: i64,
@@ -114,6 +117,125 @@ pub struct RouteItem {
     pub revision: i64,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub linked_transaction_id: Option<i64>,
+    #[serde(default)]
+    pub actual_paid_amount: Option<i64>,
+    #[serde(default)]
+    pub paid_on: Option<String>,
+    #[serde(default)]
+    pub payment_method: Option<String>,
+    #[serde(default)]
+    pub has_kept_expense: bool,
+    #[serde(default)]
+    pub kept_expense_amount: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryMonthlyTotal {
+    pub key: String,
+    pub label: String,
+    pub year: i32,
+    pub received: i64,
+    pub checked_allocations: i64,
+    pub actual_paid: i64,
+    pub free: Option<i64>,
+    pub is_over_allocated: Option<bool>,
+    pub payday_count: usize,
+    pub routed_count: usize,
+    pub income_only_count: usize,
+    #[serde(default)]
+    pub missing_routing_count: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryDestinationRank {
+    pub key: String,
+    pub destination_id: Option<i64>,
+    pub name: String,
+    pub amount: i64,
+    pub item_count: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryCutoffBucket {
+    pub cadence: String,
+    pub label: String,
+    pub payday_count: usize,
+    pub received_total: i64,
+    pub checked_total: i64,
+    pub average_received: i64,
+    pub average_checked: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistoryPaydayRow {
+    pub id: i64,
+    pub title: String,
+    pub cadence: String,
+    #[serde(default)]
+    pub scheduled_date: String,
+    pub pay_date: String,
+    #[serde(default)]
+    pub expected_amount: Option<i64>,
+    pub year: i32,
+    pub is_closed: bool,
+    pub received: i64,
+    pub checked_allocations: i64,
+    pub actual_paid: i64,
+    pub free: Option<i64>,
+    pub is_over_allocated: Option<bool>,
+    pub has_routing: bool,
+    pub has_missing_details: bool,
+    #[serde(default)]
+    pub routing_status: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct HistorySummary {
+    pub selected_year: Option<i32>,
+    #[serde(default)]
+    pub available_years: Vec<i32>,
+    pub received_total: i64,
+    pub checked_allocation_total: i64,
+    pub actual_paid_total: i64,
+    #[serde(default)]
+    pub average_received: Option<i64>,
+    pub free_total: Option<i64>,
+    #[serde(default)]
+    pub average_free: Option<i64>,
+    pub is_over_allocated: Option<bool>,
+    pub free_rate_pct: Option<f64>,
+    pub finished_count: usize,
+    pub open_with_activity_count: usize,
+    #[serde(default)]
+    pub monthly_totals: Vec<HistoryMonthlyTotal>,
+    #[serde(default)]
+    pub destination_ranking: Vec<HistoryDestinationRank>,
+    #[serde(default)]
+    pub cutoff_comparison: Vec<HistoryCutoffBucket>,
+    #[serde(default)]
+    pub paydays: Vec<HistoryPaydayRow>,
+}
+
+impl HistorySummary {
+    pub fn latest_closed_id(&self) -> Option<i64> {
+        self.paydays
+            .iter()
+            .filter(|payday| payday.is_closed)
+            .max_by_key(|payday| (&payday.pay_date, payday.id))
+            .map(|payday| payday.id)
+    }
 }
 
 impl RouteItem {
@@ -135,6 +257,7 @@ pub struct PaydayDetail {
     #[serde(default)]
     pub items: Vec<RouteItem>,
     #[serde(default)]
+    #[allow(dead_code)]
     pub summary: Option<PaydaySummary>,
 }
 
@@ -205,6 +328,8 @@ pub struct SpendingEntry {
     pub amount: i64,
     pub category: String,
     pub merchant: String,
+    #[serde(default)]
+    pub payment_method: Option<String>,
     pub occurred_on: String,
 }
 
@@ -226,6 +351,8 @@ pub struct WorkspaceSnapshot {
     pub payday_detail: Option<PaydayDetail>,
     pub open_paydays: Vec<Payday>,
     pub history: Vec<PaydayDetail>,
+    pub history_summary: Option<HistorySummary>,
+    pub history_summary_by_year: std::collections::HashMap<u16, HistorySummary>,
     pub defaults: Vec<TemplateItem>,
     pub destinations: Vec<Destination>,
     pub holidays: Vec<Holiday>,
@@ -341,6 +468,12 @@ struct CreateEntryBody<'a> {
     category: &'a str,
     merchant: &'a str,
     note: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payment_method: Option<&'a str>,
+    /// Tri-state: None = omitted (auto-match EXPENSE), Some(None) = explicit null (excluded),
+    /// Some(Some(id)) = explicit budget.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    budget_id: Option<Option<i64>>,
     occurred_on: &'a str,
 }
 
@@ -456,18 +589,17 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
             return Err("Selected payday changed. Refresh again.".into());
         }
     }
-    // Fetch up to 60 most recent closed paydays so History, Insights, and Calendar cover full years.
-    let mut history = Vec::new();
-    for p in paydays.iter().filter(|p| p.is_closed).take(60) {
-        if let Ok(mut res) = client
-            .get(&format!("{origin}/api/v1/paydays/{}", p.id))
-            .header("Authorization", &auth)
-            .call()
-            && let Ok(detail) = res.body_mut().read_json::<PaydayDetail>()
-        {
-            history.push(detail);
-        }
-    }
+    // Single authoritative History summary request on workspace init.
+    // Do NOT bulk-fetch 120 payday details or every year's summary eagerly.
+    let history_summary: Option<HistorySummary> = client
+        .get(&format!("{origin}/api/v1/history/summary"))
+        .header("Authorization", &auth)
+        .call()
+        .ok()
+        .and_then(|mut r| r.body_mut().read_json().ok());
+
+    let history_summary_by_year = std::collections::HashMap::new();
+    let history = Vec::new();
 
     let defaults: Vec<TemplateItem> = client
         .get(&format!("{origin}/api/v1/defaults"))
@@ -525,12 +657,34 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         payday_detail,
         open_paydays,
         history,
+        history_summary,
+        history_summary_by_year,
         defaults,
         destinations,
         holidays,
         budgets,
         entries,
     })
+}
+
+#[allow(dead_code)]
+pub fn fetch_history_summary(
+    origin: &str,
+    token: &str,
+    year: Option<u16>,
+) -> Result<HistorySummary, String> {
+    let url = match year {
+        Some(y) => format!("{origin}/api/v1/history/summary?year={y}"),
+        None => format!("{origin}/api/v1/history/summary"),
+    };
+    agent()
+        .get(&url)
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load history summary: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid history summary JSON: {e}"))
 }
 
 pub fn set_item_done(
@@ -557,6 +711,8 @@ struct PayItemBody<'a> {
     actual_amount: i64,
     expected_revision: i64,
     record_transaction: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tx_type: Option<&'a str>,
     occurred_on: &'a str,
 }
 
@@ -564,6 +720,7 @@ struct PayItemBody<'a> {
 #[serde(rename_all = "camelCase")]
 struct UndoPayItemBody {
     expected_revision: i64,
+    remove_transaction: bool,
 }
 
 pub fn pay_item(
@@ -582,6 +739,7 @@ pub fn pay_item(
             actual_amount,
             expected_revision,
             record_transaction,
+            tx_type: if record_transaction { Some("EXPENSE") } else { None },
             occurred_on,
         })
         .map_err(|e| format!("Could not record bill payment: {e}"))?;
@@ -593,11 +751,15 @@ pub fn undo_pay_item(
     token: &str,
     item_id: i64,
     expected_revision: i64,
+    remove_transaction: bool,
 ) -> Result<(), String> {
     agent()
         .post(&format!("{origin}/api/v1/items/{item_id}/undo-pay"))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&UndoPayItemBody { expected_revision })
+        .send_json(&UndoPayItemBody {
+            expected_revision,
+            remove_transaction,
+        })
         .map_err(|e| format!("Could not undo bill payment: {e}"))?;
     Ok(())
 }
@@ -1056,6 +1218,15 @@ pub fn finish_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), St
     Ok(())
 }
 
+pub fn reopen_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/reopen"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not reopen payday: {e}"))?;
+    Ok(())
+}
+
 pub fn create_default(
     origin: &str,
     token: &str,
@@ -1160,7 +1331,10 @@ pub fn create_expense(
     category: &str,
     merchant: &str,
     occurred_on: &str,
+    payment_method: Option<&str>,
+    budget_id: Option<Option<i64>>,
 ) -> Result<(), String> {
+    let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
     agent()
         .post(&format!("{origin}/api/v1/transactions"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -1170,6 +1344,8 @@ pub fn create_expense(
             category,
             merchant,
             note: "",
+            payment_method: pm,
+            budget_id,
             occurred_on,
         })
         .map_err(|e| format!("Could not save expense: {e}"))?;
@@ -1387,6 +1563,68 @@ mod tests {
         ] {
             assert!(validate_origin(bad).is_err(), "should reject {bad:?}");
         }
+    }
+
+    #[test]
+    fn phase1_deserializes_history_summary_route_item_and_payment_method() {
+        let mut hs: HistorySummary = serde_json::from_str(
+            r#"{
+                "selectedYear": 2026,
+                "availableYears": [2026],
+                "receivedTotal": 3000000,
+                "checkedAllocationTotal": 0,
+                "actualPaidTotal": 0,
+                "freeTotal": null,
+                "isOverAllocated": null,
+                "freeRatePct": null,
+                "finishedCount": 0,
+                "openWithActivityCount": 1,
+                "monthlyTotals": [],
+                "destinationRanking": [],
+                "cutoffComparison": [],
+                "paydays": [{
+                    "id": 1, "title": "June 15", "cadence": "MID_MONTH",
+                    "scheduledDate": "2026-06-15", "payDate": "2026-06-15",
+                    "expectedAmount": 3000000, "year": 2026, "isClosed": false,
+                    "received": 3000000, "checkedAllocations": 0, "actualPaid": 0,
+                    "free": null, "isOverAllocated": null, "hasRouting": false,
+                    "hasMissingDetails": true, "routingStatus": "MISSING_DETAILS"
+                }]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(hs.paydays[0].routing_status, "MISSING_DETAILS");
+        assert_eq!(hs.paydays[0].free, None);
+        assert_eq!(hs.latest_closed_id(), None);
+        let mut closed = hs.paydays[0].clone();
+        closed.is_closed = true;
+        closed.id = 3;
+        hs.paydays.insert(0, closed.clone());
+        closed.id = 2;
+        hs.paydays.push(closed);
+        assert_eq!(hs.latest_closed_id(), Some(3));
+
+        let item: RouteItem = serde_json::from_str(
+            r#"{
+                "id": 10, "name": "Electricity", "fullAmount": 300000, "chosenAmount": 300000,
+                "decision": "FULL", "isDone": false, "revision": 2,
+                "hasKeptExpense": true, "keptExpenseAmount": 320000, "paymentMethod": "BANK"
+            }"#,
+        )
+        .unwrap();
+        assert!(item.has_kept_expense);
+        assert_eq!(item.kept_expense_amount, Some(320000));
+        assert_eq!(item.payment_method.as_deref(), Some("BANK"));
+
+        let entry: SpendingEntry = serde_json::from_str(
+            r#"{
+                "id": 1, "type": "EXPENSE", "amount": 70000, "category": "Food",
+                "merchant": "Shop", "paymentMethod": "CARD", "occurredOn": "2026-06-15",
+                "budgetId": null, "routeItemId": null
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(entry.payment_method.as_deref(), Some("CARD"));
     }
 
     #[test]

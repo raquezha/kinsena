@@ -93,6 +93,16 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0017_route_item_installment_step",
 		run: migrate_0017_route_item_installment_step,
 	},
+	Migration {
+		id: 18,
+		name: "0018_transaction_payment_method",
+		run: migrate_0018_transaction_payment_method,
+	},
+	Migration {
+		id: 19,
+		name: "0019_detached_expense_provenance",
+		run: migrate_0019_detached_expense_provenance,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -796,5 +806,66 @@ fn migrate_0015_admin_server_controls(conn: &Connection) -> Result<(), String> {
 fn migrate_0016_user_ban(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "users", "banned", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "users", "ban_reason", "TEXT NOT NULL DEFAULT ''")?;
+    Ok(())
+}
+
+fn migrate_0018_transaction_payment_method(conn: &Connection) -> Result<(), String> {
+    // Nullable so unknown historical payment methods stay NULL rather than inferred.
+    ensure_column(conn, "transactions", "payment_method", "TEXT")?;
+
+    // Recover payment_method for transactions backfilled from legacy spending_entries.
+    // Never overwrite an already populated payment_method value.
+    conn.execute(
+        "UPDATE transactions
+         SET payment_method = (
+             SELECT NULLIF(TRIM(se.payment_method), '')
+             FROM spending_entries se
+             WHERE se.id = transactions.legacy_spending_entry_id
+         )
+         WHERE legacy_spending_entry_id IS NOT NULL
+           AND payment_method IS NULL
+           AND EXISTS (
+               SELECT 1 FROM spending_entries se
+               WHERE se.id = transactions.legacy_spending_entry_id
+                 AND TRIM(se.payment_method) != ''
+           )",
+        [],
+    )
+    .map_err(|e| format!("Failed payment_method backfill: {e}"))?;
+
+    // Ensure updates to payment_method bump the transaction revision.
+    conn.execute_batch(
+        "DROP TRIGGER IF EXISTS transaction_revision;
+         CREATE TRIGGER transaction_revision
+             AFTER UPDATE OF type, amount, currency, destination_id, to_destination_id,
+                             budget_id, route_item_id, category, merchant, note,
+                             payment_method, occurred_on, deleted_at ON transactions
+             BEGIN
+                 UPDATE transactions
+                 SET revision = OLD.revision + 1
+                 WHERE id = NEW.id;
+             END;",
+    )
+    .map_err(|e| format!("Failed updating transaction_revision trigger: {e}"))?;
+
+    Ok(())
+}
+
+fn migrate_0019_detached_expense_provenance(conn: &Connection) -> Result<(), String> {
+    // Track expenses kept after unchecking a Payday item so rechecking never silently
+    // duplicates the same recorded expense.
+    ensure_column(
+        conn,
+        "transactions",
+        "detached_from_route_item_id",
+        "INTEGER REFERENCES route_items(id) ON DELETE SET NULL",
+    )?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS transactions_detached_route_item_idx
+         ON transactions(detached_from_route_item_id)
+         WHERE detached_from_route_item_id IS NOT NULL AND deleted_at IS NULL",
+        [],
+    )
+    .map_err(|e| format!("Failed creating detached_from_route_item_id index: {e}"))?;
     Ok(())
 }

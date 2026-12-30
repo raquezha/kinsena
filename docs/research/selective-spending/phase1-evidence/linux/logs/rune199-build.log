@@ -1,0 +1,119 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling libc v0.2.192
+   Compiling rune-alloc v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-json v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-deflate v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-unicode v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling bytemuck v1.25.2
+   Compiling rune-webp v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling raw-window-handle v0.6.2
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling pkg-config v0.3.34
+   Compiling version_check v0.9.5
+   Compiling cfg-if v1.0.5
+   Compiling rune-justify v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling dunce v1.0.5
+   Compiling zeroize v1.9.2
+   Compiling rune-layout v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-codecs v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-motion v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-font v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling aws-lc-rs v1.20.0
+   Compiling serde_core v1.0.230
+   Compiling semver v1.0.28
+   Compiling rustls-pki-types v1.16.0
+   Compiling crc32fast v1.5.6
+   Compiling subtle v2.6.1
+   Compiling itoa v1.0.19
+   Compiling rustc_version v0.4.1
+   Compiling zmij v1.0.23
+   Compiling rustix v1.1.7
+   Compiling httparse v1.10.1
+   Compiling procwatch v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-wayland v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-vk-ffi v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-x11 v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling jobserver v0.1.36
+   Compiling rune-unix v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling cc v1.15.0
+   Compiling rune-xkb v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling curve25519-dalek v4.1.4
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling linux-raw-sys v0.12.1
+   Compiling filetime v0.2.30
+   Compiling rustls v0.23.49
+   Compiling untrusted v0.9.0
+   Compiling cpufeatures v0.2.17
+   Compiling bytes v1.12.2
+   Compiling bitflags v2.13.3
+   Compiling log v0.4.35
+   Compiling serde v1.0.230
+   Compiling cmake v0.1.58
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling serde_json v1.0.157
+   Compiling miniz_oxide v0.9.1
+   Compiling http v1.6.0
+   Compiling aws-lc-sys v0.48.0
+   Compiling rune-core v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling base64 v0.23.1
+   Compiling once_cell v1.21.4
+   Compiling memchr v2.8.4
+   Compiling serde_derive v1.0.230
+   Compiling getrandom v0.4.4
+   Compiling signature v2.2.0
+   Compiling ed25519 v2.2.3
+   Compiling xattr v1.7.0
+   Compiling ureq-proto v0.7.2
+   Compiling flate2 v1.1.11
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling sha2 v0.10.9
+   Compiling webpki-roots v1.0.12
+   Compiling percent-encoding v2.3.2
+   Compiling utf8-zero v0.8.1
+   Compiling tar v0.4.47
+   Compiling base64 v0.22.1
+   Compiling ed25519-dalek v2.2.0
+   Compiling rune-shape v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-text-types v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-paint v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-gpu v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-vector v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-text-fonts v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-image v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-svg v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-present v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-staging v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-dbus v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-edit v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-window v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-a11y v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-text-raster v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-transfer v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-render-core v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-el v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-text v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-render-fx v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rustls-webpki v0.103.17
+   Compiling rune-runtime v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-cpu-boot v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling ureq v3.6.0
+   Compiling rune-host v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-runtime-a11y v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-runtime-paint v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-devtools v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune-shell v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling rune v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling kinsena-rune v0.1.3 (<checkout>/desktop-rune)

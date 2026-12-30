@@ -1,0 +1,37 @@
+{
+  "summary": {
+    "receivedTotal": 7500000,
+    "checkedAllocationTotal": 5300000,
+    "actualPaidTotal": 320000,
+    "finishedCount": 2,
+    "openWithActivityCount": 1,
+    "freeTotal": 2200000,
+    "averageReceived": 2500000,
+    "averageFree": 733333,
+    "yearlyTotalsCount": 1
+  },
+  "reopenedIncomeOnlyRow": {
+    "routingStatus": "INCOME_ONLY",
+    "free": 1500000,
+    "isClosed": false
+  },
+  "webHistoryOverviewRequests": {
+    "totalApiRequests": 13,
+    "paydayDetailRequests": 0,
+    "endpoints": [
+      "GET /api/v1/auth/session",
+      "GET /api/v1/settings",
+      "GET /api/v1/auth/session",
+      "GET /api/v1/settings",
+      "GET /api/v1/paydays",
+      "GET /api/v1/history/summary",
+      "GET /api/v1/feed",
+      "GET /api/v1/settings",
+      "GET /api/v1/destinations",
+      "GET /api/v1/defaults",
+      "GET /api/v1/health",
+      "GET /api/v1/profile",
+      "GET /api/v1/sync/events"
+    ]
+  }
+}

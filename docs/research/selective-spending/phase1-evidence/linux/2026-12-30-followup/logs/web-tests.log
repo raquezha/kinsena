@@ -1,0 +1,291 @@
+
+> web@0.1.0 test:unit
+> node --test src/lib/*.test.ts
+
+(node:268436) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/chart-geometry.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ line points sit in the middle of equal columns (8.367643ms)
+✔ higher values sit higher and stay inside the box (0.985111ms)
+✔ one payday is a single centred dot (0.397669ms)
+✔ equal values make a flat centred line (0.326657ms)
+✔ average line uses the same scale as the points (0.547593ms)
+✔ bad input never produces NaN (0.471005ms)
+✔ bullet track fits the larger of target and prior pace (0.566027ms)
+✔ bullet with nothing earned has an empty fill and a target tick (0.220469ms)
+✔ bullet ignores a prior pace equal to the target and survives zeros (0.297756ms)
+(node:268439) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/chart-labels.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ no labels for an empty chart (3.088123ms)
+✔ every label shows when each bar has room (1.515677ms)
+✔ labels are always at least slotsPerLabel bars apart (20.805463ms)
+✔ the selected bar and the newest bar keep their labels when they fit (0.84286ms)
+✔ the selected bar wins over the newest bar when they collide (0.427577ms)
+✔ an out-of-range selection is ignored (0.263245ms)
+✔ fractional or tiny gaps behave like one slot (0.51663ms)
+✔ slotsPerLabelFor scales with chart width (0.407572ms)
+✔ slotsPerLabelFor keeps a minimum gap between labels (0.796195ms)
+✔ pickVisibleLabels honours an allowed() veto (0.521338ms)
+✔ 6 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (1.050875ms)
+✔ 6 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.33194ms)
+✔ 6 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.30772ms)
+✔ 6 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.203718ms)
+✔ 6 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.137903ms)
+✔ 6 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.457155ms)
+✔ 6 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.205952ms)
+✔ 6 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.133103ms)
+✔ 6 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.105484ms)
+✔ 6 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.108046ms)
+✔ 6 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.091ms)
+✔ 6 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.101944ms)
+✔ 12 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.58333ms)
+✔ 12 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.78947ms)
+✔ 12 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.164349ms)
+✔ 12 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.155143ms)
+✔ 12 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.131118ms)
+✔ 12 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.436397ms)
+✔ 12 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.14298ms)
+✔ 12 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.177851ms)
+✔ 12 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.113244ms)
+✔ 12 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.109881ms)
+✔ 12 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.429105ms)
+✔ 12 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (1.288896ms)
+✔ 24 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.221786ms)
+✔ 24 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.181362ms)
+✔ 24 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.767745ms)
+✔ 24 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.215514ms)
+✔ 24 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.187483ms)
+✔ 24 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.142625ms)
+✔ 24 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.183713ms)
+✔ 24 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.143741ms)
+✔ 24 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.110017ms)
+✔ 24 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.139703ms)
+✔ 24 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.114966ms)
+✔ 24 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.115275ms)
+✔ 48 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.237767ms)
+✔ 48 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.203022ms)
+✔ 48 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (1.205273ms)
+✔ 48 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.234475ms)
+✔ 48 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.18545ms)
+✔ 48 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.197028ms)
+✔ 48 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.205289ms)
+✔ 48 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.170262ms)
+✔ 48 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.148866ms)
+✔ 48 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.152403ms)
+✔ 48 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.13909ms)
+✔ 48 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.639157ms)
+✔ 72 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.211958ms)
+✔ 72 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.219154ms)
+✔ 72 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.209893ms)
+✔ 72 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.188003ms)
+✔ 72 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.196747ms)
+✔ 72 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.218611ms)
+✔ 72 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.170593ms)
+✔ 72 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.162956ms)
+✔ 72 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.137916ms)
+✔ 72 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.165203ms)
+✔ 72 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.206879ms)
+✔ 72 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.202838ms)
+✔ 96 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.231583ms)
+✔ 96 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.255084ms)
+✔ 96 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.201726ms)
+✔ 96 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (1.066366ms)
+✔ 96 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.548954ms)
+✔ 96 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.234672ms)
+✔ 96 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.235447ms)
+✔ 96 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.225831ms)
+✔ 96 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.147781ms)
+✔ 96 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.170472ms)
+✔ 96 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.140313ms)
+✔ 96 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.15389ms)
+✔ 24 paydays at tablet width print about a third of the labels (0.214251ms)
+✔ 6 paydays on desktop print every label (0.138988ms)
+✔ an unmeasured chart (width 0) still thins labels instead of printing them all (0.149531ms)
+✔ an empty chart has no labels (0.162666ms)
+✔ bar gap shrinks with density and bars always keep a positive width (0.549377ms)
+✔ 12 months (single year) at every width: all or thinned labels, never overlapping (1.258056ms)
+✔ 48 months over 2023–2026 with ’yy suffix are thinned without overlap at every width (0.732487ms)
+✔ 4 years (2023–2026) print every label at every width (0.422543ms)
+✔ sparse year columns stay capped and keep a roomy gap (0.193901ms)
+(node:268441) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/due-attention.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ only outstanding items due by the local calendar day are flagged (11.844074ms)
+✔ completed and skipped bills never carry overdue flags (0.494389ms)
+(node:268446) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/history-groups.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ initial window is six paydays (2.40634ms)
+✔ empty list gives no years, no rows and no toggle (1.663429ms)
+✔ years are unique and descending regardless of input order (23.118507ms)
+✔ year filter keeps only that year, newest first; "all" keeps everything (0.609217ms)
+✔ same-day paydays fall back to higher id first and input is not mutated (0.405861ms)
+✔ six or fewer paydays show everything with no toggle (0.962988ms)
+✔ a 24-payday year starts at the latest 6 and Show all reveals the rest (3.262039ms)
+✔ year pill slices independently; All spans every year (0.663778ms)
+✔ custom or bad limits are clamped (0.461192ms)
+(node:268447) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/icon-catalog.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the Payday picker and spending categories resolve the same catalog entries (2.654884ms)
+✔ explicit overrides, auto matching and fallback icons (1.944601ms)
+(node:268453) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/insights-year.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ deriveInsightYears lists distinct years newest first and ignores junk (26.174622ms)
+✔ resolveInsightYear defaults to the latest year and survives stale selections (0.328201ms)
+✔ scopePaydaysToYear keeps one calendar year, newest first (0.876908ms)
+✔ a four-year, 96-payday history scopes to at most 24 paydays per year (0.881242ms)
+✔ latestPaydays takes the newest N across years (0.862381ms)
+✔ previousInsightYear only returns an adjacent year that has data (0.719508ms)
+✔ summarizeYear totals gross, net, deductions and the average kept-free rate (1.109028ms)
+✔ summarizeYear falls back to net + deductions when a slip has no gross or earnings (0.857976ms)
+✔ summarizeYear uses the payday amount when no incomes are logged and handles empty input (0.533323ms)
+✔ pctChange and ptsChange round to one decimal and refuse missing baselines (0.681657ms)
+✔ formatYearDelta writes short badge copy with a tone (0.433054ms)
+✔ summaryDeltas compares to the previous year and omits every badge without one (0.527001ms)
+✔ buildMonthlyTotals returns every month of a year, or only the latest N when limited (31.762771ms)
+✔ priorYearPeriod compares a running latest year with the same stretch of the prior year (0.48641ms)
+✔ priorYearPeriod keeps the whole prior year for finished or non-latest years (0.313311ms)
+✔ a running year that lines up with the prior year is not labelled YTD (0.231341ms)
+✔ summaryDeltas labels a year-to-date comparison (0.300698ms)
+✔ zero gross, zero deductions and zero prior values never produce NaN or Infinity badges (0.26512ms)
+✔ deductions and gross total exactly what the Payslip breakdown card sums, per slip (0.269951ms)
+(node:268461) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/pay-calendar.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ buildYearSchedule matches historical shifted Friday rows stored under payDate (45.4482ms)
+✔ buildYearSchedule matches off-by-one month-end rows without false weekend reason (2.751237ms)
+✔ buildYearSchedule includes off-cycle bonus paydays in chronological order (5.741403ms)
+(node:268466) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/payday-checklist.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the same plan survives checking off every item (2.530871ms)
+✔ effective plan includes historical pending completed rows and choices, not skipped rows (1.413492ms)
+✔ empty and all skipped are distinct (0.324554ms)
+✔ a later selection rejects earlier results and checks selected identity (0.503092ms)
+✔ ambiguous addition detects only newly seen matching rows (0.44287ms)
+✔ a missing amount survives checking off a blank row, while explicit zero remains known (0.280057ms)
+✔ writes require a successful latest read for the selected payday (1.608409ms)
+✔ reorder must cover exactly the currently open rows (6.375454ms)
+✔ rapid checks allow distinct items while blocking duplicate clicks on the same item (0.384475ms)
+✔ income reconciliation distinguishes identical existing entries from newly recorded candidates (0.85525ms)
+(node:268476) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/payslip-chips.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ payslip pills include the TOTAL ADJUSTMENTS items as earnings (2.428761ms)
+✔ tax refund is an earning, not confused with withheld tax (0.386969ms)
+✔ pill labels are unique and keep the original deduction pills (0.723424ms)
+✔ new adjustment labels count as presets, unknown labels stay custom (0.583122ms)
+✔ adjustments and allowances never count as basic pay for the 13th month (1.007649ms)
+✔ 13th Month Pay pill is offered on regular slips after the other earnings (15.544822ms)
+✔ 13th month slips lead with 13th Month Pay once, in place of Basic Salary (0.378186ms)
+✔ 13th Month Pay counts as a preset label (0.196402ms)
+✔ a 13th Month Pay line on a salary slip does not change the basic pay used for the 13th month (0.414399ms)
+(node:268482) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/phase1-rules.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ serializeBudgetChoice handles all three budget participation modes on create and edit (3.214225ms)
+✔ shouldDefaultRecordTransaction avoids duplicates and never treats ACCOUNT destinations as purchases (0.431711ms)
+✔ buildMonthlyTotals preserves zero, negative, income-only, and propagates unknown free amounts (47.067375ms)
+(node:268483) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/pull-to-refresh-ios.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ detects iPhone and iPad (2.006024ms)
+✔ does not treat Android, desktop Mac, or desktop Chrome as iOS (0.332531ms)
+(node:268518) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/spending.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ end the budget before the nearest later pay date (2.647654ms)
+✔ default to 15 inclusive days without a later payday (0.532414ms)
+✔ spending and payday forms share exact centavo parsing (0.731871ms)
+✔ Taglish draft amounts, categories and shared payment method (6.060529ms)
+✔ reject ambiguous or partially invalid batches (0.545468ms)
+✔ daily entries exclude income, transfers and linked bills even without a budget (0.374389ms)
+(node:268519) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/thirteenth-forecast.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ schedule finds the next unlogged slot and carries its month and year (36.524186ms)
+✔ schedule has no next slot without slips or without an estimate (0.487973ms)
+✔ schedule infers the second half-year slot from a 1/2 installment (1.070899ms)
+✔ schedule uses the current year's logged slots even for a single full payout (0.782996ms)
+✔ collectBasicRows takes basic pay and subtracts late, undertime, and absences (4.062317ms)
+✔ detectBasicChange reports the latest rate change only (1.146907ms)
+✔ before any new-cycle slip the estimate is one payday of latest basic, gross (0.710755ms)
+✔ a raise moves the estimate on the very next payslip (0.74378ms)
+✔ a raise on the first payday of the cycle is compared with the previous rate (0.941688ms)
+✔ a raise that happened before the cycle is not reported as a change (0.946097ms)
+✔ unpaid late, undertime, and absences lower what has been earned (0.431592ms)
+✔ slips before the last 13th month installment never count toward the new cycle (0.247032ms)
+✔ a full cycle of logged paydays leaves nothing to project (0.228273ms)
+✔ net follows the last slip's withholding rate and labels it so (0.274182ms)
+✔ without observed withholding, net is gross up to the 90k ceiling (0.180777ms)
+✔ above the 90k ceiling with no observed withholding net is unknown, excess is reported (0.180388ms)
+✔ the annual projection counts slips already logged in the target year (0.17438ms)
+✔ no payslip basic data means no estimate (0.1182ms)
+✔ a single yearly payout window is a full 24 paydays (0.185042ms)
+✔ planNextThirteenth ties the schedule to the estimate (1.365814ms)
+✔ with no slip logged yet every payslip counts and the default is two paydays a month (0.268494ms)
+✔ a custom payday cadence changes the window length (0.152029ms)
+✔ an empty slot set still yields a one-installment year (0.134317ms)
+✔ a slip whose net exceeds its gross is not used for the tax rate (0.203774ms)
+✔ a slip with zero gross is not used for the tax rate (0.231957ms)
+✔ slips logged out of date order still anchor on the newest one (0.193779ms)
+(node:268530) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/toby-behavior.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Toby starts resting, lying still on the curled-up sleep frame (1.83767ms)
+✔ idle delay is 20-35s and randomised (0.747594ms)
+✔ idle beats are one finite cycle of about 1.5-2.5s (0.504684ms)
+✔ click and drop beats are finite with the requested durations (0.461218ms)
+✔ finite animations hold their rest frame instead of wrapping (4.105426ms)
+✔ idle plays one beat, then settles back to resting on done (0.60947ms)
+✔ click wakes Toby, then he settles; a new click restarts the beat (0.270211ms)
+✔ drag animates until dropped, then a short settle, then rest (0.281102ms)
+✔ dragging out of any phase works, and done when already resting is a no-op (0.249297ms)
+✔ every non-drag animation is finite (0.465635ms)
+(node:268541) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/toby-pref.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Toby is off by default (2.057794ms)
+✔ only an explicit opt-in turns Toby on (0.464193ms)
+✔ a throwing storage (private mode, blocked cookies) falls back to off (0.697042ms)
+✔ with no window the preference reads off (0.850372ms)
+(node:268548) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/toby-sprite.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ every mood maps to its row and verified non-empty frame count (2.129345ms)
+✔ frame index always stays inside the mood's non-empty frames (2.989987ms)
+✔ background positions land exactly on grid cells (0.994678ms)
+✔ width keeps the frame aspect ratio (0.279198ms)
+(node:268549) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<checkout>/web/src/lib/updates.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <checkout>/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ compare stable tags numerically and distinguish a newer installation (2.288321ms)
+✔ release checks send no credentials and fail closed on missing release data (57.909675ms)
+ℹ tests 211
+ℹ suites 0
+ℹ pass 211
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 755.431

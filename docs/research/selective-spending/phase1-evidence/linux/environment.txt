@@ -1,0 +1,18 @@
+Source commit, fetched main commit, Linux, glibc, backend Rust/Cargo, pinned Rune Rust/Cargo, Node/npm, Playwright, X11 libraries:
+77937bd482431751a852aa6326f8aa1606025e4d
+2f73d89210f0fc6be752bdf7b9980baa01e159cf
+Linux 7.2.11-arch1-1 x86_64 GNU/Linux
+glibc 2.44
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo 1.99.1 (5f94df478 2026-08-27)
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo 1.99.1 (5f94df478 2026-08-27)
+v24.24.0
+10.9.8
+Version 1.66.1
+1.17.0
+1.17.0
+1.17.0
+1.13.3
+backend release binary SHA-256: 1c1e45e462b25619e93d809f8caab503c8b000c15295f786e0e7f959ced46c0e
+Rune release binary SHA-256: 411595432ac91b992a85a8399bf2c3ba2d7d21e4ebf183db3bcbafc28283e412

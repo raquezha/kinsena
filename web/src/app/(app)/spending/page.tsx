@@ -10,9 +10,10 @@ import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
 import { cents, previewExpenses, isDailySpending } from "@/lib/spending";
+import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
-type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
+type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; budgetMode: BudgetMode; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
 
@@ -22,7 +23,7 @@ function localDate() {
 }
 function amountText(amount: number) { return (amount / 100).toFixed(2); }
 function defaultEntry(): EntryForm {
-  return { kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "", occurredOn: localDate(), budgetId: null, routeItemId: null };
+  return { kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "", occurredOn: localDate(), budgetId: null, budgetMode: "auto", routeItemId: null };
 }
 function defaultBudget(): BudgetForm {
   const date = new Date();
@@ -36,12 +37,25 @@ function daysRemaining(end: string): number {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) + 1;
 }
 
-type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
+type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; paymentMethod?: string | null; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; destinationId?: number | null; toDestinationId?: number | null };
 function fromTx(t: TxWire): Entry {
-  return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: "", note: t.note, occurredOn: t.occurredOn, budgetId: t.budgetId ?? null, routeItemId: t.routeItemId ?? null };
+  const budgetId = t.budgetId ?? null;
+  const budgetMode: BudgetMode = budgetId !== null ? "budget" : "excluded";
+  return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn, budgetId, budgetMode, routeItemId: t.routeItemId ?? null };
 }
-function toTx(e: EntryForm, amount: number) {
-  return { type: e.kind, destinationId: e.destinationId, toDestinationId: e.toDestinationId, amount, category: e.category, merchant: e.merchant, note: e.note, occurredOn: e.occurredOn, budgetId: e.budgetId ?? undefined };
+function toTx(e: EntryForm, amount: number, isEdit = false) {
+  return {
+    type: e.kind,
+    destinationId: e.destinationId,
+    toDestinationId: e.toDestinationId,
+    amount,
+    category: e.category,
+    merchant: e.merchant,
+    paymentMethod: e.paymentMethod.trim() || null,
+    note: e.note,
+    occurredOn: e.occurredOn,
+    ...serializeBudgetChoice(e.budgetMode, e.budgetId, e.kind, isEdit),
+  };
 }
 
 export default function SpendingPage() {
@@ -201,8 +215,8 @@ export default function SpendingPage() {
   function editEntry(e: Entry) {
     setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
-    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId, destinationId, toDestinationId } = e;
-    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, routeItemId, destinationId, toDestinationId });
+    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, destinationId, toDestinationId } = e;
+    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, destinationId, toDestinationId });
     setEntryOpen(true); setBudgetOpen(false); setError("");
   }
   function editBudget(b?: Budget) {
@@ -222,8 +236,8 @@ export default function SpendingPage() {
     }
     setSaving(true); setError("");
     try {
-      if (entryId === null) await api.post("/api/v1/transactions", toTx(entry, amount));
-      else await api.put(`/api/v1/transactions/${entryId}`, toTx(entry, amount));
+      if (entryId === null) await api.post("/api/v1/transactions", toTx(entry, amount, false));
+      else await api.put(`/api/v1/transactions/${entryId}`, toTx(entry, amount, true));
       const pending = reviewing !== null && drafts ? drafts.filter((_, i) => i !== reviewing) : [];
       setReviewing(null);
       if (pending.length) {
@@ -636,6 +650,24 @@ export default function SpendingPage() {
                     <Wallet aria-hidden /> Payment and note
                     <ChevronDown aria-hidden className="ml-auto size-4 group-open:rotate-180" />
                   </summary>
+                  <label className="expense-row"><Wallet aria-hidden /> Budget
+                    <select
+                      name="budgetParticipation"
+                      className="appearance-none forced-colors:appearance-auto"
+                      value={entry.budgetMode === "budget" && entry.budgetId !== null ? String(entry.budgetId) : entry.budgetMode}
+                      onChange={e => {
+                        const v = e.target.value;
+                        if (v === "auto") setEntry({ ...entry, budgetMode: "auto", budgetId: null });
+                        else if (v === "excluded") setEntry({ ...entry, budgetMode: "excluded", budgetId: null });
+                        else setEntry({ ...entry, budgetMode: "budget", budgetId: Number(v) });
+                      }}
+                    >
+                      <option value="auto">Automatic</option>
+                      <option value="excluded">Excluded</option>
+                      {budgets.map(b => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
+                    </select>
+                    <ChevronDown aria-hidden className="pointer-events-none size-4 forced-colors:hidden" />
+                  </label>
                   <label className="expense-row"><CreditCard aria-hidden /> Payment method
                     <input name="payment" placeholder="Optional" maxLength={100} value={entry.paymentMethod} onChange={e => setEntry({ ...entry, paymentMethod: e.target.value })} />
                   </label>

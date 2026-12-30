@@ -4,7 +4,7 @@ import { useMotionTiming } from "@/lib/use-motion-timing";
 
 import { Activity, ChevronDown, ChevronRight, Clock, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
 import { useTobyEnabled } from "@/lib/toby-pref";
 import { CategoryIcon } from "@/components/category-icon";
@@ -59,6 +59,7 @@ import { api, effectiveItemAmount, effectivePaydayReceived, formatMoney, formatS
 import type {
   ActivityEvent,
   Destination,
+  HistorySummary,
   Payday,
   PaydayDetail,
   PaydayIncome,
@@ -108,6 +109,7 @@ export default function HistoryPage() {
   const timing = useMotionTiming();
   const [closed, setClosed] = useState<Payday[]>([]);
   const [closedDetails, setClosedDetails] = useState<Record<number, PaydayDetail>>({});
+  const [historySummary, setHistorySummary] = useState<HistorySummary | null>(null);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
@@ -155,8 +157,9 @@ export default function HistoryPage() {
   const [editingIncome, setEditingIncome] = useState<PaydayIncome | null>(null);
 
   const fetchDetailsMap = useCallback(async (paydays: Payday[]) => {
-    // Insights can switch to any year, so load every closed payday (in small batches) instead of only the latest ones.
+    // Load payday details in small batches and track failures so partial coverage is never silent.
     const map: Record<number, PaydayDetail> = {};
+    const failedIds: number[] = [];
     const BATCH = 24;
     const all = paydays.slice(0, 600);
     for (let i = 0; i < all.length; i += BATCH) {
@@ -164,23 +167,25 @@ export default function HistoryPage() {
         all.slice(i, i + BATCH).map(async (p) => {
           try {
             const d = await api.get<PaydayDetail>(`/api/v1/paydays/${p.id}`);
-            return [p.id, d] as const;
+            return { ok: true as const, id: p.id, detail: d };
           } catch {
-            return null;
+            return { ok: false as const, id: p.id };
           }
         }),
       );
       for (const entry of entries) {
-        if (entry) map[entry[0]] = entry[1];
+        if (entry.ok) map[entry.id] = entry.detail;
+        else failedIds.push(entry.id);
       }
     }
-    return map;
+    return { map, failedIds };
   }, []);
 
   const load = useCallback(async () => {
     try {
-      const [pRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
+      const [pRes, hsRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
         api.get<Payday[]>("/api/v1/paydays?closed=true"),
+        api.get<HistorySummary>("/api/v1/history/summary"),
         api.get<ActivityEvent[]>("/api/v1/feed"),
         api.get<Settings>("/api/v1/settings"),
         api.get<Destination[]>("/api/v1/destinations"),
@@ -189,11 +194,17 @@ export default function HistoryPage() {
       const failed: string[] = [];
       if (pRes.status === "fulfilled") {
         setClosed(pRes.value);
-        const map = await fetchDetailsMap(pRes.value);
-        setClosedDetails(map);
       } else {
         const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
         failed.push(`paydays (${msg})`);
+      }
+      if (hsRes.status === "fulfilled") {
+        setHistorySummary(hsRes.value);
+        // Clear cached payday details on refresh so edited/reopened paydays revalidate cleanly.
+        setClosedDetails({});
+        setInsightsVersion((v) => v + 1);
+        setInsightsStatus("idle");
+        setInsightsError(null);
       }
       if (aRes.status === "fulfilled") {
         setActivityTotal(aRes.value.length);
@@ -216,27 +227,29 @@ export default function HistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [fetchDetailsMap]);
+  }, []);
 
   useEffect(() => {
     let alive = true;
     Promise.allSettled([
       api.get<Payday[]>("/api/v1/paydays?closed=true"),
+      api.get<HistorySummary>("/api/v1/history/summary"),
       api.get<ActivityEvent[]>("/api/v1/feed"),
       api.get<Settings>("/api/v1/settings"),
       api.get<Destination[]>("/api/v1/destinations"),
       api.get<TemplateItem[]>("/api/v1/defaults"),
     ])
-      .then(async ([pRes, aRes, sRes, dRes, tRes]) => {
+      .then(async ([pRes, hsRes, aRes, sRes, dRes, tRes]) => {
         if (!alive) return;
         const failed: string[] = [];
         if (pRes.status === "fulfilled") {
           setClosed(pRes.value);
-          const map = await fetchDetailsMap(pRes.value);
-          if (alive) setClosedDetails(map);
         } else {
           const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
           failed.push(`paydays (${msg})`);
+        }
+        if (hsRes.status === "fulfilled" && alive) {
+          setHistorySummary(hsRes.value);
         }
         if (aRes.status === "fulfilled") {
           setActivityTotal(aRes.value.length);
@@ -265,6 +278,60 @@ export default function HistoryPage() {
     };
   }, [fetchDetailsMap]);
 
+  // Explicit Insights detail loading with invalidation, retry, and stale-response protection.
+  const [insightsVersion, setInsightsVersion] = useState(0);
+  const [insightsStatus, setInsightsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [insightsError, setInsightsError] = useState<string | null>(null);
+  const insightsReqId = useRef(0);
+  useEffect(() => {
+    if (tab !== "insights" || !historySummary) return;
+    const reqId = ++insightsReqId.current;
+    const targets: Payday[] = historySummary.paydays
+      .filter((hp) => !closedDetails[hp.id])
+      .map((hp) => ({
+        id: hp.id,
+        title: hp.title,
+        cadence: hp.cadence,
+        scheduledDate: hp.scheduledDate,
+        payDate: hp.payDate,
+        expectedAmount: hp.expectedAmount,
+        receivedAmount: hp.received,
+        receivedAt: hp.payDate,
+        note: null,
+        isClosed: hp.isClosed,
+        createdAt: 0,
+      }));
+    if (targets.length === 0) {
+      setInsightsStatus("ready");
+      setInsightsError(null);
+      return;
+    }
+    setInsightsStatus("loading");
+    setInsightsError(null);
+    let alive = true;
+    void fetchDetailsMap(targets)
+      .then(({ map, failedIds }) => {
+        if (!alive || reqId !== insightsReqId.current) return;
+        setClosedDetails((prev) => ({ ...prev, ...map }));
+        if (failedIds.length > 0) {
+          setInsightsStatus("error");
+          setInsightsError(
+            `Could not load details for ${failedIds.length} of ${targets.length} paydays. Some Insights cards may be incomplete.`,
+          );
+        } else {
+          setInsightsStatus("ready");
+        }
+      })
+      .catch((err) => {
+        if (!alive || reqId !== insightsReqId.current) return;
+        setInsightsStatus("error");
+        setInsightsError(err instanceof Error ? err.message : "Could not load Insights details.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, historySummary, insightsVersion, fetchDetailsMap]);
+
   useLiveSync(() => void load());
 
   const brandNames = useMemo(
@@ -273,23 +340,39 @@ export default function HistoryPage() {
   );
   const brandIcons = useBrandIcons(brandNames);
 
-  const totalReceived = useMemo(
-    () => closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0),
-    [closed, closedDetails],
-  );
+  const totalReceived = historySummary
+    ? historySummary.receivedTotal
+    : closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0);
+  const finishedCount = historySummary ? historySummary.finishedCount : closed.length;
 
+  const summaryRowById = useMemo(
+    () => new Map((historySummary?.paydays ?? []).map((hp) => [hp.id, hp])),
+    [historySummary],
+  );
   const buildPoints = useCallback(
     (list: Payday[]): PaydayChartPoint[] =>
       list.map((p) => {
+      const sr = summaryRowById.get(p.id);
       const d = closedDetails[p.id];
-      const received = effectivePaydayReceived(p, d?.incomes);
-      const hasRouting = d ? d.items.some(i => i.isDone && i.decision !== "SKIPPED") : false;
-      const routed = d
-        ? d.items
-            .filter((i) => i.isDone && i.decision !== "SKIPPED")
-            .reduce((s, i) => s + effectiveItemAmount(i), 0)
-        : 0;
-      const free = Math.max(0, received - routed);
+      const received = sr ? sr.received : effectivePaydayReceived(p, d?.incomes);
+      const hasRouting = sr
+        ? sr.hasRouting && !sr.hasMissingDetails
+        : d
+          ? d.items.some((i) => i.isDone && i.decision !== "SKIPPED")
+          : false;
+      const routed = sr
+        ? sr.checkedAllocations
+        : d
+          ? d.items
+              .filter((i) => i.isDone && i.decision !== "SKIPPED")
+              .reduce((s, i) => s + effectiveItemAmount(i), 0)
+          : 0;
+      const freeKnown = sr ? sr.free !== null && !sr.hasMissingDetails : Boolean(d);
+      const free = sr
+        ? (sr.free ?? 0)
+        : d
+          ? Math.max(0, received - routed)
+          : 0;
       const bonus13th = d
         ? d.incomes
             .filter((inc) => inc.source === "OTHER" && is13thNote(inc.note))
@@ -299,30 +382,52 @@ export default function HistoryPage() {
       const label = Number.isNaN(dt.getTime())
         ? p.payDate.slice(5)
         : dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      return { payday: p, received, routed, free, bonus13th, label, hasRouting };
+      return { payday: p, received, routed, free, freeUnknown: !freeKnown, bonus13th, label, hasRouting };
       }),
-    [closedDetails],
+    [closedDetails, summaryRowById],
   );
 
-  // Historical cards follow the year pill; "Right now" cards always use the latest paydays; Income by Year keeps every payday.
-  const insightYears = useMemo(() => deriveInsightYears(closed), [closed]);
+  // Historical cards follow the year pill using all authoritative History paydays (including reopened ones).
+  const insightPaydays = useMemo<Payday[]>(
+    () =>
+      historySummary
+        ? historySummary.paydays.map(
+            (hp) =>
+              closedDetails[hp.id]?.payday ?? {
+                id: hp.id,
+                title: hp.title,
+                cadence: hp.cadence,
+                scheduledDate: hp.scheduledDate,
+                payDate: hp.payDate,
+                expectedAmount: hp.expectedAmount,
+                receivedAmount: hp.received,
+                receivedAt: hp.payDate,
+                note: null,
+                isClosed: hp.isClosed,
+                createdAt: 0,
+              },
+          )
+        : closed,
+    [historySummary, closed, closedDetails],
+  );
+  const insightYears = useMemo(() => deriveInsightYears(insightPaydays), [insightPaydays]);
   const insightYear = resolveInsightYear(insightYears, insightYearPick);
   const prevInsightYear = previousInsightYear(insightYears, insightYear);
-  const yearClosed = useMemo(() => scopePaydaysToYear(closed, insightYear), [closed, insightYear]);
+  const yearClosed = useMemo(() => scopePaydaysToYear(insightPaydays, insightYear), [insightPaydays, insightYear]);
   const chartPoints = useMemo(() => buildPoints(yearClosed), [buildPoints, yearClosed]);
-  const livePoints = useMemo(() => buildPoints(latestPaydays(closed, 24)), [buildPoints, closed]);
-  const incomePoints = useMemo(() => buildPoints(closed), [buildPoints, closed]);
+  const livePoints = useMemo(() => buildPoints(latestPaydays(insightPaydays, 24)), [buildPoints, insightPaydays]);
+  const incomePoints = useMemo(() => buildPoints(insightPaydays), [buildPoints, insightPaydays]);
 
   const detailsFor = useCallback(
     (list: Payday[]) => list.map((p) => closedDetails[p.id]).filter((d): d is PaydayDetail => Boolean(d)),
-    [closedDetails],
+    [closedDetails, summaryRowById],
   );
-  const liveDetails = useMemo(() => detailsFor(latestPaydays(closed, 24)), [detailsFor, closed]);
+  const liveDetails = useMemo(() => detailsFor(latestPaydays(insightPaydays, 24)), [detailsFor, insightPaydays]);
   const yearSummary = useMemo(() => summarizeYear(detailsFor(yearClosed)), [detailsFor, yearClosed]);
   const yearDeltas = useMemo(() => {
     const prior = priorYearPeriod(
       yearClosed,
-      scopePaydaysToYear(closed, prevInsightYear),
+      scopePaydaysToYear(insightPaydays, prevInsightYear),
       insightYear !== null && insightYear === insightYears[0],
     );
     return summaryDeltas(
@@ -331,10 +436,19 @@ export default function HistoryPage() {
       prevInsightYear,
       prior.ytd,
     );
-  }, [closed, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
+  }, [insightPaydays, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
 
+  const yearMonthlyTotals = useMemo(
+    () =>
+      historySummary
+        ? historySummary.monthlyTotals.filter(
+            (m) => insightYear === null || String(m.year) === insightYear,
+          )
+        : undefined,
+    [historySummary, insightYear],
+  );
   const routedPoints = useMemo(
-    () => chartPoints.filter((pt) => pt.hasRouting),
+    () => chartPoints.filter((pt) => pt.hasRouting && !pt.freeUnknown),
     [chartPoints],
   );
 
@@ -505,7 +619,7 @@ export default function HistoryPage() {
                 Finished
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
-                {closed.length}
+                {finishedCount}
               </p>
             </div>
             <div className="px-5 py-3.5 sm:py-4">
@@ -525,6 +639,21 @@ export default function HistoryPage() {
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                 className="space-y-5"
               >
+                {insightsStatus === "error" && (
+                  <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px] text-[var(--danger)]">
+                    <span>{insightsError ?? "Could not load Insights details."}</span>
+                    <button
+                      type="button"
+                      onClick={() => setInsightsVersion((v) => v + 1)}
+                      className="rounded-full border border-[var(--line)] px-3 py-1 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {insightsStatus === "loading" && (
+                  <p className="text-[12.5px] text-[var(--ink-muted)]">Loading Insights details...</p>
+                )}
                 {closed.length === 0 &&
                 templates.every(
                   (t) =>
@@ -603,7 +732,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "trends" && (
                           <>
-                            <MonthlyTotalsCard points={routedPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={currency} />
                             <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
                               <DivergingVarianceChart points={chartPoints} currency={currency} />
                               <ExpectedVarianceCard points={chartPoints} currency={currency} />
@@ -613,7 +742,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "all" && (
                           <>
-                            <MonthlyTotalsCard points={routedPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                           </>
                         )}

@@ -16,7 +16,7 @@ import {
   planNextThirteenth,
   THIRTEENTH_LABEL,
 } from "@/lib/thirteenth";
-import type { Destination, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
+import type { Destination, HistoryMonthlyTotal, Payday, PaydayDetail, Settings, TemplateItem } from "@/lib/types";
 
 export interface PaydayChartPoint {
   payday: Payday;
@@ -26,6 +26,7 @@ export interface PaydayChartPoint {
   bonus13th?: number;
   label: string;
   hasRouting?: boolean;
+  freeUnknown?: boolean;
 }
 
 export interface AllocationSegment {
@@ -295,8 +296,8 @@ export function PaydayTrendChart({
             </span>
             <span className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
               <span className="h-2 w-2 rounded-full bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--line-strong)]" />
-              <span className="tabular">{compactMoney(focused.free, currency)}</span>
-              <span className="text-[var(--ink-muted)]">free</span>
+              <span className="tabular">{focused.freeUnknown ? "Unavailable" : compactMoney(focused.free, currency)}</span>
+              {!focused.freeUnknown && <span className="text-[var(--ink-muted)]">free</span>}
             </span>
             {ordered.length > 1 && (
               <span className="flex items-center gap-1.5 text-[var(--ink-muted)]">
@@ -677,7 +678,9 @@ export function FreeRateChart({
 
       <p className="text-[12px] text-[var(--ink-muted)]">
         {focused
-          ? `${formatMoney(focused.free, currency)} left after routing ${formatMoney(focused.routed, currency)}.`
+          ? focused.freeUnknown
+            ? "Routing details unavailable."
+            : `${formatMoney(focused.free, currency)} left after routing ${formatMoney(focused.routed, currency)}.`
           : `Tracked across ${ordered.length} paydays.`}
       </p>
     </motion.section>
@@ -1629,19 +1632,34 @@ export function ExpectedVarianceCard({
 
 export function MonthlyTotalsCard({
   points,
+  authoritativeMonths,
   currency,
   maxMonths,
 }: {
   points: PaydayChartPoint[];
+  /** Authoritative backend monthly summary rows when available; avoids client recomputation. */
+  authoritativeMonths?: HistoryMonthlyTotal[];
   currency: string;
   /** Keep only the latest N months; omit to show every month in `points`. */
   maxMonths?: number;
 }) {
   const months = useMemo(() => {
-    const list = buildMonthlyTotals(points, maxMonths);
+    const base = authoritativeMonths
+      ? authoritativeMonths.map((m) => ({
+          key: m.key,
+          label: m.label,
+          received: m.received,
+          routed: m.checkedAllocations,
+          free: m.free,
+          freeUnknown: m.free === null,
+          count: m.paydayCount,
+        }))
+      : buildMonthlyTotals(points, maxMonths);
+    const list =
+      authoritativeMonths && maxMonths !== undefined ? base.slice(-Math.max(0, maxMonths)) : base;
     const maxVal = list.reduce((m, r) => Math.max(m, r.received, r.routed), 1);
     return { list, maxVal };
-  }, [points, maxMonths]);
+  }, [points, authoritativeMonths, maxMonths]);
 
   if (months.list.length === 0) return null;
 
@@ -1669,13 +1687,15 @@ export function MonthlyTotalsCard({
         {months.list.map((m, idx) => {
           const recPct = Math.max(4, Math.round((m.received / months.maxVal) * 100));
           const routedPct = m.received > 0 ? Math.min(100, Math.round((m.routed / m.received) * 100)) : 0;
-          const free = Math.max(0, m.received - m.routed);
+          const freeLabel = m.freeUnknown || m.free === null
+            ? "Unavailable"
+            : `${compactMoney(m.free, currency)} free`;
           return (
             <div key={m.key} className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
                 <span className="font-semibold text-[var(--ink)]">{m.label}</span>
                 <span className="tabular text-[11.5px] text-[var(--ink-muted)]">
-                  {compactMoney(free, currency)} free ·{" "}
+                  {freeLabel} ·{" "}
                   <strong className="font-semibold text-[var(--ink)]">
                     {compactMoney(m.received, currency)}
                   </strong>

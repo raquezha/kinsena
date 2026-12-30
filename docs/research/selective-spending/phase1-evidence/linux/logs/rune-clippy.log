@@ -1,0 +1,93 @@
+    Checking rune-alloc v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-json v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-deflate v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-unicode v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking bytemuck v1.25.2
+    Checking rune-webp v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking raw-window-handle v0.6.2
+    Checking libc v0.2.192
+    Checking rune-justify v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking cfg-if v1.0.5
+    Checking rune-layout v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking zeroize v1.9.2
+    Checking typenum v1.20.1
+    Checking rustls-pki-types v1.16.0
+    Checking itoa v1.0.19
+    Checking subtle v2.6.1
+    Checking serde_core v1.0.230
+    Checking linux-raw-sys v0.12.1
+    Checking rune-codecs v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking cpufeatures v0.2.17
+    Checking bitflags v2.13.3
+    Checking adler2 v2.0.1
+    Checking rune-motion v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-font v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking simd-adler32 v0.3.10
+    Checking bytes v1.12.2
+    Checking untrusted v0.9.0
+    Checking log v0.4.35
+    Checking miniz_oxide v0.9.1
+    Checking rustix v1.1.7
+    Checking zmij v1.0.23
+    Checking procwatch v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-wayland v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-vk-ffi v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-x11 v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking generic-array v0.14.7
+    Checking rune-xkb v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-unix v0.1.0 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling jobserver v0.1.36
+    Checking http v1.6.0
+    Checking crc32fast v1.5.6
+    Checking httparse v1.10.1
+    Checking block-buffer v0.10.4
+    Checking crypto-common v0.1.7
+    Checking base64 v0.23.1
+    Checking signature v2.2.0
+    Checking digest v0.10.7
+    Checking memchr v2.8.4
+    Checking once_cell v1.21.4
+    Checking ed25519 v2.2.3
+    Checking sha2 v0.10.9
+    Checking rune-core v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking curve25519-dalek v4.1.4
+    Checking xattr v1.7.0
+    Checking serde v1.0.230
+    Checking flate2 v1.1.11
+   Compiling cc v1.15.0
+    Checking filetime v0.2.30
+    Checking webpki-roots v1.0.12
+    Checking ureq-proto v0.7.2
+    Checking percent-encoding v2.3.2
+    Checking utf8-zero v0.8.1
+    Checking tar v0.4.47
+    Checking getrandom v0.4.4
+    Checking base64 v0.22.1
+    Checking serde_json v1.0.157
+    Checking ed25519-dalek v2.2.0
+   Compiling cmake v0.1.58
+   Compiling aws-lc-sys v0.48.0
+    Checking rune-shape v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-text-types v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-paint v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-present v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-svg v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-gpu v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-dbus v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-window v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-vector v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-text-fonts v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-image v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-a11y v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-staging v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-edit v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-text-raster v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-transfer v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rune-render-core v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+   Compiling aws-lc-rs v1.20.0
+   Compiling rustls v0.23.49
+    Checking rune-el v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking rustls-webpki v0.103.17
+    Checking rune-text v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)
+    Checking ureq v3.6.0
+    Checking rune-render-fx v0.0.1 (https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd)

@@ -1,3 +1,5 @@
+pub mod history;
+
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};

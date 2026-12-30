@@ -131,6 +131,7 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 		.0,
 		StatusCode::BAD_REQUEST
 	);
+	// Unspecified refund (omitted budgetId) must NOT silently credit an unrelated spending budget.
 	assert_eq!(
 		call(
 			&app,
@@ -144,8 +145,23 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 		StatusCode::CREATED
 	);
 	let (_, budgets) = call(&app, "GET", "/api/v1/spending/budgets", Some(owner), None).await;
-	// The 18000 expense was recorded before the budget existed (budget_id = NULL),
-	// so explicit budget linkage keeps it separate until assigned.
+	assert_eq!(budgets[0]["netSpent"], 0);
+	let budget_id = budgets[0]["id"].as_i64().unwrap();
+	let mut linked_refund = entry("REFUND", 5000, "2026-07-18");
+	linked_refund["budgetId"] = json!(budget_id);
+	assert_eq!(
+		call(
+			&app,
+			"POST",
+			"/api/v1/transactions",
+			Some(owner),
+			Some(linked_refund)
+		)
+		.await
+		.0,
+		StatusCode::CREATED
+	);
+	let (_, budgets) = call(&app, "GET", "/api/v1/spending/budgets", Some(owner), None).await;
 	assert_eq!(budgets[0]["netSpent"], -5000);
 	assert_eq!(
 		call(
@@ -266,7 +282,7 @@ async fn budgets_entries_and_refunds_are_isolated_and_recalculated() {
 			.as_array()
 			.unwrap()
 			.len(),
-		2
+		3
 	);
 	assert_eq!(
 		call(

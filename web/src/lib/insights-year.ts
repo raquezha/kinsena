@@ -195,12 +195,15 @@ export interface MonthlyTotal {
   label: string;
   received: number;
   routed: number;
+  /** Null when any payday in the month has unknown routing details. Preserves 0 and negative values. */
+  free: number | null;
+  freeUnknown: boolean;
   count: number;
 }
 
 /** Month rows oldest to newest. `limit` keeps the latest N months; omit it to keep every month. */
 export function buildMonthlyTotals(
-  points: ReadonlyArray<{ payday: { payDate: string }; received: number; routed: number }>,
+  points: ReadonlyArray<{ payday: { payDate: string }; received: number; routed: number; freeUnknown?: boolean }>,
   limit?: number,
 ): MonthlyTotal[] {
   const map = new Map<string, MonthlyTotal>();
@@ -208,10 +211,24 @@ export function buildMonthlyTotals(
     const key = pt.payday.payDate.slice(0, 7);
     const dt = new Date(`${key}-01T00:00:00`);
     const label = Number.isNaN(dt.getTime()) ? key : dt.toLocaleDateString("en-US", { month: "short" });
-    const prev = map.get(key) ?? { key, label, received: 0, routed: 0, count: 0 };
+    const prev = map.get(key) ?? {
+      key,
+      label,
+      received: 0,
+      routed: 0,
+      free: 0,
+      freeUnknown: false,
+      count: 0,
+    };
     prev.received += pt.received;
     prev.routed += pt.routed;
     prev.count += 1;
+    if (pt.freeUnknown) {
+      prev.freeUnknown = true;
+      prev.free = null;
+    } else if (!prev.freeUnknown) {
+      prev.free = prev.received - prev.routed;
+    }
     map.set(key, prev);
   }
   const list = [...map.values()].sort((a, b) => a.key.localeCompare(b.key));

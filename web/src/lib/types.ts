@@ -103,6 +103,12 @@ export interface RouteItem {
   sortOrder: number;
   templateId: number | null;
   icon: string | null;
+  linkedTransactionId?: number | null;
+  actualPaidAmount?: number | null;
+  paidOn?: string | null;
+  paymentMethod?: string | null;
+  hasKeptExpense?: boolean;
+  keptExpenseAmount?: number | null;
 }
 
 export interface PaydaySummary {
@@ -110,9 +116,106 @@ export interface PaydaySummary {
   planned: number;
   routed: number;
   leftToRoute: number;
+  effectivePlanned?: number;
+  checkedAmount?: number;
+  openAmount?: number;
+  actualPaidTotal?: number;
+  linkedPaymentCount?: number;
   doneCount: number;
   openCount: number;
   blankCount: number;
+}
+
+export interface HistoryPaydayRow {
+  id: number;
+  title: string;
+  cadence: PaydayCadence;
+  scheduledDate: string;
+  payDate: string;
+  expectedAmount: number | null;
+  year: number;
+  isClosed: boolean;
+  received: number;
+  checkedAllocations: number;
+  actualPaid: number;
+  free: number | null;
+  isOverAllocated: boolean | null;
+  hasRouting: boolean;
+  hasMissingDetails: boolean;
+  routingStatus?: "ROUTED" | "INCOME_ONLY" | "MISSING_DETAILS";
+}
+
+export interface HistoryMonthlyTotal {
+  key: string;
+  label: string;
+  year: number;
+  received: number;
+  checkedAllocations: number;
+  actualPaid: number;
+  free: number | null;
+  isOverAllocated: boolean | null;
+  paydayCount: number;
+  routedCount: number;
+  incomeOnlyCount: number;
+  missingRoutingCount?: number;
+}
+
+export interface HistoryDestinationRank {
+  key: string;
+  destinationId: number | null;
+  name: string;
+  amount: number;
+  itemCount: number;
+}
+
+export interface HistoryCutoffBucket {
+  cadence: PaydayCadence;
+  label: string;
+  paydayCount: number;
+  receivedTotal: number;
+  checkedTotal: number;
+  averageReceived: number;
+  averageChecked: number;
+}
+
+export interface HistoryCoverage {
+  includedPaydayCount: number;
+  finishedCount: number;
+  openWithActivityCount: number;
+  incomeOnlyCount: number;
+  missingRoutingCount: number;
+}
+
+export interface HistoryYearlyTotal {
+  year: number;
+  received: number;
+  checkedAllocations: number;
+  actualPaid: number;
+  free: number | null;
+  paydayCount: number;
+  finishedCount: number;
+  missingRoutingCount: number;
+}
+
+export interface HistorySummary {
+  selectedYear: number | null;
+  availableYears: number[];
+  receivedTotal: number;
+  checkedAllocationTotal: number;
+  actualPaidTotal: number;
+  averageReceived: number | null;
+  freeTotal: number | null;
+  averageFree: number | null;
+  isOverAllocated: boolean | null;
+  freeRatePct: number | null;
+  finishedCount: number;
+  openWithActivityCount: number;
+  coverage: HistoryCoverage;
+  monthlyTotals: HistoryMonthlyTotal[];
+  yearlyTotals: HistoryYearlyTotal[];
+  destinationRanking: HistoryDestinationRank[];
+  cutoffComparison: HistoryCutoffBucket[];
+  paydays: HistoryPaydayRow[];
 }
 
 export interface PaydayDetail {

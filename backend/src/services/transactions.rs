@@ -12,6 +12,14 @@ use utoipa::ToSchema;
 
 pub const MAX_AMOUNT: i64 = 1_000_000_000_000;
 
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+	T: Deserialize<'de>,
+	D: serde::Deserializer<'de>,
+{
+	Deserialize::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TransactionInput {
@@ -24,16 +32,27 @@ pub struct TransactionInput {
 	pub destination_id: Option<i64>,
 	#[serde(default)]
 	pub to_destination_id: Option<i64>,
-	#[serde(default)]
-	pub budget_id: Option<i64>,
+	/// Tri-state: omitted = auto-match on create (EXPENSE only) / preserve on update,
+	/// explicit `null` = exclude from budget, number = attach to budget.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<i64>)]
+	pub budget_id: Option<Option<i64>>,
 	#[serde(default)]
 	pub route_item_id: Option<i64>,
+	/// When true on EXPENSE create/update, resolve budgetId from the active budget covering occurredOn.
+	/// Omitting both budgetId and autoBudget on update preserves existing budget membership.
+	#[serde(default)]
+	pub auto_budget: bool,
 	#[serde(default)]
 	pub category: String,
 	#[serde(default)]
 	pub merchant: String,
 	#[serde(default)]
 	pub note: String,
+	/// Tri-state: omitted = unknown on create / preserve on update, explicit `null` = clear.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<String>)]
+	pub payment_method: Option<Option<String>>,
 	#[serde(default)]
 	pub source: Option<String>,
 	#[serde(default)]
@@ -56,6 +75,7 @@ pub struct Transaction {
 	pub category: String,
 	pub merchant: String,
 	pub note: String,
+	pub payment_method: Option<String>,
 	pub source: String,
 	pub client_tx_id: Option<String>,
 	pub occurred_on: String,
@@ -75,6 +95,14 @@ pub struct BillPaymentInput {
 	pub destination_id: Option<i64>,
 	#[serde(default)]
 	pub category: Option<String>,
+	#[serde(default)]
+	pub payment_method: Option<String>,
+	#[serde(default)]
+	pub allow_duplicate: bool,
+	/// Explicit transaction classification when recording a payment. Only "EXPENSE" is recorded
+	/// through this route; transfers and settlements must remain unrecorded or use /transactions.
+	#[serde(default)]
+	pub tx_type: Option<String>,
 	pub occurred_on: String,
 }
 
@@ -82,6 +110,10 @@ pub struct BillPaymentInput {
 #[serde(rename_all = "camelCase")]
 pub struct UndoBillPaymentInput {
 	pub expected_revision: i64,
+	/// True (default): uncheck and soft-delete the linked expense.
+	/// False: uncheck only and keep the expense as an independent transaction.
+	#[serde(default = "default_true")]
+	pub remove_transaction: bool,
 }
 
 fn default_true() -> bool {
@@ -91,6 +123,13 @@ fn default_true() -> bool {
 fn date_valid(value: &str) -> bool {
 	NaiveDate::parse_from_str(value, "%Y-%m-%d")
 		.is_ok_and(|d| d.format("%Y-%m-%d").to_string() == value)
+}
+
+fn normalize_payment_method(value: Option<&str>) -> Option<String> {
+	value
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+		.map(ToString::to_string)
 }
 
 fn tx_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
@@ -106,17 +145,18 @@ fn tx_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
 		category: r.get(8)?,
 		merchant: r.get(9)?,
 		note: r.get(10)?,
-		source: r.get(11)?,
-		client_tx_id: r.get(12)?,
-		occurred_on: r.get(13)?,
-		revision: r.get(14)?,
-		created_at: r.get(15)?,
-		updated_at: r.get(16)?,
+		payment_method: r.get(11)?,
+		source: r.get(12)?,
+		client_tx_id: r.get(13)?,
+		occurred_on: r.get(14)?,
+		revision: r.get(15)?,
+		created_at: r.get(16)?,
+		updated_at: r.get(17)?,
 	})
 }
 
 const SELECT_COLS: &str = "id, type, amount, currency, destination_id, to_destination_id,
-    budget_id, route_item_id, category, merchant, note, source, client_tx_id,
+    budget_id, route_item_id, category, merchant, note, payment_method, source, client_tx_id,
     occurred_on, revision, created_at, updated_at";
 
 pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
@@ -135,6 +175,11 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 	{
 		return Err(AppError::bad_request("Text field exceeds maximum length"));
 	}
+	if let Some(Some(pm)) = &input.payment_method
+		&& pm.chars().count() > 50
+	{
+		return Err(AppError::bad_request("Payment method exceeds maximum length"));
+	}
 	if let Some(c) = input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty())
 		&& (c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()))
 	{
@@ -150,12 +195,13 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 			}
 		}
 	}
-	if input.route_item_id.is_some() && input.budget_id.is_some() {
+	let explicit_budget = matches!(input.budget_id, Some(Some(_)));
+	if input.route_item_id.is_some() && explicit_budget {
 		return Err(AppError::bad_request(
 			"Reserved bill payments cannot also consume a spending budget",
 		));
 	}
-	if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") && input.budget_id.is_some() {
+	if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") && explicit_budget {
 		return Err(AppError::bad_request(
 			"Only expenses and refunds may attach to a spending budget",
 		));
@@ -168,25 +214,30 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 	Ok(())
 }
 
-fn resolve_budget_id(
+fn resolve_budget_id_for_create(
 	conn: &rusqlite::Connection,
 	input: &TransactionInput,
 ) -> Result<Option<i64>, String> {
-	if input.budget_id.is_some()
-		|| input.route_item_id.is_some()
-		|| !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND")
-	{
-		return Ok(input.budget_id);
+	if input.route_item_id.is_some() || !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
+		return Ok(None);
 	}
-	conn.query_row(
-		"SELECT id FROM spending_budgets
-		 WHERE ?1 BETWEEN start_date AND end_date
-		 ORDER BY start_date DESC, id DESC LIMIT 1",
-		params![input.occurred_on],
-		|r| r.get::<_, i64>(0),
-	)
-	.optional()
-	.map_err(|e| e.to_string())
+	match input.budget_id {
+		// Explicit budget choice (either a specific budget ID or explicit null to exclude).
+		Some(explicit) => Ok(explicit),
+		// Omitted budget choice: auto-match active budget for EXPENSE only.
+		// Refunds must attach explicitly so unrelated budgets are never silently credited.
+		None if input.tx_type == "EXPENSE" => conn
+			.query_row(
+				"SELECT id FROM spending_budgets
+				 WHERE ?1 BETWEEN start_date AND end_date
+				 ORDER BY start_date DESC, id DESC LIMIT 1",
+				params![input.occurred_on],
+				|r| r.get::<_, i64>(0),
+			)
+			.optional()
+			.map_err(|e| e.to_string()),
+		None => Ok(None),
+	}
 }
 
 pub fn list_transactions(db: &Db) -> Result<Vec<Transaction>, AppError> {
@@ -242,12 +293,13 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 							category: r.get(9)?,
 							merchant: r.get(10)?,
 							note: r.get(11)?,
-							source: r.get(12)?,
-							client_tx_id: r.get(13)?,
-							occurred_on: r.get(14)?,
-							revision: r.get(15)?,
-							created_at: r.get(16)?,
-							updated_at: r.get(17)?,
+							payment_method: r.get(12)?,
+							source: r.get(13)?,
+							client_tx_id: r.get(14)?,
+							occurred_on: r.get(15)?,
+							revision: r.get(16)?,
+							created_at: r.get(17)?,
+							updated_at: r.get(18)?,
 						},
 					))
 				})
@@ -261,7 +313,11 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 			}
 		}
 
-		let resolved_budget = resolve_budget_id(&tx, input)?;
+		let resolved_budget = resolve_budget_id_for_create(&tx, input)?;
+		let payment_method = input
+			.payment_method
+			.as_ref()
+			.and_then(|opt| normalize_payment_method(opt.as_deref()));
 		let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
 			Some(c) => c.to_uppercase(),
 			None => tx
@@ -274,9 +330,9 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 		tx.execute(
 			"INSERT INTO transactions (
 			     type, amount, currency, destination_id, to_destination_id,
-			     budget_id, route_item_id, category, merchant, note,
+			     budget_id, route_item_id, category, merchant, note, payment_method,
 			     source, client_tx_id, occurred_on, created_at, updated_at
-			 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
+			 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
 			params![
 				input.tx_type,
 				input.amount,
@@ -288,6 +344,7 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 				input.category.trim(),
 				input.merchant.trim(),
 				input.note.trim(),
+				payment_method,
 				source,
 				client_key,
 				input.occurred_on,
@@ -324,14 +381,50 @@ pub fn update_transaction(
 	validate_tx(input)?;
 	let now = now_ms();
 	db.with_conn(|conn| {
-		let resolved_budget = resolve_budget_id(conn, input)?;
+		let existing: Option<(Option<i64>, Option<String>)> = conn
+			.query_row(
+				"SELECT budget_id, payment_method FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+				params![id],
+				|r| Ok((r.get(0)?, r.get(1)?)),
+			)
+			.optional()
+			.map_err(|e| e.to_string())?;
+		let Some((existing_budget, existing_pm)) = existing else {
+			return Ok(None);
+		};
+		// Preserve existing budget membership and payment_method when omitted by older clients.
+		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
+		let resolved_budget = if input.route_item_id.is_some()
+			|| !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND")
+		{
+			None
+		} else if input.auto_budget && input.tx_type == "EXPENSE" {
+			conn.query_row(
+				"SELECT id FROM spending_budgets
+				 WHERE ?1 BETWEEN start_date AND end_date
+				 ORDER BY start_date DESC, id DESC LIMIT 1",
+				params![input.occurred_on],
+				|r| r.get::<_, i64>(0),
+			)
+			.optional()
+			.map_err(|e| e.to_string())?
+		} else {
+			match input.budget_id {
+				Some(explicit) => explicit,
+				None => existing_budget,
+			}
+		};
+		let resolved_pm = match &input.payment_method {
+			Some(opt) => normalize_payment_method(opt.as_deref()),
+			None => existing_pm,
+		};
 		let n = conn
 			.execute(
 				"UPDATE transactions
 				 SET type = ?1, amount = ?2, destination_id = ?3, to_destination_id = ?4,
 				     budget_id = ?5, route_item_id = ?6, category = ?7, merchant = ?8,
-				     note = ?9, occurred_on = ?10, updated_at = ?11
-				 WHERE id = ?12 AND deleted_at IS NULL",
+				     note = ?9, payment_method = ?10, occurred_on = ?11, updated_at = ?12
+				 WHERE id = ?13 AND deleted_at IS NULL",
 				params![
 					input.tx_type,
 					input.amount,
@@ -342,6 +435,7 @@ pub fn update_transaction(
 					input.category.trim(),
 					input.merchant.trim(),
 					input.note.trim(),
+					resolved_pm,
 					input.occurred_on,
 					now,
 					id,
@@ -397,11 +491,25 @@ pub fn record_bill_payment(
 	if !date_valid(&input.occurred_on) {
 		return Err(AppError::bad_request("Enter a valid YYYY-MM-DD date"));
 	}
+	if input.record_transaction
+		&& let Some(kind) = input.tx_type.as_deref()
+		&& kind != "EXPENSE"
+	{
+		return Err(AppError::bad_request(
+			"Transfers and settlements cannot be recorded as purchase expenses here",
+		));
+	}
 	if let Some(cat) = input.category.as_deref()
 		&& cat.chars().count() > 50
 	{
 		return Err(AppError::bad_request("Category exceeds maximum length"));
 	}
+	if let Some(pm) = input.payment_method.as_deref()
+		&& pm.chars().count() > 50
+	{
+		return Err(AppError::bad_request("Payment method exceeds maximum length"));
+	}
+	let payment_method = normalize_payment_method(input.payment_method.as_deref());
 	let now = now_ms();
 	db.with_conn(|conn| {
 		let tx = conn
@@ -419,6 +527,38 @@ pub fn record_bill_payment(
 		}
 		if item.revision != input.expected_revision {
 			return Err("CONFLICT".to_string());
+		}
+		if item.is_done && input.record_transaction {
+			// Idempotent retry: if an active linked transaction with matching amount already exists, return it.
+			let sql = format!(
+				"SELECT {SELECT_COLS} FROM transactions
+				 WHERE route_item_id = ?1 AND deleted_at IS NULL LIMIT 1"
+			);
+			if let Some(existing) = tx
+				.query_row(&sql, params![item_id], tx_row)
+				.optional()
+				.map_err(|e| e.to_string())?
+			{
+				if existing.amount == input.actual_amount {
+					return Ok(Some(existing));
+				}
+				return Err("CONFLICT_TX:already has a different active payment transaction".to_string());
+			}
+		}
+		if input.record_transaction && !input.allow_duplicate {
+			let kept_amount: Option<i64> = tx
+				.query_row(
+					"SELECT amount FROM transactions
+					 WHERE detached_from_route_item_id = ?1 AND deleted_at IS NULL
+					 ORDER BY id DESC LIMIT 1",
+					params![item_id],
+					|r| r.get(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())?;
+			if kept_amount.is_some() {
+				return Err("DUPLICATE_KEPT".to_string());
+			}
 		}
 		if item.is_done && !input.record_transaction {
 			return Ok(None);
@@ -444,8 +584,8 @@ pub fn record_bill_payment(
 			tx.execute(
 				"INSERT INTO transactions (
 				     type, amount, currency, destination_id, budget_id, route_item_id,
-				     category, merchant, source, occurred_on, created_at, updated_at
-				 ) VALUES ('EXPENSE', ?1, ?2, ?3, NULL, ?4, ?5, ?6, 'PAYDAY', ?7, ?8, ?8)",
+				     category, merchant, payment_method, source, occurred_on, created_at, updated_at
+				 ) VALUES ('EXPENSE', ?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, 'PAYDAY', ?8, ?9, ?9)",
 				params![
 					input.actual_amount,
 					currency,
@@ -453,6 +593,7 @@ pub fn record_bill_payment(
 					item_id,
 					category,
 					item.name,
+					payment_method,
 					input.occurred_on,
 					now,
 				],
@@ -482,6 +623,10 @@ pub fn record_bill_payment(
 		"CONFLICT" => AppError {
 			status: axum::http::StatusCode::CONFLICT,
 			message: "Item changed on another device. Refresh and try again.".into(),
+		},
+		"DUPLICATE_KEPT" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "A kept expense already exists for this item. Check off without recording a second expense, or confirm a separate payment.".into(),
 		},
 		s if s.starts_with("CONFLICT_TX:") => AppError {
 			status: axum::http::StatusCode::CONFLICT,
@@ -517,13 +662,24 @@ pub fn undo_bill_payment(
 		}
 		apply_item_done_transition(&tx, &item, cadence.as_deref(), false)?;
 
-		let undone_txs = tx
-			.execute(
+		let undone_txs = if input.remove_transaction {
+			tx.execute(
 				"UPDATE transactions SET deleted_at = ?1, updated_at = ?1
 				 WHERE route_item_id = ?2 AND deleted_at IS NULL",
 				params![now, item_id],
 			)
-			.map_err(|e| e.to_string())?;
+			.map_err(|e| e.to_string())?
+		} else {
+			// Uncheck only (keep expense): detach from the route item and record provenance so
+			// the expense stays intact and rechecking cannot silently duplicate it.
+			tx.execute(
+				"UPDATE transactions
+				 SET route_item_id = NULL, detached_from_route_item_id = ?2, updated_at = ?1
+				 WHERE route_item_id = ?2 AND deleted_at IS NULL",
+				params![now, item_id],
+			)
+			.map_err(|e| e.to_string())?
+		};
 
 		if !item.is_done && undone_txs > 0 {
 			// The checklist was already open; only the linked transaction changed.
@@ -540,6 +696,10 @@ pub fn undo_bill_payment(
 		"CONFLICT" => AppError {
 			status: axum::http::StatusCode::CONFLICT,
 			message: "Item changed on another device. Refresh and try again.".into(),
+		},
+		"DUPLICATE_KEPT" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "A kept expense already exists for this item. Check off without recording a second expense, or confirm a separate payment.".into(),
 		},
 		_ => AppError::internal(e),
 	})

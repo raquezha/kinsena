@@ -93,6 +93,13 @@ struct BillRow {
     skipped: bool,
     revision: i64,
     icon: Option<String>,
+    linked_transaction_id: Option<i64>,
+    actual_paid_amount: Option<i64>,
+    paid_on: Option<String>,
+    payment_method: Option<String>,
+    has_kept_expense: bool,
+    kept_expense_amount: Option<i64>,
+    destination_id: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -112,6 +119,7 @@ struct HistoryRow {
     date_label: String,
     money_in_cents: i64,
     routed_cents: i64,
+    is_closed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -213,11 +221,18 @@ enum WorkerEvent {
         token: String,
         result: Result<WorkspaceSnapshot, String>,
         saved: bool,
+        focus_payday: Option<i64>,
     },
     BillToggled {
         token: String,
         id: i64,
         error: Option<String>,
+    },
+    HistoryYearLoaded {
+        token: String,
+        year: u16,
+        req_id: u64,
+        result: Result<api::HistorySummary, String>,
     },
     PaydayCreated {
         token: String,
@@ -305,6 +320,7 @@ struct State {
     item_amount_input: TextEdit,
     payday_search: TextEdit,
     selected_bill_id: Option<i64>,
+    undo_linked_bill_id: Option<i64>,
     selected_bill_revision: Option<i64>,
     edit_bill_amount: TextEdit,
     actual_bill_amount: TextEdit,
@@ -328,9 +344,17 @@ struct State {
     exp_category_idx: usize,
     exp_amount_input: TextEdit,
     exp_name_input: TextEdit,
+    exp_payment_method: TextEdit,
+    /// 0 = Automatic (omit budgetId), 1 = Excluded (explicit null), 2 = Current budget (explicit ID).
+    exp_budget_mode: u8,
 
     // History / Insights state.
     history: Vec<HistoryRow>,
+    history_summary: Option<api::HistorySummary>,
+    history_summary_by_year: std::collections::HashMap<u16, api::HistorySummary>,
+    history_loading_year: Option<u16>,
+    history_year_req_id: u64,
+    history_error: Option<String>,
     history_tab: HistoryTab,
     insight_group: InsightGroup,
     history_year: Option<u16>,
@@ -458,12 +482,12 @@ impl Default for State {
             confirm_finish_payday: false,
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
-                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
-                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
-                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
+                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()), destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()), destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()), destination_id: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
             ],
             show_money_in: false,
             show_add_item: false,
@@ -472,6 +496,7 @@ impl Default for State {
             item_amount_input: TextEdit::new(""),
             payday_search: TextEdit::new(""),
             selected_bill_id: None,
+            undo_linked_bill_id: None,
             selected_bill_revision: None,
             edit_bill_amount: TextEdit::new(""),
             actual_bill_amount: TextEdit::new(""),
@@ -498,35 +523,42 @@ impl Default for State {
             exp_category_idx: 0,
             exp_amount_input: TextEdit::new(""),
             exp_name_input: TextEdit::new(""),
+            exp_payment_method: TextEdit::new(""),
+            exp_budget_mode: 0,
 
             history: vec![
-                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000 },
-                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000 },
-                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000 },
-                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000 },
-                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000 },
-                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000 },
-                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000 },
-                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000 },
-                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000 },
-                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000 },
-                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000 },
-                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000 },
-                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000 },
-                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000 },
-                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000 },
-                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000 },
-                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000 },
-                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000 },
-                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000 },
-                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000 },
-                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000 },
-                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000 },
-                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000 },
-                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000 },
+                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000, is_closed: true },
+                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000, is_closed: true },
+                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000, is_closed: true },
+                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000, is_closed: true },
             ],
+            history_summary: None,
+            history_summary_by_year: std::collections::HashMap::new(),
+            history_loading_year: None,
+            history_year_req_id: 0,
+            history_error: None,
             history_tab: HistoryTab::Overview,
             insight_group: InsightGroup::Trends,
             history_year: None,
@@ -736,6 +768,10 @@ impl State {
     }
 
     fn spawn_live(&mut self, op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
+        self.spawn_live_for(None, op);
+    }
+
+    fn spawn_live_for(&mut self, focus_payday: Option<i64>, op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
         if self.workspace_pending || self.workspace_needs_refresh {
             self.error = Some("Wait for the workspace to refresh before making another change.".into());
             return;
@@ -745,14 +781,14 @@ impl State {
         };
         self.workspace_pending = true;
         self.error = None;
-        let selected_id = self.payday_id;
+        let selected_id = focus_payday.or(self.payday_id);
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
             let step = op(&origin, &token);
             let saved = step.is_ok();
             let result = step.and_then(|()| api::fetch_workspace_for(&origin, &token, selected_id));
-            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved });
+            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved, focus_payday });
             if let Some(w) = waker { w(); }
         });
     }
@@ -803,6 +839,13 @@ impl State {
             skipped,
             revision: i.revision,
             icon: i.icon,
+            linked_transaction_id: i.linked_transaction_id,
+            actual_paid_amount: i.actual_paid_amount,
+            paid_on: i.paid_on,
+            payment_method: i.payment_method,
+            has_kept_expense: i.has_kept_expense,
+            kept_expense_amount: i.kept_expense_amount,
+            destination_id: i.destination_id,
         }
     }
 
@@ -949,38 +992,32 @@ impl State {
         }
 
         {
-            self.history = snap
-                .history
-                .into_iter()
-                .map(|h| {
-                    let year = h.payday.pay_date.get(0..4).and_then(|s| s.parse().ok()).unwrap_or(2026);
-                    let money_in_cents = h
-                        .summary
-                        .as_ref()
-                        .map(|s| s.money_in)
-                        .filter(|&v| v > 0)
-                        .unwrap_or_else(|| {
-                            let sum: i64 = h.incomes.iter().map(|i| i.amount).sum();
-                            if sum > 0 {
-                                sum
-                            } else {
-                                h.payday.received_amount.unwrap_or(0)
-                            }
-                        });
-                    let routed_cents = h.items.iter()
-                        .filter(|i| i.is_done && i.decision != "SKIPPED")
-                        .map(|i| i.effective_amount())
-                        .sum();
-                    HistoryRow {
-                        year,
-                        pay_date: h.payday.pay_date.clone(),
-                        title: h.payday.title,
-                        date_label: format!("Pay date {}", h.payday.pay_date),
-                        money_in_cents,
-                        routed_cents,
-                    }
-                })
-                .collect();
+            if let Some(ref hs) = snap.history_summary {
+                self.history = hs
+                    .paydays
+                    .iter()
+                    .map(|hp| HistoryRow {
+                        year: hp.year.max(0) as u16,
+                        pay_date: hp.pay_date.clone(),
+                        title: hp.title.clone(),
+                        date_label: format!("Pay date {}", hp.pay_date),
+                        money_in_cents: hp.received,
+                        routed_cents: hp.checked_allocations,
+                        is_closed: hp.is_closed,
+                    })
+                    .collect();
+            } else {
+                self.history.clear();
+            }
+            self.history_summary = snap.history_summary;
+            self.history_summary_by_year = snap.history_summary_by_year;
+            self.history_loading_year = None;
+            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
+            self.history_error = None;
+            let _ = snap.history;
+            if let Some(active_year) = self.history_year {
+                self.fetch_history_year_summary(active_year);
+            }
         }
 
         self.defaults = snap
@@ -1040,11 +1077,16 @@ impl State {
                 } else {
                     e.merchant
                 };
+                let mut meta = format!("{} · {}", e.category, e.occurred_on);
+                if let Some(method) = e.payment_method.as_deref().filter(|method| !method.is_empty()) {
+                    meta.push_str(" · ");
+                    meta.push_str(method);
+                }
                 ExpenseRow {
                     id: e.id,
                     name: title,
                     category: e.category.clone(),
-                    meta: format!("{} · {}", e.category, e.occurred_on),
+                    meta,
                     amount_cents: if e.kind == "REFUND" { -e.amount } else { e.amount },
                 }
             })
@@ -1103,12 +1145,55 @@ impl State {
         if !self.payday_can_toggle_bill(id) { return; }
         let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
         if bill.skipped { return; }
-        if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
+        // Linked-expense uncheck confirmation applies whether Spending is enabled or disabled.
+        if bill.paid && bill.linked_transaction_id.is_some() {
             if !self.payday_can_write() { return; }
-            if self.selected_bill_id != Some(id) { self.open_bill_sheet(id); }
+            if self.selected_bill_id != Some(id) {
+                self.open_bill_sheet(id);
+            }
+            self.undo_linked_bill_id = Some(id);
             return;
         }
         self.set_bill_checked(id);
+    }
+
+    fn confirm_undo_linked_bill(&mut self, id: i64, remove_transaction: bool) {
+        if !self.payday_can_toggle_bill(id) { return; }
+        let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
+        if !bill.paid || bill.linked_transaction_id.is_none() {
+            self.undo_linked_bill_id = None;
+            return;
+        }
+        let revision = bill.revision;
+        self.undo_linked_bill_id = None;
+        self.selected_bill_id = None;
+        if self.mode == Mode::Demo {
+            if let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
+                b.paid = false;
+                b.linked_transaction_id = None;
+                b.actual_paid_amount = None;
+            }
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.pending_bill_ids.insert(id);
+        self.workspace_pending = true;
+        self.error = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::undo_pay_item(&origin, &token, id, revision, remove_transaction);
+            let _ = tx.send(WorkerEvent::BillToggled {
+                token,
+                id,
+                error: result.err(),
+            });
+            if let Some(w) = waker {
+                w();
+            }
+        });
     }
 
     fn set_bill_checked(&mut self, id: i64) {
@@ -1121,7 +1206,6 @@ impl State {
             return;
         }
         let revision = bill.revision;
-        let spending_on = self.spending_enabled;
         let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
             return;
         };
@@ -1131,11 +1215,9 @@ impl State {
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
-            let result = if spending_on && !next_done {
-                api::undo_pay_item(&origin, &token, id, revision)
-            } else {
-                api::set_item_done(&origin, &token, id, next_done, revision)
-            };
+            // Never unconditionally delete linked expenses here; linked unchecks go through
+            // confirm_undo_linked_bill via the confirmation side panel.
+            let result = api::set_item_done(&origin, &token, id, next_done, revision);
             let _ = tx.send(WorkerEvent::BillToggled {
                 token,
                 id,
@@ -1206,9 +1288,12 @@ impl State {
             return;
         }
         if let Some(b) = self.bills.iter().find(|b| b.id == id) {
+            let is_account = b.destination_id.is_some_and(|did| {
+                self.destinations.iter().any(|d| d.id == did && d.kind == "ACCOUNT")
+            });
             self.edit_bill_amount = TextEdit::new(if b.amount_unknown { String::new() } else { api::format_cents_plain(b.full_amount_cents) });
             self.actual_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
-            self.record_bill_tx = true;
+            self.record_bill_tx = !b.has_kept_expense && !is_account;
             self.selected_bill_id = Some(id);
             self.finish_open = false;
             self.selected_bill_revision = Some(b.revision);
@@ -1226,6 +1311,80 @@ impl State {
         self.finish_step = FinishStep::Confirm;
         self.finish_open = true;
         self.error = None;
+    }
+
+    fn select_history_year(&mut self, year: Option<u16>) {
+        self.history_year = year;
+        self.history_error = None;
+        self.selected_history_idx = None;
+        let Some(y) = year else {
+            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
+            self.history_loading_year = None;
+            return;
+        };
+        if self.mode == Mode::Demo || self.history_summary_by_year.contains_key(&y) {
+            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
+            self.history_loading_year = None;
+            return;
+        }
+        self.fetch_history_year_summary(y);
+    }
+
+    fn fetch_history_year_summary(&mut self, year: u16) {
+        if self.mode != Mode::Live {
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
+        let req_id = self.history_year_req_id;
+        self.history_loading_year = Some(year);
+        self.history_error = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::fetch_history_summary(&origin, &token, Some(year));
+            let _ = tx.send(WorkerEvent::HistoryYearLoaded {
+                token,
+                year,
+                req_id,
+                result,
+            });
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
+    fn apply_history_year_loaded(
+        &mut self,
+        token: &str,
+        year: u16,
+        req_id: u64,
+        result: Result<api::HistorySummary, String>,
+    ) {
+        if self.session_token.as_deref() != Some(token) {
+            return;
+        }
+        if req_id != self.history_year_req_id {
+            // Stale overlapping response from an earlier year selection.
+            return;
+        }
+        self.history_loading_year = None;
+        match result {
+            Ok(summary) => {
+                self.history_summary_by_year.insert(year, summary);
+                if self.history_year == Some(year) {
+                    self.history_error = None;
+                }
+            }
+            Err(e) => {
+                if self.history_year == Some(year) {
+                    self.history_error = Some(e);
+                }
+            }
+        }
     }
 
     fn finish_payday(&mut self, skip_open: bool) {
@@ -1267,6 +1426,15 @@ impl State {
             }
             api::finish_payday(origin, token, payday_id)
         });
+    }
+
+    fn reopen_payday(&mut self, id: i64) {
+        if self.mode != Mode::Live
+            || self.history_summary.as_ref().and_then(api::HistorySummary::latest_closed_id) != Some(id)
+        {
+            return;
+        }
+        self.spawn_live_for(Some(id), move |origin, token| api::reopen_payday(origin, token, id));
     }
 
     fn save_bill_amount(&mut self, id: i64) {
@@ -1340,7 +1508,7 @@ impl State {
         let waker = self.waker.clone();
         thread::spawn(move || {
             let result = api::fetch_workspace_for(&origin, &token, selected_id);
-            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved: false });
+            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved: false, focus_payday: None });
             if let Some(w) = waker { w(); }
         });
     }
@@ -1419,6 +1587,12 @@ impl State {
                 skipped: false,
                 revision: 0,
                 icon: None,
+                destination_id: None, linked_transaction_id: None,
+                actual_paid_amount: None,
+                paid_on: None,
+                payment_method: None,
+                has_kept_expense: false,
+                kept_expense_amount: None,
             });
             self.clear_item_draft();
             self.payday_notice = Some(format!("Added {name} · {} planned items", self.bills.iter().filter(|b| !b.skipped).count()));
@@ -1527,25 +1701,44 @@ impl State {
 
         if self.mode == Mode::Demo {
             let id = self.alloc_id();
+            let pm = self.exp_payment_method.text.trim();
+            let meta = if pm.is_empty() {
+                format!("{category} · Jul 19")
+            } else {
+                format!("{category} · Jul 19 · {pm}")
+            };
             self.expenses.push(ExpenseRow {
                 id,
                 name: display_name,
                 category: category.into(),
-                meta: format!("{category} · Jul 19"),
+                meta,
                 amount_cents: cents,
             });
             self.exp_amount_input = TextEdit::new("");
             self.exp_name_input = TextEdit::new("");
+            self.exp_payment_method = TextEdit::new("");
+            self.exp_budget_mode = 0;
             self.error = None;
             return;
         }
 
         if self.workspace_pending || self.workspace_needs_refresh { return; }
+        let pm = self.exp_payment_method.text.trim().to_string();
+        let budget_id = match self.exp_budget_mode {
+            1 => Some(None),
+            2 => self.budget_id.map(Some),
+            _ => None,
+        };
         self.exp_amount_input = TextEdit::new("");
         self.exp_name_input = TextEdit::new("");
+        self.exp_payment_method = TextEdit::new("");
+        self.exp_budget_mode = 0;
         let cat = category.to_string();
         let date = api::today_iso();
-        self.spawn_live(move |origin, token| api::create_expense(origin, token, cents, &cat, &display_name, &date));
+        self.spawn_live(move |origin, token| {
+            let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
+            api::create_expense(origin, token, cents, &cat, &display_name, &date, pm_opt, budget_id)
+        });
     }
 
     fn delete_expense(&mut self, id: i64) {
@@ -2209,6 +2402,11 @@ impl State {
         self.expenses = fresh.expenses;
         self.recap = fresh.recap;
         self.history = fresh.history;
+        self.history_summary = None;
+        self.history_summary_by_year.clear();
+        self.history_loading_year = None;
+        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
+        self.history_error = None;
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
         self.holidays = fresh.holidays;
@@ -2387,7 +2585,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     s.refresh_workspace();
                 }
             }
-            WorkerEvent::Refreshed { token, result, saved } => {
+            WorkerEvent::Refreshed { token, result, saved, focus_payday } => {
                 if s.session_token.as_ref() != Some(&token) { continue; }
                 s.workspace_pending = false;
                 s.last_sync_at = now;
@@ -2396,6 +2594,10 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         s.error = None;
                         s.workspace_needs_refresh = false;
                         s.apply_snapshot(snapshot);
+                        if focus_payday.is_some() && s.payday_id == focus_payday && s.tab == Tab::History {
+                            s.selected_history_idx = None;
+                            s.tab = Tab::Payday;
+                        }
                     }
                     Err(msg) => {
                         s.workspace_needs_refresh = true;
@@ -2453,6 +2655,9 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         });
                     }
                 }
+            }
+            WorkerEvent::HistoryYearLoaded { token, year, req_id, result } => {
+                s.apply_history_year_loaded(&token, year, req_id, result);
             }
             WorkerEvent::Backups(token, result) => {
                 if s.session_token.as_ref() != Some(&token) { continue; }
@@ -2836,6 +3041,32 @@ mod tests {
     }
 
     #[test]
+    fn linked_uncheck_keeps_an_already_open_item_panel() {
+        let mut s = State::default();
+        let id = s.bills.iter().find(|b| b.paid).unwrap().id;
+        s.bills.iter_mut().find(|b| b.id == id).unwrap().linked_transaction_id = Some(123);
+        s.open_bill_sheet(id);
+        s.toggle_bill(id);
+        assert_eq!(s.selected_bill_id, Some(id));
+        assert_eq!(s.undo_linked_bill_id, Some(id));
+        assert!(s.bills.iter().find(|b| b.id == id).unwrap().paid);
+    }
+
+    #[test]
+    fn ordinary_live_check_is_one_tap_with_spending_enabled() {
+        let mut s = State::default();
+        s.mode = Mode::Live;
+        s.spending_enabled = true;
+        s.session_origin = Some("http://127.0.0.1:1".into());
+        s.session_token = Some("synthetic".into());
+        let id = s.bills.iter().find(|b| !b.paid && !b.skipped && b.amount_cents > 0).unwrap().id;
+        s.toggle_bill(id);
+        assert!(s.pending_bill_ids.contains(&id));
+        assert!(s.selected_bill_id.is_none());
+        assert!(s.undo_linked_bill_id.is_none());
+    }
+
+    #[test]
     fn stale_bill_sheet_cannot_confirm_with_a_newer_revision() {
         let mut s = State::default();
         s.open_bill_sheet(3);
@@ -3043,6 +3274,51 @@ mod tests {
         // A non-toggle payday write still blocks toggles.
         s.pending_bill_ids.clear();
         assert!(!s.payday_can_toggle_bill(2));
+    }
+
+    #[test]
+    fn history_year_req_id_ignores_stale_overlapping_responses() {
+        let mut s = State::default();
+        s.mode = Mode::Live;
+        s.session_token = Some("tok-1".into());
+        s.history_year = Some(2025);
+        s.history_loading_year = Some(2025);
+        s.history_year_req_id = 2;
+
+        let make_summary = |year: i32, received: i64| api::HistorySummary {
+            selected_year: Some(year),
+            available_years: vec![2026, 2025],
+            received_total: received,
+            checked_allocation_total: 0,
+            actual_paid_total: 0,
+            average_received: Some(received),
+            free_total: Some(received),
+            average_free: Some(received),
+            is_over_allocated: Some(false),
+            free_rate_pct: None,
+            finished_count: 1,
+            open_with_activity_count: 0,
+            monthly_totals: vec![],
+            destination_ranking: vec![],
+            cutoff_comparison: vec![],
+            paydays: vec![],
+        };
+
+        // Stale response (req_id = 1 for 2026) MUST be ignored and must not clear 2025 loading state.
+        s.apply_history_year_loaded("tok-1", 2026, 1, Ok(make_summary(2026, 9_900_000)));
+        assert!(!s.history_summary_by_year.contains_key(&2026));
+        assert_eq!(s.history_loading_year, Some(2025));
+
+        // Stale error (req_id = 1) MUST NOT show an error for the newer 2025 selection.
+        s.apply_history_year_loaded("tok-1", 2025, 1, Err("timeout".into()));
+        assert_eq!(s.history_error, None);
+        assert_eq!(s.history_loading_year, Some(2025));
+
+        // Current response (req_id = 2 for 2025) MUST be applied and clear loading state.
+        s.apply_history_year_loaded("tok-1", 2025, 2, Ok(make_summary(2025, 1_500_000)));
+        assert_eq!(s.history_summary_by_year[&2025].received_total, 1_500_000);
+        assert_eq!(s.history_loading_year, None);
+        assert_eq!(s.history_error, None);
     }
 
     #[test]
