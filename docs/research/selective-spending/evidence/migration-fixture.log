@@ -1,0 +1,4 @@
+legacy (1, 'BPI Credit', '185 kWh')
+migrated [('EXPENSE', 250000, 'MIGRATION', None, 1, '185 kWh')]
+payment_method column in current transactions: False
+ALL MIGRATION ASSERTIONS PASSED (legacy method survives only in old table; budget unassigned)

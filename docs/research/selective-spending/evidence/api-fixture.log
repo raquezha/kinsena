@@ -1,0 +1,10 @@
+A payment method + null budget {"paymentMethodInResponse": false, "budgetId": 1, "amount": 250000, "beforeBudgetStillUnassigned": true}
+B date edit with preserved budget {"occurredOn": "2026-08-01", "budgetId": 1}
+C check/pay classification + destination balance {"utility": "EXPENSE", "savings": "EXPENSE", "card": "EXPENSE", "savingsOpening": 1000000, "savingsCurrent": 500000, "linkedBudget": null, "utilityPlan": 250000, "utilityActual": 245000}
+D recap {"netSpent": 250000, "paydayVariance": {"paydayId": 1, "paydayTitle": "Audit July 20", "plannedTotal": 1750000, "actualTotal": 1745000, "variance": -5000, "bills": [{"routeItemId": 1, "name": "Electricity", "plannedAmount": 250000, "actualAmount": 245000, "variance": -5000}, {"routeItemId": 2, "name": "Savings", "plannedAmount": 500000, "actualAmount": 500000, "variance": 0}, {"routeItemId": 3, "name": "Card payment", "plannedAmount": 1000000, "actualAmount": 1000000, "variance": 0}]}}
+E standalone refund against linked utility {"refundBudgetId": 1, "budgetNet": 205000}
+F reopen {"checked": true, "linkedExists": true}
+G Spending off then uncheck {"checked": false, "activeLinked": true, "varianceStillIncludes": true}
+H explicit undo-pay and re-pay {"oldActive": false, "newActive": true}
+I route deletion keeps and detaches evidence {"type": "EXPENSE", "amount": 1000000, "routeItemId": null, "budgetId": null, "matchesDailySpendingFilter": true}
+ALL API ASSERTIONS PASSED

@@ -1,0 +1,41 @@
+== transactions_v2-7c0fa1ba61aa7876
+
+running 11 tests
+test atomic_bill_payment_and_undo_keep_budget_and_revision_consistent ... ok
+test checked_item_must_be_unmarked_before_it_can_be_skipped_or_moved ... ok
+test custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evidence ... ok
+test installment_progress_is_shared_across_check_pay_undo_and_retry ... ok
+test installment_undo_reverses_original_step_when_template_rules_change ... ok
+test legacy_payment_undo_does_not_decrement_unrelated_installments ... ok
+test payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate ... ok
+test qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotency_keys ... ok
+test transactions_v2_enforces_double_count_transfer_and_budget_invariants ... ok
+test transactions_v2_migration_is_idempotent_and_backfills_legacy_entries ... ok
+test v3_account_balances_track_opening_income_expense_refund_and_transfers ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+== spending-41301d4cf9a1a407
+
+running 3 tests
+test a_payday_seeds_one_independent_budget_without_booking_a_payment ... ok
+test budgets_entries_and_refunds_are_isolated_and_recalculated ... ok
+test recap_computes_categories_planned_vs_actual_and_carryover ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.49s
+
+== payday_lifecycle_regressions-bf3bfdce7f9ec11a
+
+running 9 tests
+test closed_payday_blocks_mutations_and_only_latest_closed_reopens ... ok
+test custom_payday_delete_guards_and_cleanup ... ok
+test ensure_upcoming_is_idempotent_and_respects_overrides ... ok
+test every_installment_completes_only_on_month_end ... ok
+test installments_track_done_and_skip_move_to_next_and_ordering ... ok
+test per_payday_installment_steps_on_both_paydays_and_skips_split ... ok
+test retries_do_not_repeat_installments_or_override_an_undo ... ok
+test sync_defaults_matches_due_day_and_skips_custom_paydays ... ok
+test update_template_persists_installments_completed ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.03s
+
