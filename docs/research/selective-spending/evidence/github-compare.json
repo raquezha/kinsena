@@ -1,0 +1,85 @@
+{
+  "prior_to_main": {
+    "repository_full_name": "raquezha/kinsena",
+    "base": "73ba65b00d6b8e87bd7e001feabb4169492dd444",
+    "head": "main",
+    "status": "identical",
+    "ahead_by": 0,
+    "behind_by": 0,
+    "total_commits": 0,
+    "too_large": null,
+    "base_commit": {
+      "sha": "73ba65b00d6b8e87bd7e001feabb4169492dd444",
+      "url": "https://api.github.com/repos/raquezha/kinsena/commits/73ba65b00d6b8e87bd7e001feabb4169492dd444",
+      "html_url": "https://github.com/raquezha/kinsena/commit/73ba65b00d6b8e87bd7e001feabb4169492dd444"
+    },
+    "merge_base_commit": {
+      "sha": "73ba65b00d6b8e87bd7e001feabb4169492dd444",
+      "url": "https://api.github.com/repos/raquezha/kinsena/commits/73ba65b00d6b8e87bd7e001feabb4169492dd444",
+      "html_url": "https://github.com/raquezha/kinsena/commit/73ba65b00d6b8e87bd7e001feabb4169492dd444"
+    },
+    "files": []
+  },
+  "local_base_to_main": {
+    "repository_full_name": "raquezha/kinsena",
+    "base": "58117a525e67d15f424394f7309c70b5810b0eec",
+    "head": "73ba65b00d6b8e87bd7e001feabb4169492dd444",
+    "status": "ahead",
+    "ahead_by": 3,
+    "behind_by": 0,
+    "total_commits": 3,
+    "too_large": null,
+    "base_commit": {
+      "sha": "58117a525e67d15f424394f7309c70b5810b0eec",
+      "url": "https://api.github.com/repos/raquezha/kinsena/commits/58117a525e67d15f424394f7309c70b5810b0eec",
+      "html_url": "https://github.com/raquezha/kinsena/commit/58117a525e67d15f424394f7309c70b5810b0eec"
+    },
+    "merge_base_commit": {
+      "sha": "58117a525e67d15f424394f7309c70b5810b0eec",
+      "url": "https://api.github.com/repos/raquezha/kinsena/commits/58117a525e67d15f424394f7309c70b5810b0eec",
+      "html_url": "https://github.com/raquezha/kinsena/commit/58117a525e67d15f424394f7309c70b5810b0eec"
+    },
+    "files": [
+      {
+        "filename": "desktop-rune/src/main.rs",
+        "status": "modified",
+        "additions": 80,
+        "deletions": 5,
+        "changes": 85,
+        "previous_filename": null
+      },
+      {
+        "filename": "web/src/app/(app)/defaults/page.tsx",
+        "status": "modified",
+        "additions": 4,
+        "deletions": 4,
+        "changes": 8,
+        "previous_filename": null
+      },
+      {
+        "filename": "web/src/app/(app)/page.tsx",
+        "status": "modified",
+        "additions": 30,
+        "deletions": 14,
+        "changes": 44,
+        "previous_filename": null
+      },
+      {
+        "filename": "web/src/lib/payday-checklist.test.ts",
+        "status": "modified",
+        "additions": 10,
+        "deletions": 1,
+        "changes": 11,
+        "previous_filename": null
+      },
+      {
+        "filename": "web/src/lib/payday-checklist.ts",
+        "status": "modified",
+        "additions": 5,
+        "deletions": 0,
+        "changes": 5,
+        "previous_filename": null
+      }
+    ]
+  }
+}

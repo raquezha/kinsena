@@ -1,0 +1,285 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web@0.1.0 test:unit
+> node --test src/lib/*.test.ts
+
+(node:27) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/chart-geometry.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ line points sit in the middle of equal columns (2.529553ms)
+✔ higher values sit higher and stay inside the box (0.233198ms)
+✔ one payday is a single centred dot (0.181381ms)
+✔ equal values make a flat centred line (0.348652ms)
+✔ average line uses the same scale as the points (0.2737ms)
+✔ bad input never produces NaN (0.223564ms)
+✔ bullet track fits the larger of target and prior pace (0.170555ms)
+✔ bullet with nothing earned has an empty fill and a target tick (0.106239ms)
+✔ bullet ignores a prior pace equal to the target and survives zeros (0.153199ms)
+(node:28) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/chart-labels.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ no labels for an empty chart (7.859685ms)
+✔ every label shows when each bar has room (9.741081ms)
+✔ labels are always at least slotsPerLabel bars apart (61.950913ms)
+✔ the selected bar and the newest bar keep their labels when they fit (0.367019ms)
+✔ the selected bar wins over the newest bar when they collide (0.170675ms)
+✔ an out-of-range selection is ignored (0.136243ms)
+✔ fractional or tiny gaps behave like one slot (0.176614ms)
+✔ slotsPerLabelFor scales with chart width (0.137896ms)
+✔ slotsPerLabelFor keeps a minimum gap between labels (0.290735ms)
+✔ pickVisibleLabels honours an allowed() veto (2.913278ms)
+✔ 6 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (9.167742ms)
+✔ 6 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.80919ms)
+✔ 6 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (2.934579ms)
+✔ 6 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (2.296324ms)
+✔ 6 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.494459ms)
+✔ 6 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.646467ms)
+✔ 6 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.117155ms)
+✔ 6 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.734819ms)
+✔ 6 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.12714ms)
+✔ 6 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.279648ms)
+✔ 6 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.089564ms)
+✔ 6 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.084336ms)
+✔ 12 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.729461ms)
+✔ 12 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (1.247185ms)
+✔ 12 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.215302ms)
+✔ 12 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.146129ms)
+✔ 12 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.097145ms)
+✔ 12 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.621018ms)
+✔ 12 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.237405ms)
+✔ 12 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.143184ms)
+✔ 12 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.126038ms)
+✔ 12 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.174391ms)
+✔ 12 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.15374ms)
+✔ 12 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.404264ms)
+✔ 24 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.551405ms)
+✔ 24 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (1.167175ms)
+✔ 24 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.163024ms)
+✔ 24 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.130495ms)
+✔ 24 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (1.22374ms)
+✔ 24 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.511926ms)
+✔ 24 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.129103ms)
+✔ 24 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.252457ms)
+✔ 24 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (5.955217ms)
+✔ 24 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.433413ms)
+✔ 24 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.275292ms)
+✔ 24 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.066379ms)
+✔ 48 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.135723ms)
+✔ 48 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.071907ms)
+✔ 48 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.061803ms)
+✔ 48 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.108983ms)
+✔ 48 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.107961ms)
+✔ 48 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (7.632316ms)
+✔ 48 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (5.936138ms)
+✔ 48 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.138617ms)
+✔ 48 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.078787ms)
+✔ 48 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.059779ms)
+✔ 48 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.049354ms)
+✔ 48 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.042884ms)
+✔ 72 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.061732ms)
+✔ 72 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.06059ms)
+✔ 72 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.054932ms)
+✔ 72 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (2.319851ms)
+✔ 72 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (2.359499ms)
+✔ 72 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.118407ms)
+✔ 72 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.078187ms)
+✔ 72 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (0.073099ms)
+✔ 72 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (0.065248ms)
+✔ 72 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.062914ms)
+✔ 72 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.115924ms)
+✔ 72 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.809611ms)
+✔ 96 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart (0.272348ms)
+✔ 96 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart (0.111457ms)
+✔ 96 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart (0.081682ms)
+✔ 96 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart (0.126529ms)
+✔ 96 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart (0.152678ms)
+✔ 96 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart (0.090966ms)
+✔ 96 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart (0.10717ms)
+✔ 96 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart (15.669747ms)
+✔ 96 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart (1.894724ms)
+✔ 96 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart (0.191566ms)
+✔ 96 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart (0.764253ms)
+✔ 96 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart (0.1001ms)
+✔ 24 paydays at tablet width print about a third of the labels (0.167941ms)
+✔ 6 paydays on desktop print every label (1.267846ms)
+✔ an unmeasured chart (width 0) still thins labels instead of printing them all (0.150916ms)
+✔ an empty chart has no labels (0.127711ms)
+✔ bar gap shrinks with density and bars always keep a positive width (0.322332ms)
+✔ 12 months (single year) at every width: all or thinned labels, never overlapping (3.91164ms)
+✔ 48 months over 2023–2026 with ’yy suffix are thinned without overlap at every width (0.382352ms)
+✔ 4 years (2023–2026) print every label at every width (13.157469ms)
+✔ sparse year columns stay capped and keep a roomy gap (0.149483ms)
+(node:29) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/due-attention.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ only outstanding items due by the local calendar day are flagged (11.491768ms)
+✔ completed and skipped bills never carry overdue flags (0.777603ms)
+(node:30) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/history-groups.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ initial window is six paydays (1.543719ms)
+✔ empty list gives no years, no rows and no toggle (0.930962ms)
+✔ years are unique and descending regardless of input order (10.775797ms)
+✔ year filter keeps only that year, newest first; "all" keeps everything (0.316423ms)
+✔ same-day paydays fall back to higher id first and input is not mutated (0.214371ms)
+✔ six or fewer paydays show everything with no toggle (0.310715ms)
+✔ a 24-payday year starts at the latest 6 and Show all reveals the rest (0.199939ms)
+✔ year pill slices independently; All spans every year (0.579807ms)
+✔ custom or bad limits are clamped (0.214491ms)
+(node:41) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/icon-catalog.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the Payday picker and spending categories resolve the same catalog entries (4.015286ms)
+✔ explicit overrides, auto matching and fallback icons (1.279323ms)
+(node:52) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/insights-year.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ deriveInsightYears lists distinct years newest first and ignores junk (14.202452ms)
+✔ resolveInsightYear defaults to the latest year and survives stale selections (0.397094ms)
+✔ scopePaydaysToYear keeps one calendar year, newest first (0.223755ms)
+✔ a four-year, 96-payday history scopes to at most 24 paydays per year (2.204838ms)
+✔ latestPaydays takes the newest N across years (0.544534ms)
+✔ previousInsightYear only returns an adjacent year that has data (0.151657ms)
+✔ summarizeYear totals gross, net, deductions and the average kept-free rate (0.465657ms)
+✔ summarizeYear falls back to net + deductions when a slip has no gross or earnings (0.125568ms)
+✔ summarizeYear uses the payday amount when no incomes are logged and handles empty input (0.291536ms)
+✔ pctChange and ptsChange round to one decimal and refuse missing baselines (0.239669ms)
+✔ formatYearDelta writes short badge copy with a tone (0.283524ms)
+✔ summaryDeltas compares to the previous year and omits every badge without one (0.232929ms)
+✔ buildMonthlyTotals returns every month of a year, or only the latest N when limited (20.384328ms)
+✔ priorYearPeriod compares a running latest year with the same stretch of the prior year (0.491865ms)
+✔ priorYearPeriod keeps the whole prior year for finished or non-latest years (0.09414ms)
+✔ a running year that lines up with the prior year is not labelled YTD (0.060911ms)
+✔ summaryDeltas labels a year-to-date comparison (0.076214ms)
+✔ zero gross, zero deductions and zero prior values never produce NaN or Infinity badges (0.083705ms)
+✔ deductions and gross total exactly what the Payslip breakdown card sums, per slip (0.149533ms)
+(node:53) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/pay-calendar.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ buildYearSchedule matches historical shifted Friday rows stored under payDate (48.295193ms)
+✔ buildYearSchedule matches off-by-one month-end rows without false weekend reason (3.216581ms)
+✔ buildYearSchedule includes off-cycle bonus paydays in chronological order (3.077763ms)
+(node:54) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/payday-checklist.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the same plan survives checking off every item (2.17979ms)
+✔ effective plan includes historical pending completed rows and choices, not skipped rows (0.951633ms)
+✔ empty and all skipped are distinct (0.248532ms)
+✔ a later selection rejects earlier results and checks selected identity (0.299447ms)
+✔ ambiguous addition detects only newly seen matching rows (0.319919ms)
+✔ a missing amount survives checking off a blank row, while explicit zero remains known (0.200239ms)
+✔ writes require a successful latest read for the selected payday (0.18707ms)
+✔ reorder must cover exactly the currently open rows (0.20726ms)
+✔ rapid checks allow distinct items while blocking duplicate clicks on the same item (0.4551ms)
+✔ income reconciliation distinguishes identical existing entries from newly recorded candidates (0.636462ms)
+(node:91) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/payslip-chips.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ payslip pills include the TOTAL ADJUSTMENTS items as earnings (10.295508ms)
+✔ tax refund is an earning, not confused with withheld tax (0.297956ms)
+✔ pill labels are unique and keep the original deduction pills (0.237465ms)
+✔ new adjustment labels count as presets, unknown labels stay custom (0.159618ms)
+✔ adjustments and allowances never count as basic pay for the 13th month (1.125083ms)
+✔ 13th Month Pay pill is offered on regular slips after the other earnings (6.136308ms)
+✔ 13th month slips lead with 13th Month Pay once, in place of Basic Salary (0.158167ms)
+✔ 13th Month Pay counts as a preset label (0.116955ms)
+✔ a 13th Month Pay line on a salary slip does not change the basic pay used for the 13th month (4.329095ms)
+(node:97) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/pull-to-refresh-ios.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ detects iPhone and iPad (4.8874ms)
+✔ does not treat Android, desktop Mac, or desktop Chrome as iOS (1.992109ms)
+(node:104) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/spending.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ end the budget before the nearest later pay date (3.034339ms)
+✔ default to 15 inclusive days without a later payday (0.609101ms)
+✔ spending and payday forms share exact centavo parsing (0.30119ms)
+✔ Taglish draft amounts, categories and shared payment method (8.280175ms)
+✔ reject ambiguous or partially invalid batches (2.265178ms)
+✔ daily entries exclude income, transfers and linked bills even without a budget (0.266629ms)
+(node:105) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/thirteenth-forecast.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ schedule finds the next unlogged slot and carries its month and year (107.893146ms)
+✔ schedule has no next slot without slips or without an estimate (0.469062ms)
+✔ schedule infers the second half-year slot from a 1/2 installment (0.392587ms)
+✔ schedule uses the current year's logged slots even for a single full payout (0.279969ms)
+✔ collectBasicRows takes basic pay and subtracts late, undertime, and absences (2.681971ms)
+✔ detectBasicChange reports the latest rate change only (3.198273ms)
+✔ before any new-cycle slip the estimate is one payday of latest basic, gross (0.480679ms)
+✔ a raise moves the estimate on the very next payslip (0.364405ms)
+✔ a raise on the first payday of the cycle is compared with the previous rate (0.242222ms)
+✔ a raise that happened before the cycle is not reported as a change (0.295302ms)
+✔ unpaid late, undertime, and absences lower what has been earned (0.152468ms)
+✔ slips before the last 13th month installment never count toward the new cycle (0.128563ms)
+✔ a full cycle of logged paydays leaves nothing to project (0.18083ms)
+✔ net follows the last slip's withholding rate and labels it so (0.165998ms)
+✔ without observed withholding, net is gross up to the 90k ceiling (0.129473ms)
+✔ above the 90k ceiling with no observed withholding net is unknown, excess is reported (0.127191ms)
+✔ the annual projection counts slips already logged in the target year (0.142613ms)
+✔ no payslip basic data means no estimate (0.080891ms)
+✔ a single yearly payout window is a full 24 paydays (0.140841ms)
+✔ planNextThirteenth ties the schedule to the estimate (0.947817ms)
+✔ with no slip logged yet every payslip counts and the default is two paydays a month (0.129013ms)
+✔ a custom payday cadence changes the window length (0.088733ms)
+✔ an empty slot set still yields a one-installment year (0.070906ms)
+✔ a slip whose net exceeds its gross is not used for the tax rate (0.13384ms)
+✔ a slip with zero gross is not used for the tax rate (0.184275ms)
+✔ slips logged out of date order still anchor on the newest one (0.099028ms)
+(node:117) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/toby-behavior.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Toby starts resting, lying still on the curled-up sleep frame (2.01587ms)
+✔ idle delay is 20-35s and randomised (0.771745ms)
+✔ idle beats are one finite cycle of about 1.5-2.5s (8.185156ms)
+✔ click and drop beats are finite with the requested durations (0.658094ms)
+✔ finite animations hold their rest frame instead of wrapping (0.374991ms)
+✔ idle plays one beat, then settles back to resting on done (0.321942ms)
+✔ click wakes Toby, then he settles; a new click restarts the beat (0.16714ms)
+✔ drag animates until dropped, then a short settle, then rest (0.211447ms)
+✔ dragging out of any phase works, and done when already resting is a no-op (0.190605ms)
+✔ every non-drag animation is finite (0.424625ms)
+(node:118) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/toby-pref.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Toby is off by default (1.265282ms)
+✔ only an explicit opt-in turns Toby on (0.184156ms)
+✔ a throwing storage (private mode, blocked cookies) falls back to off (0.156424ms)
+✔ with no window the preference reads off (0.136965ms)
+(node:139) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/toby-sprite.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ every mood maps to its row and verified non-empty frame count (4.955376ms)
+✔ frame index always stays inside the mood's non-empty frames (3.555909ms)
+✔ background positions land exactly on grid cells (1.964338ms)
+✔ width keeps the frame aspect ratio (0.843361ms)
+(node:147) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///tmp/kinsena-audit-latest/web/src/lib/updates.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /tmp/kinsena-audit-latest/web/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ compare stable tags numerically and distinguish a newer installation (3.200047ms)
+✔ release checks send no credentials and fail closed on missing release data (6.891998ms)
+ℹ tests 208
+ℹ suites 0
+ℹ pass 208
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1269.466269
