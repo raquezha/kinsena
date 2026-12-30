@@ -1,0 +1,9 @@
+Tested commit: 9cc318e46f89852d0dd529fdaef78708b5f84b1a
+Kernel/OS: Linux 7.2.11-arch1-1 x86_64 GNU/Linux
+Rustc/Cargo (pinned): rustc 1.99.1 (58cf8f9c3 2026-10-13) | cargo 1.99.1 (5f94df478 2026-08-27)
+Node: v22.22.3
+Playwright: 1.66.1
+Tesseract: tesseract 5.5.6
+xdotool: xdotool version 4.20260303.1
+Backend release SHA-256: ac954b2767c93233a0de32f433cac8dc46ffc778e175fc187fc5aefe36d4a165
+Rune release SHA-256: 88f19791255070446e34c30f2f3c8148a86ed9fedbb455b46d6c8902b391fb55
