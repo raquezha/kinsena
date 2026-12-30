@@ -93,6 +93,12 @@ struct BillRow {
     skipped: bool,
     revision: i64,
     icon: Option<String>,
+    linked_transaction_id: Option<i64>,
+    actual_paid_amount: Option<i64>,
+    paid_on: Option<String>,
+    payment_method: Option<String>,
+    has_kept_expense: bool,
+    kept_expense_amount: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -305,6 +311,7 @@ struct State {
     item_amount_input: TextEdit,
     payday_search: TextEdit,
     selected_bill_id: Option<i64>,
+    undo_linked_bill_id: Option<i64>,
     selected_bill_revision: Option<i64>,
     edit_bill_amount: TextEdit,
     actual_bill_amount: TextEdit,
@@ -459,12 +466,12 @@ impl Default for State {
             confirm_finish_payday: false,
             received_cents: 5_000_000, // ₱50,000.00
             bills: vec![
-                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()) },
-                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()) },
-                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None },
-                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()) },
+                BillRow { id: 1, name: "Rent".into(), subtitle: "Landlord".into(), amount_cents: 1_200_000, full_amount_cents: 1_200_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("home".into()), linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 2, name: "Emergency savings".into(), subtitle: "High-yield".into(), amount_cents: 1_000_000, full_amount_cents: 1_000_000, amount_unknown: false, due_date: None, paid: true, skipped: false, revision: 0, icon: Some("piggy-bank".into()), linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 3, name: "Credit card".into(), subtitle: "BDO".into(), amount_cents: 800_000, full_amount_cents: 800_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 4, name: "Electricity".into(), subtitle: "Meralco".into(), amount_cents: 250_000, full_amount_cents: 250_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 5, name: "Internet".into(), subtitle: "DCTV".into(), amount_cents: 150_000, full_amount_cents: 150_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: None, linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
+                BillRow { id: 6, name: "Steam Deck".into(), subtitle: "Pag-IBIG · Savings".into(), amount_cents: 100_000, full_amount_cents: 100_000, amount_unknown: false, due_date: None, paid: false, skipped: false, revision: 0, icon: Some("brand:steam".into()), linked_transaction_id: None, actual_paid_amount: None, paid_on: None, payment_method: None, has_kept_expense: false, kept_expense_amount: None },
             ],
             show_money_in: false,
             show_add_item: false,
@@ -473,6 +480,7 @@ impl Default for State {
             item_amount_input: TextEdit::new(""),
             payday_search: TextEdit::new(""),
             selected_bill_id: None,
+            undo_linked_bill_id: None,
             selected_bill_revision: None,
             edit_bill_amount: TextEdit::new(""),
             actual_bill_amount: TextEdit::new(""),
@@ -805,6 +813,12 @@ impl State {
             skipped,
             revision: i.revision,
             icon: i.icon,
+            linked_transaction_id: i.linked_transaction_id,
+            actual_paid_amount: i.actual_paid_amount,
+            paid_on: i.paid_on,
+            payment_method: i.payment_method,
+            has_kept_expense: i.has_kept_expense,
+            kept_expense_amount: i.kept_expense_amount,
         }
     }
 
@@ -1106,12 +1120,64 @@ impl State {
         if !self.payday_can_toggle_bill(id) { return; }
         let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
         if bill.skipped { return; }
-        if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
+        // Linked-expense uncheck confirmation applies whether Spending is enabled or disabled.
+        if bill.paid && bill.linked_transaction_id.is_some() {
             if !self.payday_can_write() { return; }
-            if self.selected_bill_id != Some(id) { self.open_bill_sheet(id); }
+            self.open_bill_sheet(id);
+            self.undo_linked_bill_id = Some(id);
+            return;
+        }
+        if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
+            let has_kept = bill.has_kept_expense;
+            if !self.payday_can_write() { return; }
+            if self.selected_bill_id != Some(id) {
+                self.open_bill_sheet(id);
+                if has_kept {
+                    self.record_bill_tx = false;
+                }
+            }
             return;
         }
         self.set_bill_checked(id);
+    }
+
+    fn confirm_undo_linked_bill(&mut self, id: i64, remove_transaction: bool) {
+        if !self.payday_can_toggle_bill(id) { return; }
+        let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
+        if !bill.paid || bill.linked_transaction_id.is_none() {
+            self.undo_linked_bill_id = None;
+            return;
+        }
+        let revision = bill.revision;
+        self.undo_linked_bill_id = None;
+        self.selected_bill_id = None;
+        if self.mode == Mode::Demo {
+            if let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
+                b.paid = false;
+                b.linked_transaction_id = None;
+                b.actual_paid_amount = None;
+            }
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.pending_bill_ids.insert(id);
+        self.workspace_pending = true;
+        self.error = None;
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::undo_pay_item(&origin, &token, id, revision, remove_transaction);
+            let _ = tx.send(WorkerEvent::BillToggled {
+                token,
+                id,
+                error: result.err(),
+            });
+            if let Some(w) = waker {
+                w();
+            }
+        });
     }
 
     fn set_bill_checked(&mut self, id: i64) {
@@ -1124,7 +1190,6 @@ impl State {
             return;
         }
         let revision = bill.revision;
-        let spending_on = self.spending_enabled;
         let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
             return;
         };
@@ -1134,11 +1199,9 @@ impl State {
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
-            let result = if spending_on && !next_done {
-                api::undo_pay_item(&origin, &token, id, revision, true)
-            } else {
-                api::set_item_done(&origin, &token, id, next_done, revision)
-            };
+            // Never unconditionally delete linked expenses here; linked unchecks go through
+            // confirm_undo_linked_bill via the confirmation side panel.
+            let result = api::set_item_done(&origin, &token, id, next_done, revision);
             let _ = tx.send(WorkerEvent::BillToggled {
                 token,
                 id,
@@ -1422,6 +1485,12 @@ impl State {
                 skipped: false,
                 revision: 0,
                 icon: None,
+                linked_transaction_id: None,
+                actual_paid_amount: None,
+                paid_on: None,
+                payment_method: None,
+                has_kept_expense: false,
+                kept_expense_amount: None,
             });
             self.clear_item_draft();
             self.payday_notice = Some(format!("Added {name} · {} planned items", self.bills.iter().filter(|b| !b.skipped).count()));

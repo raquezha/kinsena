@@ -110,6 +110,10 @@ pub struct RouteItem {
 	pub paid_on: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub payment_method: Option<String>,
+	#[serde(default)]
+	pub has_kept_expense: bool,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub kept_expense_amount: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

@@ -123,6 +123,10 @@ pub struct RouteItem {
     pub paid_on: Option<String>,
     #[serde(default)]
     pub payment_method: Option<String>,
+    #[serde(default)]
+    pub has_kept_expense: bool,
+    #[serde(default)]
+    pub kept_expense_amount: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -169,6 +173,27 @@ pub struct HistoryCutoffBucket {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
+pub struct HistoryPaydayRow {
+    pub id: i64,
+    pub title: String,
+    pub cadence: String,
+    pub pay_date: String,
+    pub year: i32,
+    pub is_closed: bool,
+    pub received: i64,
+    pub checked_allocations: i64,
+    pub actual_paid: i64,
+    pub free: Option<i64>,
+    pub is_over_allocated: Option<bool>,
+    pub has_routing: bool,
+    pub has_missing_details: bool,
+    #[serde(default)]
+    pub routing_status: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct HistorySummary {
     pub selected_year: Option<i32>,
     #[serde(default)]
@@ -187,6 +212,8 @@ pub struct HistorySummary {
     pub destination_ranking: Vec<HistoryDestinationRank>,
     #[serde(default)]
     pub cutoff_comparison: Vec<HistoryCutoffBucket>,
+    #[serde(default)]
+    pub paydays: Vec<HistoryPaydayRow>,
 }
 
 impl RouteItem {
@@ -278,6 +305,8 @@ pub struct SpendingEntry {
     pub amount: i64,
     pub category: String,
     pub merchant: String,
+    #[serde(default)]
+    pub payment_method: Option<String>,
     pub occurred_on: String,
 }
 
@@ -530,11 +559,24 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
             return Err("Selected payday changed. Refresh again.".into());
         }
     }
-    // Fetch up to 60 most recent closed paydays so History, Insights, and Calendar cover full years.
+    let history_summary: Option<HistorySummary> = client
+        .get(&format!("{origin}/api/v1/history/summary"))
+        .header("Authorization", &auth)
+        .call()
+        .ok()
+        .and_then(|mut r| r.body_mut().read_json().ok());
+
+    // Fetch details for all paydays in HistorySummary (including reopened ones with activity)
+    // rather than only closed paydays, so History and Insights stay consistent.
     let mut history = Vec::new();
-    for p in paydays.iter().filter(|p| p.is_closed).take(60) {
+    let history_ids: Vec<i64> = if let Some(ref hs) = history_summary {
+        hs.paydays.iter().map(|p| p.id).take(120).collect()
+    } else {
+        paydays.iter().filter(|p| p.is_closed).take(60).map(|p| p.id).collect()
+    };
+    for pid in history_ids {
         if let Ok(mut res) = client
-            .get(&format!("{origin}/api/v1/paydays/{}", p.id))
+            .get(&format!("{origin}/api/v1/paydays/{pid}"))
             .header("Authorization", &auth)
             .call()
             && let Ok(detail) = res.body_mut().read_json::<PaydayDetail>()
@@ -591,13 +633,6 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         .ok()
         .and_then(|mut r| r.body_mut().read_json().ok())
         .unwrap_or_default();
-
-    let history_summary: Option<HistorySummary> = client
-        .get(&format!("{origin}/api/v1/history/summary"))
-        .header("Authorization", &auth)
-        .call()
-        .ok()
-        .and_then(|mut r| r.body_mut().read_json().ok());
 
     Ok(WorkspaceSnapshot {
         currency: settings.currency,
@@ -1474,6 +1509,59 @@ mod tests {
         ] {
             assert!(validate_origin(bad).is_err(), "should reject {bad:?}");
         }
+    }
+
+    #[test]
+    fn phase1_deserializes_history_summary_route_item_and_payment_method() {
+        let hs: HistorySummary = serde_json::from_str(
+            r#"{
+                "selectedYear": 2026,
+                "availableYears": [2026],
+                "receivedTotal": 3000000,
+                "checkedAllocationTotal": 0,
+                "actualPaidTotal": 0,
+                "freeTotal": 0,
+                "isOverAllocated": false,
+                "freeRatePct": null,
+                "finishedCount": 0,
+                "openWithActivityCount": 1,
+                "monthlyTotals": [],
+                "destinationRanking": [],
+                "cutoffComparison": [],
+                "paydays": [{
+                    "id": 1, "title": "June 15", "cadence": "MID_MONTH",
+                    "payDate": "2026-06-15", "year": 2026, "isClosed": false,
+                    "received": 3000000, "checkedAllocations": 0, "actualPaid": 0,
+                    "free": null, "isOverAllocated": null, "hasRouting": false,
+                    "hasMissingDetails": true, "routingStatus": "MISSING_DETAILS"
+                }]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(hs.paydays[0].routing_status, "MISSING_DETAILS");
+        assert_eq!(hs.paydays[0].free, None);
+
+        let item: RouteItem = serde_json::from_str(
+            r#"{
+                "id": 10, "name": "Electricity", "fullAmount": 300000, "chosenAmount": 300000,
+                "decision": "FULL", "isDone": false, "revision": 2,
+                "hasKeptExpense": true, "keptExpenseAmount": 320000, "paymentMethod": "BANK"
+            }"#,
+        )
+        .unwrap();
+        assert!(item.has_kept_expense);
+        assert_eq!(item.kept_expense_amount, Some(320000));
+        assert_eq!(item.payment_method.as_deref(), Some("BANK"));
+
+        let entry: SpendingEntry = serde_json::from_str(
+            r#"{
+                "id": 1, "type": "EXPENSE", "amount": 70000, "category": "Food",
+                "merchant": "Shop", "paymentMethod": "CARD", "occurredOn": "2026-06-15",
+                "budgetId": null, "routeItemId": null
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(entry.payment_method.as_deref(), Some("CARD"));
     }
 
     #[test]

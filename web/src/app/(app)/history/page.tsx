@@ -192,14 +192,31 @@ export default function HistoryPage() {
       const failed: string[] = [];
       if (pRes.status === "fulfilled") {
         setClosed(pRes.value);
-        const map = await fetchDetailsMap(pRes.value);
-        setClosedDetails(map);
       } else {
         const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
         failed.push(`paydays (${msg})`);
       }
       if (hsRes.status === "fulfilled") {
         setHistorySummary(hsRes.value);
+        // Load details for all paydays in HistorySummary (including reopened ones) so Insights stays in sync.
+        const detailTargets: Payday[] = hsRes.value.paydays.map((hp) => ({
+          id: hp.id,
+          title: hp.title,
+          cadence: hp.cadence,
+          scheduledDate: hp.payDate,
+          payDate: hp.payDate,
+          expectedAmount: null,
+          receivedAmount: hp.received,
+          receivedAt: hp.payDate,
+          note: null,
+          isClosed: hp.isClosed,
+          createdAt: 0,
+        }));
+        const map = await fetchDetailsMap(detailTargets);
+        setClosedDetails(map);
+      } else if (pRes.status === "fulfilled") {
+        const map = await fetchDetailsMap(pRes.value);
+        setClosedDetails(map);
       }
       if (aRes.status === "fulfilled") {
         setActivityTotal(aRes.value.length);
@@ -239,14 +256,30 @@ export default function HistoryPage() {
         const failed: string[] = [];
         if (pRes.status === "fulfilled") {
           setClosed(pRes.value);
-          const map = await fetchDetailsMap(pRes.value);
-          if (alive) setClosedDetails(map);
         } else {
           const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
           failed.push(`paydays (${msg})`);
         }
         if (hsRes.status === "fulfilled" && alive) {
           setHistorySummary(hsRes.value);
+          const detailTargets: Payday[] = hsRes.value.paydays.map((hp) => ({
+            id: hp.id,
+            title: hp.title,
+            cadence: hp.cadence,
+            scheduledDate: hp.payDate,
+            payDate: hp.payDate,
+            expectedAmount: null,
+            receivedAmount: hp.received,
+            receivedAt: hp.payDate,
+            note: null,
+            isClosed: hp.isClosed,
+            createdAt: 0,
+          }));
+          const map = await fetchDetailsMap(detailTargets);
+          if (alive) setClosedDetails(map);
+        } else if (pRes.status === "fulfilled" && alive) {
+          const map = await fetchDetailsMap(pRes.value);
+          if (alive) setClosedDetails(map);
         }
         if (aRes.status === "fulfilled") {
           setActivityTotal(aRes.value.length);
@@ -314,25 +347,44 @@ export default function HistoryPage() {
     [closedDetails],
   );
 
-  // Historical cards follow the year pill; "Right now" cards always use the latest paydays; Income by Year keeps every payday.
-  const insightYears = useMemo(() => deriveInsightYears(closed), [closed]);
+  // Historical cards follow the year pill using all authoritative History paydays (including reopened ones).
+  const insightPaydays = useMemo<Payday[]>(
+    () =>
+      historySummary
+        ? historySummary.paydays.map((hp) => ({
+            id: hp.id,
+            title: hp.title,
+            cadence: hp.cadence,
+            scheduledDate: hp.payDate,
+            payDate: hp.payDate,
+            expectedAmount: null,
+            receivedAmount: hp.received,
+            receivedAt: hp.payDate,
+            note: null,
+            isClosed: hp.isClosed,
+            createdAt: 0,
+          }))
+        : closed,
+    [historySummary, closed],
+  );
+  const insightYears = useMemo(() => deriveInsightYears(insightPaydays), [insightPaydays]);
   const insightYear = resolveInsightYear(insightYears, insightYearPick);
   const prevInsightYear = previousInsightYear(insightYears, insightYear);
-  const yearClosed = useMemo(() => scopePaydaysToYear(closed, insightYear), [closed, insightYear]);
+  const yearClosed = useMemo(() => scopePaydaysToYear(insightPaydays, insightYear), [insightPaydays, insightYear]);
   const chartPoints = useMemo(() => buildPoints(yearClosed), [buildPoints, yearClosed]);
-  const livePoints = useMemo(() => buildPoints(latestPaydays(closed, 24)), [buildPoints, closed]);
-  const incomePoints = useMemo(() => buildPoints(closed), [buildPoints, closed]);
+  const livePoints = useMemo(() => buildPoints(latestPaydays(insightPaydays, 24)), [buildPoints, insightPaydays]);
+  const incomePoints = useMemo(() => buildPoints(insightPaydays), [buildPoints, insightPaydays]);
 
   const detailsFor = useCallback(
     (list: Payday[]) => list.map((p) => closedDetails[p.id]).filter((d): d is PaydayDetail => Boolean(d)),
     [closedDetails],
   );
-  const liveDetails = useMemo(() => detailsFor(latestPaydays(closed, 24)), [detailsFor, closed]);
+  const liveDetails = useMemo(() => detailsFor(latestPaydays(insightPaydays, 24)), [detailsFor, insightPaydays]);
   const yearSummary = useMemo(() => summarizeYear(detailsFor(yearClosed)), [detailsFor, yearClosed]);
   const yearDeltas = useMemo(() => {
     const prior = priorYearPeriod(
       yearClosed,
-      scopePaydaysToYear(closed, prevInsightYear),
+      scopePaydaysToYear(insightPaydays, prevInsightYear),
       insightYear !== null && insightYear === insightYears[0],
     );
     return summaryDeltas(
@@ -341,7 +393,7 @@ export default function HistoryPage() {
       prevInsightYear,
       prior.ytd,
     );
-  }, [closed, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
+  }, [insightPaydays, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
 
   const routedPoints = useMemo(
     () => chartPoints.filter((pt) => pt.hasRouting),

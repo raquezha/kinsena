@@ -98,6 +98,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0018_transaction_payment_method",
 		run: migrate_0018_transaction_payment_method,
 	},
+	Migration {
+		id: 19,
+		name: "0019_detached_expense_provenance",
+		run: migrate_0019_detached_expense_provenance,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -843,5 +848,24 @@ fn migrate_0018_transaction_payment_method(conn: &Connection) -> Result<(), Stri
     )
     .map_err(|e| format!("Failed updating transaction_revision trigger: {e}"))?;
 
+    Ok(())
+}
+
+fn migrate_0019_detached_expense_provenance(conn: &Connection) -> Result<(), String> {
+    // Track expenses kept after unchecking a Payday item so rechecking never silently
+    // duplicates the same recorded expense.
+    ensure_column(
+        conn,
+        "transactions",
+        "detached_from_route_item_id",
+        "INTEGER REFERENCES route_items(id) ON DELETE SET NULL",
+    )?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS transactions_detached_route_item_idx
+         ON transactions(detached_from_route_item_id)
+         WHERE detached_from_route_item_id IS NOT NULL AND deleted_at IS NULL",
+        [],
+    )
+    .map_err(|e| format!("Failed creating detached_from_route_item_id index: {e}"))?;
     Ok(())
 }

@@ -34,6 +34,7 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import { canStartItemToggle, createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
+import { shouldDefaultRecordTransaction } from "@/lib/phase1-rules";
 import { dueAttention, localDay } from "@/lib/due-attention";
 import type {
   Destination,
@@ -368,7 +369,7 @@ export default function ActivePage() {
         item,
         amount: formatCentsInput(planned > 0 ? planned : item.fullAmount),
         destinationId: item.destinationId?.toString() ?? "",
-        recordTransaction: true,
+        recordTransaction: shouldDefaultRecordTransaction(item, destinations),
         error: "",
       });
       return;
@@ -1850,7 +1851,9 @@ export default function ActivePage() {
         title={payDraft?.recordTransaction ? `Record payment for ${payDraft.item.name}` : "Check off item"}
         description={
           payDraft
-            ? `Planned ${masked(effectiveItemAmount(payDraft.item))}`
+            ? payDraft.item.hasKeptExpense && payDraft.item.keptExpenseAmount != null
+              ? `Planned ${masked(effectiveItemAmount(payDraft.item))} · Kept expense exists: ${masked(payDraft.item.keptExpenseAmount)}`
+              : `Planned ${masked(effectiveItemAmount(payDraft.item))}`
             : undefined
         }
       >

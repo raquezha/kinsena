@@ -93,6 +93,8 @@ pub struct BillPaymentInput {
 	pub category: Option<String>,
 	#[serde(default)]
 	pub payment_method: Option<String>,
+	#[serde(default)]
+	pub allow_duplicate: bool,
 	pub occurred_on: String,
 }
 
@@ -516,6 +518,21 @@ pub fn record_bill_payment(
 				return Err("CONFLICT_TX:already has a different active payment transaction".to_string());
 			}
 		}
+		if input.record_transaction && !input.allow_duplicate {
+			let kept_amount: Option<i64> = tx
+				.query_row(
+					"SELECT amount FROM transactions
+					 WHERE detached_from_route_item_id = ?1 AND deleted_at IS NULL
+					 ORDER BY id DESC LIMIT 1",
+					params![item_id],
+					|r| r.get(0),
+				)
+				.optional()
+				.map_err(|e| e.to_string())?;
+			if kept_amount.is_some() {
+				return Err("DUPLICATE_KEPT".to_string());
+			}
+		}
 		if item.is_done && !input.record_transaction {
 			return Ok(None);
 		}
@@ -580,6 +597,10 @@ pub fn record_bill_payment(
 			status: axum::http::StatusCode::CONFLICT,
 			message: "Item changed on another device. Refresh and try again.".into(),
 		},
+		"DUPLICATE_KEPT" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "A kept expense already exists for this item. Check off without recording a second expense, or confirm a separate payment.".into(),
+		},
 		s if s.starts_with("CONFLICT_TX:") => AppError {
 			status: axum::http::StatusCode::CONFLICT,
 			message: "This bill already has an active payment transaction.".into(),
@@ -622,10 +643,11 @@ pub fn undo_bill_payment(
 			)
 			.map_err(|e| e.to_string())?
 		} else {
-			// Uncheck only (keep expense): detach from the route item so the expense stays
-			// intact as an independent transaction and rechecking never hits a unique conflict.
+			// Uncheck only (keep expense): detach from the route item and record provenance so
+			// the expense stays intact and rechecking cannot silently duplicate it.
 			tx.execute(
-				"UPDATE transactions SET route_item_id = NULL, updated_at = ?1
+				"UPDATE transactions
+				 SET route_item_id = NULL, detached_from_route_item_id = ?2, updated_at = ?1
 				 WHERE route_item_id = ?2 AND deleted_at IS NULL",
 				params![now, item_id],
 			)
@@ -647,6 +669,10 @@ pub fn undo_bill_payment(
 		"CONFLICT" => AppError {
 			status: axum::http::StatusCode::CONFLICT,
 			message: "Item changed on another device. Refresh and try again.".into(),
+		},
+		"DUPLICATE_KEPT" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "A kept expense already exists for this item. Check off without recording a second expense, or confirm a separate payment.".into(),
 		},
 		_ => AppError::internal(e),
 	})

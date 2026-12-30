@@ -152,7 +152,7 @@ fn phase1_history_lifecycle_reopen_preserves_income_and_allocations() {
             destination_id: Some(bank.id),
             category: Some("Bills".into()),
             payment_method: Some("BANK".into()),
-            occurred_on: "2026-01-30".into(),
+            allow_duplicate: false, occurred_on: "2026-01-30".into(),
         },
     )
     .unwrap();
@@ -419,7 +419,7 @@ fn phase1_linked_expense_keep_vs_remove_and_spending_disabled() {
             destination_id: None,
             category: Some("Bills".into()),
             payment_method: Some("E-WALLET".into()),
-            occurred_on: "2026-03-15".into(),
+            allow_duplicate: false, occurred_on: "2026-03-15".into(),
         },
     )
     .unwrap()
@@ -615,4 +615,178 @@ fn phase1_history_chronological_months_income_only_year_filter_and_historical_ra
     // Verify invalid negative decision amount isn't silently introduced
     let _ = Decision::Pending;
     let _ = StatusCode::OK;
+}
+
+#[test]
+fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
+    let dir = TempDir::new().unwrap();
+    let db = db::Db::open(&dir.path().join("dup_guard.db")).unwrap();
+
+    let p = services::create_payday(
+        &db,
+        CreatePaydayInput {
+            title: "May 15".into(),
+            cadence: PaydayCadence::MidMonth,
+            scheduled_date: "2026-05-15".into(),
+            pay_date: Some("2026-05-15".into()),
+            expected_amount: Some("30000".into()),
+            note: None,
+        },
+    )
+    .unwrap();
+    let elec = services::add_route_item(
+        &db,
+        p.id,
+        CreateRouteItemInput {
+            name: "Electricity".into(),
+            full_amount: Some("3000".into()),
+            minimum_amount: None,
+            destination_id: None,
+            due_date: None,
+            icon: None,
+        },
+    )
+    .unwrap();
+
+    record_bill_payment(
+        &db,
+        elec.id,
+        &BillPaymentInput {
+            actual_amount: 320_000,
+            expected_revision: elec.revision,
+            record_transaction: true,
+            destination_id: None,
+            category: Some("Bills".into()),
+            payment_method: Some("BANK".into()),
+            allow_duplicate: false,
+            occurred_on: "2026-05-15".into(),
+        },
+    )
+    .unwrap();
+
+    let paid_detail = services::get_payday_detail(&db, p.id).unwrap();
+    undo_bill_payment(
+        &db,
+        elec.id,
+        &UndoBillPaymentInput {
+            expected_revision: paid_detail.items[0].revision,
+            remove_transaction: false,
+        },
+    )
+    .unwrap();
+
+    let after_keep = services::get_payday_detail(&db, p.id).unwrap();
+    let item = &after_keep.items[0];
+    assert!(!item.is_done);
+    assert!(item.has_kept_expense);
+    assert_eq!(item.kept_expense_amount, Some(320_000));
+
+    // Trying to re-pay with record_transaction=true and allow_duplicate=false MUST be rejected.
+    let dup_err = record_bill_payment(
+        &db,
+        elec.id,
+        &BillPaymentInput {
+            actual_amount: 320_000,
+            expected_revision: item.revision,
+            record_transaction: true,
+            destination_id: None,
+            category: Some("Bills".into()),
+            payment_method: Some("BANK".into()),
+            allow_duplicate: false,
+            occurred_on: "2026-05-15".into(),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(dup_err.status, StatusCode::CONFLICT);
+
+    // Rechecking without recording a second expense succeeds cleanly; only 1 tx exists.
+    record_bill_payment(
+        &db,
+        elec.id,
+        &BillPaymentInput {
+            actual_amount: 320_000,
+            expected_revision: item.revision,
+            record_transaction: false,
+            destination_id: None,
+            category: None,
+            payment_method: None,
+            allow_duplicate: false,
+            occurred_on: "2026-05-15".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(list_transactions(&db).unwrap().len(), 1);
+}
+
+#[test]
+fn phase1_missing_routing_details_returns_null_free_not_full_income() {
+    let dir = TempDir::new().unwrap();
+    let db = db::Db::open(&dir.path().join("missing_routing.db")).unwrap();
+
+    // Open payday with income and zero route items -> MISSING_DETAILS, free = None.
+    let open_p = services::create_payday(
+        &db,
+        CreatePaydayInput {
+            title: "June 15".into(),
+            cadence: PaydayCadence::MidMonth,
+            scheduled_date: "2026-06-15".into(),
+            pay_date: Some("2026-06-15".into()),
+            expected_amount: Some("30000".into()),
+            note: None,
+        },
+    )
+    .unwrap();
+    services::add_income(
+        &db,
+        open_p.id,
+        AddIncomeInput {
+            amount: "30000".into(),
+            source: IncomeSource::Salary,
+            note: None,
+            received_at: Some("2026-06-15".into()),
+            gross_amount: None,
+            breakdown: None,
+        },
+    )
+    .unwrap();
+
+    // Closed payday with income and zero route items -> INCOME_ONLY, free = Some(1_500_000).
+    let closed_p = services::create_payday(
+        &db,
+        CreatePaydayInput {
+            title: "Bonus".into(),
+            cadence: PaydayCadence::Other,
+            scheduled_date: "2026-06-20".into(),
+            pay_date: Some("2026-06-20".into()),
+            expected_amount: Some("15000".into()),
+            note: None,
+        },
+    )
+    .unwrap();
+    services::add_income(
+        &db,
+        closed_p.id,
+        AddIncomeInput {
+            amount: "15000".into(),
+            source: IncomeSource::Other,
+            note: Some("Bonus".into()),
+            received_at: Some("2026-06-20".into()),
+            gross_amount: None,
+            breakdown: None,
+        },
+    )
+    .unwrap();
+    services::finish_payday(&db, closed_p.id).unwrap();
+
+    let summary = get_history_summary(&db, None).unwrap();
+    let open_row = summary.paydays.iter().find(|r| r.id == open_p.id).unwrap();
+    assert_eq!(open_row.routing_status, "MISSING_DETAILS");
+    assert!(open_row.has_missing_details);
+    assert_eq!(open_row.free, None);
+    assert_eq!(open_row.is_over_allocated, None);
+
+    let closed_row = summary.paydays.iter().find(|r| r.id == closed_p.id).unwrap();
+    assert_eq!(closed_row.routing_status, "INCOME_ONLY");
+    assert!(!closed_row.has_missing_details);
+    assert_eq!(closed_row.free, Some(1_500_000));
 }

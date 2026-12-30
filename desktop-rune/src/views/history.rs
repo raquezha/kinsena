@@ -423,58 +423,47 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Variance vs average").font(theme::ENTRY_NAME).color(t.ink))
                 .child(var_rows);
 
-            // Destination ranking from authoritative historical checked allocations (never defaults).
+            // Destination ranking from authoritative historical checked allocations only (never defaults).
             let mut bills_rows = col().w_full().gap(10.0);
             if let Some(summary) = &s.history_summary {
-                let max_rank = summary.destination_ranking.iter().map(|d| d.amount).max().unwrap_or(1).max(1) as f32;
-                for d in &summary.destination_ranking {
-                    let w = ((d.amount as f32 / max_rank) * 320.0).max(12.0);
+                if summary.destination_ranking.is_empty() {
                     bills_rows = bills_rows.child(
-                        row()
-                            .w_full()
-                            .items_center()
-                            .gap(10.0)
-                            .child(icons::item_badge(&d.name, &d.name, None, t))
-                            .child(
-                                col()
-                                    .grow(1.0)
-                                    .gap(4.0)
-                                    .child(
-                                        row()
-                                            .w_full()
-                                            .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                            .child(el().grow(1.0))
-                                            .child(text(format_money(d.amount, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
-                                    )
-                                    .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
-                            ),
+                        text("No routed history yet.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
                     );
+                } else {
+                    let max_rank = summary.destination_ranking.iter().map(|d| d.amount).max().unwrap_or(1).max(1) as f32;
+                    for d in &summary.destination_ranking {
+                        let w = ((d.amount as f32 / max_rank) * 320.0).max(12.0);
+                        bills_rows = bills_rows.child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(10.0)
+                                .child(icons::item_badge(&d.name, &d.name, None, t))
+                                .child(
+                                    col()
+                                        .grow(1.0)
+                                        .gap(4.0)
+                                        .child(
+                                            row()
+                                                .w_full()
+                                                .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                                .child(el().grow(1.0))
+                                                .child(text(format_money(d.amount, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                                        )
+                                        .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
+                                ),
+                        );
+                    }
                 }
             } else {
-                let max_def = s.defaults.iter().map(|d| d.amount_cents).max().unwrap_or(1).max(1) as f32;
-                for d in &s.defaults {
-                    let w = ((d.amount_cents as f32 / max_def) * 320.0).max(12.0);
-                    bills_rows = bills_rows.child(
-                        row()
-                            .w_full()
-                            .items_center()
-                            .gap(10.0)
-                            .child(icons::item_badge(&d.name, &d.destination, d.icon.as_deref(), t))
-                            .child(
-                                col()
-                                    .grow(1.0)
-                                    .gap(4.0)
-                                    .child(
-                                        row()
-                                            .w_full()
-                                            .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                            .child(el().grow(1.0))
-                                            .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
-                                    )
-                                    .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
-                            ),
-                    );
-                }
+                bills_rows = bills_rows.child(
+                    text("Historical ranking unavailable.")
+                        .font(theme::ENTRY_META)
+                        .color(t.ink_muted),
+                );
             }
             let bills_card = col()
                 .w_full()

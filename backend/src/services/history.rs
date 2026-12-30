@@ -18,10 +18,13 @@ pub struct HistoryPaydayRow {
 	pub received: i64,
 	pub checked_allocations: i64,
 	pub actual_paid: i64,
-	pub free: i64,
-	pub is_over_allocated: bool,
+	/// None when routing details are missing so unknown routing never masquerades as free money.
+	pub free: Option<i64>,
+	pub is_over_allocated: Option<bool>,
 	pub has_routing: bool,
 	pub has_missing_details: bool,
+	/// One of: "ROUTED", "INCOME_ONLY", "MISSING_DETAILS".
+	pub routing_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -338,9 +341,23 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 				}
 			}
 
-			let has_missing_details = p_items.is_none_or(|v| v.is_empty());
-			let free = received - checked_alloc;
-			let is_over_allocated = free < 0;
+			// Distinguish a legitimate income-only payday (explicitly closed with 0 items)
+			// from an open/incomplete payday with missing routing details.
+			let has_missing_details = p_items.is_none_or(|v| v.is_empty()) && !p.is_closed;
+			let is_income_only = !has_routing && received > 0 && !has_missing_details;
+			let routing_status = if has_missing_details {
+				"MISSING_DETAILS"
+			} else if has_routing {
+				"ROUTED"
+			} else {
+				"INCOME_ONLY"
+			};
+			let free = if has_missing_details {
+				None
+			} else {
+				Some(received - checked_alloc)
+			};
+			let is_over_allocated = free.map(|f| f < 0);
 
 			received_total += received;
 			checked_allocation_total += checked_alloc;
@@ -351,7 +368,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 			} else {
 				open_with_activity_count += 1;
 			}
-			if !has_routing && received > 0 {
+			if is_income_only {
 				income_only_count += 1;
 			}
 			if has_missing_details {
@@ -412,6 +429,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 				is_over_allocated,
 				has_routing,
 				has_missing_details,
+				routing_status: routing_status.to_string(),
 			});
 		}
 

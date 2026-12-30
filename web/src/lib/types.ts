@@ -107,6 +107,8 @@ export interface RouteItem {
   actualPaidAmount?: number | null;
   paidOn?: string | null;
   paymentMethod?: string | null;
+  hasKeptExpense?: boolean;
+  keptExpenseAmount?: number | null;
 }
 
 export interface PaydaySummary {
@@ -134,10 +136,11 @@ export interface HistoryPaydayRow {
   received: number;
   checkedAllocations: number;
   actualPaid: number;
-  free: number;
-  isOverAllocated: boolean;
+  free: number | null;
+  isOverAllocated: boolean | null;
   hasRouting: boolean;
   hasMissingDetails: boolean;
+  routingStatus?: "ROUTED" | "INCOME_ONLY" | "MISSING_DETAILS";
 }
 
 export interface HistoryMonthlyTotal {
