@@ -2311,10 +2311,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         Tab::Admin | Tab::Login => unreachable!(),
     };
     let content_max_w = match s.tab {
-        Tab::Settings => 680.0,
         Tab::Payday if s.selected_bill_id.is_some() || s.finish_open => 1120.0,
-        Tab::Calendar => 1040.0,
-        _ => 840.0,
+        _ => 680.0,
     };
     let centered_body = rune::col()
         .grow(1.0)

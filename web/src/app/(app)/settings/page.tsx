@@ -377,7 +377,7 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-[680px] space-y-6 pb-6">
+    <div className="space-y-6 pb-6">
       <div className="space-y-4">
         <div>
           <h1 className="page-title">

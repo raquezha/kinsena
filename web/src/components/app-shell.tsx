@@ -314,7 +314,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           collapsed ? "lg:pl-[74px]" : "lg:pl-[238px]",
         )}
       >
-        <main className="mx-auto w-full max-w-[840px] px-4 pt-[calc(1.25rem+var(--safe-top))] pb-28 sm:px-6 lg:pt-8 lg:pb-12">
+        <main className="mx-auto w-full max-w-[680px] px-4 pt-[calc(1.25rem+var(--safe-top))] pb-28 sm:px-6 lg:pt-8 lg:pb-12">
           <PullToRefresh />
           {children}
         </main>
