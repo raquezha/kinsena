@@ -438,6 +438,15 @@ export default function HistoryPage() {
     );
   }, [insightPaydays, detailsFor, insightYear, insightYears, prevInsightYear, yearClosed, yearSummary]);
 
+  const yearMonthlyTotals = useMemo(
+    () =>
+      historySummary
+        ? historySummary.monthlyTotals.filter(
+            (m) => insightYear === null || String(m.year) === insightYear,
+          )
+        : undefined,
+    [historySummary, insightYear],
+  );
   const routedPoints = useMemo(
     () => chartPoints.filter((pt) => pt.hasRouting && !pt.freeUnknown),
     [chartPoints],
@@ -723,7 +732,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "trends" && (
                           <>
-                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={currency} />
                             <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
                               <DivergingVarianceChart points={chartPoints} currency={currency} />
                               <ExpectedVarianceCard points={chartPoints} currency={currency} />
@@ -733,7 +742,7 @@ export default function HistoryPage() {
 
                         {insightGroup === "all" && (
                           <>
-                            <MonthlyTotalsCard points={chartPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={currency} />
                             <DivergingVarianceChart points={chartPoints} currency={currency} />
                           </>
                         )}
