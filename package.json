@@ -1,6 +1,6 @@
 {
 	"name": "kinsena",
-	"version": "0.8.63",
+	"version": "0.8.64",
 	"description": "A self-hosted payday routing checklist for bills, statements, and transfers.",
 	"license": "MIT",
 	"private": true,
