@@ -1,0 +1,374 @@
+warning: this `if` statement can be collapsed
+   --> src/api.rs:587:5
+    |
+587 | /     if let Some(detail) = &payday_detail {
+588 | |         if open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed {
+589 | |             return Err("Selected payday changed. Refresh again.".into());
+590 | |         }
+591 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+    = note: `#[warn(clippy::collapsible_if)]` on by default
+help: collapse nested if block
+    |
+587 ~     if let Some(detail) = &payday_detail
+588 ~         && (open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed) {
+589 |             return Err("Selected payday changed. Refresh again.".into());
+590 ~         }
+    |
+
+warning: this function has too many arguments (8/7)
+    --> src/api.rs:1327:1
+     |
+1327 | / pub fn create_expense(
+1328 | |     origin: &str,
+1329 | |     token: &str,
+1330 | |     amount_cents: i64,
+...    |
+1335 | |     budget_id: Option<Option<i64>>,
+1336 | | ) -> Result<(), String> {
+     | |_______________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+     = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: this `if` statement can be collapsed
+  --> src/views/calendar.rs:73:9
+   |
+73 | /         if let Some(h) = hol {
+74 | |             if !holiday_names.contains(&h.name) {
+75 | |                 holiday_names.push(h.name.clone());
+76 | |             }
+77 | |         }
+   | |_________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+   |
+73 ~         if let Some(h) = hol
+74 ~             && !holiday_names.contains(&h.name) {
+75 |                 holiday_names.push(h.name.clone());
+76 ~             }
+   |
+
+warning: manually reimplementing `div_ceil`
+   --> src/views/calendar.rs:321:31
+    |
+321 |             let total_cells = ((first_wd + max_d) + 6) / 7 * 7;
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `(first_wd + max_d).div_ceil(7)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_div_ceil
+    = note: `#[warn(clippy::manual_div_ceil)]` on by default
+
+warning: this `map_or` can be simplified
+  --> src/views/history.rs:94:21
+   |
+94 |         .filter(|h| s.history_year.map_or(true, |y| h.year == y))
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_map_or
+   = note: `#[warn(clippy::unnecessary_map_or)]` on by default
+help: use `is_none_or` instead
+   |
+94 -         .filter(|h| s.history_year.map_or(true, |y| h.year == y))
+94 +         .filter(|h| s.history_year.is_none_or(|y| h.year == y))
+   |
+
+warning: this `if` statement can be collapsed
+   --> src/views/history.rs:264:13
+    |
+264 | /             if let Some(sel_idx) = s.selected_history_idx {
+265 | |                 if let Some(h) = scoped.get(sel_idx) {
+266 | |                     let free = free_at(sel_idx, h).map_or_else(|| "Unknown".into(), |free| {
+267 | |                         let money = format_money(free, &s.currency);
+...   |
+337 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+264 ~             if let Some(sel_idx) = s.selected_history_idx
+265 ~                 && let Some(h) = scoped.get(sel_idx) {
+266 |                     let free = free_at(sel_idx, h).map_or_else(|| "Unknown".into(), |free| {
+...
+335 |                         .child(col().w(280.0).h_full().py(12.0).pr(12.0).child(detail));
+336 ~                 }
+    |
+
+warning: this `if` statement can be collapsed
+   --> src/views/history.rs:315:21
+    |
+315 | /                     if let Some(id) = live_rows.get(sel_idx).map(|p| p.id).filter(|id| Some(*id) == latest_closed) {
+316 | |                         if !s.workspace_pending && !s.workspace_needs_refresh {
+317 | |                             detail = detail.child(
+318 | |                                 row()
+...   |
+329 | |                     }
+    | |_____________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+315 ~                     if let Some(id) = live_rows.get(sel_idx).map(|p| p.id).filter(|id| Some(*id) == latest_closed)
+316 ~                         && !s.workspace_pending && !s.workspace_needs_refresh {
+317 |                             detail = detail.child(
+...
+327 |                             );
+328 ~                         }
+    |
+
+warning: you seem to want to iterate on a map's values
+   --> src/views/history.rs:505:51
+    |
+505 |                 for (_ym, (m, m_in, m_routed)) in &by_month {
+    |                                                   ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#for_kv_map
+    = note: `#[warn(clippy::for_kv_map)]` on by default
+help: use the corresponding method
+    |
+505 -                 for (_ym, (m, m_in, m_routed)) in &by_month {
+505 +                 for (m, m_in, m_routed) in by_month.values() {
+    |
+
+warning: this `if` statement can be collapsed
+   --> src/views/payday.rs:724:5
+    |
+724 | /     if let Some(sel_id) = s.selected_bill_id {
+725 | |         if let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {
+726 | |         let sheet = col()
+727 | |                 .w(260.0)
+...   |
+963 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+724 ~     if let Some(sel_id) = s.selected_bill_id
+725 ~         && let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {
+726 |         let sheet = col()
+...
+961 |                 .child(col().w(272.0).h_full().py(12.0).pr(12.0).child(sheet));
+962 ~         }
+    |
+
+warning: manually reimplementing `div_ceil`
+   --> src/views/settings.rs:118:27
+    |
+118 |         let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `palettes::PALETTES.len().div_ceil(per_page)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_div_ceil
+
+warning: this `if` statement can be collapsed
+   --> src/views/spending.rs:99:5
+    |
+ 99 | /     if s.show_recap {
+100 | |         if let Some(recap) = &s.recap {
+101 | |             let mut recap_card = col()
+102 | |                 .w_full()
+...   |
+184 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+ 99 ~     if s.show_recap
+100 ~         && let Some(recap) = &s.recap {
+101 |             let mut recap_card = col()
+...
+182 |             page = page.child(recap_card);
+183 ~         }
+    |
+
+warning: this `if` statement can be collapsed
+   --> src/views/spending.rs:150:13
+    |
+150 | /             if let Some(pv) = &recap.payday_variance {
+151 | |                 if !pv.bills.is_empty() {
+152 | |                     let var_label = if pv.variance == 0 {
+153 | |                         "On plan".to_string()
+...   |
+181 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+150 ~             if let Some(pv) = &recap.payday_variance
+151 ~                 && !pv.bills.is_empty() {
+152 |                     let var_label = if pv.variance == 0 {
+...
+179 |                     }
+180 ~                 }
+    |
+
+warning: consider using `sort_by_key`
+   --> src/views/spending.rs:298:9
+    |
+298 |         sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_sort_by
+    = note: `#[warn(clippy::unnecessary_sort_by)]` on by default
+help: try
+    |
+298 -         sorted.sort_by(|a, b| b.1.cmp(&a.1));
+298 +         sorted.sort_by_key(|a| std::cmp::Reverse(a.1));
+    |
+
+warning: this `if` statement can be collapsed
+   --> src/main.rs:877:9
+    |
+877 | /         if let Some(id) = self.selected_bill_id {
+878 | |             if !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision) {
+879 | |                 self.selected_bill_id = None;
+880 | |                 self.selected_bill_revision = None;
+...   |
+883 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+877 ~         if let Some(id) = self.selected_bill_id
+878 ~             && !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision) {
+879 |                 self.selected_bill_id = None;
+880 |                 self.selected_bill_revision = None;
+881 |                 self.payday_notice = Some("Item changed. Open it again to review its current details.".into());
+882 ~             }
+    |
+
+warning: consider using `sort_by_key`
+    --> src/main.rs:1634:13
+     |
+1634 |             top_categories.sort_by(|a, b| b.amount.cmp(&a.amount));
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_sort_by
+help: try
+     |
+1634 -             top_categories.sort_by(|a, b| b.amount.cmp(&a.amount));
+1634 +             top_categories.sort_by_key(|a| std::cmp::Reverse(a.amount));
+     |
+
+warning: redundant closure
+    --> src/main.rs:2065:56
+     |
+2065 |         self.run_admin("Backup created.", false, None, |origin, token| api::create_backup(origin, token));
+     |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `api::create_backup`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#redundant_closure
+     = note: `#[warn(clippy::redundant_closure)]` on by default
+
+warning: redundant closure
+    --> src/main.rs:2074:62
+     |
+2074 |         self.run_admin("Signed out all users.", false, None, |origin, token| api::revoke_all_sessions(origin, token));
+     |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `api::revoke_all_sessions`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#redundant_closure
+
+warning: digits grouped inconsistently by underscores
+    --> src/main.rs:3311:39
+     |
+3311 |         assert_eq!(format_short_money(15_000_00, "PHP"), "₱15k");
+     |                                       ^^^^^^^^^ help: consider: `1_500_000`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#inconsistent_digit_grouping
+     = note: `#[warn(clippy::inconsistent_digit_grouping)]` on by default
+
+warning: digits grouped inconsistently by underscores
+    --> src/main.rs:3312:40
+     |
+3312 |         assert_eq!(format_short_money(-2_500_00, "USD"), "-$2.5k");
+     |                                        ^^^^^^^^ help: consider: `250_000`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#inconsistent_digit_grouping
+
+warning: items after a test module
+  --> src/views/history.rs:18:1
+   |
+18 | mod tests {
+   | ^^^^^^^^^
+...
+41 | pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#items_after_test_module
+   = note: `#[warn(clippy::items_after_test_module)]` on by default
+   = help: move the items to before the test module was defined
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src/main.rs:2883:9
+     |
+2883 |         s.theme_pref = ThemePref::Light;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `State { theme_pref: ThemePref::Light, dark: false, palette_id: "mercury".into(), ..Default::default() }` and removing relevant reassignments
+    --> src/main.rs:2882:9
+     |
+2882 |         let mut s = State::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#field_reassign_with_default
+     = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src/main.rs:3170:9
+     |
+3170 |         s.mode = Mode::Live;
+     |         ^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `State { mode: Mode::Live, ..Default::default() }` and removing relevant reassignments
+    --> src/main.rs:3169:9
+     |
+3169 |         let mut s = State::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src/main.rs:3185:9
+     |
+3185 |         s.dest_name_input = TextEdit::new("BDO Savings");
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `State { dest_name_input: TextEdit::new("BDO Savings"), dest_new_kind: "ACCOUNT", ..Default::default() }` and removing relevant reassignments
+    --> src/main.rs:3184:9
+     |
+3184 |         let mut s = State::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src/main.rs:3252:9
+     |
+3252 |         s.workspace_pending = true;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `State { workspace_pending: true, ..Default::default() }` and removing relevant reassignments
+    --> src/main.rs:3251:9
+     |
+3251 |         let mut s = State::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src/main.rs:3265:9
+     |
+3265 |         s.mode = Mode::Live;
+     |         ^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `State { mode: Mode::Live, session_token: Some("tok-1".into()), history_year: Some(2025), history_loading_year: Some(2025), history_year_req_id: 2, ..Default::default() }` and removing relevant reassignments
+    --> src/main.rs:3264:9
+     |
+3264 |         let mut s = State::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#field_reassign_with_default
+
+warning: `kinsena-rune` (bin "kinsena-rune") generated 17 warnings (run `cargo clippy --fix --bin "kinsena-rune" -p kinsena-rune -- ` to apply 14 suggestions)
+warning: `kinsena-rune` (bin "kinsena-rune" test) generated 25 warnings (17 duplicates) (run `cargo clippy --fix --bin "kinsena-rune" -p kinsena-rune --tests -- ` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.94s

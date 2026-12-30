@@ -1,0 +1,3095 @@
+[
+  {
+    "action": "Scheduled creation on live sign-in",
+    "before": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 3,
+        "openWithActivityCount": 2,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 3,
+          "openWithActivityCount": 2,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": false,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "after": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 3,
+        "openWithActivityCount": 2,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 3,
+          "openWithActivityCount": 2,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": false,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    }
+  },
+  {
+    "action": "Finish",
+    "before": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 3,
+        "openWithActivityCount": 2,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 3,
+          "openWithActivityCount": 2,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": false,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "after": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 4,
+        "openWithActivityCount": 1,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 4,
+          "openWithActivityCount": 1,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 1,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": true,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "payday": {
+      "spendingBudgetId": null,
+      "payday": {
+        "id": 5,
+        "title": "Fixture lifecycle",
+        "cadence": "OTHER",
+        "scheduledDate": "2026-01-15",
+        "payDate": "2026-01-15",
+        "expectedAmount": null,
+        "receivedAmount": 300000,
+        "receivedAt": "2026-01-15",
+        "note": null,
+        "isClosed": true,
+        "createdAt": 1798637540883
+      },
+      "incomes": [
+        {
+          "id": 5,
+          "paydayId": 5,
+          "amount": 300000,
+          "source": "SALARY",
+          "note": null,
+          "receivedAt": "2026-01-15",
+          "grossAmount": null,
+          "breakdown": null,
+          "createdAt": 1798637540885
+        }
+      ],
+      "items": [
+        {
+          "id": 4,
+          "paydayId": 5,
+          "destinationId": null,
+          "name": "Fixture lifecycle bill",
+          "fullAmount": 50000,
+          "fullAmountExpr": "500",
+          "minimumAmount": null,
+          "chosenAmount": 50000,
+          "decision": "FULL",
+          "decisionReason": null,
+          "dueDate": null,
+          "isDone": true,
+          "revision": 1,
+          "sortOrder": 1,
+          "templateId": null,
+          "icon": null,
+          "hasKeptExpense": false
+        }
+      ],
+      "summary": {
+        "moneyIn": 300000,
+        "planned": 50000,
+        "routed": 50000,
+        "leftToRoute": 250000,
+        "effectivePlanned": 50000,
+        "checkedAmount": 50000,
+        "openAmount": 0,
+        "actualPaidTotal": 0,
+        "linkedPaymentCount": 0,
+        "doneCount": 1,
+        "openCount": 0,
+        "blankCount": 0
+      }
+    }
+  },
+  {
+    "action": "Reopen",
+    "before": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 4,
+        "openWithActivityCount": 1,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 4,
+          "openWithActivityCount": 1,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 1,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": true,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "after": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 3,
+        "openWithActivityCount": 2,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 3,
+          "openWithActivityCount": 2,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": false,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "payday": {
+      "spendingBudgetId": null,
+      "payday": {
+        "id": 5,
+        "title": "Fixture lifecycle",
+        "cadence": "OTHER",
+        "scheduledDate": "2026-01-15",
+        "payDate": "2026-01-15",
+        "expectedAmount": null,
+        "receivedAmount": 300000,
+        "receivedAt": "2026-01-15",
+        "note": null,
+        "isClosed": false,
+        "createdAt": 1798637540883
+      },
+      "incomes": [
+        {
+          "id": 5,
+          "paydayId": 5,
+          "amount": 300000,
+          "source": "SALARY",
+          "note": null,
+          "receivedAt": "2026-01-15",
+          "grossAmount": null,
+          "breakdown": null,
+          "createdAt": 1798637540885
+        }
+      ],
+      "items": [
+        {
+          "id": 4,
+          "paydayId": 5,
+          "destinationId": null,
+          "name": "Fixture lifecycle bill",
+          "fullAmount": 50000,
+          "fullAmountExpr": "500",
+          "minimumAmount": null,
+          "chosenAmount": 50000,
+          "decision": "FULL",
+          "decisionReason": null,
+          "dueDate": null,
+          "isDone": true,
+          "revision": 1,
+          "sortOrder": 1,
+          "templateId": null,
+          "icon": null,
+          "hasKeptExpense": false
+        }
+      ],
+      "summary": {
+        "moneyIn": 300000,
+        "planned": 50000,
+        "routed": 50000,
+        "leftToRoute": 250000,
+        "effectivePlanned": 50000,
+        "checkedAmount": 50000,
+        "openAmount": 0,
+        "actualPaidTotal": 0,
+        "linkedPaymentCount": 0,
+        "doneCount": 1,
+        "openCount": 0,
+        "blankCount": 0
+      }
+    }
+  },
+  {
+    "action": "Add forgotten item",
+    "before": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 3,
+        "openWithActivityCount": 2,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 3,
+          "openWithActivityCount": 2,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": false,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "after": {
+      "history": {
+        "selectedYear": null,
+        "availableYears": [
+          2026,
+          2025
+        ],
+        "receivedTotal": 850000,
+        "checkedAllocationTotal": 270000,
+        "actualPaidTotal": 0,
+        "averageReceived": 170000,
+        "freeTotal": 580000,
+        "averageFree": 116000,
+        "isOverAllocated": false,
+        "freeRatePct": 46.0,
+        "finishedCount": 3,
+        "openWithActivityCount": 2,
+        "coverage": {
+          "includedPaydayCount": 5,
+          "finishedCount": 3,
+          "openWithActivityCount": 2,
+          "incomeOnlyCount": 2,
+          "missingRoutingCount": 0
+        },
+        "monthlyTotals": [
+          {
+            "key": "2025-01",
+            "label": "Jan",
+            "year": 2025,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-02",
+            "label": "Feb",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-03",
+            "label": "Mar",
+            "year": 2025,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2025-04",
+            "label": "Apr",
+            "year": 2025,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 0,
+            "incomeOnlyCount": 1,
+            "missingRoutingCount": 0
+          },
+          {
+            "key": "2026-01",
+            "label": "Jan",
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "paydayCount": 1,
+            "routedCount": 1,
+            "incomeOnlyCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "yearlyTotals": [
+          {
+            "year": 2025,
+            "received": 550000,
+            "checkedAllocations": 220000,
+            "actualPaid": 0,
+            "free": 330000,
+            "paydayCount": 4,
+            "finishedCount": 3,
+            "missingRoutingCount": 0
+          },
+          {
+            "year": 2026,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "paydayCount": 1,
+            "finishedCount": 0,
+            "missingRoutingCount": 0
+          }
+        ],
+        "destinationRanking": [
+          {
+            "key": "n:fixture negative free bill",
+            "destinationId": null,
+            "name": "Fixture negative free bill",
+            "amount": 120000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture zero free bill",
+            "destinationId": null,
+            "name": "Fixture zero free bill",
+            "amount": 100000,
+            "itemCount": 1
+          },
+          {
+            "key": "n:fixture lifecycle bill",
+            "destinationId": null,
+            "name": "Fixture lifecycle bill",
+            "amount": 50000,
+            "itemCount": 1
+          }
+        ],
+        "cutoffComparison": [],
+        "paydays": [
+          {
+            "id": 5,
+            "title": "Fixture lifecycle",
+            "cadence": "OTHER",
+            "scheduledDate": "2026-01-15",
+            "payDate": "2026-01-15",
+            "expectedAmount": null,
+            "year": 2026,
+            "isClosed": false,
+            "received": 300000,
+            "checkedAllocations": 50000,
+            "actualPaid": 0,
+            "free": 250000,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 4,
+            "title": "Fixture unknown plan",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-04-15",
+            "payDate": "2025-04-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": false,
+            "received": 200000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 200000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          },
+          {
+            "id": 3,
+            "title": "Fixture negative free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-03-15",
+            "payDate": "2025-03-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 120000,
+            "actualPaid": 0,
+            "free": -20000,
+            "isOverAllocated": true,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 2,
+            "title": "Fixture zero free",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-02-15",
+            "payDate": "2025-02-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 100000,
+            "checkedAllocations": 100000,
+            "actualPaid": 0,
+            "free": 0,
+            "isOverAllocated": false,
+            "hasRouting": true,
+            "hasMissingDetails": false,
+            "routingStatus": "ROUTED"
+          },
+          {
+            "id": 1,
+            "title": "Fixture prior income only",
+            "cadence": "OTHER",
+            "scheduledDate": "2025-01-15",
+            "payDate": "2025-01-15",
+            "expectedAmount": null,
+            "year": 2025,
+            "isClosed": true,
+            "received": 150000,
+            "checkedAllocations": 0,
+            "actualPaid": 0,
+            "free": 150000,
+            "isOverAllocated": false,
+            "hasRouting": false,
+            "hasMissingDetails": false,
+            "routingStatus": "INCOME_ONLY"
+          }
+        ]
+      },
+      "paydays": [
+        {
+          "id": 6,
+          "title": "January 15 Payday",
+          "cadence": "MID_MONTH",
+          "scheduledDate": "2027-01-15",
+          "payDate": "2027-01-15",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 7,
+          "title": "December 30 Payday",
+          "cadence": "MONTH_END",
+          "scheduledDate": "2026-12-30",
+          "payDate": "2026-12-29",
+          "expectedAmount": null,
+          "receivedAmount": null,
+          "receivedAt": null,
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637564590
+        },
+        {
+          "id": 5,
+          "title": "Fixture lifecycle",
+          "cadence": "OTHER",
+          "scheduledDate": "2026-01-15",
+          "payDate": "2026-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 300000,
+          "receivedAt": "2026-01-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540883
+        },
+        {
+          "id": 4,
+          "title": "Fixture unknown plan",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-04-15",
+          "payDate": "2025-04-15",
+          "expectedAmount": null,
+          "receivedAmount": 200000,
+          "receivedAt": "2025-04-15",
+          "note": null,
+          "isClosed": false,
+          "createdAt": 1798637540878
+        },
+        {
+          "id": 3,
+          "title": "Fixture negative free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-03-15",
+          "payDate": "2025-03-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-03-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540870
+        },
+        {
+          "id": 2,
+          "title": "Fixture zero free",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-02-15",
+          "payDate": "2025-02-15",
+          "expectedAmount": null,
+          "receivedAmount": 100000,
+          "receivedAt": "2025-02-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540858
+        },
+        {
+          "id": 1,
+          "title": "Fixture prior income only",
+          "cadence": "OTHER",
+          "scheduledDate": "2025-01-15",
+          "payDate": "2025-01-15",
+          "expectedAmount": null,
+          "receivedAmount": 150000,
+          "receivedAt": "2025-01-15",
+          "note": null,
+          "isClosed": true,
+          "createdAt": 1798637540852
+        }
+      ],
+      "destinations": [
+        {
+          "id": 1,
+          "name": "Fixture Cash",
+          "kind": "ACCOUNT",
+          "openingBalance": 100000,
+          "currentBalance": 100000,
+          "isArchived": false,
+          "createdAt": 1798637540891
+        },
+        {
+          "id": 2,
+          "name": "Fixture Credit",
+          "kind": "ACCOUNT",
+          "openingBalance": 0,
+          "currentBalance": 0,
+          "isArchived": false,
+          "createdAt": 1798637540893
+        }
+      ],
+      "spendingEnabled": true,
+      "budgets": [
+        {
+          "paydayTitle": null,
+          "id": 1,
+          "name": "Fixture budget",
+          "amount": 50000,
+          "startDate": "2026-12-30",
+          "endDate": "2027-01-13",
+          "netSpent": 0
+        }
+      ],
+      "transactions": []
+    },
+    "payday": {
+      "spendingBudgetId": null,
+      "payday": {
+        "id": 5,
+        "title": "Fixture lifecycle",
+        "cadence": "OTHER",
+        "scheduledDate": "2026-01-15",
+        "payDate": "2026-01-15",
+        "expectedAmount": null,
+        "receivedAmount": 300000,
+        "receivedAt": "2026-01-15",
+        "note": null,
+        "isClosed": false,
+        "createdAt": 1798637540883
+      },
+      "incomes": [
+        {
+          "id": 5,
+          "paydayId": 5,
+          "amount": 300000,
+          "source": "SALARY",
+          "note": null,
+          "receivedAt": "2026-01-15",
+          "grossAmount": null,
+          "breakdown": null,
+          "createdAt": 1798637540885
+        }
+      ],
+      "items": [
+        {
+          "id": 5,
+          "paydayId": 5,
+          "destinationId": null,
+          "name": "Fixture forgotten",
+          "fullAmount": 2500,
+          "fullAmountExpr": "25.00",
+          "minimumAmount": null,
+          "chosenAmount": 0,
+          "decision": "PENDING",
+          "decisionReason": null,
+          "dueDate": null,
+          "isDone": false,
+          "revision": 0,
+          "sortOrder": 2,
+          "templateId": null,
+          "icon": null,
+          "hasKeptExpense": false
+        },
+        {
+          "id": 4,
+          "paydayId": 5,
+          "destinationId": null,
+          "name": "Fixture lifecycle bill",
+          "fullAmount": 50000,
+          "fullAmountExpr": "500",
+          "minimumAmount": null,
+          "chosenAmount": 50000,
+          "decision": "FULL",
+          "decisionReason": null,
+          "dueDate": null,
+          "isDone": true,
+          "revision": 1,
+          "sortOrder": 1,
+          "templateId": null,
+          "icon": null,
+          "hasKeptExpense": false
+        }
+      ],
+      "summary": {
+        "moneyIn": 300000,
+        "planned": 52500,
+        "routed": 50000,
+        "leftToRoute": 250000,
+        "effectivePlanned": 52500,
+        "checkedAmount": 50000,
+        "openAmount": 2500,
+        "actualPaidTotal": 0,
+        "linkedPaymentCount": 0,
+        "doneCount": 1,
+        "openCount": 1,
+        "blankCount": 0
+      }
+    }
+  }
+]

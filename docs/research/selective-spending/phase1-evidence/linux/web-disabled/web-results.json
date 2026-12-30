@@ -1,0 +1,53 @@
+[
+  {
+    "platform": "mobile",
+    "apiBudget": {
+      "paydayTitle": null,
+      "id": 1,
+      "name": "Fixture budget",
+      "amount": 50000,
+      "startDate": "2026-12-30",
+      "endDate": "2027-01-13",
+      "netSpent": 8700
+    },
+    "renderedRemaining": "₱413.00"
+  },
+  {
+    "platform": "tablet",
+    "apiBudget": {
+      "paydayTitle": null,
+      "id": 1,
+      "name": "Fixture budget",
+      "amount": 50000,
+      "startDate": "2026-12-30",
+      "endDate": "2027-01-13",
+      "netSpent": 8700
+    },
+    "renderedRemaining": "₱413.00"
+  },
+  {
+    "platform": "desktop",
+    "apiBudget": {
+      "paydayTitle": null,
+      "id": 1,
+      "name": "Fixture budget",
+      "amount": 50000,
+      "startDate": "2026-12-30",
+      "endDate": "2027-01-13",
+      "netSpent": 8700
+    },
+    "renderedRemaining": "₱413.00"
+  },
+  {
+    "platform": "mobile",
+    "disabledNavigation": true
+  },
+  {
+    "platform": "tablet",
+    "disabledNavigation": true
+  },
+  {
+    "platform": "desktop",
+    "disabledNavigation": true
+  }
+]
