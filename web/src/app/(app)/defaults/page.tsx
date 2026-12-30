@@ -225,7 +225,7 @@ export default function DefaultsPage() {
           <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {templates.map((t) => {
             const pct =
               t.installmentCount && t.installmentCount > 0
@@ -260,7 +260,7 @@ export default function DefaultsPage() {
                 key={t.id}
                 layout
                 className={cn(
-                  "surface-card flex flex-col justify-between gap-3.5 p-4 transition-opacity",
+                  "surface-card flex min-w-0 flex-col justify-between gap-3.5 p-4 transition-opacity",
                   !t.isActive && "opacity-55",
                 )}
               >
@@ -319,7 +319,7 @@ export default function DefaultsPage() {
                         />
                       ))}
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ink-secondary)]">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] text-[var(--ink-secondary)]">
                       <span className="flex items-center gap-1.5">
                         <span className="tabular font-semibold text-[var(--ink)]">
                           {t.installmentsCompleted} of {t.installmentCount} paid
@@ -338,7 +338,7 @@ export default function DefaultsPage() {
                 )}
 
                 <div className="flex items-end justify-between gap-2 pt-0.5">
-                  <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
+                  <span className="min-w-0 truncate rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
                     {t.destinationId ? (destMap.get(t.destinationId) ?? "Destination") : "Unassigned"}
                   </span>
                   <div className="text-right">
