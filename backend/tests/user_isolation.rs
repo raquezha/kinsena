@@ -858,7 +858,7 @@ async fn configured_admin_login_and_password_change_flow() {
 	// Admin info, manual backup, and maintenance mode work as expected.
 	let (st, info) = request(&app, "GET", "/api/v1/admin/info", Some(&tok_a), None).await;
 	assert_eq!(st, StatusCode::OK);
-	assert_eq!(info["schemaVersion"], 19);
+	assert_eq!(info["schemaVersion"], 20);
 
 	let (st, bk) = request(&app, "POST", "/api/v1/admin/backups", Some(&tok_a), None).await;
 	assert_eq!(st, StatusCode::CREATED);

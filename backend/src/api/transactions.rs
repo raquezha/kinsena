@@ -3,7 +3,8 @@ use crate::{
 	auth::AuthSession,
 	error::AppError,
 	services::transactions::{
-		self, BillPaymentInput, Transaction, TransactionInput, UndoBillPaymentInput,
+		self, BillPaymentInput, LinkTransactionInput, Transaction, TransactionInput,
+		UndoBillPaymentInput,
 	},
 };
 use axum::{Json, extract::Path, http::StatusCode};
@@ -106,10 +107,28 @@ pub async fn undo_pay_item(
 	Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+	post,
+	path = "/items/{id}/link-transaction",
+	tag = "transactions",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Route item ID")),
+	request_body = LinkTransactionInput,
+	responses((status = 200, description = "Existing expense linked to route item", body = Transaction))
+)]
+pub async fn link_transaction(
+	auth: AuthSession,
+	Path(id): Path<i64>,
+	Json(input): Json<LinkTransactionInput>,
+) -> Result<Json<Transaction>, AppError> {
+	Ok(Json(transactions::link_transaction_to_item(&auth.db, id, &input)?))
+}
+
 pub fn router() -> OpenApiRouter<crate::state::AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(list_transactions, create_transaction))
 		.routes(routes!(update_transaction, delete_transaction))
 		.routes(routes!(pay_item))
 		.routes(routes!(undo_pay_item))
+		.routes(routes!(link_transaction))
 }

@@ -250,14 +250,14 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .on_edit(|s: &mut State| &mut s.exp_amount_input)
                 .on_submit(|s: &mut State, _: &mut Tx| s.add_expense()),
         )
-        .child(pill_action("add-expense-btn", "Add expense", true, t, |s| s.add_expense()));
+        .child(pill_action("add-expense-btn", if s.editing_expense_id.is_some() { "Save changes" } else if s.exp_is_refund { "Add refund" } else { "Add expense" }, true, t, |s| s.add_expense()));
 
     let budget_mode_label = match s.exp_budget_mode {
         1 => "Excluded",
         2 => "This budget",
         _ => "Auto budget",
     };
-    let options_bar = row()
+    let mut options_bar = row()
         .w_full()
         .gap(8.0)
         .items_center()
@@ -277,10 +277,18 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .focus_border(t.accent)
                 .on_edit(|s: &mut State| &mut s.exp_payment_method),
         )
+        .child(pill_action("toggle-exp-kind", if s.exp_is_refund { "Refund" } else { "Expense" }, s.exp_is_refund, t, |s| {
+            s.exp_is_refund = !s.exp_is_refund;
+        }))
         .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == 1, t, |s| {
             let max_mode = if s.budget_id.is_some() { 3 } else { 2 };
             s.exp_budget_mode = (s.exp_budget_mode + 1) % max_mode;
         }));
+    if s.editing_expense_id.is_some() {
+        options_bar = options_bar.child(pill_action("cancel-edit-exp", "Cancel", false, t, |s| {
+            s.cancel_edit_expense();
+        }));
+    }
 
     page = page.child(add_bar).child(options_bar);
 
@@ -292,7 +300,9 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     if s.spending_by_category {
         let mut totals: BTreeMap<String, i64> = BTreeMap::new();
         for e in &s.expenses {
-            *totals.entry(e.category.clone()).or_insert(0) += e.amount_cents;
+            if e.in_budget {
+                *totals.entry(e.category.clone()).or_insert(0) += e.amount_cents;
+            }
         }
         let mut sorted: Vec<(String, i64)> = totals.into_iter().collect();
         sorted.sort_by(|a, b| b.1.cmp(&a.1));
@@ -336,6 +346,9 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     .py(10.0)
                     .items_center()
                     .gap(12.0)
+                    .focusable(true)
+                    .label("Edit expense")
+                    .on_press(move |s: &mut State| s.start_edit_expense(id))
                     .child(icons::category_badge(&exp.category, t))
                     .child(
                         col()

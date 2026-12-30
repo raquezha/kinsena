@@ -72,6 +72,7 @@ pub struct Transaction {
 	pub to_destination_id: Option<i64>,
 	pub budget_id: Option<i64>,
 	pub route_item_id: Option<i64>,
+	pub detached_from_route_item_id: Option<i64>,
 	pub category: String,
 	pub merchant: String,
 	pub note: String,
@@ -116,6 +117,16 @@ pub struct UndoBillPaymentInput {
 	pub remove_transaction: bool,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkTransactionInput {
+	pub transaction_id: i64,
+	/// False (default): preserve the existing expense's budget membership.
+	/// True: explicitly exclude the linked expense from its spending budget.
+	#[serde(default)]
+	pub exclude_from_budget: bool,
+}
+
 fn default_true() -> bool {
 	true
 }
@@ -142,21 +153,22 @@ fn tx_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
 		to_destination_id: r.get(5)?,
 		budget_id: r.get(6)?,
 		route_item_id: r.get(7)?,
-		category: r.get(8)?,
-		merchant: r.get(9)?,
-		note: r.get(10)?,
-		payment_method: r.get(11)?,
-		source: r.get(12)?,
-		client_tx_id: r.get(13)?,
-		occurred_on: r.get(14)?,
-		revision: r.get(15)?,
-		created_at: r.get(16)?,
-		updated_at: r.get(17)?,
+		detached_from_route_item_id: r.get(8)?,
+		category: r.get(9)?,
+		merchant: r.get(10)?,
+		note: r.get(11)?,
+		payment_method: r.get(12)?,
+		source: r.get(13)?,
+		client_tx_id: r.get(14)?,
+		occurred_on: r.get(15)?,
+		revision: r.get(16)?,
+		created_at: r.get(17)?,
+		updated_at: r.get(18)?,
 	})
 }
 
 const SELECT_COLS: &str = "id, type, amount, currency, destination_id, to_destination_id,
-    budget_id, route_item_id, category, merchant, note, payment_method, source, client_tx_id,
+    budget_id, route_item_id, detached_from_route_item_id, category, merchant, note, payment_method, source, client_tx_id,
     occurred_on, revision, created_at, updated_at";
 
 pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
@@ -196,11 +208,6 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 		}
 	}
 	let explicit_budget = matches!(input.budget_id, Some(Some(_)));
-	if input.route_item_id.is_some() && explicit_budget {
-		return Err(AppError::bad_request(
-			"Reserved bill payments cannot also consume a spending budget",
-		));
-	}
 	if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") && explicit_budget {
 		return Err(AppError::bad_request(
 			"Only expenses and refunds may attach to a spending budget",
@@ -290,16 +297,17 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 							to_destination_id: r.get(6)?,
 							budget_id: r.get(7)?,
 							route_item_id: r.get(8)?,
-							category: r.get(9)?,
-							merchant: r.get(10)?,
-							note: r.get(11)?,
-							payment_method: r.get(12)?,
-							source: r.get(13)?,
-							client_tx_id: r.get(14)?,
-							occurred_on: r.get(15)?,
-							revision: r.get(16)?,
-							created_at: r.get(17)?,
-							updated_at: r.get(18)?,
+							detached_from_route_item_id: r.get(9)?,
+							category: r.get(10)?,
+							merchant: r.get(11)?,
+							note: r.get(12)?,
+							payment_method: r.get(13)?,
+							source: r.get(14)?,
+							client_tx_id: r.get(15)?,
+							occurred_on: r.get(16)?,
+							revision: r.get(17)?,
+							created_at: r.get(18)?,
+							updated_at: r.get(19)?,
 						},
 					))
 				})
@@ -394,9 +402,7 @@ pub fn update_transaction(
 		};
 		// Preserve existing budget membership and payment_method when omitted by older clients.
 		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
-		let resolved_budget = if input.route_item_id.is_some()
-			|| !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND")
-		{
+		let resolved_budget = if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
 			None
 		} else if input.auto_budget && input.tx_type == "EXPENSE" {
 			conn.query_row(
@@ -700,6 +706,105 @@ pub fn undo_bill_payment(
 		"DUPLICATE_KEPT" => AppError {
 			status: axum::http::StatusCode::CONFLICT,
 			message: "A kept expense already exists for this item. Check off without recording a second expense, or confirm a separate payment.".into(),
+		},
+		_ => AppError::internal(e),
+	})
+}
+
+/// Links an existing active EXPENSE transaction (standalone or previously kept) to a Payday
+/// route item without creating a second transaction or modifying the route item's plan.
+/// By default, the transaction keeps its existing budget membership (Decision #2).
+pub fn link_transaction_to_item(
+	db: &Db,
+	item_id: i64,
+	input: &LinkTransactionInput,
+) -> Result<Transaction, AppError> {
+	let now = now_ms();
+	db.with_conn(|conn| {
+		let tx = conn
+			.transaction_with_behavior(TransactionBehavior::Immediate)
+			.map_err(|e| e.to_string())?;
+
+		let item = tx
+			.query_row(ITEM_BY_ID, [item_id], row_to_item)
+			.optional()
+			.map_err(|e| e.to_string())?
+			.ok_or_else(|| "ITEM_NOT_FOUND".to_string())?;
+		if item.decision == Decision::Skipped {
+			return Err("SKIPPED".to_string());
+		}
+
+		let target: Option<(String, Option<i64>)> = tx
+			.query_row(
+				"SELECT type, route_item_id FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+				params![input.transaction_id],
+				|r| Ok((r.get(0)?, r.get(1)?)),
+			)
+			.optional()
+			.map_err(|e| e.to_string())?;
+		let Some((tx_type, current_route_item_id)) = target else {
+			return Err("TX_NOT_FOUND".to_string());
+		};
+		if tx_type != "EXPENSE" {
+			return Err("NOT_EXPENSE".to_string());
+		}
+		if let Some(other_id) = current_route_item_id
+			&& other_id != item_id
+		{
+			return Err("TX_ALREADY_LINKED".to_string());
+		}
+
+		let existing_on_item: Option<i64> = tx
+			.query_row(
+				"SELECT id FROM transactions WHERE route_item_id = ?1 AND deleted_at IS NULL LIMIT 1",
+				params![item_id],
+				|r| r.get(0),
+			)
+			.optional()
+			.map_err(|e| e.to_string())?;
+		if let Some(existing_id) = existing_on_item
+			&& existing_id != input.transaction_id
+		{
+			return Err("ITEM_ALREADY_LINKED".to_string());
+		}
+
+		if input.exclude_from_budget {
+			tx.execute(
+				"UPDATE transactions
+				 SET route_item_id = ?1, detached_from_route_item_id = NULL, budget_id = NULL, updated_at = ?2
+				 WHERE id = ?3 AND deleted_at IS NULL",
+				params![item_id, now, input.transaction_id],
+			)
+			.map_err(|e| e.to_string())?;
+		} else {
+			tx.execute(
+				"UPDATE transactions
+				 SET route_item_id = ?1, detached_from_route_item_id = NULL, updated_at = ?2
+				 WHERE id = ?3 AND deleted_at IS NULL",
+				params![item_id, now, input.transaction_id],
+			)
+			.map_err(|e| e.to_string())?;
+		}
+
+		let sql = format!("SELECT {SELECT_COLS} FROM transactions WHERE id = ?1");
+		let saved = tx
+			.query_row(&sql, params![input.transaction_id], tx_row)
+			.map_err(|e| e.to_string())?;
+		tx.commit().map_err(|e| e.to_string())?;
+		Ok(saved)
+	})
+	.map_err(|e| match e.as_str() {
+		"ITEM_NOT_FOUND" => AppError::not_found("Route item not found"),
+		"TX_NOT_FOUND" => AppError::not_found("Expense not found"),
+		"SKIPPED" => AppError::bad_request("Restore a skipped item before linking an expense."),
+		"NOT_EXPENSE" => AppError::bad_request("Only expense entries can be linked to a Payday item."),
+		"TX_ALREADY_LINKED" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "This expense is already linked to another Payday item.".into(),
+		},
+		"ITEM_ALREADY_LINKED" => AppError {
+			status: axum::http::StatusCode::CONFLICT,
+			message: "This Payday item already has a linked expense.".into(),
 		},
 		_ => AppError::internal(e),
 	})

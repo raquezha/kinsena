@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetEnd, cents, isDailySpending } from "./spending.ts";
+import { budgetEnd, cents, isDailySpending, isVisibleSpending, spendingProvenanceLabel } from "./spending.ts";
 
 test("end the budget before the nearest later pay date", () => {
   assert.equal(budgetEnd("2028-02-15", ["2028-03-15", "2028-02-15", "2028-03-01"]), "2028-02-29");
@@ -41,4 +41,17 @@ test("daily entries exclude income, transfers and linked bills even without a bu
     assert.equal(isDailySpending({ type, routeItemId: null }), type === "EXPENSE" || type === "REFUND");
     assert.equal(isDailySpending({ type, routeItemId: 7 }), false);
   }
+});
+
+test("visible spending includes linked expenses and formats provenance labels without technical tags", () => {
+  assert.equal(isVisibleSpending({ type: "EXPENSE" }), true);
+  assert.equal(isVisibleSpending({ type: "REFUND" }), true);
+  assert.equal(isVisibleSpending({ type: "INCOME" }), false);
+  assert.equal(isVisibleSpending({ type: "TRANSFER" }), false);
+
+  assert.equal(spendingProvenanceLabel({ routeItemId: 10, budgetId: null, source: "PAYDAY" }), "Not in budget");
+  assert.equal(spendingProvenanceLabel({ routeItemId: 10, budgetId: 3, source: "MANUAL" }), null);
+  assert.equal(spendingProvenanceLabel({ routeItemId: null, budgetId: null, detachedFromRouteItemId: 10, source: "PAYDAY" }), "Previously linked to Payday");
+  assert.equal(spendingProvenanceLabel({ routeItemId: null, budgetId: null, source: "PAYDAY" }), "Previously linked to Payday");
+  assert.equal(spendingProvenanceLabel({ routeItemId: null, budgetId: 3, source: "MANUAL" }), null);
 });
