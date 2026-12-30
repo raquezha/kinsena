@@ -2,7 +2,7 @@
 
 **Historical research, December 30, 2026.** Audited revision: [`73ba65b00d6b8e87bd7e001feabb4169492dd444`](https://github.com/raquezha/kinsena/commit/73ba65b00d6b8e87bd7e001feabb4169492dd444). The original independent review is reproduced below with durable repository links replacing conversation-specific links. The evidence captures the historical audit, not a fresh build or current main. Main had advanced to `1074ede71a24948334bf44bbe786998350f2020e` at documentation time. Reproduce each finding on current main before modifying code. Phase issues track execution; this document is the research reference. All examples and images use illustrative or demo data. The UI concepts are proposals, not approved production designs.
 
-[Reproduction instructions](evidence/REPRODUCE.md) | [Evidence manifest](evidence/SHA256SUMS.txt) | [Existing Rune demo screenshot](evidence/Rune-spending-existing.png)
+[Reproduction instructions](evidence/REPRODUCE.md) | [Evidence manifest](evidence/SHA256SUMS.txt) | [Concept image manifest](images/SHA256SUMS.txt) | [Existing Rune demo screenshot](evidence/Rune-spending-existing.png)
 
 **My verdict: the previous research was directionally correct, but it underestimated problems in the existing Spending implementation and overestimated the need for new features.**
 
@@ -17,9 +17,9 @@ I checked [raquezha/kinsena](https://github.com/raquezha/kinsena) against the co
 |  | Result |
 |--------|--------|
 | Previous research | `73ba65b` |
-| Latest GitHub main | `73ba65b` |
+| GitHub main at the time of audit | `73ba65b` |
 | New commits since research | 0 |
-| GitHub comparison | [Identical](https://github.com/raquezha/kinsena/compare/73ba65b00d6b8e87bd7e001feabb4169492dd444...main) |
+| GitHub comparison at audit time | [Identical (archived comparison)](evidence/github-compare.json) |
 
 Direct Git fetching failed because of a certificate trust problem. However, I recovered the latest source using the existing local repository, GitHub's commit comparison, and the five changed files from the known ancestor. I verified all five file hashes against GitHub.
 
@@ -27,15 +27,15 @@ Direct Git fetching failed because of a certificate trust problem. However, I re
 
 | Verification | Result |
 |--------|--------|
-| Web unit tests against latest source | **208/208 passed** |
+| Web unit tests against reconstructed audited source | **208/208 passed** |
 | Web production build and TypeScript | **Passed** |
-| Backend transaction tests | **11/11 passed** |
-| Backend Spending tests | **3/3 passed** |
-| Backend payday lifecycle tests | **9/9 passed** |
-| Rune tests | **31/31 passed** |
-| Independent API reproduction fixture | **All assertions passed** |
-| Legacy migration reproduction | **Passed** |
-| Rune headless rendering | Rendered successfully |
+| Backend transaction tests (cached binary) | **11/11 passed** |
+| Backend Spending tests (cached binary) | **3/3 passed** |
+| Backend payday lifecycle tests (cached binary) | **9/9 passed** |
+| Rune tests (older cached binary) | **31/31 passed** |
+| Independent API reproduction fixture (cached server) | **All assertions passed** |
+| Legacy migration reproduction (cached server) | **Passed** |
+| Rune headless rendering (older cached executable) | Rendered successfully |
 | Browser interaction tests | Blocked by missing Chromium executable |
 
 **Important limitation:** The Rust tests and API fixtures used preserved executable binaries because Cargo and Rust were unavailable in this environment. I compared the relevant backend source against the newer revision, but I cannot claim a fresh Rust build. Rune also used an older cached executable.
@@ -43,6 +43,47 @@ Direct Git fetching failed because of a certificate trust problem. However, I re
 The evidence package contains the scripts, logs, repository comparison, reproduction instructions, and actual Rune rendering.
 
 [Evidence and reproduction instructions](evidence/REPRODUCE.md) (all 15 extracted files preserved; original archive SHA-256 recorded in the evidence manifest).
+
+### Reproduction from the archived files
+
+The original reproduction notes, fixtures, logs, and screenshot are preserved byte-for-byte. Run the historical fixtures only against a freshly compiled disposable server/database; never point them at a deployed server or real financial data. The historical assertions intentionally reproduce defects, so a passing historical fixture does not prove correctness. Add new regression tests that assert the desired behavior after confirming the issue.
+
+From a separate disposable checkout of the audited revision (or current main for Phase 1), with Rust, Node, and Python installed, set `EVIDENCE_DIR` to the absolute path to this research's `evidence/` directory in the documentation checkout. Record the checkout's exact commit and tool versions. Do not use the documentation branch's current runtime as a substitute for building the target revision.
+
+```sh
+# Run from the root of the disposable source checkout.
+export EVIDENCE_DIR=/absolute/path/to/docs/research/selective-spending/evidence
+git rev-parse HEAD
+rustc --version
+node --version
+CARGO_TARGET_DIR="$PWD/backend/target" cargo build --manifest-path backend/Cargo.toml
+CARGO_TARGET_DIR="$PWD/backend/target" cargo test --manifest-path backend/Cargo.toml --test transactions_v2 --test spending --test payday_lifecycle_regressions
+python3 "$EVIDENCE_DIR/api-fixture.py" "$PWD/backend/target/debug/kinsena-server"
+python3 "$EVIDENCE_DIR/migration-fixture.py" "$PWD/backend/target/debug/kinsena-server"
+npm ci
+npm --prefix web ci
+npm --prefix web run test:unit
+npm --prefix web run build:export
+CARGO_TARGET_DIR="$PWD/desktop-rune/target" cargo test --manifest-path desktop-rune/Cargo.toml
+CARGO_TARGET_DIR="$PWD/desktop-rune/target" cargo build --manifest-path desktop-rune/Cargo.toml --features tooling
+"$PWD/desktop-rune/target/debug/kinsena-rune" --scene spending --snap /tmp/rune-spending.png --size 1280x800 --scale 1 --theme dark --settle
+```
+
+For the browser fixture, install the pinned Playwright dependencies and a supported Chromium (for example, `npx playwright install chromium`). Copy `$EVIDENCE_DIR/browser-fixture.mjs` to `browser-fixture.local.mjs` at the disposable checkout root. In the copy only, change the absolute Playwright import to `import { chromium } from 'playwright';` and remove the hard-coded `executablePath` to use the installed Playwright Chromium, or set it to the actual local Chromium path. Create a temporary output directory, ensure fixture ports 4519–4521 are free, and run:
+
+```sh
+mkdir -p /tmp/kinsena-browser-audit-output
+node browser-fixture.local.mjs "$PWD/backend/target/debug/kinsena-server" "$PWD/web/out" /tmp/kinsena-browser-audit-output
+```
+
+If the historical fixture fails because newer code has fixed the defect or the UI has changed, document that difference and verify it with a current regression test. The reproduction commands above are adapted instructions, not newly executed results.
+
+### Independent documentation review (December 30, 2026)
+
+The original researcher independently recovered the ZIP and compared all 15 evidence files and both additional concept images byte-for-byte with the archived GitHub files. The Rune demo screenshot is part of the 15-file archive, so there are 17 unique original artifacts. All 19 initial PR files matched their GitHub blob hashes; no production files changed. The review compared the audited revision with main at review time, [`af680e760103c8b4db9ed4fd5e0a430f79cade56`](https://github.com/raquezha/kinsena/compare/73ba65b00d6b8e87bd7e001feabb4169492dd444...af680e760103c8b4db9ed4fd5e0a430f79cade56). These results are not fresh runtime verification. Its verdict was approve with corrections.
+
+Implementation is tracked in [milestone 1](https://github.com/raquezha/kinsena/milestone/1): [#5](https://github.com/raquezha/kinsena/issues/5) correctness, [#6](https://github.com/raquezha/kinsena/issues/6) optional capture, [#7](https://github.com/raquezha/kinsena/issues/7) optional details, [#8](https://github.com/raquezha/kinsena/issues/8) review. Review actual results at the end of each phase before proceeding to the next; later phases may shrink or be deferred. No implementation, merge, release, or deployment is authorized by the research itself. The linked-expense undo decision remains open; approve the behavior before implementing it. Effective unit-cost analytics are deferred, not a Phase 4 requirement.
+
 
 ---
 
@@ -214,7 +255,7 @@ You route ₱10,000 to the card in Payday and log ₱3,350 of selected purchases
 
 **Kinsena should never conclude that you spent ₱13,350.** It should also never assume the remaining ₱6,650 represents identifiable untracked purchases. Statements can include previous balances, interest, credits and other billing periods.
 
-This distinction is consistent with established personal finance practices. YNAB treats purchases and credit card repayments differently, while Actual Budget explicitly separates transfers from spending reports. However, both products support more comprehensive accounting workflows than Kinsena needs. I would adopt the distinction, not their entire architecture. [YNAB credit-card payments](https://support.ynab.com/en_us/credit-card-payments-a-guide-r1_506Q1j); [Actual Budget transfers](https://actualbudget.org/docs/transactions/transfers/).
+This distinction is consistent with established personal finance practices. YNAB treats purchases and credit card repayments differently, while Actual Budget explicitly separates transfers from spending reports. However, both products support more comprehensive accounting workflows than Kinsena needs. I would adopt the distinction, not their entire architecture. [YNAB transactions and categories](https://support.ynab.com/en_us/getting-started-transactions-and-categories-SJejV3szx?mobile-help=true); [YNAB credit-card payments](https://support.ynab.com/en_us/credit-card-payments-a-guide-r1_506Q1j); [Actual Budget transfers](https://actualbudget.org/docs/transactions/transfers/).
 
 ---
 
