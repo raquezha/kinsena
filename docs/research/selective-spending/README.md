@@ -82,7 +82,28 @@ If the historical fixture fails because newer code has fixed the defect or the U
 
 The original researcher independently recovered the ZIP and compared all 15 evidence files and both additional concept images byte-for-byte with the archived GitHub files. The Rune demo screenshot is part of the 15-file archive, so there are 17 unique original artifacts. All 19 initial PR files matched their GitHub blob hashes; no production files changed. The review compared the audited revision with main at review time, [`af680e760103c8b4db9ed4fd5e0a430f79cade56`](https://github.com/raquezha/kinsena/compare/73ba65b00d6b8e87bd7e001feabb4169492dd444...af680e760103c8b4db9ed4fd5e0a430f79cade56). These results are not fresh runtime verification. Its verdict was approve with corrections.
 
-Implementation is tracked in [milestone 1](https://github.com/raquezha/kinsena/milestone/1): [#5](https://github.com/raquezha/kinsena/issues/5) correctness, [#6](https://github.com/raquezha/kinsena/issues/6) optional capture, [#7](https://github.com/raquezha/kinsena/issues/7) optional details, [#8](https://github.com/raquezha/kinsena/issues/8) review. Review actual results at the end of each phase before proceeding to the next; later phases may shrink or be deferred. No implementation, merge, release, or deployment is authorized by the research itself. The linked-expense undo decision remains open; approve the behavior before implementing it. Effective unit-cost analytics are deferred, not a Phase 4 requirement.
+Implementation is tracked in [milestone 1](https://github.com/raquezha/kinsena/milestone/1): [#5](https://github.com/raquezha/kinsena/issues/5) correctness, [#6](https://github.com/raquezha/kinsena/issues/6) optional capture, [#7](https://github.com/raquezha/kinsena/issues/7) optional details, [#8](https://github.com/raquezha/kinsena/issues/8) review. Review actual results at the end of each phase before proceeding to the next; later phases may shrink or be deferred. No implementation, merge, release, or deployment is authorized by the research itself. At the time of the independent review, the linked-expense undo decision was open. The product-owner decision below supersedes that open item. Effective unit-cost analytics are deferred, not a Phase 4 requirement.
+
+### Product decision: Payday lifecycle and linked expenses (December 30, 2026)
+
+**Approved by the product owner.** Closing a Payday means routing is finished for now; reopening restores editability so omitted items can be added or corrected. Neither action reverses a financial event. Reopening is a regular workflow, not an exceptional case.
+
+| Action | Approved behavior |
+|---|---|
+| Close Payday | Mark the routing session complete. |
+| Reopen Payday | Restore editability; preserve all existing checked items, payments and expense records. |
+| Close again | Finalize the updated session without duplicating payments or spending. |
+| Reorder items | Preserve checked state, expenses and financial meaning; no financial side effects. |
+| Uncheck without a linked expense | Immediate action without confirmation. |
+| Uncheck with a linked expense | Offer **Uncheck only (keep expense)**, **Uncheck and remove expense**, or Cancel. |
+| Correct an actual expense | Edit the existing Spending record, not the Payday checklist. |
+
+The keep option is the safe default: correcting a checklist must not delete a real purchase or its optional details. The remove option is an explicit correction of an expense recorded by mistake, not a refund or reversal of an actual transfer. Cancel leaves both records unchanged. The choice appears only when a linked expense exists, even if Spending is hidden or disabled; ordinary check-offs and reopen/reorder actions remain frictionless. Follow the existing responsive interaction patterns (mobile bottom sheet, tablet dialog, desktop web/Rune side panel) rather than introducing a new interaction system.
+
+For Phase 1, verify repeated close/reopen/add/reorder/reclose cycles with disposable fixtures and fresh builds. No duplicated expense or transfer, reset checked item, erased payment method or consumption detail (where present), stale payment recap, repeat-payment conflict, or balance change caused merely by lifecycle status. Separately test both uncheck choices, cancellation, rechecking after keeping an expense, Spending enabled/disabled, and preservation of independent/ambiguous historical financial records. A retained expense must not incorrectly mark the item paid or trigger another expense when checked again.
+
+This is a product behavior decision, not a database design or authorization to implement or deploy. The historical research below remains unchanged in substance; its original open question in section 9 is resolved by this later decision. See [Phase 1, issue #5](https://github.com/raquezha/kinsena/issues/5) and the downstream [Phase 2, issue #6](https://github.com/raquezha/kinsena/issues/6).
+
 
 
 ---
@@ -427,9 +448,9 @@ Resist building charts merely because the data is available.
 
 ---
 
-## 9. Decisions still worth making
+## 9. Decisions still worth making (original review)
 
-Only these three require your product judgment:
+These were the original recommendations. The linked-expense question and reopening behavior were subsequently resolved in the product decision above.
 
 | Decision | My recommendation |
 |--------|--------|
