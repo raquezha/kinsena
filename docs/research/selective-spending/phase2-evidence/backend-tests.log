@@ -1,0 +1,144 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (backend/target/debug/deps/kinsena_server-02a667f06a043209)
+
+running 8 tests
+test domain::tests::splits_every_amounts_cleanly ... ok
+test domain::tests::shifts_weekend_pay_dates_previous ... ok
+test domain::history::tests::missing_routing_details_propagates_none_to_month_year_and_totals ... ok
+test domain::history::tests::income_only_payday_keeps_meaning_when_reopened ... ok
+test auth::tests::secure_cookie_only_skips_loopback_by_default ... ok
+test domain::tests::parses_plain_and_sum_expressions_half_up ... ok
+test error::tests::internal_error_redacts_detail_from_http_response ... ok
+test db::tests::database_files_are_locked_to_owner_only ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/main.rs (backend/target/debug/deps/kinsena_server-35b54af1eafe4544)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/accounts.rs (backend/target/debug/deps/accounts-58eabc4c9d0c5892)
+
+running 1 test
+test user_credentials_are_hashed_and_disabled_accounts_cannot_authenticate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+     Running tests/api_workflow.rs (backend/target/debug/deps/api_workflow-87db4ae71b4092c8)
+
+running 1 test
+test end_to_end_payday_routing_workflow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/health_openapi.rs (backend/target/debug/deps/health_openapi-eb78c2c8b0be27ad)
+
+running 6 tests
+test csrf_guard_blocks_cross_site_null_and_mismatched_origin ... ok
+test session_tokens_are_stored_hashed_and_hash_cannot_authenticate ... ok
+test health_and_openapi_docs_are_served ... ok
+test login_bearer_cookie_logout_and_rate_limit ... ok
+test sync_requires_auth_and_notifies_clients_without_ids ... ok
+test login_rate_limit_is_scoped_per_account ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.44s
+
+     Running tests/migrations.rs (backend/target/debug/deps/migrations-bc8d0b553bfc8ec5)
+
+running 7 tests
+test fresh_and_reopened_db_migrations_are_idempotent ... ok
+test account_foundation_preserves_existing_records_and_enforces_unique_owner ... ok
+test full_schema_integrity_and_foreign_keys_pass ... ok
+test upgrades_legacy_db_in_place_and_backfills_incomes ... ok
+test migration_0014_preserves_custom_owner_username ... ok
+test repairs_drifted_db_even_when_all_migration_ids_are_recorded ... ok
+test auto_backup_on_upgrade_and_revert_restores_exact_state ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/payday_lifecycle_regressions.rs (backend/target/debug/deps/payday_lifecycle_regressions-c3429a8d425b7abf)
+
+running 9 tests
+test sync_defaults_matches_due_day_and_skips_custom_paydays ... ok
+test closed_payday_blocks_mutations_and_only_latest_closed_reopens ... ok
+test retries_do_not_repeat_installments_or_override_an_undo ... ok
+test per_payday_installment_steps_on_both_paydays_and_skips_split ... ok
+test custom_payday_delete_guards_and_cleanup ... ok
+test update_template_persists_installments_completed ... ok
+test every_installment_completes_only_on_month_end ... ok
+test ensure_upcoming_is_idempotent_and_respects_overrides ... ok
+test installments_track_done_and_skip_move_to_next_and_ordering ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s
+
+     Running tests/phase1_correctness.rs (backend/target/debug/deps/phase1_correctness-eaf4b8c6f44ad825)
+
+running 7 tests
+test phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_bill_payment ... ok
+test phase1_tristate_budget_exclusion_refunds_and_payment_method ... ok
+test phase1_keep_expense_prevents_duplicate_payment_on_recheck ... ok
+test phase1_linked_expense_keep_vs_remove_and_spending_disabled ... ok
+test phase1_missing_routing_details_returns_null_free_not_full_income ... ok
+test phase1_history_chronological_months_income_only_year_filter_and_historical_ranking ... ok
+test phase1_history_lifecycle_reopen_preserves_income_and_allocations ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/phase2_reuse_spending.rs (backend/target/debug/deps/phase2_reuse_spending-2654ba3bb5f2a4b2)
+
+running 4 tests
+test phase2_link_existing_budgeted_expense_preserves_or_excludes_budget ... ok
+test phase2_post_check_capture_relink_kept_and_delete_preserves_provenance ... ok
+test phase2_split_payment_records_underlying_cost_once_and_edits_after_close ... ok
+test phase2_budget_endpoint_counts_explicitly_budgeted_linked_expense ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+     Running tests/spending.rs (backend/target/debug/deps/spending-8b272a970837d840)
+
+running 3 tests
+test recap_computes_categories_planned_vs_actual_and_carryover ... ok
+test a_payday_seeds_one_independent_budget_without_booking_a_payment ... ok
+test budgets_entries_and_refunds_are_isolated_and_recalculated ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
+
+     Running tests/transactions_v2.rs (backend/target/debug/deps/transactions_v2-44d030e19f716fc4)
+
+running 11 tests
+test transactions_v2_enforces_double_count_transfer_and_budget_invariants ... ok
+test custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evidence ... ok
+test payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate ... ok
+test transactions_v2_migration_is_idempotent_and_backfills_legacy_entries ... ok
+test checked_item_must_be_unmarked_before_it_can_be_skipped_or_moved ... ok
+test qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotency_keys ... ok
+test installment_undo_reverses_original_step_when_template_rules_change ... ok
+test legacy_payment_undo_does_not_decrement_unrelated_installments ... ok
+test atomic_bill_payment_and_undo_keep_budget_and_revision_consistent ... ok
+test installment_progress_is_shared_across_check_pay_undo_and_retry ... ok
+test v3_account_balances_track_opening_income_expense_refund_and_transfers ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/user_isolation.rs (backend/target/debug/deps/user_isolation-f39b56e6e587eb95)
+
+running 8 tests
+test missing_user_database_is_never_recreated_as_empty ... ok
+test simultaneous_demo_logins_do_not_evict_each_other ... ok
+test demo_session_resets_after_logout_and_new_login ... ok
+test admin_cannot_access_financial_data_and_can_ban_users ... ok
+test owner_can_rename_profile_keep_data_and_admin_controls_server_settings ... ok
+test configured_admin_login_and_password_change_flow ... ok
+test regular_user_can_change_password_with_8_char_minimum ... ok
+test owner_users_and_demo_sessions_are_isolated ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.29s
+
+   Doc-tests kinsena_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

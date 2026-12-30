@@ -947,8 +947,8 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     .child(text_input(&s.bill_payment_method, theme::INPUT_TEXT)
                         .key("bill-payment-method")
                         .label("Payment method")
-                        .placeholder("e.g. Bank transfer, Card, Cash", t.ink_muted)
-                        .color(t.ink).w_full().h(36.0).px(12.0).py(8.0)
+                        .placeholder("Card, Cash, or transfer", t.ink_muted)
+                        .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
                         .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
                         .on_edit(|s: &mut State| &mut s.bill_payment_method));
             }
@@ -979,8 +979,9 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     .child(
                         row()
                             .w_full()
+                            .gap(8.0)
                             .items_center()
-                            .child(text("Link existing expense").font(theme::FORM_LABEL).color(t.ink_muted))
+                            .child(text("Link existing").font(theme::FORM_LABEL).color(t.ink_muted))
                             .child(el().grow(1.0))
                             .child(
                                 row()
@@ -998,15 +999,15 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 for cand in candidates.into_iter().take(4) {
                     let cid = cand.id;
                     let sub = if cand.detached_from_route_item_id == Some(sel_id) {
-                        format!("Kept from this item · {}", cand.occurred_on)
+                        "Kept item".to_string()
                     } else if cand.budget_id.is_some() {
                         if s.link_exclude_budget {
-                            format!("Will exclude · {}", cand.occurred_on)
+                            "Will exclude".to_string()
                         } else {
-                            format!("Keeps budget · {}", cand.occurred_on)
+                            "Keeps budget".to_string()
                         }
                     } else {
-                        format!("Not in budget · {}", cand.occurred_on)
+                        "Not in budget".to_string()
                     };
                     action_sheet = action_sheet.child(
                         row()
@@ -1018,17 +1019,18 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                             .fill(t.subtle)
                             .border(1.0, t.line)
                             .items_center()
-                            .gap(8.0)
+                            .gap(6.0)
                             .focusable(true)
                             .on_press(move |s: &mut State| s.link_expense_to_bill(sel_id, cid))
                             .child(
                                 col()
                                     .grow(1.0)
+                                    .shrink()
                                     .gap(1.0)
-                                    .child(text(cand.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                    .child(text(cand.name.clone()).font(theme::ENTRY_META).color(t.ink))
                                     .child(text(sub).font(theme::SMALL_LABEL).color(t.ink_muted)),
                             )
-                            .child(text(format_money(cand.amount_cents.abs(), &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                            .child(text(format_money(cand.amount_cents.abs(), &s.currency)).font(theme::ENTRY_META).color(t.ink)),
                     );
                 }
             }

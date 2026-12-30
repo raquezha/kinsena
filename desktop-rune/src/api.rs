@@ -1794,6 +1794,7 @@ pub fn fetch_backups(origin: &str, token: &str) -> Result<Vec<Backup>, String> {
 }
 
 impl SpendingEntry {
+    #[cfg(test)]
     pub fn belongs_to_spending(&self, budget: Option<i64>) -> bool {
         self.route_item_id.is_none()
             && matches!(self.kind.as_str(), "EXPENSE" | "REFUND")

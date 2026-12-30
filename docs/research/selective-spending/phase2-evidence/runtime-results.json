@@ -1,0 +1,27 @@
+{
+  "commit": "711f4de",
+  "mode": "authenticated-local-backend",
+  "date": "2026-12-31",
+  "budgetAmountCents": 250000,
+  "budgetNetSpentCents": 115000,
+  "budgetRemainingCents": 135000,
+  "totalTransactions": 5,
+  "electricity": {
+    "routeItemId": 1,
+    "budgetId": null,
+    "amount": 245000
+  },
+  "waterLinked": {
+    "routeItemId": 2,
+    "budgetId": 1,
+    "amount": 40000
+  },
+  "deletedItemSurvivor": {
+    "id": 5,
+    "routeItemId": null,
+    "source": "PAYDAY",
+    "budgetId": null
+  },
+  "runeScreenshotsMode": "headless-demo-scene",
+  "assertionsPassed": true
+}
