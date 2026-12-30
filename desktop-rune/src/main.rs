@@ -221,6 +221,7 @@ enum WorkerEvent {
         token: String,
         result: Result<WorkspaceSnapshot, String>,
         saved: bool,
+        focus_payday: Option<i64>,
     },
     BillToggled {
         token: String,
@@ -767,6 +768,10 @@ impl State {
     }
 
     fn spawn_live(&mut self, op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
+        self.spawn_live_for(None, op);
+    }
+
+    fn spawn_live_for(&mut self, focus_payday: Option<i64>, op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
         if self.workspace_pending || self.workspace_needs_refresh {
             self.error = Some("Wait for the workspace to refresh before making another change.".into());
             return;
@@ -776,14 +781,14 @@ impl State {
         };
         self.workspace_pending = true;
         self.error = None;
-        let selected_id = self.payday_id;
+        let selected_id = focus_payday.or(self.payday_id);
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
             let step = op(&origin, &token);
             let saved = step.is_ok();
             let result = step.and_then(|()| api::fetch_workspace_for(&origin, &token, selected_id));
-            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved });
+            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved, focus_payday });
             if let Some(w) = waker { w(); }
         });
     }
@@ -1072,11 +1077,16 @@ impl State {
                 } else {
                     e.merchant
                 };
+                let mut meta = format!("{} · {}", e.category, e.occurred_on);
+                if let Some(method) = e.payment_method.as_deref().filter(|method| !method.is_empty()) {
+                    meta.push_str(" · ");
+                    meta.push_str(method);
+                }
                 ExpenseRow {
                     id: e.id,
                     name: title,
                     category: e.category.clone(),
-                    meta: format!("{} · {}", e.category, e.occurred_on),
+                    meta,
                     amount_cents: if e.kind == "REFUND" { -e.amount } else { e.amount },
                 }
             })
@@ -1427,6 +1437,15 @@ impl State {
         });
     }
 
+    fn reopen_payday(&mut self, id: i64) {
+        if self.mode != Mode::Live
+            || self.history_summary.as_ref().and_then(api::HistorySummary::latest_closed_id) != Some(id)
+        {
+            return;
+        }
+        self.spawn_live_for(Some(id), move |origin, token| api::reopen_payday(origin, token, id));
+    }
+
     fn save_bill_amount(&mut self, id: i64) {
         if !self.payday_can_write() { return; }
         let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
@@ -1498,7 +1517,7 @@ impl State {
         let waker = self.waker.clone();
         thread::spawn(move || {
             let result = api::fetch_workspace_for(&origin, &token, selected_id);
-            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved: false });
+            let _ = tx.send(WorkerEvent::Refreshed { token, result, saved: false, focus_payday: None });
             if let Some(w) = waker { w(); }
         });
     }
@@ -2575,7 +2594,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     s.refresh_workspace();
                 }
             }
-            WorkerEvent::Refreshed { token, result, saved } => {
+            WorkerEvent::Refreshed { token, result, saved, focus_payday } => {
                 if s.session_token.as_ref() != Some(&token) { continue; }
                 s.workspace_pending = false;
                 s.last_sync_at = now;
@@ -2584,6 +2603,10 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         s.error = None;
                         s.workspace_needs_refresh = false;
                         s.apply_snapshot(snapshot);
+                        if focus_payday.is_some() && s.payday_id == focus_payday && s.tab == Tab::History {
+                            s.selected_history_idx = None;
+                            s.tab = Tab::Payday;
+                        }
                     }
                     Err(msg) => {
                         s.workspace_needs_refresh = true;

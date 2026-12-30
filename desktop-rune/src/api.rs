@@ -228,6 +228,16 @@ pub struct HistorySummary {
     pub paydays: Vec<HistoryPaydayRow>,
 }
 
+impl HistorySummary {
+    pub fn latest_closed_id(&self) -> Option<i64> {
+        self.paydays
+            .iter()
+            .filter(|payday| payday.is_closed)
+            .max_by_key(|payday| (&payday.pay_date, payday.id))
+            .map(|payday| payday.id)
+    }
+}
+
 impl RouteItem {
     pub fn effective_amount(&self) -> i64 {
         match self.decision.as_str() {
@@ -1208,6 +1218,15 @@ pub fn finish_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), St
     Ok(())
 }
 
+pub fn reopen_payday(origin: &str, token: &str, payday_id: i64) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/reopen"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_empty()
+        .map_err(|e| format!("Could not reopen payday: {e}"))?;
+    Ok(())
+}
+
 pub fn create_default(
     origin: &str,
     token: &str,
@@ -1548,7 +1567,7 @@ mod tests {
 
     #[test]
     fn phase1_deserializes_history_summary_route_item_and_payment_method() {
-        let hs: HistorySummary = serde_json::from_str(
+        let mut hs: HistorySummary = serde_json::from_str(
             r#"{
                 "selectedYear": 2026,
                 "availableYears": [2026],
@@ -1576,6 +1595,14 @@ mod tests {
         .unwrap();
         assert_eq!(hs.paydays[0].routing_status, "MISSING_DETAILS");
         assert_eq!(hs.paydays[0].free, None);
+        assert_eq!(hs.latest_closed_id(), None);
+        let mut closed = hs.paydays[0].clone();
+        closed.is_closed = true;
+        closed.id = 3;
+        hs.paydays.insert(0, closed.clone());
+        closed.id = 2;
+        hs.paydays.push(closed);
+        assert_eq!(hs.latest_closed_id(), Some(3));
 
         let item: RouteItem = serde_json::from_str(
             r#"{
