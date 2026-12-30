@@ -67,3 +67,8 @@ export function findNewMatchingIncomes<T extends Pick<PaydayIncome, "id" | "sour
   return incomes.filter(income => !existing.has(income.id) && income.source === expected.source
     && income.amount === expected.amount && (income.note ?? "") === (expected.note ?? ""));
 }
+
+/** Per-item toggle lock: allows rapid checks on distinct items while blocking duplicates on the same item. */
+export function canStartItemToggle(pendingIds: ReadonlySet<number>, itemId: number): boolean {
+  return !pendingIds.has(itemId);
+}

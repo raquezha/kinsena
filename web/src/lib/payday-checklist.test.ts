@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "./payday-checklist.ts";
+import { canStartItemToggle, createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "./payday-checklist.ts";
 import type { Decision } from "./types.ts";
 
 function item(id: number, fullAmount: number, isDone = false, decision: Decision = "PENDING", chosenAmount = 0) {
@@ -101,6 +101,15 @@ test("reorder must cover exactly the currently open rows", () => {
   assert.equal(sameOpenItemIds(rows, [1, 3]), false);
   assert.equal(sameOpenItemIds(rows, [1]), false);
   assert.equal(sameOpenItemIds(rows, [1, 2, 4]), false);
+});
+
+test("rapid checks allow distinct items while blocking duplicate clicks on the same item", () => {
+  const pending = new Set<number>([10]);
+  assert.equal(canStartItemToggle(pending, 10), false);
+  assert.equal(canStartItemToggle(pending, 11), true);
+  pending.add(11);
+  assert.equal(canStartItemToggle(pending, 11), false);
+  assert.equal(canStartItemToggle(pending, 12), true);
 });
 
 test("income reconciliation distinguishes identical existing entries from newly recorded candidates", () => {

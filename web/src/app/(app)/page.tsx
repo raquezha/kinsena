@@ -33,7 +33,7 @@ import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
-import { createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
+import { canStartItemToggle, createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
 import { dueAttention, localDay } from "@/lib/due-attention";
 import type {
   Destination,
@@ -351,11 +351,14 @@ export default function ActivePage() {
   }
 
   const pendingConfirmations = useRef(new Set<number>());
+  const [pendingToggleIds, setPendingToggleIds] = useState<ReadonlySet<number>>(() => new Set());
+  const toggleMessages = useRef<string[]>([]);
 
   async function toggleDone(item: RouteItem) {
-    if (!writeTarget(item) || busy || savingPay || addLock.current) return;
+    if (!writeTarget(item) || savingPay || addLock.current) return;
     if (item.decision === "SKIPPED") return;
     if (spendingOn && !item.isDone) {
+      if (busy) return;
       const planned = effectiveItemAmount(item);
       setPayDraft({
         item,
@@ -367,12 +370,14 @@ export default function ActivePage() {
       return;
     }
     const pending = pendingConfirmations.current;
-    if (pending.has(item.id)) return;
-    if (pending.size > 0) return;
+    // Block other busy operations (reorder, finish, edit) while allowing distinct rapid item toggles.
+    if (busy && pending.size === 0) return;
+    if (!canStartItemToggle(pending, item.id)) return;
     pending.add(item.id);
+    setPendingToggleIds(new Set(pending));
     setBusy(true);
+    let message: string;
     try {
-      let message: string;
       try {
         if (spendingOn && item.isDone) {
           await api.post(`/api/v1/items/${item.id}/undo-pay`, {
@@ -390,14 +395,25 @@ export default function ActivePage() {
           ? `${item.name} changed. Review its current status.`
           : `Couldn't confirm ${item.name}. Check its status before retrying.`;
       }
-      // A lost response can still mean the server committed the change.
-      const refreshed = await loadAll();
-      showToast(refreshed ? message : `${message.replace(/\.$/, "")}. Refresh before retrying.`);
-    } catch {
-      showToast("Couldn't refresh. Check the checklist before retrying.");
+      toggleMessages.current.push(message);
     } finally {
       pending.delete(item.id);
-      setBusy(false);
+      if (pending.size === 0) {
+        const msgs = toggleMessages.current.splice(0);
+        try {
+          // Refresh once after the last in-flight toggle settles so earlier reads cannot overwrite newer clicks.
+          const refreshed = await loadAll();
+          const summary = msgs.length === 1 ? msgs[0] : `${msgs.length} items updated`;
+          showToast(refreshed ? summary : `${summary.replace(/\.$/, "")}. Refresh before retrying.`);
+        } catch {
+          showToast("Couldn't refresh. Check the checklist before retrying.");
+        } finally {
+          setPendingToggleIds(new Set());
+          setBusy(false);
+        }
+      } else {
+        setPendingToggleIds(new Set(pending));
+      }
     }
   }
 
@@ -1177,7 +1193,7 @@ export default function ActivePage() {
                             item={item}
                             today={today}
                             showGrip={!q && openItems.length > 1}
-                            disabled={!canWrite || busy}
+                            disabled={!canWrite || pendingToggleIds.has(item.id) || (busy && pendingToggleIds.size === 0)}
                             brand={brand}
                             destName={dName}
                             amountLabel={!hideMoney && needsItemAmount(item) ? "Amount needed" : masked(effectiveItemAmount(item))}
@@ -1212,7 +1228,7 @@ export default function ActivePage() {
                           <ItemRow
                             key={item.id}
                             item={item}
-                            disabled={!canWrite || busy}
+                            disabled={!canWrite || pendingToggleIds.has(item.id) || (busy && pendingToggleIds.size === 0)}
                             brand={brand}
                             destName={dName}
                             amountLabel={!hideMoney && needsItemAmount(item) ? "Amount needed" : masked(effectiveItemAmount(item))}
@@ -1236,7 +1252,7 @@ export default function ActivePage() {
                         <ItemRow
                           key={item.id}
                           item={item}
-                          disabled={!canWrite || busy}
+                          disabled={!canWrite || pendingToggleIds.has(item.id) || (busy && pendingToggleIds.size === 0)}
                           destName={item.destinationId ? destMap.get(item.destinationId) : undefined}
                           amountLabel={masked(item.fullAmount)}
                           onToggle={() => void toggleDone(item)}
