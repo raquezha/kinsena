@@ -1148,19 +1148,10 @@ impl State {
         // Linked-expense uncheck confirmation applies whether Spending is enabled or disabled.
         if bill.paid && bill.linked_transaction_id.is_some() {
             if !self.payday_can_write() { return; }
-            self.open_bill_sheet(id);
-            self.undo_linked_bill_id = Some(id);
-            return;
-        }
-        if self.spending_enabled && !bill.paid && bill.amount_cents > 0 && self.mode == Mode::Live {
-            let has_kept = bill.has_kept_expense;
-            if !self.payday_can_write() { return; }
             if self.selected_bill_id != Some(id) {
                 self.open_bill_sheet(id);
-                if has_kept {
-                    self.record_bill_tx = false;
-                }
             }
+            self.undo_linked_bill_id = Some(id);
             return;
         }
         self.set_bill_checked(id);
@@ -3047,6 +3038,32 @@ mod tests {
         assert!(!api::is_due_or_overdue("2026-12-30", "2026-12-29"));
         assert!(!api::is_due_or_overdue("2026-02-30", "2026-12-29"));
         assert!(!api::is_due_or_overdue("not a date", "2026-12-29"));
+    }
+
+    #[test]
+    fn linked_uncheck_keeps_an_already_open_item_panel() {
+        let mut s = State::default();
+        let id = s.bills.iter().find(|b| b.paid).unwrap().id;
+        s.bills.iter_mut().find(|b| b.id == id).unwrap().linked_transaction_id = Some(123);
+        s.open_bill_sheet(id);
+        s.toggle_bill(id);
+        assert_eq!(s.selected_bill_id, Some(id));
+        assert_eq!(s.undo_linked_bill_id, Some(id));
+        assert!(s.bills.iter().find(|b| b.id == id).unwrap().paid);
+    }
+
+    #[test]
+    fn ordinary_live_check_is_one_tap_with_spending_enabled() {
+        let mut s = State::default();
+        s.mode = Mode::Live;
+        s.spending_enabled = true;
+        s.session_origin = Some("http://127.0.0.1:1".into());
+        s.session_token = Some("synthetic".into());
+        let id = s.bills.iter().find(|b| !b.paid && !b.skipped && b.amount_cents > 0).unwrap().id;
+        s.toggle_bill(id);
+        assert!(s.pending_bill_ids.contains(&id));
+        assert!(s.selected_bill_id.is_none());
+        assert!(s.undo_linked_bill_id.is_none());
     }
 
     #[test]

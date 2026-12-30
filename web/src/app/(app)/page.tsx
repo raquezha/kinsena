@@ -362,18 +362,6 @@ export default function ActivePage() {
   async function toggleDone(item: RouteItem) {
     if (!writeTarget(item) || savingPay || addLock.current) return;
     if (item.decision === "SKIPPED") return;
-    if (spendingOn && !item.isDone) {
-      if (busy) return;
-      const planned = effectiveItemAmount(item);
-      setPayDraft({
-        item,
-        amount: formatCentsInput(planned > 0 ? planned : item.fullAmount),
-        destinationId: item.destinationId?.toString() ?? "",
-        recordTransaction: shouldDefaultRecordTransaction(item, destinations),
-        error: "",
-      });
-      return;
-    }
     if (item.isDone && item.linkedTransactionId != null) {
       if (busy) return;
       setUndoDraft({ item, error: "" });
@@ -1371,6 +1359,27 @@ export default function ActivePage() {
                 </div>
               );
             })()}
+
+            {spendingOn && !editingItem.isDone && editingItem.decision !== "SKIPPED" && (
+              <button
+                type="button"
+                disabled={busy || !canWrite}
+                onClick={() => {
+                  const planned = effectiveItemAmount(editingItem);
+                  setPayDraft({
+                    item: editingItem,
+                    amount: formatCentsInput(planned > 0 ? planned : editingItem.fullAmount),
+                    destinationId: editingItem.destinationId?.toString() ?? "",
+                    recordTransaction: shouldDefaultRecordTransaction(editingItem, destinations),
+                    error: "",
+                  });
+                  setEditingItem(null);
+                }}
+                className="h-11 w-full rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              >
+                Record payment
+              </button>
+            )}
 
             {editingItem.isDone && (
               <p className="text-xs text-[var(--ink-muted)]">Unmark this item before skipping it.</p>
