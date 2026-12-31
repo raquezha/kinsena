@@ -33,7 +33,7 @@ fn base_tx(tx_type: &str, amount: i64) -> TransactionInput {
         to_destination_id: None,
         budget_id: None,
         route_item_id: None,
-        auto_budget: false,
+        auto_budget: None,
         category: "Electricity".into(),
         merchant: "Meralco".into(),
         note: "".into(),
@@ -256,7 +256,7 @@ fn phase3_payday_capture_refund_isolation_and_v20_backup_migration() {
         .unwrap();
     assert!(bak.exists());
     let upgraded_v = db.with_conn(|c| migrations::applied_version(c)).unwrap();
-    assert_eq!(upgraded_v, 21);
+    assert_eq!(upgraded_v, 22);
 }
 
 #[test]
@@ -304,7 +304,7 @@ fn phase3_migration_0021_upgrades_populated_v20_database_with_null_fields() {
     drop(db);
 
     let upgraded = Db::open(&db_path).unwrap();
-    assert_eq!(upgraded.with_conn(|c| migrations::applied_version(c)).unwrap(), 21);
+    assert_eq!(upgraded.with_conn(|c| migrations::applied_version(c)).unwrap(), 22);
     let rows = transactions::list_transactions(&upgraded).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, 42);

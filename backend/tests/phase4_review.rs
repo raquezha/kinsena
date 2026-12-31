@@ -55,7 +55,7 @@ fn base_tx(tx_type: &str, amount: i64, category: &str, occurred_on: &str) -> Tra
         to_destination_id: None,
         budget_id: None,
         route_item_id: None,
-        auto_budget: false,
+        auto_budget: None,
         category: category.into(),
         merchant: "Merchant".into(),
         note: "".into(),
@@ -156,8 +156,8 @@ fn review_includes_excluded_and_linked_expenses_without_changing_budget_totals()
     let budget_id: i64 = db
         .with_conn(|c| {
             c.execute(
-                "INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at)
-                 VALUES ('December', 1000000, '2026-12-01', '2026-12-31', 1)",
+                "INSERT INTO spending_budgets (name, amount, currency, start_date, end_date, created_at)
+                 VALUES ('December', 1000000, 'PHP', '2026-12-01', '2026-12-31', 1)",
                 [],
             )
             .map_err(|e| e.to_string())?;

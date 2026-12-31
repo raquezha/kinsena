@@ -252,8 +252,8 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
     // Create a spending budget covering July 2026
     db.with_conn(|conn| {
         conn.execute(
-            "INSERT INTO spending_budgets (id, name, amount, start_date, end_date, created_at)
-             VALUES (1, 'July Budget', 500000, '2026-07-01', '2026-07-31', 1)",
+            "INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at)
+             VALUES (1, 'July Budget', 500000, 'PHP', '2026-07-01', '2026-07-31', 1)",
             [],
         )
         .unwrap();
@@ -271,7 +271,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
@@ -300,7 +300,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: Some(None),
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Gadget".into(),
             merchant: "Shop".into(),
             note: "".into(),
@@ -329,7 +329,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Gadget".into(),
             merchant: "Shop".into(),
             note: "".into(),
@@ -358,7 +358,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None, // omitted -> preserve Some(1)
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe Updated".into(),
             note: "".into(),
@@ -387,7 +387,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             destination_id: None,
             to_destination_id: None,
             budget_id: None, // omitted -> preserve None (excluded)
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Gadget".into(),
             merchant: "Shop Updated".into(),
             note: "".into(),
@@ -844,8 +844,8 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
     let db = db::Db::open(&dir.path().join("auto_edit.db")).unwrap();
     db.with_conn(|conn| {
         conn.execute(
-            "INSERT INTO spending_budgets (id, name, amount, start_date, end_date, created_at)
-             VALUES (1, 'Aug Budget', 500000, '2026-08-01', '2026-08-31', 1)",
+            "INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at)
+             VALUES (1, 'Aug Budget', 500000, 'PHP', '2026-08-01', '2026-08-31', 1)",
             [],
         )
         .unwrap();
@@ -863,7 +863,7 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
             destination_id: None,
             to_destination_id: None,
             budget_id: Some(None),
-            auto_budget: false,
+            auto_budget: None,
             route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
@@ -893,7 +893,7 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            auto_budget: true,
+            auto_budget: Some(true),
             route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),

@@ -1,16 +1,22 @@
 use crate::{
 	auth::now_ms,
 	db::Db,
-	domain::{Decision, measurements},
+	domain::{
+		Decision,
+		budgets::{BudgetParticipation, resolve_budget_participation},
+		currency::{currencies_match, parse_currency},
+		dates::is_valid_iso_date,
+		measurements,
+		money::MAX_AMOUNT_CENTS,
+	},
 	error::AppError,
 	services::{apply_item_done_transition, open_payday_cadence, row_to_item, ITEM_BY_ID},
 };
-use chrono::NaiveDate;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub const MAX_AMOUNT: i64 = 1_000_000_000_000;
+pub const MAX_AMOUNT: i64 = MAX_AMOUNT_CENTS;
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -39,10 +45,12 @@ pub struct TransactionInput {
 	pub budget_id: Option<Option<i64>>,
 	#[serde(default)]
 	pub route_item_id: Option<i64>,
-	/// When true on EXPENSE create/update, resolve budgetId from the active budget covering occurredOn.
-	/// Omitting both budgetId and autoBudget on update preserves existing budget membership.
+	/// Tri-state auto-budget participation:
+	/// - `Some(true)`: auto-match active confirmed-currency budget covering `occurredOn` (EXPENSE only).
+	/// - `Some(false)`: explicitly exclude from any budget (`budgetId: null`).
+	/// - `None` (omitted): auto-match on create (EXPENSE only); preserve on update.
 	#[serde(default)]
-	pub auto_budget: bool,
+	pub auto_budget: Option<bool>,
 	#[serde(default)]
 	pub category: String,
 	#[serde(default)]
@@ -170,8 +178,7 @@ fn default_true() -> bool {
 }
 
 fn date_valid(value: &str) -> bool {
-	NaiveDate::parse_from_str(value, "%Y-%m-%d")
-		.is_ok_and(|d| d.format("%Y-%m-%d").to_string() == value)
+	is_valid_iso_date(value)
 }
 
 fn normalize_payment_method(value: Option<&str>) -> Option<String> {
@@ -281,10 +288,8 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 	{
 		return Err(AppError::bad_request("Payment method exceeds maximum length"));
 	}
-	if let Some(c) = input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty())
-		&& (c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()))
-	{
-		return Err(AppError::bad_request("Currency must be a 3-letter ISO code"));
+	if let Some(c) = input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+		parse_currency(c).map_err(AppError::bad_request)?;
 	}
 	if input.tx_type == "TRANSFER" {
 		match (input.destination_id, input.to_destination_id) {
@@ -324,29 +329,74 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 	Ok(())
 }
 
+fn auto_match_budget_id(
+	conn: &rusqlite::Connection,
+	occurred_on: &str,
+	tx_currency: &str,
+) -> Result<Option<i64>, String> {
+	conn.query_row(
+		"SELECT id FROM spending_budgets
+		 WHERE ?1 BETWEEN start_date AND end_date
+		   AND currency IS NOT NULL
+		   AND UPPER(TRIM(currency)) = UPPER(TRIM(?2))
+		 ORDER BY start_date DESC, id DESC LIMIT 1",
+		params![occurred_on, tx_currency],
+		|r| r.get::<_, i64>(0),
+	)
+	.optional()
+	.map_err(|e| e.to_string())
+}
+
+fn validate_explicit_budget_currency(
+	conn: &rusqlite::Connection,
+	budget_id: i64,
+	tx_currency: &str,
+) -> Result<i64, String> {
+	let budget_currency: Option<Option<String>> = conn
+		.query_row(
+			"SELECT currency FROM spending_budgets WHERE id = ?1",
+			[budget_id],
+			|r| r.get(0),
+		)
+		.optional()
+		.map_err(|e| e.to_string())?;
+	let Some(budget_currency) = budget_currency else {
+		return Err("BAD_REF:budget not found".to_string());
+	};
+	let Some(confirmed) = budget_currency.filter(|s| !s.trim().is_empty()) else {
+		return Err(
+			"VALIDATION:Confirm this budget's currency before attaching new expenses.".to_string(),
+		);
+	};
+	if !currencies_match(&confirmed, tx_currency) {
+		return Err(
+			"VALIDATION:Expense currency must match the budget currency.".to_string(),
+		);
+	}
+	Ok(budget_id)
+}
+
 fn resolve_budget_id_for_create(
 	conn: &rusqlite::Connection,
 	input: &TransactionInput,
+	tx_currency: &str,
 ) -> Result<Option<i64>, String> {
-	if input.route_item_id.is_some() || !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
-		return Ok(None);
-	}
-	match input.budget_id {
-		// Explicit budget choice (either a specific budget ID or explicit null to exclude).
-		Some(explicit) => Ok(explicit),
-		// Omitted budget choice: auto-match active budget for EXPENSE only.
-		// Refunds must attach explicitly so unrelated budgets are never silently credited.
-		None if input.tx_type == "EXPENSE" => conn
-			.query_row(
-				"SELECT id FROM spending_budgets
-				 WHERE ?1 BETWEEN start_date AND end_date
-				 ORDER BY start_date DESC, id DESC LIMIT 1",
-				params![input.occurred_on],
-				|r| r.get::<_, i64>(0),
-			)
-			.optional()
-			.map_err(|e| e.to_string()),
-		None => Ok(None),
+	let participation = resolve_budget_participation(
+		&input.tx_type,
+		input.route_item_id.is_some(),
+		input.budget_id,
+		input.auto_budget,
+		false,
+	)
+	.map_err(|m| format!("VALIDATION:{m}"))?;
+	match participation {
+		BudgetParticipation::Excluded | BudgetParticipation::Preserve => Ok(None),
+		BudgetParticipation::Specific(id) => {
+			validate_explicit_budget_currency(conn, id, tx_currency).map(Some)
+		}
+		BudgetParticipation::AutoMatch => {
+			auto_match_budget_id(conn, &input.occurred_on, tx_currency)
+		}
 	}
 }
 
@@ -428,7 +478,18 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 			}
 		}
 
-		let resolved_budget = resolve_budget_id_for_create(&tx, input)?;
+		let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+			Some(c) => parse_currency(c).map_err(|m| format!("VALIDATION:{m}"))?,
+			None => {
+				let raw: String = tx
+					.query_row("SELECT currency FROM settings LIMIT 1", [], |r| r.get(0))
+					.optional()
+					.map_err(|e| e.to_string())?
+					.unwrap_or_else(|| "PHP".into());
+				parse_currency(&raw).map_err(|m| format!("VALIDATION:{m}"))?
+			}
+		};
+		let resolved_budget = resolve_budget_id_for_create(&tx, input, &currency)?;
 		let payment_method = input
 			.payment_method
 			.as_ref()
@@ -446,14 +507,6 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 			billing_period_end.as_deref(),
 		)
 		.map_err(|m| format!("VALIDATION:{m}"))?;
-		let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-			Some(c) => c.to_uppercase(),
-			None => tx
-				.query_row("SELECT currency FROM settings LIMIT 1", [], |r| r.get(0))
-				.optional()
-				.map_err(|e| e.to_string())?
-				.unwrap_or_else(|| "PHP".into()),
-		};
 
 		tx.execute(
 			"INSERT INTO transactions (
@@ -509,6 +562,7 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 }
 
 struct ExistingTxState {
+	currency: String,
 	budget_id: Option<i64>,
 	payment_method: Option<String>,
 	route_item_id: Option<i64>,
@@ -529,20 +583,21 @@ pub fn update_transaction(
 	db.with_conn(|conn| {
 		let existing: Option<ExistingTxState> = conn
 			.query_row(
-				"SELECT budget_id, payment_method, route_item_id,
+				"SELECT currency, budget_id, payment_method, route_item_id,
 				        quantity_scaled, unit, billing_period_start, billing_period_end, revision
 				 FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![id],
 				|r| {
 					Ok(ExistingTxState {
-						budget_id: r.get(0)?,
-						payment_method: r.get(1)?,
-						route_item_id: r.get(2)?,
-						quantity_scaled: r.get(3)?,
-						unit: r.get(4)?,
-						billing_period_start: r.get(5)?,
-						billing_period_end: r.get(6)?,
-						revision: r.get(7)?,
+						currency: r.get(0)?,
+						budget_id: r.get(1)?,
+						payment_method: r.get(2)?,
+						route_item_id: r.get(3)?,
+						quantity_scaled: r.get(4)?,
+						unit: r.get(5)?,
+						billing_period_start: r.get(6)?,
+						billing_period_end: r.get(7)?,
+						revision: r.get(8)?,
 					})
 				},
 			)
@@ -556,30 +611,41 @@ pub fn update_transaction(
 		{
 			return Err("CONFLICT".to_string());
 		}
+		if let Some(raw_cur) = input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty())
+			&& !currencies_match(raw_cur, &prev.currency)
+		{
+			return Err(
+				"VALIDATION:Transaction currency cannot be changed after creation.".to_string(),
+			);
+		}
 		// Preserve existing route_item_id when omitted so editing a linked expense cannot
 		// accidentally break its Payday association. Detaching uses /items/{id}/undo-pay.
 		let resolved_route_item_id = input.route_item_id.or(prev.route_item_id);
 		if resolved_route_item_id.is_some() && input.tx_type != "EXPENSE" {
 			return Err("VALIDATION:Only expense entries may remain linked to a Payday item".to_string());
 		}
-		// Preserve existing budget membership and payment_method when omitted by older clients.
-		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
-		let resolved_budget = if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
-			None
-		} else if input.auto_budget && input.tx_type == "EXPENSE" {
-			conn.query_row(
-				"SELECT id FROM spending_budgets
-				 WHERE ?1 BETWEEN start_date AND end_date
-				 ORDER BY start_date DESC, id DESC LIMIT 1",
-				params![input.occurred_on],
-				|r| r.get::<_, i64>(0),
-			)
-			.optional()
-			.map_err(|e| e.to_string())?
-		} else {
-			match input.budget_id {
-				Some(explicit) => explicit,
-				None => prev.budget_id,
+		let participation = resolve_budget_participation(
+			&input.tx_type,
+			resolved_route_item_id.is_some(),
+			input.budget_id,
+			input.auto_budget,
+			true,
+		)
+		.map_err(|m| format!("VALIDATION:{m}"))?;
+		let resolved_budget = match participation {
+			BudgetParticipation::Excluded => None,
+			BudgetParticipation::Preserve => prev.budget_id,
+			BudgetParticipation::AutoMatch => {
+				auto_match_budget_id(conn, &input.occurred_on, &prev.currency)?
+			}
+			BudgetParticipation::Specific(bid) => {
+				// Preserve existing historical association on unrelated edits even if the
+				// budget is legacy unconfirmed or mismatched; validate all new attachments.
+				if prev.budget_id == Some(bid) {
+					Some(bid)
+				} else {
+					Some(validate_explicit_budget_currency(conn, bid, &prev.currency)?)
+				}
 			}
 		};
 		let resolved_pm = match &input.payment_method {

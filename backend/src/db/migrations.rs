@@ -113,6 +113,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0021_expense_quantity_details",
 		run: migrate_0021_expense_quantity_details,
 	},
+	Migration {
+		id: 22,
+		name: "0022_budget_currency",
+		run: migrate_0022_budget_currency,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -1016,4 +1021,10 @@ fn migrate_0021_expense_quantity_details(conn: &Connection) -> Result<(), String
     .map_err(|e| format!("Failed updating transaction_revision trigger for 0021: {e}"))?;
 
     Ok(())
+}
+
+fn migrate_0022_budget_currency(conn: &Connection) -> Result<(), String> {
+    // Batch 0/1: nullable budget currency. Existing historical budgets remain NULL
+    // (unknown) and are never guessed from current settings or attached transactions.
+    ensure_column(conn, "spending_budgets", "currency", "TEXT")
 }

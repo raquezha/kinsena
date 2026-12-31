@@ -60,8 +60,8 @@ fn transactions_v2_enforces_double_count_transfer_and_budget_invariants() {
     )
     .unwrap();
     conn.execute(
-        "INSERT INTO spending_budgets (id, name, amount, start_date, end_date, created_at)
-         VALUES (201, 'July 15-30', 1200000, '2026-07-15', '2026-07-30', 1)",
+        "INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at)
+         VALUES (201, 'July 15-30', 1200000, 'PHP', '2026-07-15', '2026-07-30', 1)",
         [],
     )
     .unwrap();
@@ -165,8 +165,8 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO spending_budgets (id, name, amount, start_date, end_date, created_at)
-             VALUES (201, 'July 15-30', 1200000, '2026-07-15', '2026-07-30', 1)",
+            "INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at)
+             VALUES (201, 'July 15-30', 1200000, 'PHP', '2026-07-15', '2026-07-30', 1)",
             [],
         )
         .unwrap();
@@ -184,7 +184,7 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
             destination_id: None,
             to_destination_id: None,
             budget_id: Some(Some(201)),
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Food".into(),
             merchant: "Starbucks".into(),
             note: "".into(),
@@ -442,7 +442,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         destination_id: None,
         to_destination_id: None,
         budget_id: None,
-        auto_budget: false, route_item_id: None,
+        auto_budget: None, route_item_id: None,
         category: "Food".into(),
         merchant: "Cafe".into(),
         note: "".into(),
@@ -485,7 +485,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: Some(9999),
             to_destination_id: None,
             budget_id: None,
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
@@ -514,7 +514,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             destination_id: None,
             to_destination_id: None,
             budget_id: None,
-            auto_budget: false, route_item_id: None,
+            auto_budget: None, route_item_id: None,
             category: "Food".into(),
             merchant: "Cafe".into(),
             note: "".into(),
@@ -575,7 +575,7 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         destination_id: dest,
         to_destination_id: to,
         budget_id: None,
-        auto_budget: false, route_item_id: None,
+        auto_budget: None, route_item_id: None,
         category: "".into(),
         merchant: "".into(),
         note: "".into(),

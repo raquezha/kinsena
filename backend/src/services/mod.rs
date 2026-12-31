@@ -1,3 +1,4 @@
+pub mod budgets;
 pub mod history;
 pub mod models;
 pub mod spending;
@@ -1390,11 +1391,10 @@ pub fn get_settings(db: &Db) -> Result<Settings, AppError> {
 
 pub fn update_settings(db: &Db, input: UpdateSettingsInput) -> Result<Settings, AppError> {
     let cur = get_settings(db)?;
-    let currency = input
-        .currency
-        .map(|s| s.trim().to_uppercase())
-        .filter(|s| s.len() == 3)
-        .unwrap_or(cur.currency);
+    let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => crate::domain::currency::parse_currency(raw).map_err(AppError::bad_request)?,
+        None => cur.currency,
+    };
     let mid = match input.mid_month_salary {
         Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
         None => cur.mid_month_salary,

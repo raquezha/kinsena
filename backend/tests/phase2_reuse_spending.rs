@@ -82,8 +82,8 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
     let budget_id: i64 = db
         .with_conn(|c| {
             c.execute(
-                "INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at)
-                 VALUES ('Everyday', 500000, '2026-07-01', '2026-07-31', 1)",
+                "INSERT INTO spending_budgets (name, amount, currency, start_date, end_date, created_at)
+                 VALUES ('Everyday', 500000, 'PHP', '2026-07-01', '2026-07-31', 1)",
                 [],
             )
             .map_err(|e| e.to_string())?;
@@ -101,7 +101,7 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             to_destination_id: None,
             budget_id: Some(Some(budget_id)),
             route_item_id: None,
-            auto_budget: false,
+            auto_budget: None,
             category: "Bills".into(),
             merchant: "Meralco".into(),
             note: "".into(),
@@ -159,7 +159,7 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             to_destination_id: None,
             budget_id: Some(Some(budget_id)),
             route_item_id: None,
-            auto_budget: false,
+            auto_budget: None,
             category: "Bills".into(),
             merchant: "Water Co".into(),
             note: "".into(),
@@ -204,7 +204,7 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             to_destination_id: None,
             budget_id: Some(None),
             route_item_id: None,
-            auto_budget: false,
+            auto_budget: None,
             category: "Bills".into(),
             merchant: "Refund".into(),
             note: "".into(),
@@ -461,7 +461,7 @@ fn phase2_split_payment_records_underlying_cost_once_and_edits_after_close() {
             to_destination_id: None,
             budget_id: Some(None),
             route_item_id: Some(i2.id),
-            auto_budget: false,
+            auto_budget: None,
             category: "Bills".into(),
             merchant: "Electricity".into(),
             note: "Corrected reading".into(),
@@ -779,8 +779,8 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
     let budget_id: i64 = db
         .with_conn(|c| {
             c.execute(
-                "INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at)
-                 VALUES ('Oct', 500000, '2026-10-01', '2026-10-31', 1)",
+                "INSERT INTO spending_budgets (name, amount, currency, start_date, end_date, created_at)
+                 VALUES ('Oct', 500000, 'PHP', '2026-10-01', '2026-10-31', 1)",
                 [],
             )
             .map_err(|e| e.to_string())?;
@@ -797,7 +797,7 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             to_destination_id: None,
             budget_id: Some(Some(budget_id)),
             route_item_id: None,
-            auto_budget: false,
+            auto_budget: None,
             category: "Bills".into(),
             merchant: "Utility".into(),
             note: "".into(),
@@ -906,7 +906,7 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             to_destination_id: None,
             budget_id: None,
             route_item_id: None,
-            auto_budget: false,
+            auto_budget: None,
             category: "Bills".into(),
             merchant: "Utility Revised".into(),
             note: "Edited".into(),
@@ -973,7 +973,7 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
                  CHECK (type IN ('EXPENSE', 'REFUND') OR budget_id IS NULL)
              );
              INSERT INTO destinations (id, name, kind, created_at) VALUES (1, 'Bank', 'ACCOUNT', 1), (2, 'Wallet', 'ACCOUNT', 1);
-             INSERT INTO spending_budgets (id, name, amount, start_date, end_date, created_at) VALUES (1, 'Main', 500000, '2026-07-01', '2026-07-31', 1);
+             INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at) VALUES (1, 'Main', 500000, 'PHP', '2026-07-01', '2026-07-31', 1);
              INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, is_closed, created_at) VALUES (1, 'Jul 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 0, 1);
              INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order) VALUES (1, 1, 'Power', 250000, 'FULL', 250000, 1, 0);
              INSERT INTO transactions (id, type, amount, budget_id, route_item_id, category, merchant, payment_method, source, occurred_on, created_at, updated_at)
@@ -994,7 +994,7 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
     let version = upgraded
         .with_conn(|c| kinsena_server::db::migrations::applied_version(c))
         .unwrap();
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
 
     // Existing rows survive intact.
     let all = transactions::list_transactions(&upgraded).unwrap();

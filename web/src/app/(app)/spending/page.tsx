@@ -14,34 +14,43 @@ import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, MEA
 import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
 import type { SpendingReview } from "@/lib/types";
 
-type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
+type CurrencyTotal = { currency: string; totalExpenses: number; totalRefunds: number; netSpent: number };
+type BudgetCurrencyStatus = "CONFIRMED" | "LEGACY_UNKNOWN";
+type Budget = {
+  paydayTitle: string | null; id: number; name: string; amount: number;
+  currency: string | null; currencyStatus: BudgetCurrencyStatus;
+  startDate: string; endDate: string;
+  netSpent: number | null; remaining: number | null;
+  mismatchedCurrencyCount: number; recordedByCurrency: CurrencyTotal[];
+};
 type Entry = {
-  id: number; revision?: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string;
+  id: number; revision?: number; kind: "EXPENSE" | "REFUND"; amount: number; currency: string; category: string; merchant: string;
   paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; budgetMode: BudgetMode;
   routeItemId: number | null; detachedFromRouteItemId?: number | null; source?: string | null;
   destinationId?: number | null; toDestinationId?: number | null;
   quantity: string; unit: string; billingPeriodStart: string; billingPeriodEnd: string;
 };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
-type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
+type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "remaining" | "paydayTitle" | "currencyStatus" | "mismatchedCurrencyCount" | "recordedByCurrency"> & { amount: string };
+const BUDGET_CURRENCIES = ["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
 
 function localDate() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 function amountText(amount: number) { return (amount / 100).toFixed(2); }
-function defaultEntry(): EntryForm {
+function defaultEntry(currency = "PHP"): EntryForm {
   return {
-    kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "",
+    kind: "EXPENSE", amount: "", currency, category: "Food", merchant: "", paymentMethod: "", note: "",
     occurredOn: localDate(), budgetId: null, budgetMode: "auto", routeItemId: null,
     quantity: "", unit: "", billingPeriodStart: "", billingPeriodEnd: "",
   };
 }
-function defaultBudget(): BudgetForm {
+function defaultBudget(currency = "PHP"): BudgetForm {
   const date = new Date();
   date.setDate(date.getDate() + 14);
   const end = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  return { name: "Everyday spending", amount: "", startDate: localDate(), endDate: end };
+  return { name: "Everyday spending", amount: "", currency, startDate: localDate(), endDate: end };
 }
 function daysRemaining(end: string): number {
   const today = localDate();
@@ -50,7 +59,7 @@ function daysRemaining(end: string): number {
 }
 
 type TxWire = {
-  id: number; revision?: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string;
+  id: number; revision?: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; currency: string; category: string; merchant: string;
   paymentMethod?: string | null; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null;
   detachedFromRouteItemId?: number | null; source?: string | null; destinationId?: number | null; toDestinationId?: number | null;
   quantity?: string | null; unit?: string | null; billingPeriodStart?: string | null; billingPeriodEnd?: string | null;
@@ -60,7 +69,7 @@ function fromTx(t: TxWire): Entry {
   const budgetMode: BudgetMode = budgetId !== null ? "budget" : "excluded";
   return {
     id: t.id, revision: t.revision, destinationId: t.destinationId, toDestinationId: t.toDestinationId,
-    kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category,
+    kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, currency: t.currency || "PHP", category: t.category,
     merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn,
     budgetId, budgetMode, routeItemId: t.routeItemId ?? null,
     detachedFromRouteItemId: t.detachedFromRouteItemId ?? null, source: t.source ?? null,
@@ -126,18 +135,24 @@ export default function SpendingPage() {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetId, setBudgetId] = useState<number | null>(null);
   const [budget, setBudget] = useState<BudgetForm>(defaultBudget);
+  const [confirmCurrencyChoice, setConfirmCurrencyChoice] = useState("PHP");
+  const [confirmingCurrency, setConfirmingCurrency] = useState(false);
   const [recap, setRecap] = useState<{
     budgetId: number;
     name: string;
     startDate: string;
     endDate: string;
     budgetAmount: number;
-    totalExpenses: number;
-    totalRefunds: number;
-    netSpent: number;
-    remaining: number;
-    percentUsed: number;
-    isOverspent: boolean;
+    currency: string | null;
+    currencyStatus: BudgetCurrencyStatus;
+    totalExpenses: number | null;
+    totalRefunds: number | null;
+    netSpent: number | null;
+    remaining: number | null;
+    percentUsed: number | null;
+    isOverspent: boolean | null;
+    mismatchedCurrencyCount: number;
+    recordedByCurrency: CurrencyTotal[];
     topCategories: { category: string; amount: number }[];
     paydayVariance: {
       paydayId: number;
@@ -235,16 +250,16 @@ export default function SpendingPage() {
     ]).then(([nextBudgets, nextEntries, settings]) => {
       if (!active) return;
       const visibleEntries = nextEntries.filter(isVisibleSpending).map(fromTx);
-      setBudgets(nextBudgets); setEntries(visibleEntries); setCurrency(settings.currency);
+      setBudgets(nextBudgets); setEntries(visibleEntries); setCurrency(settings.currency); setConfirmCurrencyChoice(settings.currency);
       const params = new URLSearchParams(window.location.search);
       const requested = Number(params.get("budget"));
       const editReq = Number(params.get("edit"));
       const linked = nextBudgets.find(b => b.id === requested);
       const targetEntry = editReq > 0 ? visibleEntries.find(e => e.id === editReq) : undefined;
       if (targetEntry) {
-        const { revision, kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = targetEntry;
+        const { revision, kind, amount, currency: entryCurrency, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = targetEntry;
         setEntryId(targetEntry.id);
-        setEntry({ revision, kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
+        setEntry({ revision, kind, amount: amountText(amount), currency: entryCurrency, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
         setEntryOpen(true);
       }
       setSelected(linked?.id ?? (targetEntry ? "all" : undefined) ?? nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
@@ -256,8 +271,8 @@ export default function SpendingPage() {
   const addEntry = useCallback(() => {
     setInvalidAmount(false); setCustom(false);
     setQuick(false); setPhrase(""); setReviewing(null);
-    setEntryId(null); setEntry(defaultEntry()); setEntryOpen(true); setBudgetOpen(false); setError("");
-  }, []);
+    setEntryId(null); setEntry(defaultEntry(currency)); setEntryOpen(true); setBudgetOpen(false); setError("");
+  }, [currency]);
   useEffect(() => {
     window.addEventListener("kinsena:add-expense", addEntry);
     return () => window.removeEventListener("kinsena:add-expense", addEntry);
@@ -280,17 +295,22 @@ export default function SpendingPage() {
   );
   const categoriesTotal = useMemo(() => {
     const totals = new Map<string, number>();
-    const scoped = current ? entries.filter((e) => e.budgetId === current.id) : entries;
+    if (current && current.currency === null) return [];
+    const targetCurrency = current?.currency ?? currency;
+    const scoped = (current ? entries.filter((e) => e.budgetId === current.id) : entries)
+      .filter((e) => e.currency.toUpperCase() === targetCurrency.toUpperCase());
     for (const e of scoped) totals.set(e.category, (totals.get(e.category) ?? 0) + (e.kind === "REFUND" ? -e.amount : e.amount));
     return [...totals.entries()].sort((a, b) => b[1] - a[1]);
-  }, [current, entries]);
-  const remaining = current ? current.amount - current.netSpent : 0;
+  }, [current, entries, currency]);
+  const budgetCurrencyKnown = current ? current.currency !== null && current.netSpent !== null && current.remaining !== null : true;
+  const budgetCurrency = current?.currency ?? currency;
+  const remaining = current && current.remaining !== null ? current.remaining : 0;
   const days = current ? daysRemaining(current.endDate) : 0;
   const hasStarted = current ? current.startDate <= localDate() : false;
   const previewDate = quick ? localDate() : entry.occurredOn;
   const previewAmount = quick ? drafts?.reduce((sum, d) => sum + d.amount, 0) : cents(entry.amount);
   const projected = demo && entryId === null && entry.kind === "EXPENSE" && previewAmount &&
-    current && hasStarted && days > 0 && previewDate >= current.startDate && previewDate <= current.endDate
+    current && budgetCurrencyKnown && hasStarted && days > 0 && previewDate >= current.startDate && previewDate <= current.endDate
     ? remaining - previewAmount : null;
   const inputClass = "mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[15px] text-[var(--ink)]";
   const secondary = "min-h-11 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)]";
@@ -307,15 +327,30 @@ export default function SpendingPage() {
   function editEntry(e: Entry) {
     setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
-    const { revision, kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = e;
-    setEntry({ revision, kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
+    const { revision, kind, amount, currency: entryCurrency, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = e;
+    setEntry({ revision, kind, amount: amountText(amount), currency: entryCurrency, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
     setEntryOpen(true); setBudgetOpen(false); setError("");
   }
   function editBudget(b?: Budget) {
     setReviewing(null);
     setBudgetId(b?.id ?? null);
-    setBudget(b ? { name: b.name, amount: amountText(b.amount), startDate: b.startDate, endDate: b.endDate } : defaultBudget());
+    setBudget(b ? { name: b.name, amount: amountText(b.amount), currency: b.currency, startDate: b.startDate, endDate: b.endDate } : defaultBudget(currency));
+    setConfirmCurrencyChoice(b?.currency ?? currency);
     setBudgetOpen(true); setEntryOpen(false); setError("");
+  }
+  async function confirmBudgetCurrency(id: number, code: string) {
+    if (confirmingCurrency) return;
+    setConfirmingCurrency(true);
+    setError("");
+    try {
+      await api.post(`/api/v1/spending/budgets/${id}/confirm-currency`, { currency: code });
+      await load();
+      setBudget(prev => ({ ...prev, currency: code }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not confirm budget currency.");
+    } finally {
+      setConfirmingCurrency(false);
+    }
   }
   async function saveEntry(event: FormEvent) {
     event.preventDefault();
@@ -407,32 +442,75 @@ export default function SpendingPage() {
         <section className={summaryClass}>
           <div className="flex items-center justify-between gap-2">
             <h2 className={summaryLabelClass}>
-              {remaining < 0 ? "Over budget" : "Budget left"}
+              {!budgetCurrencyKnown ? "Budget left" : remaining < 0 ? "Over budget" : "Budget left"}
             </h2>
             <button aria-label="Edit budget" className="-my-3 flex min-h-11 min-w-11 items-center justify-end gap-1 text-xs font-semibold text-[var(--ink-muted)]" onClick={() => editBudget(current)}>
               <span className="max-w-[38vw] truncate sm:max-w-60">{current.name}</span><Pencil className="size-3.5" />
             </button>
           </div>
-          {summaryAmount(formatMoney(Math.abs(remaining), currency))}
-          <p className="tabular mt-1.5 text-xs text-[var(--ink-muted)]">{formatMoney(current.netSpent, currency)} spent of {formatMoney(current.amount, currency)}</p>
-          <div className="my-4 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-            <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${current.amount ? Math.min(100, Math.max(0, current.netSpent / current.amount * 100)) : 0}%` }} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="flex items-baseline gap-2">
-              {!hasStarted ? "Upcoming" : days === 0 ? "Ended" : <>
-                <strong className="tabular text-xs">{formatMoney(Math.floor(Math.max(0, remaining) / days), currency)} / day</strong>
-                <span className="text-[var(--ink-muted)]">{days} {days === 1 ? "day" : "days"} left</span>
-              </>}
-            </span>
-            <button
-              type="button"
-              className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
-              onClick={() => void openRecap(current.id)}
-            >
-              Recap
-            </button>
-          </div>
+          {!budgetCurrencyKnown ? (
+            <div className="mt-1 space-y-3">
+              <p className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]">Unavailable</p>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Confirm your existing budget&apos;s currency to continue. Your current setting is {currency}.
+              </p>
+              {current.recordedByCurrency.length > 0 && (
+                <p className="tabular text-xs text-[var(--ink-muted)]">
+                  Recorded separately: {current.recordedByCurrency.map(c => formatMoney(c.netSpent, c.currency)).join(" · ")}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Confirm budget currency"
+                  className="h-11 min-w-28 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-4 text-sm font-semibold text-[var(--ink)]"
+                  value={confirmCurrencyChoice}
+                  onChange={e => setConfirmCurrencyChoice(e.target.value)}
+                >
+                  {[...new Set([currency, ...BUDGET_CURRENCIES])].map(code => (
+                    <option key={code} value={code}>{code}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={confirmingCurrency}
+                  onClick={() => void confirmBudgetCurrency(current.id, confirmCurrencyChoice)}
+                  className={primary}
+                >
+                  {confirmingCurrency ? "Confirming..." : "Confirm currency"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {summaryAmount(formatMoney(Math.abs(remaining), budgetCurrency))}
+              <p className="tabular mt-1.5 text-xs text-[var(--ink-muted)]">
+                {formatMoney(current.netSpent ?? 0, budgetCurrency)} spent of {formatMoney(current.amount, budgetCurrency)}
+              </p>
+              {current.mismatchedCurrencyCount > 0 && (
+                <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                  {current.mismatchedCurrencyCount} {current.mismatchedCurrencyCount === 1 ? "entry" : "entries"} in another currency excluded from this budget total.
+                </p>
+              )}
+              <div className="my-4 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${current.amount ? Math.min(100, Math.max(0, (current.netSpent ?? 0) / current.amount * 100)) : 0}%` }} />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="flex items-baseline gap-2">
+                  {!hasStarted ? "Upcoming" : days === 0 ? "Ended" : <>
+                    <strong className="tabular text-xs">{formatMoney(Math.floor(Math.max(0, remaining) / days), budgetCurrency)} / day</strong>
+                    <span className="text-[var(--ink-muted)]">{days} {days === 1 ? "day" : "days"} left</span>
+                  </>}
+                </span>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
+                  onClick={() => void openRecap(current.id)}
+                >
+                  Recap
+                </button>
+              </div>
+            </>
+          )}
         </section>
       )}
 
@@ -444,15 +522,29 @@ export default function SpendingPage() {
       >
         {recap && (
           <div className="space-y-5">
+            {recap.currency === null || recap.netSpent === null || recap.remaining === null || recap.percentUsed === null ? (
+              <div className="rounded-[16px] bg-[var(--bg-canvas)] p-4">
+                <p className="text-xs text-[var(--ink-muted)]">Remaining</p>
+                <p className="mt-0.5 text-2xl font-bold text-[var(--ink)]">Unavailable</p>
+                <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                  Confirm this budget&apos;s currency before viewing remaining balance or carryover.
+                </p>
+                {recap.recordedByCurrency.length > 0 && (
+                  <p className="tabular mt-2 text-xs text-[var(--ink-muted)]">
+                    Recorded separately: {recap.recordedByCurrency.map(c => formatMoney(c.netSpent, c.currency)).join(" · ")}
+                  </p>
+                )}
+              </div>
+            ) : (
             <div className="rounded-[16px] bg-[var(--bg-canvas)] p-4">
               <p className="text-xs text-[var(--ink-muted)]">
                 {recap.isOverspent ? "Over budget" : "Remaining"}
               </p>
               <p className={`tabular mt-0.5 text-2xl font-bold ${recap.isOverspent ? "text-[var(--danger)]" : "text-[var(--ink)]"}`}>
-                {formatMoney(Math.abs(recap.remaining), currency)}
+                {formatMoney(Math.abs(recap.remaining), recap.currency)}
               </p>
               <p className="tabular mt-1 text-xs text-[var(--ink-muted)]">
-                {formatMoney(recap.netSpent, currency)} spent of {formatMoney(recap.budgetAmount, currency)} ({recap.percentUsed}%)
+                {formatMoney(recap.netSpent, recap.currency)} spent of {formatMoney(recap.budgetAmount, recap.currency)} ({recap.percentUsed}%)
               </p>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 <div
@@ -461,15 +553,16 @@ export default function SpendingPage() {
                 />
               </div>
             </div>
+            )}
 
-            {recap.topCategories.length > 0 && (
+            {recap.topCategories.length > 0 && recap.currency && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-[var(--ink-muted)]">Top categories</p>
                 <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-canvas)] px-4">
                   {recap.topCategories.map(cat => (
                     <div key={cat.category} className="flex items-center justify-between py-2.5 text-sm">
                       <dt>{cat.category}</dt>
-                      <dd className="tabular font-semibold">{formatMoney(cat.amount, currency)}</dd>
+                      <dd className="tabular font-semibold">{formatMoney(cat.amount, recap.currency ?? currency)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -504,7 +597,7 @@ export default function SpendingPage() {
               </div>
             )}
 
-            {recap.remaining > 0 && budgets.length > 1 && (
+            {recap.currency !== null && recap.remaining !== null && recap.remaining > 0 && budgets.filter(b => b.id !== recap.budgetId && b.currency === recap.currency).length > 0 && (
               <div className="space-y-3 rounded-[14px] bg-[var(--bg-canvas)] p-4">
                 <p className="text-xs font-semibold text-[var(--ink)]">Carry over remaining balance</p>
                 <select
@@ -512,7 +605,7 @@ export default function SpendingPage() {
                   onChange={e => setRecapTargetId(e.target.value)}
                   className={inputClass}
                 >
-                  {budgets.filter(b => b.id !== recap.budgetId).map(b => (
+                  {budgets.filter(b => b.id !== recap.budgetId && b.currency === recap.currency).map(b => (
                     <option key={b.id} value={b.id.toString()}>{b.name}</option>
                   ))}
                 </select>
@@ -523,7 +616,7 @@ export default function SpendingPage() {
                   onClick={() => void applyCarryover()}
                   className="min-h-11 w-full rounded-full bg-[var(--ink)] px-4 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
                 >
-                  {carryingOver ? "Applying..." : `Carry over ${formatMoney(recap.remaining, currency)}`}
+                  {carryingOver ? "Applying..." : `Carry over ${formatMoney(recap.remaining, recap.currency)}`}
                 </button>
               </div>
             )}
@@ -574,6 +667,32 @@ export default function SpendingPage() {
               value={budget.name}
               onChange={e => setBudget({ ...budget, name: e.target.value })}
             />
+          </label>
+          <label className="block text-sm font-medium text-[var(--ink-secondary)]">
+            Budget currency
+            {budgetId !== null && budget.currency !== null ? (
+              <p className="mt-1 rounded-xl border border-[var(--line)] bg-[var(--bg-subtle)] px-3 py-2.5 text-[15px] text-[var(--ink)]">
+                {budget.currency} <span className="text-xs text-[var(--ink-muted)]">(confirmed)</span>
+              </p>
+            ) : (
+              <>
+                <select
+                  className={inputClass}
+                  value={budget.currency ?? ""}
+                  onChange={e => setBudget({ ...budget, currency: e.target.value || null })}
+                >
+                  {budgetId !== null && <option value="">Not confirmed</option>}
+                  {[...new Set([currency, ...BUDGET_CURRENCIES])].map(code => (
+                    <option key={code} value={code}>{code}</option>
+                  ))}
+                </select>
+                {budgetId !== null && budget.currency === null && (
+                  <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                    Current preference is {currency}. Confirm the original currency for this budget to restore balance calculations.
+                  </p>
+                )}
+              </>
+            )}
           </label>
           <label className="block text-sm font-medium text-[var(--ink-secondary)]">
             Budget amount
@@ -870,7 +989,9 @@ export default function SpendingPage() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-[var(--ink-muted)]">Budget spending</p>
                   <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
-                    {formatMoney(current.netSpent, currency)}
+                    {current.currency !== null && current.netSpent !== null
+                      ? formatMoney(current.netSpent, current.currency)
+                      : "Unavailable"}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
                     {current.name} · {formatShortDate(current.startDate)} to {formatShortDate(current.endDate)}
@@ -1241,7 +1362,7 @@ export default function SpendingPage() {
                     {e.note && <span className="block text-xs leading-snug text-[var(--ink-muted)]">{e.note}</span>}
                   </span>
                   <span className="entry-amount max-w-[55%] break-words text-right">
-                    {e.kind === "REFUND" ? "+" : "−"}{formatMoney(e.amount, currency)}
+                    {e.kind === "REFUND" ? "+" : "−"}{formatMoney(e.amount, e.currency)}
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />
                 </button>

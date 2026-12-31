@@ -1086,8 +1086,8 @@ fn seed_demo(db: &Db) -> Result<(), String> {
 			.format("%Y-%m-%d")
 			.to_string();
 		conn.execute(
-			"INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at, payday_id)
-			 VALUES ('Everyday spending', 1200000, ?1, ?2, ?3, ?4)",
+			"INSERT INTO spending_budgets (name, amount, currency, start_date, end_date, created_at, payday_id)
+			 VALUES ('Everyday spending', 1200000, 'PHP', ?1, ?2, ?3, ?4)",
 			rusqlite::params![day, end, now, id],
 		)
 		.map_err(|e| e.to_string())?;

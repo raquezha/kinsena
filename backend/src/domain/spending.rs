@@ -3,6 +3,7 @@
 //! No SQLite, HTTP, or UI dependencies. Both Web and Rune consume the typed
 //! results computed here via `GET /api/v1/spending/review`.
 
+use crate::domain::currency::{currencies_match, normalize_currency};
 use crate::domain::measurements;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -313,7 +314,7 @@ pub fn compute_spending_review(
 	let mut pm_set: BTreeSet<String> = BTreeSet::new();
 
 	for tx in &economic {
-		let cur = tx.currency.trim().to_uppercase();
+		let cur = normalize_currency(&tx.currency);
 		if !cur.is_empty() {
 			currency_set.insert(cur);
 		}
@@ -326,9 +327,9 @@ pub fn compute_spending_review(
 	let available_currencies: Vec<String> = currency_set.iter().cloned().collect();
 	let has_mixed_currencies = available_currencies.len() > 1;
 	let selected_currency = match query.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-		Some(c) => c.to_uppercase(),
+		Some(c) => normalize_currency(c),
 		None => {
-			let def = default_currency.trim().to_uppercase();
+			let def = normalize_currency(default_currency);
 			if !def.is_empty() && (available_currencies.is_empty() || currency_set.contains(&def)) {
 				def
 			} else {
@@ -369,7 +370,7 @@ pub fn compute_spending_review(
 	// categories keeps the full list of categories in the selected period).
 	let mut period_scoped: Vec<ReviewTransactionInput> = economic
 		.into_iter()
-		.filter(|tx| tx.currency.trim().eq_ignore_ascii_case(&selected_currency))
+		.filter(|tx| currencies_match(&tx.currency, &selected_currency))
 		.filter(|tx| {
 			if let Some(ref s) = start_date
 				&& tx.occurred_on < *s
