@@ -70,18 +70,18 @@ fn fresh_db_migrates_to_v22_with_nullable_budget_currency() {
 		let ver: i64 = conn
 			.query_row("SELECT MAX(id) FROM schema_migrations", [], |r| r.get(0))
 			.unwrap();
-		assert_eq!(ver, 22);
+		assert!(ver >= 22);
 		check_sqlite_integrity(conn);
 		Ok(())
 	})
 	.unwrap();
-	// Repeated startup stays idempotent at v22.
+	// Repeated startup stays idempotent.
 	let db2 = Db::open(&db_path).unwrap();
 	db2.with_conn(|conn| {
 		let ver: i64 = conn
 			.query_row("SELECT MAX(id) FROM schema_migrations", [], |r| r.get(0))
 			.unwrap();
-		assert_eq!(ver, 22);
+		assert!(ver >= 22);
 		check_sqlite_integrity(conn);
 		Ok(())
 	})
@@ -481,8 +481,8 @@ fn budget_recap_payday_variance_isolates_mismatched_linked_expense_currency() {
 
 	db.with_conn(|conn| {
 		conn.execute_batch(
-			"INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, is_closed, created_at)
-			   VALUES (1, 'Jan 15', 'MID_MONTH', '2027-01-15', '2027-01-15', 0, 1);
+			"INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, is_closed, currency, created_at)
+			   VALUES (1, 'Jan 15', 'MID_MONTH', '2027-01-15', '2027-01-15', 0, 'PHP', 1);
 			 INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at, payday_id)
 			   VALUES (1, 'Jan Budget', 1000000, 'PHP', '2027-01-01', '2027-01-15', 1, 1);
 			 INSERT INTO route_items (id, payday_id, name, full_amount, chosen_amount, decision, is_done, sort_order, revision)

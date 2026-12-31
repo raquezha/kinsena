@@ -157,6 +157,7 @@ export default function SpendingPage() {
     paydayVariance: {
       paydayId: number;
       paydayTitle: string;
+      paydayCurrency?: string | null;
       plannedTotal: number | null;
       actualTotal: number | null;
       variance: number | null;
@@ -604,9 +605,11 @@ export default function SpendingPage() {
                         <span className="font-semibold text-[var(--ink)]">{formatMoney(bill.actualAmount, bill.actualCurrency || recap.currency || currency)}</span>
                         <span className="ml-1.5 text-[var(--ink-muted)]">
                           {bill.isCurrencyMismatch
-                            ? "different currency"
-                            : recap.currency
-                              ? `plan ${formatMoney(bill.plannedAmount, recap.currency)}`
+                            ? recap.paydayVariance?.paydayCurrency
+                              ? `plan ${formatMoney(bill.plannedAmount, recap.paydayVariance.paydayCurrency)} (different currency)`
+                              : "different currency"
+                            : recap.paydayVariance?.paydayCurrency
+                              ? `plan ${formatMoney(bill.plannedAmount, recap.paydayVariance.paydayCurrency)}`
                               : "plan unavailable"}
                         </span>
                       </dd>

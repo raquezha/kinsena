@@ -504,11 +504,15 @@ pub fn get_budget_recap(db: &Db, id: i64) -> Result<BudgetRecap, AppError> {
 			let top_categories = budgets::compute_top_categories(currency.as_deref(), &txs, 5);
 
 			let payday_variance = if let Some(pid) = payday_id {
-				let payday_title: Option<String> = conn
-					.query_row("SELECT title FROM paydays WHERE id = ?1", [pid], |r| r.get(0))
+				let payday_header: Option<(String, Option<String>)> = conn
+					.query_row(
+						"SELECT title, currency FROM paydays WHERE id = ?1",
+						[pid],
+						|r| Ok((r.get(0)?, r.get(1)?)),
+					)
 					.optional()
 					.map_err(|e| e.to_string())?;
-				if let Some(title) = payday_title {
+				if let Some((title, payday_currency)) = payday_header {
 					let mut bill_stmt = conn
 						.prepare(
 							"SELECT r.id, r.name,
@@ -537,6 +541,7 @@ pub fn get_budget_recap(db: &Db, id: i64) -> Result<BudgetRecap, AppError> {
 						.map_err(|e| e.to_string())?;
 					Some(budgets::compute_payday_variance(
 						currency.as_deref(),
+						payday_currency.as_deref(),
 						pid,
 						title,
 						&bills,

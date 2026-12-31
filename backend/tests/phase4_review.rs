@@ -27,6 +27,7 @@ fn create_payday_with_item(db: &Db, name: &str, amount: &str) -> (i64, i64, i64)
             pay_date: Some("2026-12-15".into()),
             expected_amount: Some("50000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();

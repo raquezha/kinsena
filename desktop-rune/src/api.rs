@@ -1113,6 +1113,8 @@ pub struct BillVariance {
 #[serde(rename_all = "camelCase")]
 pub struct PaydayVariance {
     pub payday_title: String,
+    #[serde(default)]
+    pub payday_currency: Option<String>,
     pub variance: Option<i64>,
     #[serde(default)]
     pub mismatched_currency_count: usize,
@@ -1129,9 +1131,6 @@ pub struct BudgetRecap {
     pub budget_amount: i64,
     pub percent_used: Option<i64>,
     pub is_overspent: Option<bool>,
-    #[serde(default)]
-    #[expect(dead_code)]
-    pub recorded_by_currency: Vec<CurrencyTotal>,
     pub top_categories: Vec<CategorySpend>,
     pub payday_variance: Option<PaydayVariance>,
 }

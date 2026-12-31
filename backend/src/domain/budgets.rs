@@ -85,6 +85,7 @@ pub struct BillVariance {
 pub struct PaydayVariance {
 	pub payday_id: i64,
 	pub payday_title: String,
+	pub payday_currency: Option<String>,
 	pub planned_total: Option<i64>,
 	pub actual_total: Option<i64>,
 	pub variance: Option<i64>,
@@ -94,18 +95,31 @@ pub struct PaydayVariance {
 
 /// Computes planned vs actual Payday bill variance safely across currencies.
 ///
-/// - When `budget_currency` is `None`: returns `None` for all totals and per-bill
-///   variances because the planned amount currency is unconfirmed.
-/// - When a linked expense has a different currency than the confirmed budget
-///   currency: marks `is_currency_mismatch = true`, omits its `variance`, and
-///   sets aggregate totals to `None` so incompatible currencies are never summed.
+/// - When `budget_currency` or `payday_currency` is `None`: returns `None` for
+///   all totals and per-bill variances because the currency cannot be verified.
+/// - When `payday_currency` does not match `budget_currency`, or a linked expense
+///   has a different currency than `budget_currency`: marks
+///   `is_currency_mismatch = true`, omits `variance`, and sets aggregate totals
+///   to `None` so incompatible currencies are never compared or summed.
 pub fn compute_payday_variance(
 	budget_currency: Option<&str>,
+	payday_currency: Option<&str>,
 	payday_id: i64,
 	payday_title: String,
 	inputs: &[PaydayVarianceBillInput],
 ) -> PaydayVariance {
-	let confirmed = budget_currency.map(str::trim).filter(|s| !s.is_empty());
+	let confirmed_budget = budget_currency
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+		.map(normalize_currency);
+	let confirmed_payday = payday_currency
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+		.map(normalize_currency);
+	let plan_matches_budget = match (&confirmed_budget, &confirmed_payday) {
+		(Some(bc), Some(pc)) => Some(currencies_match(pc, bc)),
+		_ => None,
+	};
 	let mut mismatched_currency_count = 0usize;
 	let mut bills = Vec::with_capacity(inputs.len());
 	let mut planned_sum = 0i64;
@@ -113,17 +127,21 @@ pub fn compute_payday_variance(
 
 	for b in inputs {
 		let actual_currency = normalize_currency(&b.actual_currency);
-		let (is_mismatch, variance) = match confirmed {
-			None => (false, None),
-			Some(bc) if currencies_match(&actual_currency, bc) => {
+		let (is_mismatch, variance) = match (&confirmed_budget, plan_matches_budget) {
+			(Some(_), Some(false)) => {
+				mismatched_currency_count += 1;
+				(true, None)
+			}
+			(Some(bc), Some(true)) if currencies_match(&actual_currency, bc) => {
 				planned_sum += b.planned_amount;
 				actual_sum += b.actual_amount;
 				(false, Some(b.actual_amount - b.planned_amount))
 			}
-			Some(_) => {
+			(Some(bc), _) if !currencies_match(&actual_currency, bc) => {
 				mismatched_currency_count += 1;
 				(true, None)
 			}
+			_ => (false, None),
 		};
 		bills.push(BillVariance {
 			route_item_id: b.route_item_id,
@@ -136,10 +154,12 @@ pub fn compute_payday_variance(
 		});
 	}
 
-	let totals_valid = confirmed.is_some() && mismatched_currency_count == 0;
+	let totals_valid =
+		confirmed_budget.is_some() && plan_matches_budget == Some(true) && mismatched_currency_count == 0;
 	PaydayVariance {
 		payday_id,
 		payday_title,
+		payday_currency: confirmed_payday,
 		planned_total: totals_valid.then_some(planned_sum),
 		actual_total: totals_valid.then_some(actual_sum),
 		variance: totals_valid.then_some(actual_sum - planned_sum),
@@ -425,9 +445,10 @@ mod tests {
 				actual_currency: "USD".into(),
 			},
 		];
-		// Confirmed PHP budget: Electric has +20_000 variance, Cloud is flagged mismatched,
+		// Confirmed PHP budget + PHP payday: Electric has +20_000 variance, Cloud is flagged mismatched,
 		// and aggregate totals are None rather than mixing PHP and USD.
-		let pv = compute_payday_variance(Some("PHP"), 10, "Jan 15".into(), &bills);
+		let pv = compute_payday_variance(Some("PHP"), Some("PHP"), 10, "Jan 15".into(), &bills);
+		assert_eq!(pv.payday_currency.as_deref(), Some("PHP"));
 		assert_eq!(pv.mismatched_currency_count, 1);
 		assert_eq!(pv.planned_total, None);
 		assert_eq!(pv.actual_total, None);
@@ -439,15 +460,33 @@ mod tests {
 		assert_eq!(pv.bills[1].actual_currency, "USD");
 
 		// Legacy unconfirmed budget: no variance or aggregate totals computed.
-		let legacy = compute_payday_variance(None, 10, "Jan 15".into(), &bills[..1]);
+		let legacy = compute_payday_variance(None, Some("PHP"), 10, "Jan 15".into(), &bills[..1]);
 		assert_eq!(legacy.planned_total, None);
 		assert_eq!(legacy.actual_total, None);
 		assert_eq!(legacy.variance, None);
 		assert_eq!(legacy.bills[0].variance, None);
 		assert!(!legacy.bills[0].is_currency_mismatch);
 
+		// Legacy unconfirmed payday: no variance or aggregate totals computed.
+		let legacy_payday = compute_payday_variance(Some("PHP"), None, 10, "Jan 15".into(), &bills[..1]);
+		assert_eq!(legacy_payday.payday_currency, None);
+		assert_eq!(legacy_payday.planned_total, None);
+		assert_eq!(legacy_payday.actual_total, None);
+		assert_eq!(legacy_payday.variance, None);
+		assert_eq!(legacy_payday.bills[0].variance, None);
+		assert!(!legacy_payday.bills[0].is_currency_mismatch);
+
+		// PHP-planned payday linked to USD budget with USD actual expense: never subtracts PHP from USD.
+		let cross = compute_payday_variance(Some("USD"), Some("PHP"), 10, "Jan 15".into(), &bills[1..2]);
+		assert_eq!(cross.mismatched_currency_count, 1);
+		assert_eq!(cross.planned_total, None);
+		assert_eq!(cross.actual_total, None);
+		assert_eq!(cross.variance, None);
+		assert_eq!(cross.bills[0].variance, None);
+		assert!(cross.bills[0].is_currency_mismatch);
+
 		// All matching PHP bills produce clean totals.
-		let clean = compute_payday_variance(Some("PHP"), 10, "Jan 15".into(), &bills[..1]);
+		let clean = compute_payday_variance(Some("PHP"), Some("PHP"), 10, "Jan 15".into(), &bills[..1]);
 		assert_eq!(clean.mismatched_currency_count, 0);
 		assert_eq!(clean.planned_total, Some(300_000));
 		assert_eq!(clean.actual_total, Some(320_000));

@@ -1913,7 +1913,6 @@ impl State {
                 budget_amount: self.budget_cents,
                 percent_used: Some(percent_used),
                 is_overspent: Some(net_spent > self.budget_cents),
-                recorded_by_currency: Vec::new(),
                 top_categories,
                 payday_variance: None,
             });

@@ -49,6 +49,7 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             pay_date: Some("2026-07-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -248,6 +249,7 @@ fn phase2_post_check_capture_relink_kept_and_delete_preserves_provenance() {
             pay_date: Some("2026-08-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -364,6 +366,7 @@ fn phase2_split_payment_records_underlying_cost_once_and_edits_after_close() {
             pay_date: Some("2026-09-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -376,6 +379,7 @@ fn phase2_split_payment_records_underlying_cost_once_and_edits_after_close() {
             pay_date: Some("2026-09-30".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -747,6 +751,7 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             pay_date: Some("2026-10-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -994,7 +999,7 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
     let version = upgraded
         .with_conn(|c| kinsena_server::db::migrations::applied_version(c))
         .unwrap();
-    assert_eq!(version, 22);
+    assert_eq!(version, 23);
 
     // Existing rows survive intact.
     let all = transactions::list_transactions(&upgraded).unwrap();

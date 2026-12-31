@@ -1,0 +1,11 @@
+1c864b3b2163461642757442efa936fc004e67d8565e8c8f20a57215b4849b4a  ./api-verification-0023.json
+0253e3f46286bcce6a87ff3f6f3b1e65376270c4ec10824f831228145a22f427  ./logs/backend-tests-and-build.log
+adee8f742ca4281918decd226ff44b519693bccfc77fbdf42b81b83745aabc4c  ./logs/rune-clippy-and-tests.log
+c5cc00af85312efb1c78eaaea68c9ca1e0bf74e83f777547afb56b99ff2748e0  ./logs/runtime-backend.log
+e26a240131c84f97693c632fce06ab447fa91091188284236649fb04c1ba94cc  ./logs/web-tests-lint-build.log
+904dfa11e557188b34116598ad7626bea9a9b51ac06095e9dcc60ffa74d61777  ./README.md
+ea92b40c801ee6bd08952805c66961dc16cc00eaaa750c3ab36f51898797f662  ./rune-0023.log
+3925d13b625744e74aef80f2b4bf1a10b4c27f727fca98be44b26c61696812ae  ./rune-cross-currency-recap-unavailable.png
+1fb552a2d98f893ff0f40e4ab2fefa15c8cdac0104adb9340f157da2d3f0c8c5  ./rune_runtime_0023.py
+8cb870449350c599e150673b278c732d674f41c3737f58a044098297f1ad99a9  ./verify-0023.py
+e0e055f5235b515872eedc9b1a8709553748d0a7c6a75a31e19dd8537dd9e567  ./web-cross-currency-recap-unavailable.png

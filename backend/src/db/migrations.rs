@@ -118,6 +118,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0022_budget_currency",
 		run: migrate_0022_budget_currency,
 	},
+	Migration {
+		id: 23,
+		name: "0023_payday_currency",
+		run: migrate_0023_payday_currency,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -1027,4 +1032,10 @@ fn migrate_0022_budget_currency(conn: &Connection) -> Result<(), String> {
     // Batch 0/1: nullable budget currency. Existing historical budgets remain NULL
     // (unknown) and are never guessed from current settings or attached transactions.
     ensure_column(conn, "spending_budgets", "currency", "TEXT")
+}
+
+fn migrate_0023_payday_currency(conn: &Connection) -> Result<(), String> {
+    // Additive nullable payday currency. Existing historical paydays remain NULL
+    // (unknown) and are never guessed from current settings or attached transactions.
+    ensure_column(conn, "paydays", "currency", "TEXT")
 }

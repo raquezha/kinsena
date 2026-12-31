@@ -256,9 +256,23 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         format_money(bill.actual_amount, bill_actual_cur)
                     };
                     let plan_str = if bill.is_currency_mismatch {
-                        "different currency".to_string()
+                        if let Some(pc) = pv.payday_currency.as_deref() {
+                            if masked {
+                                "different currency".to_string()
+                            } else {
+                                format!("plan {} (different currency)", format_money(bill.planned_amount, pc))
+                            }
+                        } else {
+                            "different currency".to_string()
+                        }
+                    } else if let Some(pc) = pv.payday_currency.as_deref() {
+                        if masked {
+                            "plan ••••".to_string()
+                        } else {
+                            format!("plan {}", format_money(bill.planned_amount, pc))
+                        }
                     } else {
-                        format!("plan {}", recap_money(bill.planned_amount))
+                        "plan unavailable".to_string()
                     };
                     recap_card = recap_card.child(
                         row()

@@ -49,6 +49,7 @@ fn phase1_history_lifecycle_reopen_preserves_income_and_allocations() {
             pay_date: Some("2026-01-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -99,6 +100,7 @@ fn phase1_history_lifecycle_reopen_preserves_income_and_allocations() {
             pay_date: Some("2026-01-30".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -421,6 +423,7 @@ fn phase1_linked_expense_keep_vs_remove_and_spending_disabled() {
             pay_date: Some("2026-03-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -548,6 +551,7 @@ fn phase1_history_chronological_months_income_only_year_filter_and_historical_ra
             pay_date: Some("2025-12-15".into()),
             expected_amount: Some("15000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -580,6 +584,7 @@ fn phase1_history_chronological_months_income_only_year_filter_and_historical_ra
                 pay_date: Some(date.into()),
                 expected_amount: Some(amount.into()),
                 note: None,
+currency: None,
             },
         )
         .unwrap();
@@ -664,6 +669,7 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             pay_date: Some("2026-05-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -778,6 +784,7 @@ fn phase1_missing_routing_details_returns_null_free_not_full_income() {
             pay_date: Some("2026-06-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -805,6 +812,7 @@ fn phase1_missing_routing_details_returns_null_free_not_full_income() {
             pay_date: Some("2026-06-20".into()),
             expected_amount: Some("15000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
@@ -923,6 +931,7 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
             pay_date: Some("2026-08-15".into()),
             expected_amount: Some("30000".into()),
             note: None,
+currency: None,
         },
     )
     .unwrap();
