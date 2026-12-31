@@ -29,7 +29,7 @@ No feature imports from another feature. No feature imports from `app/`. No glob
 | Local calendar dates | Added `web/src/lib/dates.ts` with `localTodayIso` and `formatShortDate` explicitly scoped to local calendar dates, plus timezone and month-boundary tests in `web/src/lib/dates.test.ts`. Replaced local `todayIso`/`localDate` helpers in `calendar/page.tsx` and `spending/page.tsx`. |
 | Form field wrapper | Added `web/src/components/form-field.tsx` (`Field`), replacing identical local definitions in `page.tsx` and `defaults/page.tsx`. |
 | Measurement fields | Added `web/src/components/measurement-fields.tsx` (`MeasurementFields`), replacing duplicate quantity, unit, and billing period inputs in `spending/page.tsx` and `page.tsx` while preserving explicit `"0"` quantities and optional/empty values. |
-| History bootstrap | Added `web/src/features/history/use-history-data.ts` (`fetchHistoryBootstrap`), removing the duplicate 6-call `Promise.allSettled` block between `load()` and the mount effect in `history/page.tsx`. |
+| History bootstrap | Added `web/src/features/history/history-data.ts` (`fetchHistoryBootstrap`), removing the duplicate 6-call `Promise.allSettled` block between `load()` and the mount effect in `history/page.tsx`. |
 | History charts | Replaced the 3,535-line `components/history-charts.tsx` with 4 grouped modules under `web/src/features/history/charts/`: `chart-shared.tsx`, `core-charts.tsx`, `planning-cards.tsx`, and `income-cards.tsx`. |
 | Spending sheets | Extracted `RecapSheet` and `CategoryReviewSheet` under `web/src/features/spending/`. |
 | Payday item rows | Extracted `DraggableItemRow` and `ItemRow` under `web/src/features/payday/item-row.tsx`. |

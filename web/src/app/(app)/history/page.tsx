@@ -61,7 +61,7 @@ import {
 import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { fetchHistoryBootstrap } from "@/features/history/use-history-data";
+import { fetchHistoryBootstrap } from "@/features/history/history-data";
 import { api, effectiveItemAmount, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
 import type {
   ActivityEvent,
