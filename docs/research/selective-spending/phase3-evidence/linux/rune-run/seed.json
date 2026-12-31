@@ -1,0 +1,237 @@
+{
+  "history": {
+    "selectedYear": null,
+    "availableYears": [
+      2026,
+      2025
+    ],
+    "receivedTotal": 650000,
+    "checkedAllocationTotal": 100000,
+    "actualPaidTotal": 0,
+    "averageReceived": 325000,
+    "freeTotal": 550000,
+    "averageFree": 275000,
+    "isOverAllocated": false,
+    "freeRatePct": 84.6,
+    "finishedCount": 1,
+    "openWithActivityCount": 1,
+    "coverage": {
+      "includedPaydayCount": 2,
+      "finishedCount": 1,
+      "openWithActivityCount": 1,
+      "incomeOnlyCount": 0,
+      "missingRoutingCount": 0
+    },
+    "monthlyTotals": [
+      {
+        "key": "2025-05",
+        "label": "May",
+        "year": 2025,
+        "received": 150000,
+        "checkedAllocations": 50000,
+        "actualPaid": 0,
+        "free": 100000,
+        "isOverAllocated": false,
+        "paydayCount": 1,
+        "routedCount": 1,
+        "incomeOnlyCount": 0,
+        "missingRoutingCount": 0
+      },
+      {
+        "key": "2026-01",
+        "label": "Jan",
+        "year": 2026,
+        "received": 500000,
+        "checkedAllocations": 50000,
+        "actualPaid": 0,
+        "free": 450000,
+        "isOverAllocated": false,
+        "paydayCount": 1,
+        "routedCount": 1,
+        "incomeOnlyCount": 0,
+        "missingRoutingCount": 0
+      }
+    ],
+    "yearlyTotals": [
+      {
+        "year": 2025,
+        "received": 150000,
+        "checkedAllocations": 50000,
+        "actualPaid": 0,
+        "free": 100000,
+        "paydayCount": 1,
+        "finishedCount": 1,
+        "missingRoutingCount": 0
+      },
+      {
+        "year": 2026,
+        "received": 500000,
+        "checkedAllocations": 50000,
+        "actualPaid": 0,
+        "free": 450000,
+        "paydayCount": 1,
+        "finishedCount": 0,
+        "missingRoutingCount": 0
+      }
+    ],
+    "destinationRanking": [
+      {
+        "key": "n:initial rent",
+        "destinationId": null,
+        "name": "Initial rent",
+        "amount": 50000,
+        "itemCount": 1
+      },
+      {
+        "key": "n:prior bill",
+        "destinationId": null,
+        "name": "Prior bill",
+        "amount": 50000,
+        "itemCount": 1
+      }
+    ],
+    "cutoffComparison": [
+      {
+        "cadence": "MID_MONTH",
+        "label": "Mid-month",
+        "paydayCount": 1,
+        "receivedTotal": 500000,
+        "checkedTotal": 50000,
+        "averageReceived": 500000,
+        "averageChecked": 50000
+      }
+    ],
+    "paydays": [
+      {
+        "id": 2,
+        "title": "Phase3 payday",
+        "cadence": "MID_MONTH",
+        "scheduledDate": "2026-01-15",
+        "payDate": "2026-01-15",
+        "expectedAmount": null,
+        "year": 2026,
+        "isClosed": false,
+        "received": 500000,
+        "checkedAllocations": 50000,
+        "actualPaid": 0,
+        "free": 450000,
+        "isOverAllocated": false,
+        "hasRouting": true,
+        "hasMissingDetails": false,
+        "routingStatus": "ROUTED"
+      },
+      {
+        "id": 1,
+        "title": "Prior closed",
+        "cadence": "OTHER",
+        "scheduledDate": "2025-05-15",
+        "payDate": "2025-05-15",
+        "expectedAmount": null,
+        "year": 2025,
+        "isClosed": true,
+        "received": 150000,
+        "checkedAllocations": 50000,
+        "actualPaid": 0,
+        "free": 100000,
+        "isOverAllocated": false,
+        "hasRouting": true,
+        "hasMissingDetails": false,
+        "routingStatus": "ROUTED"
+      }
+    ]
+  },
+  "paydays": [
+    {
+      "id": 2,
+      "title": "Phase3 payday",
+      "cadence": "MID_MONTH",
+      "scheduledDate": "2026-01-15",
+      "payDate": "2026-01-15",
+      "expectedAmount": null,
+      "receivedAmount": 500000,
+      "receivedAt": "2026-01-15",
+      "note": null,
+      "isClosed": false,
+      "createdAt": 1798719000887
+    },
+    {
+      "id": 1,
+      "title": "Prior closed",
+      "cadence": "OTHER",
+      "scheduledDate": "2025-05-15",
+      "payDate": "2025-05-15",
+      "expectedAmount": null,
+      "receivedAmount": 150000,
+      "receivedAt": "2025-05-15",
+      "note": null,
+      "isClosed": true,
+      "createdAt": 1798719000878
+    }
+  ],
+  "defaults": [],
+  "destinations": [],
+  "spendingEnabled": true,
+  "budgets": [
+    {
+      "paydayTitle": null,
+      "id": 1,
+      "name": "Phase3 budget",
+      "amount": 500000,
+      "startDate": "2026-12-29",
+      "endDate": "2027-01-12",
+      "netSpent": 16000
+    }
+  ],
+  "transactions": [
+    {
+      "id": 2,
+      "type": "EXPENSE",
+      "amount": 4000,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": 1,
+      "routeItemId": null,
+      "detachedFromRouteItemId": null,
+      "category": "Pet",
+      "merchant": "Stale Target",
+      "note": "",
+      "paymentMethod": "Cash",
+      "quantity": "1.5",
+      "unit": "kg",
+      "billingPeriodStart": null,
+      "billingPeriodEnd": null,
+      "source": "MANUAL",
+      "clientTxId": null,
+      "occurredOn": "2026-12-31",
+      "revision": 0,
+      "createdAt": 1798719000902,
+      "updatedAt": 1798719000902
+    },
+    {
+      "id": 1,
+      "type": "EXPENSE",
+      "amount": 12000,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": 1,
+      "routeItemId": null,
+      "detachedFromRouteItemId": null,
+      "category": "Utilities Legacy",
+      "merchant": "Legacy Solar",
+      "note": "",
+      "paymentMethod": "GCash",
+      "quantity": "10.5",
+      "unit": "kWh",
+      "billingPeriodStart": "2026-10-01",
+      "billingPeriodEnd": "2026-10-31",
+      "source": "MANUAL",
+      "clientTxId": null,
+      "occurredOn": "2026-12-31",
+      "revision": 0,
+      "createdAt": 1798719000900,
+      "updatedAt": 1798719000900
+    }
+  ]
+}
