@@ -3,1350 +3,1350 @@
 > node --test src/lib/*.test.ts
 
 TAP version 13
-# (node:3370651) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/chart-geometry.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561208) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/chart-geometry.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: line points sit in the middle of equal columns
 ok 1 - line points sit in the middle of equal columns
   ---
-  duration_ms: 4.370921
+  duration_ms: 6.643863
   type: 'test'
   ...
 # Subtest: higher values sit higher and stay inside the box
 ok 2 - higher values sit higher and stay inside the box
   ---
-  duration_ms: 0.823633
+  duration_ms: 0.528988
   type: 'test'
   ...
 # Subtest: one payday is a single centred dot
 ok 3 - one payday is a single centred dot
   ---
-  duration_ms: 0.574429
+  duration_ms: 0.807366
   type: 'test'
   ...
 # Subtest: equal values make a flat centred line
 ok 4 - equal values make a flat centred line
   ---
-  duration_ms: 0.505985
+  duration_ms: 0.455127
   type: 'test'
   ...
 # Subtest: average line uses the same scale as the points
 ok 5 - average line uses the same scale as the points
   ---
-  duration_ms: 0.636696
+  duration_ms: 0.445493
   type: 'test'
   ...
 # Subtest: bad input never produces NaN
 ok 6 - bad input never produces NaN
   ---
-  duration_ms: 0.457669
+  duration_ms: 0.320113
   type: 'test'
   ...
 # Subtest: bullet track fits the larger of target and prior pace
 ok 7 - bullet track fits the larger of target and prior pace
   ---
-  duration_ms: 0.877342
+  duration_ms: 0.464479
   type: 'test'
   ...
 # Subtest: bullet with nothing earned has an empty fill and a target tick
 ok 8 - bullet with nothing earned has an empty fill and a target tick
   ---
-  duration_ms: 0.490992
+  duration_ms: 0.239765
   type: 'test'
   ...
 # Subtest: bullet ignores a prior pace equal to the target and survives zeros
 ok 9 - bullet ignores a prior pace equal to the target and survives zeros
   ---
-  duration_ms: 0.992758
+  duration_ms: 0.935541
   type: 'test'
   ...
-# (node:3370653) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/chart-labels.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561209) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/chart-labels.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: no labels for an empty chart
 ok 10 - no labels for an empty chart
   ---
-  duration_ms: 38.809536
+  duration_ms: 3.574642
   type: 'test'
   ...
 # Subtest: every label shows when each bar has room
 ok 11 - every label shows when each bar has room
   ---
-  duration_ms: 17.472011
+  duration_ms: 1.304689
   type: 'test'
   ...
 # Subtest: labels are always at least slotsPerLabel bars apart
 ok 12 - labels are always at least slotsPerLabel bars apart
   ---
-  duration_ms: 89.247261
+  duration_ms: 22.962703
   type: 'test'
   ...
 # Subtest: the selected bar and the newest bar keep their labels when they fit
 ok 13 - the selected bar and the newest bar keep their labels when they fit
   ---
-  duration_ms: 0.426001
+  duration_ms: 1.87797
   type: 'test'
   ...
 # Subtest: the selected bar wins over the newest bar when they collide
 ok 14 - the selected bar wins over the newest bar when they collide
   ---
-  duration_ms: 0.555963
+  duration_ms: 5.984394
   type: 'test'
   ...
 # Subtest: an out-of-range selection is ignored
 ok 15 - an out-of-range selection is ignored
   ---
-  duration_ms: 0.36338
+  duration_ms: 0.379771
   type: 'test'
   ...
 # Subtest: fractional or tiny gaps behave like one slot
 ok 16 - fractional or tiny gaps behave like one slot
   ---
-  duration_ms: 4.614103
+  duration_ms: 0.470258
   type: 'test'
   ...
 # Subtest: slotsPerLabelFor scales with chart width
 ok 17 - slotsPerLabelFor scales with chart width
   ---
-  duration_ms: 0.538702
+  duration_ms: 0.349673
   type: 'test'
   ...
 # Subtest: slotsPerLabelFor keeps a minimum gap between labels
 ok 18 - slotsPerLabelFor keeps a minimum gap between labels
   ---
-  duration_ms: 2.766771
+  duration_ms: 0.647689
   type: 'test'
   ...
 # Subtest: pickVisibleLabels honours an allowed() veto
 ok 19 - pickVisibleLabels honours an allowed() veto
   ---
-  duration_ms: 1.312835
+  duration_ms: 0.873346
   type: 'test'
   ...
 # Subtest: 6 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
 ok 20 - 6 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 5.03352
+  duration_ms: 1.302796
   type: 'test'
   ...
 # Subtest: 6 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
 ok 21 - 6 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.475022
+  duration_ms: 0.345423
   type: 'test'
   ...
 # Subtest: 6 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
 ok 22 - 6 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.34759
+  duration_ms: 0.278753
   type: 'test'
   ...
 # Subtest: 6 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
 ok 23 - 6 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.441599
+  duration_ms: 0.243527
   type: 'test'
   ...
 # Subtest: 6 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
 ok 24 - 6 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.457576
+  duration_ms: 0.705584
   type: 'test'
   ...
 # Subtest: 6 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
 ok 25 - 6 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.427888
+  duration_ms: 0.225861
   type: 'test'
   ...
 # Subtest: 6 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
 ok 26 - 6 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.46623
+  duration_ms: 0.196939
   type: 'test'
   ...
 # Subtest: 6 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
 ok 27 - 6 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.414432
+  duration_ms: 0.196508
   type: 'test'
   ...
 # Subtest: 6 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
 ok 28 - 6 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.446968
+  duration_ms: 0.160947
   type: 'test'
   ...
 # Subtest: 6 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
 ok 29 - 6 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.374426
+  duration_ms: 0.16119
   type: 'test'
   ...
 # Subtest: 6 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
 ok 30 - 6 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.379733
+  duration_ms: 0.167135
   type: 'test'
   ...
 # Subtest: 6 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
 ok 31 - 6 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.342985
+  duration_ms: 0.159646
   type: 'test'
   ...
 # Subtest: 12 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
 ok 32 - 12 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.387514
+  duration_ms: 0.199021
   type: 'test'
   ...
 # Subtest: 12 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
 ok 33 - 12 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.394972
+  duration_ms: 0.192718
   type: 'test'
   ...
 # Subtest: 12 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
 ok 34 - 12 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.387324
+  duration_ms: 0.195734
   type: 'test'
   ...
 # Subtest: 12 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
 ok 35 - 12 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.42213
+  duration_ms: 0.201102
   type: 'test'
   ...
 # Subtest: 12 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
 ok 36 - 12 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.373839
+  duration_ms: 0.186193
   type: 'test'
   ...
 # Subtest: 12 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
 ok 37 - 12 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.360943
+  duration_ms: 0.199144
   type: 'test'
   ...
 # Subtest: 12 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
 ok 38 - 12 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.35884
+  duration_ms: 0.204628
   type: 'test'
   ...
 # Subtest: 12 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
 ok 39 - 12 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 1.066138
+  duration_ms: 0.220087
   type: 'test'
   ...
 # Subtest: 12 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
 ok 40 - 12 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.386023
+  duration_ms: 0.184079
   type: 'test'
   ...
 # Subtest: 12 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
 ok 41 - 12 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.411369
+  duration_ms: 0.169082
   type: 'test'
   ...
 # Subtest: 12 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
 ok 42 - 12 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 2.928212
+  duration_ms: 0.689917
   type: 'test'
   ...
 # Subtest: 12 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
 ok 43 - 12 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.376975
+  duration_ms: 0.300641
   type: 'test'
   ...
 # Subtest: 24 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
 ok 44 - 24 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 1.676391
+  duration_ms: 0.88456
   type: 'test'
   ...
 # Subtest: 24 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
 ok 45 - 24 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 1.48303
+  duration_ms: 0.466288
   type: 'test'
   ...
 # Subtest: 24 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
 ok 46 - 24 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.389798
+  duration_ms: 0.286613
   type: 'test'
   ...
 # Subtest: 24 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
 ok 47 - 24 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.318757
+  duration_ms: 0.221841
   type: 'test'
   ...
 # Subtest: 24 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
 ok 48 - 24 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.383725
+  duration_ms: 0.231539
   type: 'test'
   ...
 # Subtest: 24 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
 ok 49 - 24 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.348002
+  duration_ms: 0.209689
   type: 'test'
   ...
 # Subtest: 24 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
 ok 50 - 24 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.344904
+  duration_ms: 0.257227
   type: 'test'
   ...
 # Subtest: 24 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
 ok 51 - 24 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.38805
+  duration_ms: 0.244102
   type: 'test'
   ...
 # Subtest: 24 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
 ok 52 - 24 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.399765
+  duration_ms: 0.383658
   type: 'test'
   ...
 # Subtest: 24 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
 ok 53 - 24 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.400809
+  duration_ms: 0.241006
   type: 'test'
   ...
 # Subtest: 24 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
 ok 54 - 24 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.293547
+  duration_ms: 0.196076
   type: 'test'
   ...
 # Subtest: 24 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
 ok 55 - 24 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.311423
+  duration_ms: 0.171868
   type: 'test'
   ...
 # Subtest: 48 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
 ok 56 - 48 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.415036
+  duration_ms: 0.270225
   type: 'test'
   ...
 # Subtest: 48 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
 ok 57 - 48 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 2.495289
+  duration_ms: 0.342688
   type: 'test'
   ...
 # Subtest: 48 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
 ok 58 - 48 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.453073
+  duration_ms: 0.297996
   type: 'test'
   ...
 # Subtest: 48 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
 ok 59 - 48 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.436067
+  duration_ms: 1.059242
   type: 'test'
   ...
 # Subtest: 48 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
 ok 60 - 48 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.525184
+  duration_ms: 0.420647
   type: 'test'
   ...
 # Subtest: 48 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
 ok 61 - 48 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.588266
+  duration_ms: 0.424049
   type: 'test'
   ...
 # Subtest: 48 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
 ok 62 - 48 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.47747
+  duration_ms: 0.365971
   type: 'test'
   ...
 # Subtest: 48 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
 ok 63 - 48 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.358579
+  duration_ms: 0.246471
   type: 'test'
   ...
 # Subtest: 48 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
 ok 64 - 48 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.305458
+  duration_ms: 0.229191
   type: 'test'
   ...
 # Subtest: 48 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
 ok 65 - 48 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.35866
+  duration_ms: 0.250252
   type: 'test'
   ...
 # Subtest: 48 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
 ok 66 - 48 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.338926
+  duration_ms: 0.213044
   type: 'test'
   ...
 # Subtest: 48 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
 ok 67 - 48 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.356138
+  duration_ms: 0.194668
   type: 'test'
   ...
 # Subtest: 72 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
 ok 68 - 72 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 2.290546
+  duration_ms: 0.337342
   type: 'test'
   ...
 # Subtest: 72 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
 ok 69 - 72 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.461571
+  duration_ms: 0.306817
   type: 'test'
   ...
 # Subtest: 72 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
 ok 70 - 72 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.411822
+  duration_ms: 0.466328
   type: 'test'
   ...
 # Subtest: 72 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
 ok 71 - 72 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.37034
+  duration_ms: 0.433824
   type: 'test'
   ...
 # Subtest: 72 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
 ok 72 - 72 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.378011
+  duration_ms: 0.262766
   type: 'test'
   ...
 # Subtest: 72 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
 ok 73 - 72 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.532771
+  duration_ms: 0.265701
   type: 'test'
   ...
 # Subtest: 72 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
 ok 74 - 72 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.417797
+  duration_ms: 0.244966
   type: 'test'
   ...
 # Subtest: 72 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
 ok 75 - 72 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.409254
+  duration_ms: 0.251344
   type: 'test'
   ...
 # Subtest: 72 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
 ok 76 - 72 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.314664
+  duration_ms: 0.209784
   type: 'test'
   ...
 # Subtest: 72 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
 ok 77 - 72 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.35431
+  duration_ms: 0.249164
   type: 'test'
   ...
 # Subtest: 72 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
 ok 78 - 72 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 8.484966
+  duration_ms: 0.245714
   type: 'test'
   ...
 # Subtest: 72 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
 ok 79 - 72 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 8.039449
+  duration_ms: 0.340526
   type: 'test'
   ...
 # Subtest: 96 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
 ok 80 - 96 paydays at desktop 1280 (744px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.463234
+  duration_ms: 0.492704
   type: 'test'
   ...
 # Subtest: 96 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
 ok 81 - 96 paydays at desktop 1280 (744px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.473205
+  duration_ms: 0.347538
   type: 'test'
   ...
 # Subtest: 96 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
 ok 82 - 96 paydays at desktop 1024 (600px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.413407
+  duration_ms: 0.295212
   type: 'test'
   ...
 # Subtest: 96 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
 ok 83 - 96 paydays at desktop 1024 (600px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.573638
+  duration_ms: 0.302714
   type: 'test'
   ...
 # Subtest: 96 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
 ok 84 - 96 paydays at tablet 820 (650px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.532953
+  duration_ms: 0.307576
   type: 'test'
   ...
 # Subtest: 96 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
 ok 85 - 96 paydays at tablet 820 (650px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.49322
+  duration_ms: 0.323118
   type: 'test'
   ...
 # Subtest: 96 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
 ok 86 - 96 paydays at tablet 720 (560px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.511906
+  duration_ms: 0.305119
   type: 'test'
   ...
 # Subtest: 96 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
 ok 87 - 96 paydays at tablet 720 (560px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.602298
+  duration_ms: 0.43824
   type: 'test'
   ...
 # Subtest: 96 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
 ok 88 - 96 paydays at mobile 390 (310px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.44603
+  duration_ms: 0.327094
   type: 'test'
   ...
 # Subtest: 96 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
 ok 89 - 96 paydays at mobile 390 (310px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.575878
+  duration_ms: 1.374539
   type: 'test'
   ...
 # Subtest: 96 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
 ok 90 - 96 paydays at mobile 360 (280px chart): labels never overlap or hang off the chart
   ---
-  duration_ms: 0.398759
+  duration_ms: 0.291409
   type: 'test'
   ...
 # Subtest: 96 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
 ok 91 - 96 paydays at mobile 360 (280px chart, multi-year labels): labels never overlap or hang off the chart
   ---
-  duration_ms: 3.488746
+  duration_ms: 1.336649
   type: 'test'
   ...
 # Subtest: 24 paydays at tablet width print about a third of the labels
 ok 92 - 24 paydays at tablet width print about a third of the labels
   ---
-  duration_ms: 0.36204
+  duration_ms: 0.252716
   type: 'test'
   ...
 # Subtest: 6 paydays on desktop print every label
 ok 93 - 6 paydays on desktop print every label
   ---
-  duration_ms: 1.69818
+  duration_ms: 0.196047
   type: 'test'
   ...
 # Subtest: an unmeasured chart (width 0) still thins labels instead of printing them all
 ok 94 - an unmeasured chart (width 0) still thins labels instead of printing them all
   ---
-  duration_ms: 0.43433
+  duration_ms: 0.188223
   type: 'test'
   ...
 # Subtest: an empty chart has no labels
 ok 95 - an empty chart has no labels
   ---
-  duration_ms: 0.301204
+  duration_ms: 0.174058
   type: 'test'
   ...
 # Subtest: bar gap shrinks with density and bars always keep a positive width
 ok 96 - bar gap shrinks with density and bars always keep a positive width
   ---
-  duration_ms: 0.904932
+  duration_ms: 3.329465
   type: 'test'
   ...
 # Subtest: 12 months (single year) at every width: all or thinned labels, never overlapping
 ok 97 - 12 months (single year) at every width: all or thinned labels, never overlapping
   ---
-  duration_ms: 6.266169
+  duration_ms: 1.140335
   type: 'test'
   ...
 # Subtest: 48 months over 2023–2026 with ’yy suffix are thinned without overlap at every width
 ok 98 - 48 months over 2023–2026 with ’yy suffix are thinned without overlap at every width
   ---
-  duration_ms: 1.361863
+  duration_ms: 0.75665
   type: 'test'
   ...
 # Subtest: 4 years (2023–2026) print every label at every width
 ok 99 - 4 years (2023–2026) print every label at every width
   ---
-  duration_ms: 0.704484
+  duration_ms: 0.776063
   type: 'test'
   ...
 # Subtest: sparse year columns stay capped and keep a roomy gap
 ok 100 - sparse year columns stay capped and keep a roomy gap
   ---
-  duration_ms: 0.359049
+  duration_ms: 0.199857
   type: 'test'
   ...
-# (node:3370664) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/due-attention.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561215) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/due-attention.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: only outstanding items due by the local calendar day are flagged
 ok 101 - only outstanding items due by the local calendar day are flagged
   ---
-  duration_ms: 5.517137
+  duration_ms: 2.544998
   type: 'test'
   ...
 # Subtest: completed and skipped bills never carry overdue flags
 ok 102 - completed and skipped bills never carry overdue flags
   ---
-  duration_ms: 0.497184
+  duration_ms: 0.349205
   type: 'test'
   ...
-# (node:3370665) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/history-groups.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561216) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/history-groups.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: initial window is six paydays
 ok 103 - initial window is six paydays
   ---
-  duration_ms: 9.904918
+  duration_ms: 1.905612
   type: 'test'
   ...
 # Subtest: empty list gives no years, no rows and no toggle
 ok 104 - empty list gives no years, no rows and no toggle
   ---
-  duration_ms: 10.718173
+  duration_ms: 2.297754
   type: 'test'
   ...
 # Subtest: years are unique and descending regardless of input order
 ok 105 - years are unique and descending regardless of input order
   ---
-  duration_ms: 127.158931
+  duration_ms: 22.468125
   type: 'test'
   ...
 # Subtest: year filter keeps only that year, newest first; "all" keeps everything
 ok 106 - year filter keeps only that year, newest first; "all" keeps everything
   ---
-  duration_ms: 17.195406
+  duration_ms: 0.840115
   type: 'test'
   ...
 # Subtest: same-day paydays fall back to higher id first and input is not mutated
 ok 107 - same-day paydays fall back to higher id first and input is not mutated
   ---
-  duration_ms: 0.500691
+  duration_ms: 0.485903
   type: 'test'
   ...
 # Subtest: six or fewer paydays show everything with no toggle
 ok 108 - six or fewer paydays show everything with no toggle
   ---
-  duration_ms: 19.564944
+  duration_ms: 0.798097
   type: 'test'
   ...
 # Subtest: a 24-payday year starts at the latest 6 and Show all reveals the rest
 ok 109 - a 24-payday year starts at the latest 6 and Show all reveals the rest
   ---
-  duration_ms: 0.869157
+  duration_ms: 0.564662
   type: 'test'
   ...
 # Subtest: year pill slices independently; All spans every year
 ok 110 - year pill slices independently; All spans every year
   ---
-  duration_ms: 8.676884
+  duration_ms: 0.737075
   type: 'test'
   ...
 # Subtest: custom or bad limits are clamped
 ok 111 - custom or bad limits are clamped
   ---
-  duration_ms: 9.731009
+  duration_ms: 0.745016
   type: 'test'
   ...
-# (node:3370667) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/icon-catalog.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561222) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/icon-catalog.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: the Payday picker and spending categories resolve the same catalog entries
 ok 112 - the Payday picker and spending categories resolve the same catalog entries
   ---
-  duration_ms: 5.845191
+  duration_ms: 2.402496
   type: 'test'
   ...
 # Subtest: explicit overrides, auto matching and fallback icons
 ok 113 - explicit overrides, auto matching and fallback icons
   ---
-  duration_ms: 3.889192
+  duration_ms: 1.463002
   type: 'test'
   ...
-# (node:3370673) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/insights-year.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561223) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/insights-year.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: deriveInsightYears lists distinct years newest first and ignores junk
 ok 114 - deriveInsightYears lists distinct years newest first and ignores junk
   ---
-  duration_ms: 34.849889
+  duration_ms: 54.959895
   type: 'test'
   ...
 # Subtest: resolveInsightYear defaults to the latest year and survives stale selections
 ok 115 - resolveInsightYear defaults to the latest year and survives stale selections
   ---
-  duration_ms: 0.574213
+  duration_ms: 0.509716
   type: 'test'
   ...
 # Subtest: scopePaydaysToYear keeps one calendar year, newest first
 ok 116 - scopePaydaysToYear keeps one calendar year, newest first
   ---
-  duration_ms: 0.785097
+  duration_ms: 0.520618
   type: 'test'
   ...
 # Subtest: a four-year, 96-payday history scopes to at most 24 paydays per year
 ok 117 - a four-year, 96-payday history scopes to at most 24 paydays per year
   ---
-  duration_ms: 1.41463
+  duration_ms: 0.873611
   type: 'test'
   ...
 # Subtest: latestPaydays takes the newest N across years
 ok 118 - latestPaydays takes the newest N across years
   ---
-  duration_ms: 0.867207
+  duration_ms: 0.529769
   type: 'test'
   ...
 # Subtest: previousInsightYear only returns an adjacent year that has data
 ok 119 - previousInsightYear only returns an adjacent year that has data
   ---
-  duration_ms: 0.525759
+  duration_ms: 0.30088
   type: 'test'
   ...
 # Subtest: summarizeYear totals gross, net, deductions and the average kept-free rate
 ok 120 - summarizeYear totals gross, net, deductions and the average kept-free rate
   ---
-  duration_ms: 1.379721
+  duration_ms: 0.93405
   type: 'test'
   ...
 # Subtest: summarizeYear falls back to net + deductions when a slip has no gross or earnings
 ok 121 - summarizeYear falls back to net + deductions when a slip has no gross or earnings
   ---
-  duration_ms: 6.074161
+  duration_ms: 0.46754
   type: 'test'
   ...
 # Subtest: summarizeYear uses the payday amount when no incomes are logged and handles empty input
 ok 122 - summarizeYear uses the payday amount when no incomes are logged and handles empty input
   ---
-  duration_ms: 5.3814
+  duration_ms: 0.943234
   type: 'test'
   ...
 # Subtest: pctChange and ptsChange round to one decimal and refuse missing baselines
 ok 123 - pctChange and ptsChange round to one decimal and refuse missing baselines
   ---
-  duration_ms: 6.111639
+  duration_ms: 0.919247
   type: 'test'
   ...
 # Subtest: formatYearDelta writes short badge copy with a tone
 ok 124 - formatYearDelta writes short badge copy with a tone
   ---
-  duration_ms: 0.82927
+  duration_ms: 0.616689
   type: 'test'
   ...
 # Subtest: summaryDeltas compares to the previous year and omits every badge without one
 ok 125 - summaryDeltas compares to the previous year and omits every badge without one
   ---
-  duration_ms: 0.77365
+  duration_ms: 0.552037
   type: 'test'
   ...
 # Subtest: buildMonthlyTotals returns every month of a year, or only the latest N when limited
 ok 126 - buildMonthlyTotals returns every month of a year, or only the latest N when limited
   ---
-  duration_ms: 231.648254
+  duration_ms: 23.430162
   type: 'test'
   ...
 # Subtest: priorYearPeriod compares a running latest year with the same stretch of the prior year
 ok 127 - priorYearPeriod compares a running latest year with the same stretch of the prior year
   ---
-  duration_ms: 0.770848
+  duration_ms: 0.437487
   type: 'test'
   ...
 # Subtest: priorYearPeriod keeps the whole prior year for finished or non-latest years
 ok 128 - priorYearPeriod keeps the whole prior year for finished or non-latest years
   ---
-  duration_ms: 0.431082
+  duration_ms: 0.21053
   type: 'test'
   ...
 # Subtest: a running year that lines up with the prior year is not labelled YTD
 ok 129 - a running year that lines up with the prior year is not labelled YTD
   ---
-  duration_ms: 0.268218
+  duration_ms: 0.183424
   type: 'test'
   ...
 # Subtest: summaryDeltas labels a year-to-date comparison
 ok 130 - summaryDeltas labels a year-to-date comparison
   ---
-  duration_ms: 0.291437
+  duration_ms: 0.193849
   type: 'test'
   ...
 # Subtest: zero gross, zero deductions and zero prior values never produce NaN or Infinity badges
 ok 131 - zero gross, zero deductions and zero prior values never produce NaN or Infinity badges
   ---
-  duration_ms: 0.381678
+  duration_ms: 0.244471
   type: 'test'
   ...
 # Subtest: deductions and gross total exactly what the Payslip breakdown card sums, per slip
 ok 132 - deductions and gross total exactly what the Payslip breakdown card sums, per slip
   ---
-  duration_ms: 0.369507
+  duration_ms: 0.213395
   type: 'test'
   ...
-# (node:3370674) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/pay-calendar.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561234) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/pay-calendar.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: buildYearSchedule matches historical shifted Friday rows stored under payDate
 ok 133 - buildYearSchedule matches historical shifted Friday rows stored under payDate
   ---
-  duration_ms: 349.539168
+  duration_ms: 204.368871
   type: 'test'
   ...
 # Subtest: buildYearSchedule matches off-by-one month-end rows without false weekend reason
 ok 134 - buildYearSchedule matches off-by-one month-end rows without false weekend reason
   ---
-  duration_ms: 33.603344
+  duration_ms: 17.326179
   type: 'test'
   ...
 # Subtest: buildYearSchedule includes off-cycle bonus paydays in chronological order
 ok 135 - buildYearSchedule includes off-cycle bonus paydays in chronological order
   ---
-  duration_ms: 4.378898
+  duration_ms: 6.587103
   type: 'test'
   ...
-# (node:3370679) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/payday-checklist.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561240) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/payday-checklist.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: the same plan survives checking off every item
 ok 136 - the same plan survives checking off every item
   ---
-  duration_ms: 14.915451
+  duration_ms: 2.36049
   type: 'test'
   ...
 # Subtest: effective plan includes historical pending completed rows and choices, not skipped rows
 ok 137 - effective plan includes historical pending completed rows and choices, not skipped rows
   ---
-  duration_ms: 12.594199
+  duration_ms: 1.554703
   type: 'test'
   ...
 # Subtest: empty and all skipped are distinct
 ok 138 - empty and all skipped are distinct
   ---
-  duration_ms: 3.158208
+  duration_ms: 0.444116
   type: 'test'
   ...
 # Subtest: a later selection rejects earlier results and checks selected identity
 ok 139 - a later selection rejects earlier results and checks selected identity
   ---
-  duration_ms: 7.580713
+  duration_ms: 0.583014
   type: 'test'
   ...
 # Subtest: ambiguous addition detects only newly seen matching rows
 ok 140 - ambiguous addition detects only newly seen matching rows
   ---
-  duration_ms: 0.722727
+  duration_ms: 0.535875
   type: 'test'
   ...
 # Subtest: a missing amount survives checking off a blank row, while explicit zero remains known
 ok 141 - a missing amount survives checking off a blank row, while explicit zero remains known
   ---
-  duration_ms: 0.600576
+  duration_ms: 0.369717
   type: 'test'
   ...
 # Subtest: writes require a successful latest read for the selected payday
 ok 142 - writes require a successful latest read for the selected payday
   ---
-  duration_ms: 0.652104
+  duration_ms: 0.421447
   type: 'test'
   ...
 # Subtest: reorder must cover exactly the currently open rows
 ok 143 - reorder must cover exactly the currently open rows
   ---
-  duration_ms: 0.618572
+  duration_ms: 0.399391
   type: 'test'
   ...
 # Subtest: rapid checks allow distinct items while blocking duplicate clicks on the same item
 ok 144 - rapid checks allow distinct items while blocking duplicate clicks on the same item
   ---
-  duration_ms: 7.718146
+  duration_ms: 0.611628
   type: 'test'
   ...
 # Subtest: income reconciliation distinguishes identical existing entries from newly recorded candidates
 ok 145 - income reconciliation distinguishes identical existing entries from newly recorded candidates
   ---
-  duration_ms: 4.765977
+  duration_ms: 1.00675
   type: 'test'
   ...
-# (node:3370701) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/payslip-chips.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561251) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/payslip-chips.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: payslip pills include the TOTAL ADJUSTMENTS items as earnings
 ok 146 - payslip pills include the TOTAL ADJUSTMENTS items as earnings
   ---
-  duration_ms: 8.658092
+  duration_ms: 6.719711
   type: 'test'
   ...
 # Subtest: tax refund is an earning, not confused with withheld tax
 ok 147 - tax refund is an earning, not confused with withheld tax
   ---
-  duration_ms: 1.713768
+  duration_ms: 0.495555
   type: 'test'
   ...
 # Subtest: pill labels are unique and keep the original deduction pills
 ok 148 - pill labels are unique and keep the original deduction pills
   ---
-  duration_ms: 5.728701
+  duration_ms: 0.653447
   type: 'test'
   ...
 # Subtest: new adjustment labels count as presets, unknown labels stay custom
 ok 149 - new adjustment labels count as presets, unknown labels stay custom
   ---
-  duration_ms: 0.648335
+  duration_ms: 0.463672
   type: 'test'
   ...
 # Subtest: adjustments and allowances never count as basic pay for the 13th month
 ok 150 - adjustments and allowances never count as basic pay for the 13th month
   ---
-  duration_ms: 7.13686
+  duration_ms: 1.306881
   type: 'test'
   ...
 # Subtest: 13th Month Pay pill is offered on regular slips after the other earnings
 ok 151 - 13th Month Pay pill is offered on regular slips after the other earnings
   ---
-  duration_ms: 5.752581
+  duration_ms: 1.596011
   type: 'test'
   ...
 # Subtest: 13th month slips lead with 13th Month Pay once, in place of Basic Salary
 ok 152 - 13th month slips lead with 13th Month Pay once, in place of Basic Salary
   ---
-  duration_ms: 0.798739
+  duration_ms: 0.564217
   type: 'test'
   ...
 # Subtest: 13th Month Pay counts as a preset label
 ok 153 - 13th Month Pay counts as a preset label
   ---
-  duration_ms: 0.400535
+  duration_ms: 0.327996
   type: 'test'
   ...
 # Subtest: a 13th Month Pay line on a salary slip does not change the basic pay used for the 13th month
 ok 154 - a 13th Month Pay line on a salary slip does not change the basic pay used for the 13th month
   ---
-  duration_ms: 4.400927
+  duration_ms: 0.863487
   type: 'test'
   ...
-# (node:3370709) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/phase1-rules.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561259) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/phase1-rules.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: serializeBudgetChoice handles all three budget participation modes on create and edit
 ok 155 - serializeBudgetChoice handles all three budget participation modes on create and edit
   ---
-  duration_ms: 41.603159
+  duration_ms: 3.1212
   type: 'test'
   ...
 # Subtest: shouldDefaultRecordTransaction avoids duplicates and never treats ACCOUNT destinations as purchases
 ok 156 - shouldDefaultRecordTransaction avoids duplicates and never treats ACCOUNT destinations as purchases
   ---
-  duration_ms: 12.719353
+  duration_ms: 0.69037
   type: 'test'
   ...
 # Subtest: buildMonthlyTotals preserves zero, negative, income-only, and propagates unknown free amounts
 ok 157 - buildMonthlyTotals preserves zero, negative, income-only, and propagates unknown free amounts
   ---
-  duration_ms: 338.646531
+  duration_ms: 56.088338
   type: 'test'
   ...
-# (node:3370711) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/pull-to-refresh-ios.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561261) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/pull-to-refresh-ios.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: detects iPhone and iPad
 ok 158 - detects iPhone and iPad
   ---
-  duration_ms: 4.296242
+  duration_ms: 1.702788
   type: 'test'
   ...
 # Subtest: does not treat Android, desktop Mac, or desktop Chrome as iOS
 ok 159 - does not treat Android, desktop Mac, or desktop Chrome as iOS
   ---
-  duration_ms: 22.364666
+  duration_ms: 0.335962
   type: 'test'
   ...
-# (node:3370822) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/spending.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561285) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/spending.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: end the budget before the nearest later pay date
 ok 160 - end the budget before the nearest later pay date
   ---
-  duration_ms: 12.260624
+  duration_ms: 3.119273
   type: 'test'
   ...
 # Subtest: default to 15 inclusive days without a later payday
 ok 161 - default to 15 inclusive days without a later payday
   ---
-  duration_ms: 0.491343
+  duration_ms: 0.351059
   type: 'test'
   ...
 # Subtest: spending and payday forms share exact centavo parsing
 ok 162 - spending and payday forms share exact centavo parsing
   ---
-  duration_ms: 0.868473
+  duration_ms: 0.647571
   type: 'test'
   ...
 # Subtest: Taglish draft amounts, categories and shared payment method
 ok 163 - Taglish draft amounts, categories and shared payment method
   ---
-  duration_ms: 15.740706
+  duration_ms: 4.813472
   type: 'test'
   ...
 # Subtest: reject ambiguous or partially invalid batches
 ok 164 - reject ambiguous or partially invalid batches
   ---
-  duration_ms: 3.665757
+  duration_ms: 0.622634
   type: 'test'
   ...
 # Subtest: daily entries exclude income, transfers and linked bills even without a budget
 ok 165 - daily entries exclude income, transfers and linked bills even without a budget
   ---
-  duration_ms: 0.531063
+  duration_ms: 0.380668
   type: 'test'
   ...
 # Subtest: visible spending includes linked expenses and formats provenance labels without technical tags
 ok 166 - visible spending includes linked expenses and formats provenance labels without technical tags
   ---
-  duration_ms: 0.772745
+  duration_ms: 0.486511
   type: 'test'
   ...
 # Subtest: formatMeasurementLabel preserves explicit zero and hides missing quantities
 ok 167 - formatMeasurementLabel preserves explicit zero and hides missing quantities
   ---
-  duration_ms: 1.699298
+  duration_ms: 0.362764
   type: 'test'
   ...
-# (node:3370858) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/thirteenth-forecast.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561291) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/thirteenth-forecast.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: schedule finds the next unlogged slot and carries its month and year
 ok 168 - schedule finds the next unlogged slot and carries its month and year
   ---
-  duration_ms: 144.227455
+  duration_ms: 44.688657
   type: 'test'
   ...
 # Subtest: schedule has no next slot without slips or without an estimate
 ok 169 - schedule has no next slot without slips or without an estimate
   ---
-  duration_ms: 0.500708
+  duration_ms: 0.429843
   type: 'test'
   ...
 # Subtest: schedule infers the second half-year slot from a 1/2 installment
 ok 170 - schedule infers the second half-year slot from a 1/2 installment
   ---
-  duration_ms: 0.993037
+  duration_ms: 0.738584
   type: 'test'
   ...
 # Subtest: schedule uses the current year's logged slots even for a single full payout
 ok 171 - schedule uses the current year's logged slots even for a single full payout
   ---
-  duration_ms: 9.31278
+  duration_ms: 0.686612
   type: 'test'
   ...
 # Subtest: collectBasicRows takes basic pay and subtracts late, undertime, and absences
 ok 172 - collectBasicRows takes basic pay and subtracts late, undertime, and absences
   ---
-  duration_ms: 11.918279
+  duration_ms: 4.035359
   type: 'test'
   ...
 # Subtest: detectBasicChange reports the latest rate change only
 ok 173 - detectBasicChange reports the latest rate change only
   ---
-  duration_ms: 0.606476
+  duration_ms: 0.408506
   type: 'test'
   ...
 # Subtest: before any new-cycle slip the estimate is one payday of latest basic, gross
 ok 174 - before any new-cycle slip the estimate is one payday of latest basic, gross
   ---
-  duration_ms: 7.516789
+  duration_ms: 0.720655
   type: 'test'
   ...
 # Subtest: a raise moves the estimate on the very next payslip
 ok 175 - a raise moves the estimate on the very next payslip
   ---
-  duration_ms: 2.702279
+  duration_ms: 0.632293
   type: 'test'
   ...
 # Subtest: a raise on the first payday of the cycle is compared with the previous rate
 ok 176 - a raise on the first payday of the cycle is compared with the previous rate
   ---
-  duration_ms: 7.4813
+  duration_ms: 0.767131
   type: 'test'
   ...
 # Subtest: a raise that happened before the cycle is not reported as a change
 ok 177 - a raise that happened before the cycle is not reported as a change
   ---
-  duration_ms: 1.3914
+  duration_ms: 0.908794
   type: 'test'
   ...
 # Subtest: unpaid late, undertime, and absences lower what has been earned
 ok 178 - unpaid late, undertime, and absences lower what has been earned
   ---
-  duration_ms: 1.049706
+  duration_ms: 0.469164
   type: 'test'
   ...
 # Subtest: slips before the last 13th month installment never count toward the new cycle
 ok 179 - slips before the last 13th month installment never count toward the new cycle
   ---
-  duration_ms: 3.021839
+  duration_ms: 0.406214
   type: 'test'
   ...
 # Subtest: a full cycle of logged paydays leaves nothing to project
 ok 180 - a full cycle of logged paydays leaves nothing to project
   ---
-  duration_ms: 0.510724
+  duration_ms: 0.246182
   type: 'test'
   ...
 # Subtest: net follows the last slip's withholding rate and labels it so
 ok 181 - net follows the last slip's withholding rate and labels it so
   ---
-  duration_ms: 7.711476
+  duration_ms: 0.332125
   type: 'test'
   ...
 # Subtest: without observed withholding, net is gross up to the 90k ceiling
 ok 182 - without observed withholding, net is gross up to the 90k ceiling
   ---
-  duration_ms: 0.424706
+  duration_ms: 0.246523
   type: 'test'
   ...
 # Subtest: above the 90k ceiling with no observed withholding net is unknown, excess is reported
 ok 183 - above the 90k ceiling with no observed withholding net is unknown, excess is reported
   ---
-  duration_ms: 0.357918
+  duration_ms: 0.284845
   type: 'test'
   ...
 # Subtest: the annual projection counts slips already logged in the target year
 ok 184 - the annual projection counts slips already logged in the target year
   ---
-  duration_ms: 0.381137
+  duration_ms: 0.295799
   type: 'test'
   ...
 # Subtest: no payslip basic data means no estimate
 ok 185 - no payslip basic data means no estimate
   ---
-  duration_ms: 0.23465
+  duration_ms: 0.198113
   type: 'test'
   ...
 # Subtest: a single yearly payout window is a full 24 paydays
 ok 186 - a single yearly payout window is a full 24 paydays
   ---
-  duration_ms: 0.286516
+  duration_ms: 0.207773
   type: 'test'
   ...
 # Subtest: planNextThirteenth ties the schedule to the estimate
 ok 187 - planNextThirteenth ties the schedule to the estimate
   ---
-  duration_ms: 15.444358
+  duration_ms: 0.913683
   type: 'test'
   ...
 # Subtest: with no slip logged yet every payslip counts and the default is two paydays a month
 ok 188 - with no slip logged yet every payslip counts and the default is two paydays a month
   ---
-  duration_ms: 0.518601
+  duration_ms: 0.275002
   type: 'test'
   ...
 # Subtest: a custom payday cadence changes the window length
 ok 189 - a custom payday cadence changes the window length
   ---
-  duration_ms: 0.363097
+  duration_ms: 0.172544
   type: 'test'
   ...
 # Subtest: an empty slot set still yields a one-installment year
 ok 190 - an empty slot set still yields a one-installment year
   ---
-  duration_ms: 14.482012
+  duration_ms: 0.146972
   type: 'test'
   ...
 # Subtest: a slip whose net exceeds its gross is not used for the tax rate
 ok 191 - a slip whose net exceeds its gross is not used for the tax rate
   ---
-  duration_ms: 1.115297
+  duration_ms: 0.222526
   type: 'test'
   ...
 # Subtest: a slip with zero gross is not used for the tax rate
 ok 192 - a slip with zero gross is not used for the tax rate
   ---
-  duration_ms: 0.561091
+  duration_ms: 0.180055
   type: 'test'
   ...
 # Subtest: slips logged out of date order still anchor on the newest one
 ok 193 - slips logged out of date order still anchor on the newest one
   ---
-  duration_ms: 5.644748
+  duration_ms: 0.172392
   type: 'test'
   ...
-# (node:3370877) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/toby-behavior.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561306) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/toby-behavior.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: Toby starts resting, lying still on the curled-up sleep frame
 ok 194 - Toby starts resting, lying still on the curled-up sleep frame
   ---
-  duration_ms: 17.047251
+  duration_ms: 2.811068
   type: 'test'
   ...
 # Subtest: idle delay is 20-35s and randomised
 ok 195 - idle delay is 20-35s and randomised
   ---
-  duration_ms: 6.779015
+  duration_ms: 6.301492
   type: 'test'
   ...
 # Subtest: idle beats are one finite cycle of about 1.5-2.5s
 ok 196 - idle beats are one finite cycle of about 1.5-2.5s
   ---
-  duration_ms: 1.570164
+  duration_ms: 4.327887
   type: 'test'
   ...
 # Subtest: click and drop beats are finite with the requested durations
 ok 197 - click and drop beats are finite with the requested durations
   ---
-  duration_ms: 0.629497
+  duration_ms: 5.670267
   type: 'test'
   ...
 # Subtest: finite animations hold their rest frame instead of wrapping
 ok 198 - finite animations hold their rest frame instead of wrapping
   ---
-  duration_ms: 12.066243
+  duration_ms: 0.476705
   type: 'test'
   ...
 # Subtest: idle plays one beat, then settles back to resting on done
 ok 199 - idle plays one beat, then settles back to resting on done
   ---
-  duration_ms: 0.767001
+  duration_ms: 0.49889
   type: 'test'
   ...
 # Subtest: click wakes Toby, then he settles; a new click restarts the beat
 ok 200 - click wakes Toby, then he settles; a new click restarts the beat
   ---
-  duration_ms: 0.558983
+  duration_ms: 0.309145
   type: 'test'
   ...
 # Subtest: drag animates until dropped, then a short settle, then rest
 ok 201 - drag animates until dropped, then a short settle, then rest
   ---
-  duration_ms: 2.165066
+  duration_ms: 0.449847
   type: 'test'
   ...
 # Subtest: dragging out of any phase works, and done when already resting is a no-op
 ok 202 - dragging out of any phase works, and done when already resting is a no-op
   ---
-  duration_ms: 1.014963
+  duration_ms: 4.319934
   type: 'test'
   ...
 # Subtest: every non-drag animation is finite
 ok 203 - every non-drag animation is finite
   ---
-  duration_ms: 7.249817
+  duration_ms: 5.377932
   type: 'test'
   ...
-# (node:3370889) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/toby-pref.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561314) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/toby-pref.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: Toby is off by default
 ok 204 - Toby is off by default
   ---
-  duration_ms: 5.830554
+  duration_ms: 2.330952
   type: 'test'
   ...
 # Subtest: only an explicit opt-in turns Toby on
 ok 205 - only an explicit opt-in turns Toby on
   ---
-  duration_ms: 0.512188
+  duration_ms: 0.376215
   type: 'test'
   ...
 # Subtest: a throwing storage (private mode, blocked cookies) falls back to off
 ok 206 - a throwing storage (private mode, blocked cookies) falls back to off
   ---
-  duration_ms: 0.63002
+  duration_ms: 0.467992
   type: 'test'
   ...
 # Subtest: with no window the preference reads off
 ok 207 - with no window the preference reads off
   ---
-  duration_ms: 0.378833
+  duration_ms: 0.318116
   type: 'test'
   ...
-# (node:3370892) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/toby-sprite.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561315) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/toby-sprite.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: every mood maps to its row and verified non-empty frame count
 ok 208 - every mood maps to its row and verified non-empty frame count
   ---
-  duration_ms: 6.83775
+  duration_ms: 4.006975
   type: 'test'
   ...
 # Subtest: frame index always stays inside the mood's non-empty frames
 ok 209 - frame index always stays inside the mood's non-empty frames
   ---
-  duration_ms: 7.063654
+  duration_ms: 8.465391
   type: 'test'
   ...
 # Subtest: background positions land exactly on grid cells
 ok 210 - background positions land exactly on grid cells
   ---
-  duration_ms: 1.546994
+  duration_ms: 1.114449
   type: 'test'
   ...
 # Subtest: width keeps the frame aspect ratio
 ok 211 - width keeps the frame aspect ratio
   ---
-  duration_ms: 0.497939
+  duration_ms: 5.058895
   type: 'test'
   ...
-# (node:3370893) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/updates.test.ts is not specified and it doesn't parse as CommonJS.
+# (node:3561327) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/raquezha/RQZ/personal/kinsena/web/src/lib/updates.test.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 # To eliminate this warning, add "type": "module" to /home/raquezha/RQZ/personal/kinsena/web/package.json.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: compare stable tags numerically and distinguish a newer installation
 ok 212 - compare stable tags numerically and distinguish a newer installation
   ---
-  duration_ms: 19.713331
+  duration_ms: 2.449812
   type: 'test'
   ...
 # Subtest: release checks send no credentials and fail closed on missing release data
 ok 213 - release checks send no credentials and fail closed on missing release data
   ---
-  duration_ms: 291.805211
+  duration_ms: 53.731545
   type: 'test'
   ...
 1..213
@@ -1357,4 +1357,4 @@ ok 213 - release checks send no credentials and fail closed on missing release d
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 3285.766814
+# duration_ms 1086.064279

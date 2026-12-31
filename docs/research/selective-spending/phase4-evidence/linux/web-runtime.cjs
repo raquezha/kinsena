@@ -82,21 +82,32 @@ async function main() {
         await page.getByLabel("Review currency").selectOption("PHP");
         await page.getByText("Electricity").first().waitFor();
 
+        // Open category drill-down ResponsiveSheet from unfiltered "By category" list
+        await page.getByRole("button", { name: /6 records/i }).click();
+        await page.getByText("Meralco Dec").first().waitFor();
+        await page.getByText("Old Utility").first().waitFor();
+        await png(page, "web-desktop-review-sheet");
+        await page.keyboard.press("Escape");
+
         // Category filter -> Electricity (shows 3+ measured months & trend)
         await page.getByRole("button", { name: "Electricity", exact: true }).first().click();
         await page.getByText(/multi-month|Recorded usage/i).first().waitFor();
         await png(page, "web-desktop-review-electricity");
 
-        // Open category drill-down ResponsiveSheet
-        await page.getByRole("button", { name: /Electricity/i }).last().click();
-        await page.getByText("Meralco Dec").first().waitFor();
-        await png(page, "web-desktop-review-sheet");
-        await page.keyboard.press("Escape");
-
-        // Dark mode check
-        await page.evaluate(() => document.documentElement.classList.add("dark"));
+        // Real dark mode via Settings -> Dark, then verify theme applied on Review
+        await page.goto(url("/settings"));
+        await page.getByRole("button", { name: "Dark", exact: true }).click();
+        await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
+        await page.goto(url("/spending"));
+        await page.getByRole("button", { name: "Review", exact: true }).click();
+        await page.getByText("Recorded expenses").first().waitFor();
+        const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        assert.notEqual(darkBg, "rgb(255, 255, 255)", `Expected dark background, got ${darkBg}`);
         await png(page, "web-desktop-review-dark");
-        await page.evaluate(() => document.documentElement.classList.remove("dark"));
+
+        // Restore Light mode via Settings
+        await page.goto(url("/settings"));
+        await page.getByRole("button", { name: "Light", exact: true }).click();
 
         // History page labels (Insights tab)
         await page.goto(url("/history"));

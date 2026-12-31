@@ -1703,7 +1703,7 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/spending/review?category=Electricity&startDate=2026-06-01&endDate=2026-&currency=PHP",
+    "path": "/api/v1/spending/review?category=Electricity&startDate=2026-06-01&endDate=2026-0&currency=PHP",
     "requestBody": null,
     "status": 400,
     "responseBody": {
@@ -1882,8 +1882,8 @@
       "clientTxId": null,
       "occurredOn": "2026-06-15",
       "revision": 1,
-      "createdAt": 1798736362644,
-      "updatedAt": 1798736409617
+      "createdAt": 1798740203411,
+      "updatedAt": 1798740250201
     }
   },
   {

@@ -13,18 +13,18 @@
  Detected additional lockfiles: 
    * /home/raquezha/RQZ/personal/kinsena/web/package-lock.json
 
-✓ Running next.config.ts took 974ms
+✓ Running next.config.ts took 365ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 11.1s
+✓ Compiled successfully in 4.2s
   Running TypeScript ...
-  Finished TypeScript in 48s ...
+  Finished TypeScript in 21.5s ...
   Collecting page data using 11 workers ...
   Generating static pages using 11 workers (0/11) ...
   Generating static pages using 11 workers (2/11) 
   Generating static pages using 11 workers (5/11) 
   Generating static pages using 11 workers (8/11) 
-✓ Generating static pages using 11 workers (11/11) in 1332ms
+✓ Generating static pages using 11 workers (11/11) in 2.8s
 Turbopack build encountered 1 warning:
 ./web
 Warning: Failed to find font override values for font `Google Sans Flex`

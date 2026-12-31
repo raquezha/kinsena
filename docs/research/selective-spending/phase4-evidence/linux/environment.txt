@@ -4,4 +4,4 @@ cargo 1.99.1 (5f94df478 2026-08-27)
 v22.22.3
 tesseract 5.5.6
 Python 3.14.10
-827ca458ac25db71fa79d9fb5f5045e2e9678359
+ef76afaf4041abc1376a3d6fb1dcaa0e3bdcc76c
