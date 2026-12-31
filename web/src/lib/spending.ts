@@ -89,3 +89,11 @@ export function formatMeasurementLabel(tx: {
   if (tx.quantity == null || tx.quantity.trim() === "" || !tx.unit) return null;
   return `${tx.quantity} ${tx.unit}`;
 }
+
+export function formatBillingPeriodLabel(tx: {
+  billingPeriodStart?: string | null;
+  billingPeriodEnd?: string | null;
+}): string | null {
+  if (!tx.billingPeriodStart || !tx.billingPeriodEnd) return null;
+  return `${tx.billingPeriodStart} to ${tx.billingPeriodEnd}`;
+}

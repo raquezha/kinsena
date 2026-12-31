@@ -56,7 +56,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 					        ri.full_amount, ri.chosen_amount, ri.is_done, t.amount
 					 FROM route_items ri
 					 LEFT JOIN transactions t
-					   ON t.route_item_id = ri.id AND t.deleted_at IS NULL
+					   ON t.route_item_id = ri.id AND t.deleted_at IS NULL AND t.type = 'EXPENSE'
 					 WHERE ri.payday_id IS NOT NULL",
 				)
 				.map_err(|e| e.to_string())?;

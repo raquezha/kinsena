@@ -516,7 +516,7 @@ export function FreeRateChart({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-            {focused ? `Kept free · ${focused.label}` : "Kept free rate"}
+            {focused ? `Unallocated · ${focused.label}` : "Unallocated routing rate"}
           </p>
           <p className="font-display tabular mt-1 text-[28px] font-bold leading-none text-[var(--ink)]">
             {focused ? `${focused.rate}%` : "0%"}
@@ -1995,10 +1995,15 @@ export function BillVolatilityChart({
       className="surface-card space-y-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-          Variable bill swings
-        </p>
-        <p className="text-[11px] text-[var(--ink-muted)]">Min to max range</p>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+            Variable bill swings
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+            Checked-off Payday routed amounts, not actual billed usage.
+          </p>
+        </div>
+        <p className="shrink-0 text-[11px] text-[var(--ink-muted)]">Min to max range</p>
       </div>
 
       <div className="space-y-3.5">

@@ -248,6 +248,103 @@ export type ResolvedBrandIcon =
   | { kind: "svg"; path: string; color: string }
   | { kind: "monogram"; label: string; color: string };
 
+export interface ReviewUnitTotal {
+  unit: string;
+  expenseQuantity: string;
+  returnQuantity: string;
+  netQuantity: string;
+  measuredCount: number;
+  returnCount: number;
+}
+
+export interface ReviewCategorySummary {
+  category: string;
+  totalExpenses: number;
+  totalRefunds: number;
+  netRecorded: number;
+  budgetIncludedNet: number;
+  excludedNet: number;
+  recordCount: number;
+  expenseCount: number;
+  refundCount: number;
+  measuredCount: number;
+  costOnlyCount: number;
+  unitTotals: ReviewUnitTotal[];
+}
+
+export interface ReviewEntry {
+  id: number;
+  type: "EXPENSE" | "REFUND";
+  amount: number;
+  currency: string;
+  category: string;
+  merchant: string;
+  note: string;
+  paymentMethod: string | null;
+  quantity: string | null;
+  unit: string | null;
+  billingPeriodStart: string | null;
+  billingPeriodEnd: string | null;
+  budgetId: number | null;
+  routeItemId: number | null;
+  detachedFromRouteItemId: number | null;
+  source: string;
+  occurredOn: string;
+  revision: number;
+  isMeasured: boolean;
+  monthlyBasis: "BILLING_PERIOD" | "OCCURRED_ON" | "MULTI_MONTH_EXCLUDED";
+}
+
+export interface ReviewMonthlyBucket {
+  key: string;
+  label: string;
+  year: number;
+  month: number;
+  isGap: boolean;
+  recordCount: number;
+  measuredCount: number;
+  costOnlyCount: number;
+  totalExpenses: number | null;
+  totalRefunds: number | null;
+  netRecorded: number | null;
+  unit: string | null;
+  netQuantity: string | null;
+}
+
+export interface SpendingReview {
+  currency: string;
+  availableCurrencies: string[];
+  hasMixedCurrencies: boolean;
+  selectedCategory: string | null;
+  availableCategories: string[];
+  availablePaymentMethods: string[];
+  startDate: string | null;
+  endDate: string | null;
+  paymentMethod: string | null;
+  dateBasis: string;
+  totalExpenses: number;
+  totalRefunds: number;
+  netRecorded: number;
+  budgetIncludedExpenses: number;
+  budgetIncludedRefunds: number;
+  budgetIncludedNet: number;
+  excludedNet: number;
+  recordCount: number;
+  expenseCount: number;
+  refundCount: number;
+  measuredCount: number;
+  costOnlyCount: number;
+  multiMonthExcludedCount: number;
+  unitTotals: ReviewUnitTotal[];
+  categories: ReviewCategorySummary[];
+  entries: ReviewEntry[];
+  monthlySeries: ReviewMonthlyBucket[];
+  trendEligible: boolean;
+  trendUnit: string | null;
+  trendThreshold: number;
+  measuredPeriodCount: number;
+}
+
 export const FUND_FROM_LABELS: Record<FundFrom, string> = {
   BEFORE_DUE: "Before due date",
   MID_MONTH: "Mid-month",

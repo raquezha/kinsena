@@ -79,7 +79,15 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
     };
 
-    let mut years: Vec<u16> = s.history.iter().map(|h| h.year).collect();
+    let mut years: Vec<u16> = if s.mode == crate::Mode::Live {
+        s.history_summary
+            .as_ref()
+            .filter(|hs| !hs.available_years.is_empty())
+            .map(|hs| hs.available_years.iter().filter_map(|&y| u16::try_from(y).ok()).collect())
+            .unwrap_or_else(|| s.history.iter().map(|h| h.year).collect())
+    } else {
+        s.history.iter().map(|h| h.year).collect()
+    };
     years.sort_unstable_by(|a, b| b.cmp(a));
     years.dedup();
 
@@ -110,10 +118,17 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         None => s.history_summary.as_ref(),
     };
     let is_live = s.mode == crate::Mode::Live;
-    let live_rows: Vec<_> = s.history_summary.iter().flat_map(|summary| &summary.paydays)
+    let live_by_id: BTreeMap<i64, &crate::api::HistoryPaydayRow> = s
+        .history_summary
+        .iter()
+        .flat_map(|summary| &summary.paydays)
         .filter(|row| s.history_year.is_none_or(|year| i32::from(year) == row.year))
+        .map(|row| (row.id, row))
         .collect();
-    let free_at = |index: usize, row: &HistoryRow| row_free(row, live_rows.get(index).copied(), is_live);
+    let free_for = |row: &HistoryRow| {
+        let live = row.id.and_then(|id| live_by_id.get(&id).copied());
+        row_free(row, live, is_live)
+    };
     let latest_closed = s.history_summary.as_ref().and_then(crate::api::HistorySummary::latest_closed_id);
     let average_free = active_summary.and_then(|summary| summary.average_free)
         .or_else(|| (!is_live).then_some(avg_free));
@@ -214,7 +229,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 if idx > 0 {
                     list = list.child(el().w_full().h(1.0).fill(t.line));
                 }
-                let free = free_at(idx, h).map_or_else(
+                let free = free_for(h).map_or_else(
                     || "Free amount unknown".into(),
                     |free| format!("{} free", format_short_money(free, &s.currency)),
                 );
@@ -263,7 +278,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
             if let Some(sel_idx) = s.selected_history_idx {
                 if let Some(h) = scoped.get(sel_idx) {
-                    let free = free_at(sel_idx, h).map_or_else(|| "Unknown".into(), |free| {
+                    let free = free_for(h).map_or_else(|| "Unknown".into(), |free| {
                         let money = format_money(free, &s.currency);
                         if h.money_in_cents > 0 {
                             let rate = ((free as f64 / h.money_in_cents as f64) * 100.0).round() as i64;
@@ -310,9 +325,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .child(text(format_money(h.money_in_cents, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
                         .child(text("Checked off").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(format_money(h.routed_cents, &s.currency)).font(theme::BRAND_WORDMARK).color(t.accent))
-                        .child(text("Kept free").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text("Unallocated").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(free).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
-                    if let Some(id) = live_rows.get(sel_idx).map(|p| p.id).filter(|id| Some(*id) == latest_closed) {
+                    if let Some(id) = h.id.filter(|id| Some(*id) == latest_closed) {
                         if !s.workspace_pending && !s.workspace_needs_refresh {
                             detail = detail.child(
                                 row()
@@ -368,26 +383,33 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
             let max_in = scoped.iter().map(|h| h.money_in_cents).max().unwrap_or(1).max(1) as f32;
             let bar_max_h = 92.0_f32;
-            let mut bars = row().w_full().h(bar_max_h + 22.0).gap(8.0).items_end();
-            for (idx, h) in scoped.iter().enumerate().rev() {
-                let total_h = ((h.money_in_cents as f32 / max_in) * bar_max_h).max(14.0);
-                let routed_h = ((h.routed_cents as f32 / h.money_in_cents.max(1) as f32) * total_h).max(6.0);
-                let free_h = free_at(idx, h).filter(|&free| free > 0)
-                    .map_or(0.0, |_| (total_h - routed_h).max(4.0));
-                let short_lbl = h.date_label.strip_prefix("Pay date ").unwrap_or(&h.date_label).to_string();
+            let total_bars = scoped.len();
+            let label_step = if total_bars > 16 { 6 } else if total_bars > 10 { 3 } else { 1 };
+            let mut bars = row().w_full().h(bar_max_h + 6.0).gap(2.0).items_end();
+            let mut bar_labels = row().w_full().gap(2.0).items_center();
+            for (pos, h) in scoped.iter().rev().enumerate() {
+                let total_h = ((h.money_in_cents as f32 / max_in) * bar_max_h).max(10.0);
+                let routed_h = ((h.routed_cents as f32 / h.money_in_cents.max(1) as f32) * total_h).max(4.0);
+                let free_h = free_for(h).filter(|&free| free > 0)
+                    .map_or(0.0, |_| (total_h - routed_h).max(3.0));
+                let show_lbl = pos % label_step == 0 || pos + 1 == total_bars;
+                let short_lbl = if show_lbl {
+                    h.pay_date.get(5..).unwrap_or(&h.pay_date).to_string()
+                } else {
+                    String::new()
+                };
                 bars = bars.child(
                     col()
                         .grow(1.0)
-                        .gap(5.0)
-                        .items_center()
-                        .child(
-                            col()
-                                .w(22.0)
-                                .gap(2.0)
-                                .child(el().w(22.0).h(free_h).radius(5.0).fill(t.hover))
-                                .child(el().w(22.0).h(routed_h).radius(5.0).fill(t.accent)),
-                        )
-                        .child(text(short_lbl).font(rune::tok::TextStyle::new(9.5, 500.0)).color(t.ink_muted)),
+                        .gap(1.0)
+                        .child(el().w_full().h(free_h).radius(3.0).fill(t.hover))
+                        .child(el().w_full().h(routed_h).radius(3.0).fill(t.accent)),
+                );
+                bar_labels = bar_labels.child(
+                    text(short_lbl)
+                        .grow(1.0)
+                        .font(rune::tok::TextStyle::new(8.0, 500.0))
+                        .color(t.ink_muted),
                 );
             }
 
@@ -414,24 +436,34 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 )
                 .child(text(format!("Avg {} per payday", format_short_money(avg_in, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
-                .child(bars);
+                .child(bars)
+                .child(bar_labels);
 
             let max_rate_h = 74.0_f32;
-            let mut rate_bars = row().w_full().h(max_rate_h + 38.0).gap(6.0).items_end();
-            for (idx, h) in scoped.iter().enumerate().rev() {
-                let rate = free_at(idx, h).filter(|_| h.money_in_cents > 0)
+            let mut rate_bars = row().w_full().h(max_rate_h + 20.0).gap(2.0).items_end();
+            let mut rate_labels = row().w_full().gap(2.0).items_center();
+            for (pos, h) in scoped.iter().rev().enumerate() {
+                let rate = free_for(h).filter(|_| h.money_in_cents > 0)
                     .map(|free| free as f32 / h.money_in_cents as f32);
-                let pct = rate.map_or_else(|| "—".into(), |rate| format!("{}%", (rate * 100.0).round() as i64));
-                let height = rate.filter(|&rate| rate > 0.0).map_or(0.0, |rate| (rate.min(1.0) * max_rate_h).max(6.0));
-                let short_lbl = h.date_label.strip_prefix("Pay date ").unwrap_or(&h.date_label).to_string();
+                let height = rate.filter(|&rate| rate > 0.0).map_or(0.0, |rate| (rate.min(1.0) * max_rate_h).max(4.0));
+                let show_lbl = pos % label_step == 0 || pos + 1 == total_bars;
+                let lbl = if show_lbl {
+                    rate.map_or_else(|| "?".into(), |r| format!("{}%", (r * 100.0).round() as i64))
+                } else {
+                    String::new()
+                };
                 rate_bars = rate_bars.child(
-                    col()
+                    el()
                         .grow(1.0)
-                        .gap(4.0)
-                        .items_center()
-                        .child(text(pct).font(rune::tok::TextStyle::new(9.5, 600.0)).color(t.ink_secondary))
-                        .child(el().w(18.0).h(height).radius(5.0).fill(t.positive_bar_soft))
-                        .child(text(short_lbl).font(rune::tok::TextStyle::new(9.5, 500.0)).color(t.ink_muted)),
+                        .h(height)
+                        .radius(3.0)
+                        .fill(t.positive_bar_soft),
+                );
+                rate_labels = rate_labels.child(
+                    text(lbl)
+                        .grow(1.0)
+                        .font(rune::tok::TextStyle::new(8.0, 500.0))
+                        .color(t.ink_muted),
                 );
             }
 
@@ -443,9 +475,10 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .radius(20.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
-                .child(text("Kept free rate").font(theme::ENTRY_NAME).color(t.ink))
-                .child(text(format!("{free_rate_label} avg · {avg_free_label} kept")).font(theme::ENTRY_META).color(t.ink_muted))
-                .child(rate_bars);
+                .child(text("Unallocated routing rate").font(theme::ENTRY_NAME).color(t.ink))
+                .child(text(format!("{free_rate_label} avg · {avg_free_label} unallocated")).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(rate_bars)
+                .child(rate_labels);
 
             let top_pair = row().w_full().gap(12.0).child(trend_card.clone()).child(free_card);
 
@@ -460,11 +493,12 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     .unwrap_or(1)
                     .max(1) as f32;
                 for m in &summary.monthly_totals {
-                    let r_w = ((m.checked_allocations as f32 / max_m) * 320.0).max(8.0);
-                    let f_w = match m.free {
-                        Some(free) => ((free.max(0) as f32 / max_m) * 320.0).max(4.0),
+                    let r_frac = (m.checked_allocations.max(0) as f32 / max_m).clamp(0.0, 1.0);
+                    let f_frac = match m.free {
+                        Some(free) => (free.max(0) as f32 / max_m).clamp(0.0, 1.0 - r_frac),
                         None => 0.0,
                     };
+                    let rem_frac = (1.0 - r_frac - f_frac).max(0.0);
                     let total_lbl = match m.free {
                         Some(_) => format_short_money(m.received, &s.currency),
                         None => format!("{} (partial)", format_short_money(m.received, &s.currency)),
@@ -480,8 +514,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                     .grow(1.0)
                                     .gap(2.0)
                                     .items_center()
-                                    .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
-                                    .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                                    .child(el().h(10.0).grow(r_frac.max(0.001)).radius(4.0).fill(t.accent))
+                                    .child(el().h(10.0).grow(f_frac).radius(4.0).fill(t.hover))
+                                    .child(el().h(10.0).grow(rem_frac)),
                             )
                             .child(text(total_lbl).font(theme::LEGEND_VALUE).color(t.ink)),
                     );
@@ -503,8 +538,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 }
                 let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
                 for (_ym, (m, m_in, m_routed)) in &by_month {
-                    let r_w = ((*m_routed as f32 / max_m) * 320.0).max(8.0);
-                    let f_w = (((m_in - m_routed).max(0) as f32 / max_m) * 320.0).max(4.0);
+                    let r_frac = ((*m_routed).max(0) as f32 / max_m).clamp(0.0, 1.0);
+                    let f_frac = ((*m_in - *m_routed).max(0) as f32 / max_m).clamp(0.0, 1.0 - r_frac);
+                    let rem_frac = (1.0 - r_frac - f_frac).max(0.0);
                     monthly_rows = monthly_rows.child(
                         row()
                             .w_full()
@@ -516,8 +552,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                     .grow(1.0)
                                     .gap(2.0)
                                     .items_center()
-                                    .child(el().h(10.0).w(r_w).radius(4.0).fill(t.accent))
-                                    .child(el().h(10.0).w(f_w).radius(4.0).fill(t.hover)),
+                                    .child(el().h(10.0).grow(r_frac.max(0.001)).radius(4.0).fill(t.accent))
+                                    .child(el().h(10.0).grow(f_frac).radius(4.0).fill(t.hover))
+                                    .child(el().h(10.0).grow(rem_frac)),
                             )
                             .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
                     );
@@ -692,12 +729,13 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                     .child(text(format!("{done}/{total} paid")).font(theme::ENTRY_META).color(t.ink_muted)),
                             )
                             .child(
-                                el()
+                                row()
                                     .w_full()
                                     .h(8.0)
                                     .radius(4.0)
                                     .fill(t.subtle)
-                                    .child(el().h(8.0).w(ratio * 420.0).radius(4.0).fill(t.accent)),
+                                    .child(el().h(8.0).grow(ratio.max(0.001)).radius(4.0).fill(t.accent))
+                                    .child(el().h(8.0).grow((1.0 - ratio).max(0.0))),
                             ),
                     );
                 }

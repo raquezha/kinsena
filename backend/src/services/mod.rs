@@ -1,5 +1,6 @@
 pub mod history;
 pub mod models;
+pub mod spending;
 pub mod transactions;
 
 use crate::auth::now_ms;

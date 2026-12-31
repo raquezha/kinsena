@@ -302,6 +302,11 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 			"Only expenses and refunds may attach to a spending budget",
 		));
 	}
+	if input.route_item_id.is_some() && input.tx_type != "EXPENSE" {
+		return Err(AppError::bad_request(
+			"Only expense entries may be linked to a Payday item",
+		));
+	}
 	if let Some(src) = &input.source
 		&& !matches!(src.as_str(), "MANUAL" | "PAYDAY" | "IMPORT" | "AI")
 	{
@@ -554,6 +559,9 @@ pub fn update_transaction(
 		// Preserve existing route_item_id when omitted so editing a linked expense cannot
 		// accidentally break its Payday association. Detaching uses /items/{id}/undo-pay.
 		let resolved_route_item_id = input.route_item_id.or(prev.route_item_id);
+		if resolved_route_item_id.is_some() && input.tx_type != "EXPENSE" {
+			return Err("VALIDATION:Only expense entries may remain linked to a Payday item".to_string());
+		}
 		// Preserve existing budget membership and payment_method when omitted by older clients.
 		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
 		let resolved_budget = if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
