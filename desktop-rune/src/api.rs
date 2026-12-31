@@ -321,8 +321,12 @@ pub struct Budget {
 #[serde(rename_all = "camelCase")]
 pub struct SpendingEntry {
     pub route_item_id: Option<i64>,
+    #[serde(default)]
+    pub detached_from_route_item_id: Option<i64>,
     pub budget_id: Option<i64>,
     pub id: i64,
+    #[serde(default)]
+    pub revision: i64,
     #[serde(rename = "type", alias = "kind")]
     pub kind: String,
     pub amount: i64,
@@ -330,6 +334,8 @@ pub struct SpendingEntry {
     pub merchant: String,
     #[serde(default)]
     pub payment_method: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
     pub occurred_on: String,
 }
 
@@ -713,7 +719,20 @@ struct PayItemBody<'a> {
     record_transaction: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     tx_type: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destination_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payment_method: Option<&'a str>,
     occurred_on: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkTransactionBody {
+    transaction_id: i64,
+    exclude_from_budget: bool,
+    expected_revision: i64,
+    expected_tx_revision: i64,
 }
 
 #[derive(Serialize)]
@@ -730,8 +749,11 @@ pub fn pay_item(
     actual_amount: i64,
     expected_revision: i64,
     record_transaction: bool,
+    destination_id: Option<i64>,
+    payment_method: Option<&str>,
     occurred_on: &str,
 ) -> Result<(), String> {
+    let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
     agent()
         .post(&format!("{origin}/api/v1/items/{item_id}/pay"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -740,9 +762,33 @@ pub fn pay_item(
             expected_revision,
             record_transaction,
             tx_type: if record_transaction { Some("EXPENSE") } else { None },
+            destination_id,
+            payment_method: pm,
             occurred_on,
         })
         .map_err(|e| format!("Could not record bill payment: {e}"))?;
+    Ok(())
+}
+
+pub fn link_transaction(
+    origin: &str,
+    token: &str,
+    item_id: i64,
+    transaction_id: i64,
+    exclude_from_budget: bool,
+    expected_revision: i64,
+    expected_tx_revision: i64,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/items/{item_id}/link-transaction"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&LinkTransactionBody {
+            transaction_id,
+            exclude_from_budget,
+            expected_revision,
+            expected_tx_revision,
+        })
+        .map_err(|e| format!("Could not link existing expense: {e}"))?;
     Ok(())
 }
 
@@ -1324,9 +1370,30 @@ pub fn save_budget(
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateEntryBody<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    amount: i64,
+    category: &'a str,
+    merchant: &'a str,
+    note: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payment_method: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    budget_id: Option<Option<i64>>,
+    auto_budget: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route_item_id: Option<i64>,
+    occurred_on: &'a str,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn create_expense(
     origin: &str,
     token: &str,
+    kind: &str,
     amount_cents: i64,
     category: &str,
     merchant: &str,
@@ -1339,7 +1406,7 @@ pub fn create_expense(
         .post(&format!("{origin}/api/v1/transactions"))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&CreateEntryBody {
-            kind: "EXPENSE",
+            kind,
             amount: amount_cents,
             category,
             merchant,
@@ -1349,6 +1416,41 @@ pub fn create_expense(
             occurred_on,
         })
         .map_err(|e| format!("Could not save expense: {e}"))?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update_expense(
+    origin: &str,
+    token: &str,
+    entry_id: i64,
+    kind: &str,
+    amount_cents: i64,
+    category: &str,
+    merchant: &str,
+    occurred_on: &str,
+    payment_method: Option<&str>,
+    budget_id: Option<Option<i64>>,
+    auto_budget: bool,
+    route_item_id: Option<i64>,
+) -> Result<(), String> {
+    let pm = Some(payment_method.map(str::trim).filter(|s| !s.is_empty()));
+    agent()
+        .put(&format!("{origin}/api/v1/transactions/{entry_id}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(&UpdateEntryBody {
+            kind,
+            amount: amount_cents,
+            category,
+            merchant,
+            note: "",
+            payment_method: pm,
+            budget_id,
+            auto_budget,
+            route_item_id,
+            occurred_on,
+        })
+        .map_err(|e| format!("Could not update expense: {e}"))?;
     Ok(())
 }
 
@@ -1700,10 +1802,43 @@ pub fn fetch_backups(origin: &str, token: &str) -> Result<Vec<Backup>, String> {
 }
 
 impl SpendingEntry {
+    #[cfg(test)]
     pub fn belongs_to_spending(&self, budget: Option<i64>) -> bool {
         self.route_item_id.is_none()
             && matches!(self.kind.as_str(), "EXPENSE" | "REFUND")
             && (budget.is_none() || budget == self.budget_id)
+    }
+
+    pub fn is_visible_in_spending(&self, budget: Option<i64>, start: &str, end: &str) -> bool {
+        if !matches!(self.kind.as_str(), "EXPENSE" | "REFUND") {
+            return false;
+        }
+        let Some(bid) = budget else {
+            return true;
+        };
+        if self.budget_id == Some(bid) {
+            return true;
+        }
+        let is_linked_or_prior = self.route_item_id.is_some()
+            || self.detached_from_route_item_id.is_some()
+            || self.source.as_deref() == Some("PAYDAY");
+        self.budget_id.is_none()
+            && is_linked_or_prior
+            && self.occurred_on.as_str() >= start
+            && self.occurred_on.as_str() <= end
+    }
+
+    pub fn provenance_label(&self) -> Option<&'static str> {
+        if self.route_item_id.is_some() && self.budget_id.is_none() {
+            return Some("Not in budget");
+        }
+        if self.route_item_id.is_none()
+            && (self.detached_from_route_item_id.is_some()
+                || self.source.as_deref() == Some("PAYDAY"))
+        {
+            return Some("Previously linked to Payday");
+        }
+        None
     }
 }
 
@@ -1722,4 +1857,19 @@ fn daily_entries_exclude_transfers_income_bills_and_other_budgets() {
     assert!(entry.belongs_to_spending(None));
     entry.route_item_id = Some(4);
     assert!(!entry.belongs_to_spending(None));
+}
+
+#[test]
+fn link_transaction_body_serializes_expected_revisions() {
+    let body = LinkTransactionBody {
+        transaction_id: 42,
+        exclude_from_budget: true,
+        expected_revision: 7,
+        expected_tx_revision: 3,
+    };
+    let json: serde_json::Value = serde_json::to_value(&body).unwrap();
+    assert_eq!(json["transactionId"], 42);
+    assert_eq!(json["excludeFromBudget"], true);
+    assert_eq!(json["expectedRevision"], 7);
+    assert_eq!(json["expectedTxRevision"], 3);
 }

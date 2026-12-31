@@ -846,8 +846,37 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 undo_panel = undo_panel.child(text(meta).font(theme::SMALL_LABEL).color(t.ink_muted));
             }
             undo_panel
-        } else if s.spending_enabled && !sel.skipped && !sel.paid {
+        } else if s.spending_enabled && !sel.skipped && sel.paid && sel.linked_transaction_id.is_some() {
+            let linked_id = sel.linked_transaction_id.unwrap();
+            let linked_amt = sel.actual_paid_amount.unwrap_or(sel.amount_cents);
+            let meta = match sel.paid_on.as_deref() {
+                Some(d) => format!("Tracked expense: {} · {d}", format_money(linked_amt, &s.currency)),
+                None => format!("Tracked expense: {}", format_money(linked_amt, &s.currency)),
+            };
+            sheet
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(text(meta).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(
+                    row()
+                        .key("sheet-edit-linked-expense")
+                        .w_full()
+                        .h(40.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| {
+                            s.selected_bill_id = None;
+                            s.tab = crate::Tab::Spending;
+                            s.start_edit_expense(linked_id);
+                        })
+                        .child(text("Edit expense").font(theme::BUTTON_LABEL).color(t.ink)),
+                )
+        } else if s.spending_enabled && !sel.skipped && (!sel.paid || sel.linked_transaction_id.is_none()) {
             let checked = s.record_bill_tx;
+            let planned_cents = if sel.amount_unknown { 0 } else { sel.amount_cents };
+            let actual_parsed = crate::api::parse_cents(&s.actual_bill_amount.text);
             let mut payment_sheet = sheet
                 .child(el().w_full().h(1.0).fill(t.line))
                 .child(
@@ -880,7 +909,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                             col()
                                 .grow(1.0)
                                 .gap(1.0)
-                                .child(text("Record in transactions").font(theme::ENTRY_NAME).color(t.ink))
+                                .child(text(if sel.paid { "Track an expense" } else { "Record in transactions" }).font(theme::ENTRY_NAME).color(t.ink))
                                 .child(text(if checked { "Outside daily budget" } else { "Only the checklist status is saved" }).font(theme::ENTRY_META).color(t.ink_muted)),
                         ),
                 );
@@ -900,8 +929,30 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
                         .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
                         .on_edit(|s: &mut State| &mut s.actual_bill_amount));
+                if let Some(actual) = actual_parsed {
+                    if planned_cents > 0 && actual != planned_cents {
+                        let diff = actual - planned_cents;
+                        let variance_label = if diff < 0 {
+                            format!("{} less than planned", format_money(-diff, &s.currency))
+                        } else {
+                            format!("{} more than planned", format_money(diff, &s.currency))
+                        };
+                        payment_sheet = payment_sheet.child(
+                            text(variance_label).font(theme::SMALL_LABEL).color(t.ink_muted),
+                        );
+                    }
+                }
+                payment_sheet = payment_sheet
+                    .child(text("Payment method (optional)").font(theme::FORM_LABEL).color(t.ink_muted))
+                    .child(text_input(&s.bill_payment_method, theme::INPUT_TEXT)
+                        .key("bill-payment-method")
+                        .label("Payment method")
+                        .placeholder("Card, Cash, or transfer", t.ink_muted)
+                        .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
+                        .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
+                        .on_edit(|s: &mut State| &mut s.bill_payment_method));
             }
-            payment_sheet.child(
+            let mut action_sheet = payment_sheet.child(
                     row()
                         .key("sheet-confirm-pay-bill")
                         .w_full()
@@ -914,8 +965,76 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .motion(motion::SNAPPY)
                         .on_press(move |s: &mut State| s.confirm_bill_payment(sel_id))
                         .child(icons::render(&icons::CHECK, 14.0, t.canvas))
-                        .child(text(if checked { "Confirm payment" } else { "Check off item" }).font(theme::BUTTON_LABEL).color(t.canvas)),
-                )
+                        .child(text(if checked { if sel.paid { "Save expense" } else { "Confirm payment" } } else { "Check off item" }).font(theme::BUTTON_LABEL).color(t.canvas)),
+                );
+            let mut candidates: Vec<_> = s
+                .expenses
+                .iter()
+                .filter(|e| e.kind == "EXPENSE" && e.route_item_id.is_none())
+                .collect();
+            candidates.sort_by_key(|e| if e.detached_from_route_item_id == Some(sel_id) { 0 } else { 1 });
+            if !candidates.is_empty() {
+                action_sheet = action_sheet
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(8.0)
+                            .items_center()
+                            .child(text("Link existing").font(theme::FORM_LABEL).color(t.ink_muted))
+                            .child(el().grow(1.0))
+                            .child(
+                                row()
+                                    .key("sheet-link-exclude-budget")
+                                    .px(8.0)
+                                    .py(4.0)
+                                    .radius(999.0)
+                                    .fill(if s.link_exclude_budget { t.accent } else { t.subtle })
+                                    .border(1.0, if s.link_exclude_budget { t.accent } else { t.line })
+                                    .focusable(true)
+                                    .on_press(|s: &mut State| s.link_exclude_budget = !s.link_exclude_budget)
+                                    .child(text(if s.link_exclude_budget { "Exclude budget" } else { "Keep budget" }).font(theme::SMALL_LABEL).color(if s.link_exclude_budget { t.accent_ink } else { t.ink_muted })),
+                            ),
+                    );
+                for cand in candidates.into_iter().take(4) {
+                    let cid = cand.id;
+                    let sub = if cand.detached_from_route_item_id == Some(sel_id) {
+                        "Kept item".to_string()
+                    } else if cand.budget_id.is_some() {
+                        if s.link_exclude_budget {
+                            "Will exclude".to_string()
+                        } else {
+                            "Keeps budget".to_string()
+                        }
+                    } else {
+                        "Not in budget".to_string()
+                    };
+                    action_sheet = action_sheet.child(
+                        row()
+                            .key(format!("sheet-link-cand-{cid}"))
+                            .w_full()
+                            .px(10.0)
+                            .py(8.0)
+                            .radius(10.0)
+                            .fill(t.subtle)
+                            .border(1.0, t.line)
+                            .items_center()
+                            .gap(6.0)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| s.link_expense_to_bill(sel_id, cid))
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .shrink()
+                                    .gap(1.0)
+                                    .child(text(cand.name.clone()).font(theme::ENTRY_META).color(t.ink))
+                                    .child(text(sub).font(theme::SMALL_LABEL).color(t.ink_muted)),
+                            )
+                            .child(text(format_money(cand.amount_cents.abs(), &s.currency)).font(theme::ENTRY_META).color(t.ink)),
+                    );
+                }
+            }
+            action_sheet
         } else {
             sheet
         };

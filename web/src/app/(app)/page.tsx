@@ -80,6 +80,17 @@ export default function ActivePage() {
     recordTransaction: boolean;
     error: string;
   } | null>(null);
+  const [linkCandidates, setLinkCandidates] = useState<{
+    id: number;
+    amount: number;
+    merchant: string;
+    category: string;
+    occurredOn: string;
+    budgetId: number | null;
+    detachedFromRouteItemId: number | null;
+    revision: number;
+  }[]>([]);
+  const [linkExcludeBudget, setLinkExcludeBudget] = useState(false);
   const [undoDraft, setUndoDraft] = useState<{
     item: RouteItem;
     error: string;
@@ -440,6 +451,58 @@ export default function ActivePage() {
     } finally {
       setSavingPay(false);
     }
+  }
+
+  function openPayDraftForItem(item: RouteItem, forceRecord?: boolean) {
+    const planned = effectiveItemAmount(item);
+    setLinkExcludeBudget(false);
+    setLinkCandidates([]);
+    setPayDraft({
+      item,
+      amount: formatCentsInput(planned > 0 ? planned : item.fullAmount),
+      destinationId: item.destinationId?.toString() ?? "",
+      recordTransaction: forceRecord ?? shouldDefaultRecordTransaction(item, destinations),
+      error: "",
+    });
+    if (spendingOn) {
+      void api
+        .get<{
+          id: number;
+          type: string;
+          amount: number;
+          merchant: string;
+          category: string;
+          occurredOn: string;
+          budgetId: number | null;
+          routeItemId: number | null;
+          detachedFromRouteItemId?: number | null;
+          revision: number;
+        }[]>("/api/v1/transactions")
+        .then((rows) => {
+          const candidates = rows
+            .filter((r) => r.type === "EXPENSE" && r.routeItemId == null)
+            .map((r) => ({
+              id: r.id,
+              amount: r.amount,
+              merchant: r.merchant,
+              category: r.category,
+              occurredOn: r.occurredOn,
+              budgetId: r.budgetId ?? null,
+              detachedFromRouteItemId: r.detachedFromRouteItemId ?? null,
+              revision: r.revision,
+            }))
+            .sort((a, b) => {
+              const aKept = a.detachedFromRouteItemId === item.id ? 0 : 1;
+              const bKept = b.detachedFromRouteItemId === item.id ? 0 : 1;
+              if (aKept !== bKept) return aKept - bKept;
+              return b.occurredOn.localeCompare(a.occurredOn) || b.id - a.id;
+            })
+            .slice(0, 6);
+          setLinkCandidates(candidates);
+        })
+        .catch(() => setLinkCandidates([]));
+    }
+    setEditingItem(null);
   }
 
   async function confirmBillPayment(event: FormEvent) {
@@ -1364,21 +1427,38 @@ export default function ActivePage() {
               <button
                 type="button"
                 disabled={busy || !canWrite}
-                onClick={() => {
-                  const planned = effectiveItemAmount(editingItem);
-                  setPayDraft({
-                    item: editingItem,
-                    amount: formatCentsInput(planned > 0 ? planned : editingItem.fullAmount),
-                    destinationId: editingItem.destinationId?.toString() ?? "",
-                    recordTransaction: shouldDefaultRecordTransaction(editingItem, destinations),
-                    error: "",
-                  });
-                  setEditingItem(null);
-                }}
+                onClick={() => openPayDraftForItem(editingItem)}
                 className="h-11 w-full rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
               >
                 Record payment
               </button>
+            )}
+
+            {spendingOn && editingItem.isDone && editingItem.decision !== "SKIPPED" && (
+              editingItem.linkedTransactionId != null ? (
+                <div className="space-y-2 rounded-[14px] bg-[var(--bg-subtle)]/70 p-3">
+                  <p className="text-[12.5px] text-[var(--ink-muted)]">
+                    Tracked expense: <span className="font-semibold text-[var(--ink)]">{editingItem.actualPaidAmount != null ? masked(editingItem.actualPaidAmount) : "Recorded"}</span>
+                    {editingItem.paidOn ? ` · ${editingItem.paidOn}` : ""}
+                  </p>
+                  <Link
+                    href={`/spending?edit=${editingItem.linkedTransactionId}`}
+                    onClick={() => setEditingItem(null)}
+                    className="flex h-10 w-full items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                  >
+                    Edit expense
+                  </Link>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || !canWrite}
+                  onClick={() => openPayDraftForItem(editingItem, true)}
+                  className="h-11 w-full rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                >
+                  Track an expense
+                </button>
+              )
             )}
 
             {editingItem.isDone && (
@@ -1939,6 +2019,83 @@ export default function ActivePage() {
                 <span>{savingPay ? "Saving..." : payDraft.recordTransaction ? "Confirm payment" : "Check off item"}</span>
                 <Check className="h-4 w-4" strokeWidth={2.5} />
               </button>
+              {linkCandidates.length > 0 && (
+                <div className="space-y-2 border-t border-[var(--line)] pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[12.5px] font-semibold text-[var(--ink-secondary)]">
+                      Link existing expense
+                    </p>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
+                      <input
+                        type="checkbox"
+                        checked={linkExcludeBudget}
+                        onChange={(e) => setLinkExcludeBudget(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[var(--accent)]"
+                      />
+                      Exclude from budget
+                    </label>
+                  </div>
+                  <div className="space-y-1.5">
+                    {linkCandidates.map((cand) => (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        disabled={savingPay || !canWrite}
+                        onClick={() => {
+                          if (!payDraft || savingPay || !canWrite) return;
+                          setSavingPay(true);
+                          const itemId = payDraft.item.id;
+                          const linkedName = payDraft.item.name;
+                          void api
+                            .post(`/api/v1/items/${itemId}/link-transaction`, {
+                              transactionId: cand.id,
+                              excludeFromBudget: linkExcludeBudget,
+                              expectedRevision: payDraft.item.revision,
+                              expectedTxRevision: cand.revision,
+                            })
+                            .then(async () => {
+                              setPayDraft(null);
+                              setLinkCandidates([]);
+                              setLinkExcludeBudget(false);
+                              window.dispatchEvent(new Event("kinsena:refresh"));
+                              showToast(`Linked existing expense to ${linkedName}`);
+                            })
+                            .catch((error: unknown) => {
+                              setPayDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      error: error instanceof Error ? error.message : "Could not link expense.",
+                                    }
+                                  : null,
+                              );
+                            })
+                            .finally(() => setSavingPay(false));
+                        }}
+                        className="flex w-full items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium text-[var(--ink)]">
+                            {cand.merchant || cand.category || "Expense"}
+                          </span>
+                          <span className="block text-[11.5px] text-[var(--ink-muted)]">
+                            {[
+                              cand.detachedFromRouteItemId === payDraft.item.id ? "Kept from this item" : "Already recorded in Spending",
+                              cand.occurredOn,
+                              cand.budgetId != null
+                                ? (linkExcludeBudget ? "Will exclude from budget" : "Keeps budget")
+                                : "Not in budget",
+                            ].join(" · ")}
+                          </span>
+                        </span>
+                        <span className="tabular shrink-0 text-[13px] font-semibold text-[var(--ink)]">
+                          {masked(cand.amount)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </form>
           );
         })()}

@@ -1,0 +1,24 @@
+{
+  "mode": "web-ui-mutations-against-fresh-backend",
+  "commit": "pending-push",
+  "mutation1_trackElectricity": {
+    "amount": 245000,
+    "routeItemId": 1,
+    "budgetId": null
+  },
+  "mutation2_linkBudgetedWater": {
+    "amount": 40000,
+    "routeItemId": 2,
+    "budgetId": 1,
+    "totalTxCount": 4
+  },
+  "mutation3_editLinkedElectricity": {
+    "amount": 255000,
+    "routeItemId": 1,
+    "budgetId": null,
+    "plannedChosenAmount": 250000,
+    "actualPaidAmount": 255000
+  },
+  "budgetNetSpentCents": 115000,
+  "allAssertionsPassed": true
+}

@@ -365,6 +365,15 @@ pub fn delete_payday(db: &Db, id: i64) -> Result<(), AppError> {
 			.map_err(|e| e.to_string())?;
 		tx.execute("DELETE FROM payday_incomes WHERE payday_id = ?1", [id])
 			.map_err(|e| e.to_string())?;
+		// Preserve provenance on surviving expenses when a payday is deleted (Phase 2 Decision #3).
+		tx.execute(
+			"UPDATE transactions SET source = 'PAYDAY'
+			 WHERE deleted_at IS NULL
+			   AND (route_item_id IN (SELECT id FROM route_items WHERE payday_id = ?1)
+			        OR detached_from_route_item_id IN (SELECT id FROM route_items WHERE payday_id = ?1))",
+			[id],
+		)
+		.map_err(|e| e.to_string())?;
 		tx.execute("DELETE FROM route_items WHERE payday_id = ?1", [id])
 			.map_err(|e| e.to_string())?;
 		tx.execute("DELETE FROM paydays WHERE id = ?1", [id])
@@ -974,6 +983,14 @@ pub fn remove_route_item(db: &Db, item_id: i64) -> Result<(), AppError> {
             ensure_payday_is_open(&tx, payday_id)?;
         }
 
+        // Preserve provenance on surviving expenses when a route item is deleted (Phase 2 Decision #3).
+        tx.execute(
+            "UPDATE transactions SET source = 'PAYDAY'
+             WHERE deleted_at IS NULL
+               AND (route_item_id = ?1 OR detached_from_route_item_id = ?1)",
+            [item_id],
+        )
+        .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM route_items WHERE id = ?1", [item_id])
             .map_err(|e| e.to_string())?;
         record_activity(

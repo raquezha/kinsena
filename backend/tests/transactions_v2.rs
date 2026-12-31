@@ -66,13 +66,16 @@ fn transactions_v2_enforces_double_count_transfer_and_budget_invariants() {
     )
     .unwrap();
 
-    // 1. Reserved bill cannot also consume a discretionary spending budget.
-    let err = conn.execute(
+    // 1. Linking an existing budgeted expense to a route item is permitted (Phase 2 Decision #2),
+    // while new bill payments still default to budget_id = NULL in the service layer.
+    conn.execute(
         "INSERT INTO transactions (type, amount, budget_id, route_item_id, occurred_on, created_at, updated_at)
          VALUES ('EXPENSE', 250000, 201, 54, '2026-07-19', 1, 1)",
         [],
-    );
-    assert!(err.is_err(), "double-counting bill and budget must fail");
+    )
+    .expect("existing budgeted expense may be linked to a route item");
+    conn.execute("DELETE FROM transactions WHERE route_item_id = 54", [])
+        .unwrap();
 
     // 2. Transfer to same destination fails.
     let err = conn.execute(

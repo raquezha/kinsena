@@ -59,3 +59,22 @@ export function previewExpenses(text: string) {
 export function isDailySpending(tx: { type: string; routeItemId: number | null }) {
   return tx.routeItemId == null && (tx.type === "EXPENSE" || tx.type === "REFUND");
 }
+
+// Visibility in Spending Entries is separate from discretionary budget membership (Phase 2 Decision #1).
+export function isVisibleSpending(tx: { type: string }) {
+  return tx.type === "EXPENSE" || tx.type === "REFUND";
+}
+
+// Plain user-facing provenance label; never exposes raw internal source tags.
+export function spendingProvenanceLabel(tx: {
+  routeItemId: number | null;
+  budgetId: number | null;
+  detachedFromRouteItemId?: number | null;
+  source?: string | null;
+}): string | null {
+  if (tx.routeItemId != null && tx.budgetId == null) return "Not in budget";
+  if (tx.routeItemId == null && (tx.detachedFromRouteItemId != null || tx.source === "PAYDAY")) {
+    return "Previously linked to Payday";
+  }
+  return null;
+}

@@ -103,6 +103,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0019_detached_expense_provenance",
 		run: migrate_0019_detached_expense_provenance,
 	},
+	Migration {
+		id: 20,
+		name: "0020_allow_linked_budget_membership",
+		run: migrate_0020_allow_linked_budget_membership,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -867,5 +872,115 @@ fn migrate_0019_detached_expense_provenance(conn: &Connection) -> Result<(), Str
         [],
     )
     .map_err(|e| format!("Failed creating detached_from_route_item_id index: {e}"))?;
+    Ok(())
+}
+
+fn migrate_0020_allow_linked_budget_membership(conn: &Connection) -> Result<(), String> {
+    // Allow linking an existing budgeted standalone expense to a Payday route item
+    // without silently clearing its budget membership (Phase 2 Decision #2).
+    // Newly created bill payments still default to budget_id = NULL in application code.
+    let table_sql: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'transactions'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("Failed reading transactions DDL: {e}"))?;
+    let Some(sql) = table_sql else {
+        return Ok(());
+    };
+    if !sql.contains("route_item_id IS NOT NULL AND budget_id IS NOT NULL") {
+        return Ok(());
+    }
+
+    conn.execute_batch("PRAGMA foreign_keys = OFF;")
+        .map_err(|e| format!("Failed disabling foreign_keys for transactions rebuild: {e}"))?;
+    let rebuild = conn.execute_batch(
+        "DROP TABLE IF EXISTS transactions_new;
+         CREATE TABLE transactions_new (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME', 'TRANSFER', 'REFUND')),
+             amount INTEGER NOT NULL CHECK (amount > 0),
+             currency TEXT NOT NULL DEFAULT 'PHP',
+             destination_id INTEGER REFERENCES destinations(id) ON DELETE SET NULL,
+             to_destination_id INTEGER REFERENCES destinations(id) ON DELETE SET NULL,
+             budget_id INTEGER REFERENCES spending_budgets(id) ON DELETE SET NULL,
+             route_item_id INTEGER REFERENCES route_items(id) ON DELETE SET NULL,
+             category TEXT NOT NULL DEFAULT '',
+             merchant TEXT NOT NULL DEFAULT '',
+             note TEXT NOT NULL DEFAULT '',
+             payment_method TEXT,
+             source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'PAYDAY', 'IMPORT', 'AI', 'MIGRATION')),
+             client_tx_id TEXT,
+             legacy_spending_entry_id INTEGER,
+             occurred_on TEXT NOT NULL,
+             revision INTEGER NOT NULL DEFAULT 0,
+             created_at INTEGER NOT NULL,
+             updated_at INTEGER NOT NULL,
+             deleted_at INTEGER,
+             detached_from_route_item_id INTEGER REFERENCES route_items(id) ON DELETE SET NULL,
+             CHECK (
+                 type != 'TRANSFER'
+                 OR (
+                     destination_id IS NOT NULL
+                     AND to_destination_id IS NOT NULL
+                     AND destination_id != to_destination_id
+                 )
+             ),
+             CHECK (type IN ('EXPENSE', 'REFUND') OR budget_id IS NULL)
+         );
+         INSERT INTO transactions_new (
+             id, type, amount, currency, destination_id, to_destination_id,
+             budget_id, route_item_id, category, merchant, note, payment_method,
+             source, client_tx_id, legacy_spending_entry_id, occurred_on,
+             revision, created_at, updated_at, deleted_at, detached_from_route_item_id
+         )
+         SELECT
+             id, type, amount, currency, destination_id, to_destination_id,
+             budget_id, route_item_id, category, merchant, note, payment_method,
+             source, client_tx_id, legacy_spending_entry_id, occurred_on,
+             revision, created_at, updated_at, deleted_at, detached_from_route_item_id
+         FROM transactions;
+         DROP TABLE transactions;
+         ALTER TABLE transactions_new RENAME TO transactions;
+
+         CREATE UNIQUE INDEX IF NOT EXISTS transactions_route_item_active_idx
+             ON transactions(route_item_id)
+             WHERE route_item_id IS NOT NULL AND deleted_at IS NULL;
+         CREATE UNIQUE INDEX IF NOT EXISTS transactions_client_tx_id_idx
+             ON transactions(client_tx_id)
+             WHERE client_tx_id IS NOT NULL;
+         CREATE UNIQUE INDEX IF NOT EXISTS transactions_legacy_entry_idx
+             ON transactions(legacy_spending_entry_id)
+             WHERE legacy_spending_entry_id IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS transactions_occurred_on_idx
+             ON transactions(occurred_on)
+             WHERE deleted_at IS NULL;
+         CREATE INDEX IF NOT EXISTS transactions_budget_active_idx
+             ON transactions(budget_id, occurred_on)
+             WHERE budget_id IS NOT NULL AND deleted_at IS NULL;
+         CREATE INDEX IF NOT EXISTS transactions_destination_active_idx
+             ON transactions(destination_id, occurred_on)
+             WHERE destination_id IS NOT NULL AND deleted_at IS NULL;
+         CREATE INDEX IF NOT EXISTS transactions_detached_route_item_idx
+             ON transactions(detached_from_route_item_id)
+             WHERE detached_from_route_item_id IS NOT NULL AND deleted_at IS NULL;
+
+         DROP TRIGGER IF EXISTS transaction_revision;
+         CREATE TRIGGER transaction_revision
+             AFTER UPDATE OF type, amount, currency, destination_id, to_destination_id,
+                             budget_id, route_item_id, category, merchant, note,
+                             payment_method, occurred_on, deleted_at,
+                             detached_from_route_item_id ON transactions
+             BEGIN
+                 UPDATE transactions
+                 SET revision = OLD.revision + 1
+                 WHERE id = NEW.id;
+             END;",
+    );
+    let fk_restore = conn.execute_batch("PRAGMA foreign_keys = ON;");
+    rebuild.map_err(|e| format!("Failed rebuilding transactions table for 0020: {e}"))?;
+    fk_restore.map_err(|e| format!("Failed re-enabling foreign_keys after 0020: {e}"))?;
     Ok(())
 }

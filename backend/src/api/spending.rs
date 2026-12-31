@@ -92,7 +92,6 @@ pub async fn budgets(auth: SpendingSession) -> Result<Json<Vec<Budget>>, AppErro
              LEFT JOIN paydays p ON p.id = b.payday_id
              LEFT JOIN transactions t
                ON t.budget_id = b.id
-              AND t.route_item_id IS NULL
               AND t.deleted_at IS NULL
              GROUP BY b.id
              ORDER BY b.start_date DESC, b.id DESC",
@@ -276,7 +275,7 @@ pub async fn budget_recap(
 					     COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0),
 					     COALESCE(SUM(CASE WHEN type = 'REFUND' THEN amount ELSE 0 END), 0)
 					 FROM transactions
-					 WHERE budget_id = ?1 AND route_item_id IS NULL AND deleted_at IS NULL",
+					 WHERE budget_id = ?1 AND deleted_at IS NULL",
 					[id],
 					|r| Ok((r.get(0)?, r.get(1)?)),
 				)
@@ -295,7 +294,7 @@ pub async fn budget_recap(
 					"SELECT COALESCE(NULLIF(TRIM(category), ''), 'Other') AS cat,
 					        SUM(CASE type WHEN 'EXPENSE' THEN amount WHEN 'REFUND' THEN -amount ELSE 0 END) AS net
 					 FROM transactions
-					 WHERE budget_id = ?1 AND route_item_id IS NULL AND deleted_at IS NULL
+					 WHERE budget_id = ?1 AND deleted_at IS NULL
 					 GROUP BY cat
 					 HAVING net > 0
 					 ORDER BY net DESC, cat ASC
@@ -415,7 +414,7 @@ pub async fn carryover_budget(
 					"SELECT b.amount - COALESCE(SUM(CASE t.type WHEN 'EXPENSE' THEN t.amount WHEN 'REFUND' THEN -t.amount ELSE 0 END), 0)
 					 FROM spending_budgets b
 					 LEFT JOIN transactions t
-					   ON t.budget_id = b.id AND t.route_item_id IS NULL AND t.deleted_at IS NULL
+					   ON t.budget_id = b.id AND t.deleted_at IS NULL
 					 WHERE b.id = ?1
 					 GROUP BY b.id",
 					[id],
