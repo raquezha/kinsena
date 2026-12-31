@@ -1,0 +1,44 @@
+
+> web@0.1.0 build:export
+> node scripts/build-export.mjs
+
+▲ Next.js 16.5.3 (Turbopack)
+⚠ Warning: Next.js ignored package-lock.json in /home/raquezha because it is outside the current Git repository (/home/raquezha/RQZ/personal/kinsena).
+ To use this directory, set `turbopack.root` in your Next.js config.
+
+⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /home/raquezha/RQZ/personal/kinsena/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /home/raquezha/RQZ/personal/kinsena/web/package-lock.json
+
+✓ Running next.config.ts took 254ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.5s
+  Finished TypeScript in 5.5s    ✓ Finished TypeScript in 5.5s 
+  Collecting page data using 11 workers in 709ms    ✓ Collecting page data using 11 workers in 709ms 
+✓ Generating static pages using 11 workers (11/11) in 587ms
+Turbopack build encountered 1 warning:
+./web
+Warning: Failed to find font override values for font `Google Sans Flex`
+Skipping generating a fallback font.
+
+
+  Finalizing page optimization in 381ms    ✓ Finalizing page optimization in 381ms 
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /admin
+├ ○ /calendar
+├ ○ /defaults
+├ ○ /history
+├ ○ /login
+├ ○ /settings
+└ ○ /spending
+
+
+○  (Static)  prerendered as static content
+

@@ -1,0 +1,72 @@
+{
+  "results": [
+    {
+      "check": "phase2-mobile-persisted-and-sheets",
+      "ok": true
+    },
+    {
+      "check": "phase2-tablet-persisted-and-sheets",
+      "ok": true
+    },
+    {
+      "check": "phase2-desktop-persisted-and-sheets",
+      "ok": true
+    }
+  ],
+  "httpTrace": [
+    {
+      "label": "phase2-mobile",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase2-mobile",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase2-mobile",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets/1/recap",
+      "status": 200
+    },
+    {
+      "label": "phase2-tablet",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase2-tablet",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase2-tablet",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets/1/recap",
+      "status": 200
+    },
+    {
+      "label": "phase2-desktop",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase2-desktop",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase2-desktop",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets/1/recap",
+      "status": 200
+    }
+  ]
+}

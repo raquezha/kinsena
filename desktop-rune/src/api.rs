@@ -1130,6 +1130,7 @@ pub struct BudgetRecap {
     pub percent_used: Option<i64>,
     pub is_overspent: Option<bool>,
     #[serde(default)]
+    #[expect(dead_code)]
     pub recorded_by_currency: Vec<CurrencyTotal>,
     pub top_categories: Vec<CategorySpend>,
     pub payday_variance: Option<PaydayVariance>,
@@ -1144,7 +1145,7 @@ pub fn confirm_budget_currency(
     agent()
         .post(&format!("{origin}/api/v1/spending/budgets/{budget_id}/confirm-currency"))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&serde_json::json!({ "currency": currency }))
+        .send_json(serde_json::json!({ "currency": currency }))
         .map_err(|e| format!("Could not confirm budget currency: {e}"))?;
     Ok(())
 }

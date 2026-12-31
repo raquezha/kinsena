@@ -1,0 +1,8 @@
+Commit: 92a44d43e3ab3ee316c3c6390f3655264197b785
+Branch: refactor/batch-0-1-budget-domain
+OS: Linux raquezha 7.2.11-arch1-1 #1 SMP PREEMPT_DYNAMIC Fri, 16 Oct 2026 00:28:58 +0000 x86_64 GNU/Linux
+Rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+Cargo: cargo 1.99.1 (5f94df478 2026-08-27)
+Node: v22.22.3
+Python: Python 3.14.10
+Xvfb: use: X [:<display>] [option]
