@@ -47,12 +47,13 @@ interface BackupInfo {
   modifiedMs: number;
 }
 
+import { SETTINGS_CURRENCIES as CURRENCIES } from "@/lib/currency";
+
 interface AdminProfile {
   username: string;
   usingDefaultPassword?: boolean;
 }
 
-const CURRENCIES = ["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
 const NAV_ITEMS: { id: AdminTab; label: string; icon: typeof Users }[] = [
   { id: "users", label: "Users", icon: Users },
   { id: "security", label: "Security", icon: Shield },
