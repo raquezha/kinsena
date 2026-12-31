@@ -965,12 +965,12 @@ impl State {
             detail.payday.received_amount.unwrap_or(0)
         };
         self.bills = detail.items.into_iter().map(Self::bill_from_item).collect();
-        if let Some(id) = self.selected_bill_id {
-            if !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision) {
-                self.selected_bill_id = None;
-                self.selected_bill_revision = None;
-                self.payday_notice = Some("Item changed. Open it again to review its current details.".into());
-            }
+        if let Some(id) = self.selected_bill_id
+            && !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision)
+        {
+            self.selected_bill_id = None;
+            self.selected_bill_revision = None;
+            self.payday_notice = Some("Item changed. Open it again to review its current details.".into());
         }
     }
 
@@ -1184,13 +1184,14 @@ impl State {
                     meta.push_str(" · ");
                     meta.push_str(&pm);
                 }
-                if let (Some(q), Some(u)) = (e.quantity.as_deref(), e.unit.as_deref()) {
-                    if !q.trim().is_empty() && !u.trim().is_empty() {
-                        meta.push_str(" · ");
-                        meta.push_str(q);
-                        meta.push(' ');
-                        meta.push_str(u);
-                    }
+                if let (Some(q), Some(u)) = (e.quantity.as_deref(), e.unit.as_deref())
+                    && !q.trim().is_empty()
+                    && !u.trim().is_empty()
+                {
+                    meta.push_str(" · ");
+                    meta.push_str(q);
+                    meta.push(' ');
+                    meta.push_str(u);
                 }
                 if let Some(label) = prov {
                     meta.push_str(" · ");
@@ -1868,7 +1869,7 @@ impl State {
                 .into_iter()
                 .map(|(category, amount)| api::CategorySpend { category, amount })
                 .collect();
-            top_categories.sort_by(|a, b| b.amount.cmp(&a.amount));
+            top_categories.sort_by_key(|a| std::cmp::Reverse(a.amount));
             top_categories.truncate(5);
             let net_spent = self.spent_cents();
             let remaining = self.budget_cents - net_spent;
@@ -2499,7 +2500,7 @@ impl State {
             self.admin_backup_status = "Backup created (demo).".into();
             return;
         }
-        self.run_admin("Backup created.", false, None, |origin, token| api::create_backup(origin, token));
+        self.run_admin("Backup created.", false, None, api::create_backup);
     }
 
     fn revoke_all_user_sessions(&mut self) {
@@ -2508,7 +2509,7 @@ impl State {
             self.admin_status = "Signed out all users (demo).".into();
             return;
         }
-        self.run_admin("Signed out all users.", false, None, |origin, token| api::revoke_all_sessions(origin, token));
+        self.run_admin("Signed out all users.", false, None, api::revoke_all_sessions);
     }
 
     fn save_server_settings(&mut self) {
@@ -3333,10 +3334,12 @@ mod tests {
 
     #[test]
     fn appearance_prefs_round_trip_and_fallback_unknown_palette() {
-        let mut s = State::default();
-        s.theme_pref = ThemePref::Light;
-        s.dark = false;
-        s.palette_id = "mercury".into();
+        let s = State {
+            theme_pref: ThemePref::Light,
+            dark: false,
+            palette_id: "mercury".into(),
+            ..Default::default()
+        };
         let encoded = s.encode_appearance_prefs();
 
         let mut restored = State::default();
@@ -3517,11 +3520,13 @@ mod tests {
 
     #[test]
     fn ordinary_live_check_is_one_tap_with_spending_enabled() {
-        let mut s = State::default();
-        s.mode = Mode::Live;
-        s.spending_enabled = true;
-        s.session_origin = Some("http://127.0.0.1:1".into());
-        s.session_token = Some("synthetic".into());
+        let mut s = State {
+            mode: Mode::Live,
+            spending_enabled: true,
+            session_origin: Some("http://127.0.0.1:1".into()),
+            session_token: Some("synthetic".into()),
+            ..Default::default()
+        };
         let id = s.bills.iter().find(|b| !b.paid && !b.skipped && b.amount_cents > 0).unwrap().id;
         s.toggle_bill(id);
         assert!(s.pending_bill_ids.contains(&id));
@@ -3646,8 +3651,10 @@ mod tests {
 
     #[test]
     fn live_account_changes_wait_for_server_confirmation() {
-        let mut s = State::default();
-        s.mode = Mode::Live;
+        let mut s = State {
+            mode: Mode::Live,
+            ..Default::default()
+        };
         let id = s.admin_users[0].id;
         let count = s.admin_users.len();
         // A disconnected client has no token and cannot commit the request.
@@ -3661,9 +3668,11 @@ mod tests {
 
     #[test]
     fn destinations_and_logout_clear_sensitive_state() {
-        let mut s = State::default();
-        s.dest_name_input = TextEdit::new("BDO Savings");
-        s.dest_new_kind = "ACCOUNT";
+        let mut s = State {
+            dest_name_input: TextEdit::new("BDO Savings"),
+            dest_new_kind: "ACCOUNT",
+            ..Default::default()
+        };
         s.add_destination();
         let id = s.destinations.last().unwrap().id;
         assert_eq!(s.destinations.last().unwrap().name, "BDO Savings");
@@ -3728,8 +3737,10 @@ mod tests {
 
     #[test]
     fn rapid_bill_toggles_allow_distinct_items_only() {
-        let mut s = State::default();
-        s.workspace_pending = true;
+        let mut s = State {
+            workspace_pending: true,
+            ..Default::default()
+        };
         s.pending_bill_ids.insert(1);
         assert!(!s.payday_can_toggle_bill(1));
         assert!(s.payday_can_toggle_bill(2));
@@ -3741,8 +3752,10 @@ mod tests {
 
     #[test]
     fn start_edit_expense_loads_review_entry_not_in_active_budget_and_preserves_meta() {
-        let mut s = State::default();
-        s.budget_id = Some(99);
+        let mut s = State {
+            budget_id: Some(99),
+            ..Default::default()
+        };
         s.expenses.clear();
         s.spending_review = Some(serde_json::from_value(serde_json::json!({
             "currency": "PHP",
@@ -3805,17 +3818,17 @@ mod tests {
 
     #[test]
     fn logout_and_reset_clear_spending_review_and_invalidate_inflight_requests() {
-        let mut s = State::default();
-        s.session_token = Some("user-a-token".into());
-        s.spending_mode = 2;
-        s.review_category = "Electricity".into();
-        s.review_start = TextEdit::new("2026-10-01");
-        s.review_end = TextEdit::new("2026-12-31");
-        s.review_currency = "USD".into();
-        s.review_error = Some("Timeout".into());
-        s.review_loading = true;
-        s.review_req_id = 7;
-        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+        let mut s = State {
+            session_token: Some("user-a-token".into()),
+            spending_mode: 2,
+            review_category: "Electricity".into(),
+            review_start: TextEdit::new("2026-10-01"),
+            review_end: TextEdit::new("2026-12-31"),
+            review_currency: "USD".into(),
+            review_error: Some("Timeout".into()),
+            review_loading: true,
+            review_req_id: 7,
+            spending_review: Some(serde_json::from_value(serde_json::json!({
             "currency": "USD",
             "availableCurrencies": ["PHP", "USD"],
             "hasMixedCurrencies": true,
@@ -3838,7 +3851,9 @@ mod tests {
             "trendUnit": null,
             "seriesTruncated": false,
             "measurementKind": "USAGE"
-        })).unwrap());
+        })).unwrap()),
+            ..Default::default()
+        };
 
         s.logout();
 
@@ -3855,8 +3870,10 @@ mod tests {
 
     #[test]
     fn history_year_req_id_ignores_stale_overlapping_responses() {
-        let mut s = State::default();
-        s.mode = Mode::Live;
+        let mut s = State {
+            mode: Mode::Live,
+            ..Default::default()
+        };
         s.session_token = Some("tok-1".into());
         s.history_year = Some(2025);
         s.history_loading_year = Some(2025);
@@ -3902,8 +3919,8 @@ mod tests {
     fn money_formatting_handles_zero_and_negatives() {
         assert_eq!(format_money(0, "PHP"), "₱0.00");
         assert_eq!(format_money(-5_025, "PHP"), "-₱50.25");
-        assert_eq!(format_short_money(15_000_00, "PHP"), "₱15k");
-        assert_eq!(format_short_money(-2_500_00, "USD"), "-$2.5k");
+        assert_eq!(format_short_money(1_500_000, "PHP"), "₱15k");
+        assert_eq!(format_short_money(-250_000, "USD"), "-$2.5k");
     }
 
     #[test]
@@ -3993,8 +4010,10 @@ mod tests {
             captured_put.expect("PUT request captured")
         });
 
-        let mut s = State::default();
-        s.mode = Mode::Live;
+        let mut s = State {
+            mode: Mode::Live,
+            ..Default::default()
+        };
         s.session_origin = Some(format!("http://127.0.0.1:{port}"));
         s.session_token = Some("tok-review-edit".into());
         s.budget_id = Some(99);

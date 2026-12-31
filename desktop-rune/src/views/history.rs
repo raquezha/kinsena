@@ -14,30 +14,6 @@ fn row_free(row: &HistoryRow, live: Option<&crate::api::HistoryPaydayRow>, is_li
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn live_history_keeps_unknown_zero_and_negative_free() {
-        let state = State::default();
-        let demo_row = &state.history[0];
-        let mut live: crate::api::HistoryPaydayRow = serde_json::from_value(serde_json::json!({
-            "id": 2, "title": "Synthetic", "cadence": "OTHER", "payDate": "2026-01-15",
-            "year": 2026, "isClosed": true, "received": 100, "checkedAllocations": 0,
-            "actualPaid": 0, "free": null, "isOverAllocated": null, "hasRouting": false,
-            "hasMissingDetails": true
-        })).unwrap();
-        assert_eq!(row_free(demo_row, Some(&live), true), None);
-        assert_eq!(row_free(demo_row, None, true), None);
-        live.free = Some(0);
-        assert_eq!(row_free(demo_row, Some(&live), true), Some(0));
-        live.free = Some(-100);
-        assert_eq!(row_free(demo_row, Some(&live), true), Some(-100));
-        assert_eq!(row_free(demo_row, None, false), Some(demo_row.money_in_cents - demo_row.routed_cents));
-    }
-}
-
 pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     let tab_btn = |key: &'static str, label: &'static str, target: HistoryTab| {
         let active = s.history_tab == target;
@@ -99,7 +75,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     let scoped: Vec<&HistoryRow> = s
         .history
         .iter()
-        .filter(|h| s.history_year.map_or(true, |y| h.year == y))
+        .filter(|h| s.history_year.is_none_or(|y| h.year == y))
         .collect();
 
     let count = scoped.len().max(1) as i64;
@@ -276,9 +252,10 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 )
                 .child(list);
 
-            if let Some(sel_idx) = s.selected_history_idx {
-                if let Some(h) = scoped.get(sel_idx) {
-                    let free = free_for(h).map_or_else(|| "Unknown".into(), |free| {
+            if let Some(sel_idx) = s.selected_history_idx
+                && let Some(h) = scoped.get(sel_idx)
+            {
+                let free = free_for(h).map_or_else(|| "Unknown".into(), |free| {
                         let money = format_money(free, &s.currency);
                         if h.money_in_cents > 0 {
                             let rate = ((free as f64 / h.money_in_cents as f64) * 100.0).round() as i64;
@@ -327,20 +304,21 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .child(text(format_money(h.routed_cents, &s.currency)).font(theme::BRAND_WORDMARK).color(t.accent))
                         .child(text("Unallocated").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(free).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
-                    if let Some(id) = h.id.filter(|id| Some(*id) == latest_closed) {
-                        if !s.workspace_pending && !s.workspace_needs_refresh {
-                            detail = detail.child(
-                                row()
-                                    .key("reopen-payday")
-                                    .h(44.0)
-                                    .center()
-                                    .radius(22.0)
-                                    .fill(t.accent)
-                                    .focusable(true)
-                                    .on_press(move |s: &mut State| s.reopen_payday(id))
-                                    .child(text("Reopen payday").font(theme::CHIP_LABEL).color(t.accent_ink)),
-                            );
-                        }
+                    if let Some(id) = h.id.filter(|id| Some(*id) == latest_closed)
+                        && !s.workspace_pending
+                        && !s.workspace_needs_refresh
+                    {
+                        detail = detail.child(
+                            row()
+                                .key("reopen-payday")
+                                .h(44.0)
+                                .center()
+                                .radius(22.0)
+                                .fill(t.accent)
+                                .focusable(true)
+                                .on_press(move |s: &mut State| s.reopen_payday(id))
+                                .child(text("Reopen payday").font(theme::CHIP_LABEL).color(t.accent_ink)),
+                        );
                     }
                     return row()
                         .grow(1.0)
@@ -348,7 +326,6 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .gap(8.0)
                         .child(page)
                         .child(col().w(280.0).h_full().py(12.0).pr(12.0).child(detail));
-                }
             }
         }
         HistoryTab::Insights => {
@@ -537,7 +514,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     entry.2 += h.routed_cents;
                 }
                 let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
-                for (_ym, (m, m_in, m_routed)) in &by_month {
+                for (m, m_in, m_routed) in by_month.values() {
                     let r_frac = ((*m_routed).max(0) as f32 / max_m).clamp(0.0, 1.0);
                     let f_frac = ((*m_in - *m_routed).max(0) as f32 / max_m).clamp(0.0, 1.0 - r_frac);
                     let rem_frac = (1.0 - r_frac - f_frac).max(0.0);
@@ -824,5 +801,29 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     }
 
     page
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_history_keeps_unknown_zero_and_negative_free() {
+        let state = State::default();
+        let demo_row = &state.history[0];
+        let mut live: crate::api::HistoryPaydayRow = serde_json::from_value(serde_json::json!({
+            "id": 2, "title": "Synthetic", "cadence": "OTHER", "payDate": "2026-01-15",
+            "year": 2026, "isClosed": true, "received": 100, "checkedAllocations": 0,
+            "actualPaid": 0, "free": null, "isOverAllocated": null, "hasRouting": false,
+            "hasMissingDetails": true
+        })).unwrap();
+        assert_eq!(row_free(demo_row, Some(&live), true), None);
+        assert_eq!(row_free(demo_row, None, true), None);
+        live.free = Some(0);
+        assert_eq!(row_free(demo_row, Some(&live), true), Some(0));
+        live.free = Some(-100);
+        assert_eq!(row_free(demo_row, Some(&live), true), Some(-100));
+        assert_eq!(row_free(demo_row, None, false), Some(demo_row.money_in_cents - demo_row.routed_cents));
+    }
 }
 

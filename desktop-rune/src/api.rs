@@ -612,10 +612,10 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         None => None,
     };
 
-    if let Some(detail) = &payday_detail {
-        if open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed {
-            return Err("Selected payday changed. Refresh again.".into());
-        }
+    if let Some(detail) = &payday_detail
+        && (open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed)
+    {
+        return Err("Selected payday changed. Refresh again.".into());
     }
     // Single authoritative History summary request on workspace init.
     // Do NOT bulk-fetch 120 payday details or every year's summary eagerly.

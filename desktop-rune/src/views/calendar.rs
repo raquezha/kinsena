@@ -70,10 +70,10 @@ fn shift_prev_working_day(
         if is_weekend {
             hit_weekend = true;
         }
-        if let Some(h) = hol {
-            if !holiday_names.contains(&h.name) {
-                holiday_names.push(h.name.clone());
-            }
+        if let Some(h) = hol
+            && !holiday_names.contains(&h.name)
+        {
+            holiday_names.push(h.name.clone());
         }
         d -= 1;
         if d < 1 {
@@ -318,7 +318,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             let is_current_month = s.calendar_year == cur_year && m == cur_month;
             let first_wd = weekday_of(s.calendar_year, m, 1) as usize;
             let max_d = days_in_month(s.calendar_year, m) as usize;
-            let total_cells = ((first_wd + max_d) + 6) / 7 * 7;
+            let total_cells = (first_wd + max_d).div_ceil(7) * 7;
 
             let mut wd_row = row().w_full();
             for (idx, lbl) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {

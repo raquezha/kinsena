@@ -112,9 +112,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(hero);
 
-    if s.show_recap {
-        if let Some(recap) = &s.recap {
-            let mut recap_card = col()
+    if s.show_recap
+        && let Some(recap) = &s.recap
+    {
+        let mut recap_card = col()
                 .w_full()
                 .px(20.0)
                 .py(18.0)
@@ -163,9 +164,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     );
                 }
             }
-            if let Some(pv) = &recap.payday_variance {
-                if !pv.bills.is_empty() {
-                    let var_label = if pv.variance == 0 {
+            if let Some(pv) = &recap.payday_variance
+                && !pv.bills.is_empty()
+            {
+                let var_label = if pv.variance == 0 {
                         "On plan".to_string()
                     } else if pv.variance < 0 {
                         format!("{} saved", money_str(-pv.variance))
@@ -193,10 +195,8 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                                 .child(text(money_str(bill.actual_amount)).font(theme::ENTRY_AMOUNT).color(t.ink)),
                         );
                     }
-                }
             }
             page = page.child(recap_card);
-        }
     }
 
     if s.show_budget_form {
@@ -400,7 +400,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             }
         }
         let mut sorted: Vec<(String, i64)> = totals.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|a| std::cmp::Reverse(a.1));
         if sorted.is_empty() {
             list = list.child(empty_state(
                 &icons::WALLET,
@@ -699,9 +699,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 );
             }
 
-            if rev.trend_eligible {
-                if let Some(ref unit) = rev.trend_unit {
-                    let max_abs = rev
+            if rev.trend_eligible
+                && let Some(ref unit) = rev.trend_unit
+            {
+                let max_abs = rev
                         .monthly_series
                         .iter()
                         .filter_map(|m| m.net_quantity.as_deref().and_then(|q| q.parse::<f32>().ok()))
@@ -792,7 +793,6 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .color(t.ink_muted),
                     );
                     rev_card = rev_card.child(series_col);
-                }
             }
 
             if s.review_category.is_empty() && !rev.categories.is_empty() {
