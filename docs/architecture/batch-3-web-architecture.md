@@ -1,0 +1,61 @@
+# Batch 3: Web Architecture Refactoring
+
+This document records the extracted modules, removed duplication, intentional remaining duplication, dependency direction, and verification results for Batch 3 (stacked on PR #14 `763f136`).
+
+## Dependency Direction
+
+```mermaid
+flowchart TD
+    AppPages["app/(app)/**/page.tsx (composition and route state)"]
+    Features["features/{payday,spending,history}/*"]
+    SharedUI["components/* (ResponsiveSheet, FormField, MeasurementFields, IconPicker)"]
+    Lib["lib/* (api, currency, dates, spending, phase1-rules, types)"]
+
+    AppPages --> Features
+    AppPages --> SharedUI
+    AppPages --> Lib
+    Features --> SharedUI
+    Features --> Lib
+    SharedUI --> Lib
+```
+
+No feature imports from another feature. No feature imports from `app/`. No global state library was added, and no backend files or migrations were modified.
+
+## Reuse Inventory and Removed Duplication
+
+| Area | Change |
+| :--- | :--- |
+| Currency helpers | Added `web/src/lib/currency.ts` with `CURRENCY_SYMBOLS`, `currencySymbol`, `formatMoney`, `formatCentsInput`, `SETTINGS_CURRENCIES` (8 codes), and `BUDGET_CURRENCIES` (19 codes). Removed duplicate symbol maps from `api.ts`, `scaling-money-input.tsx`, and the split History charts, and replaced inline currency arrays in `settings/page.tsx`, `admin/page.tsx`, and `spending/page.tsx`. |
+| Local calendar dates | Added `web/src/lib/dates.ts` with `localTodayIso` and `formatShortDate` explicitly scoped to local calendar dates, plus timezone and month-boundary tests in `web/src/lib/dates.test.ts`. Replaced local `todayIso`/`localDate` helpers in `calendar/page.tsx` and `spending/page.tsx`. |
+| Form field wrapper | Added `web/src/components/form-field.tsx` (`Field`), replacing identical local definitions in `page.tsx` and `defaults/page.tsx`. |
+| Measurement fields | Added `web/src/components/measurement-fields.tsx` (`MeasurementFields`), replacing duplicate quantity, unit, and billing period inputs in `spending/page.tsx` and `page.tsx` while preserving explicit `"0"` quantities and optional/empty values. |
+| History bootstrap | Added `web/src/features/history/use-history-data.ts` (`fetchHistoryBootstrap`), removing the duplicate 6-call `Promise.allSettled` block between `load()` and the mount effect in `history/page.tsx`. |
+| History charts | Replaced the 3,535-line `components/history-charts.tsx` with 4 grouped modules under `web/src/features/history/charts/`: `chart-shared.tsx`, `core-charts.tsx`, `planning-cards.tsx`, and `income-cards.tsx`. |
+| Spending sheets | Extracted `RecapSheet` and `CategoryReviewSheet` under `web/src/features/spending/`. |
+| Payday item rows | Extracted `DraggableItemRow` and `ItemRow` under `web/src/features/payday/item-row.tsx`. |
+
+## Intentional Remaining Duplication
+
+| Area | Reason |
+| :--- | :--- |
+| Payday and Spending form sheets | Kept stateful form sheets (`EntryFormSheet`, `BudgetFormSheet`, Payday item/income/payment sheets) co-located with their owning page state rather than splitting them into components with dozens of setter props. |
+| Supported currency lists | `SETTINGS_CURRENCIES` (8 codes) and `BUDGET_CURRENCIES` (19 codes) intentionally stay distinct inside `web/src/lib/currency.ts`. |
+| History detail fallback | `effectivePaydayReceived` and `effectiveItemAmount` remain in `history/page.tsx` where `/api/v1/history/summary` does not include full line-item details for expanded Payday details and Insights cards. |
+| Static palette data | `web/src/lib/palettes.ts` (42 palettes) stays untouched. |
+| Admin and Login | Only the duplicated `CURRENCIES` array in `admin/page.tsx` was replaced; layouts and flows stay unchanged. |
+
+## Historical Currency Follow-Ups (Scoped Out of Batch 3)
+
+1. Linked bill payment currency mismatch against parent `paydays.currency` or legacy `NULL`.
+2. Payday detail `actualPaidTotal` summing linked expenses without isolating mixed currencies.
+3. History aggregation (`/api/v1/history/summary`) summing across paydays without grouping by `paydays.currency`.
+
+## Verification Summary
+
+- `npx tsc --noEmit`: PASS (0 errors).
+- `npm run test:unit`: PASS (215/215, including new `src/lib/dates.test.ts`).
+- `npm run lint`: PASS (0 errors, 2 existing warnings matching baseline).
+- `npm run build:export`: PASS (11/11 static pages, dev API route restored).
+- Authenticated Playwright (`1280x800`, `820x1180`, `390x844` across 6 routes): 18/18 screenshots captured, 0 console errors, Add Item sheet opened and closed via Escape.
+- Screenshot comparison: 15/18 byte-for-byte identical; the 3 History screenshots differ only in the live activity timestamp (`4:52 AM` vs `4:56 AM`).
+- API request counts: 16/18 exact match; `desktop:payday` and `tablet:payday` dropped from 20 to 19 requests.

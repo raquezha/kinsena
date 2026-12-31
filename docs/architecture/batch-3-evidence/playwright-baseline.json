@@ -1,0 +1,329 @@
+{
+  "requestCounts": {
+    "desktop:payday": {
+      "total": 20,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "POST /api/v1/icons/resolve",
+        "POST /api/v1/icons/resolve",
+        "POST /api/v1/paydays/ensure-upcoming",
+        "POST /api/v1/paydays/ensure-upcoming",
+        "POST /api/v1/paydays/ensure-upcoming"
+      ]
+    },
+    "desktop:spending": {
+      "total": 8,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/auth/session",
+        "GET /api/v1/health",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/spending/budgets",
+        "GET /api/v1/transactions"
+      ]
+    },
+    "desktop:history": {
+      "total": 10,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/defaults",
+        "GET /api/v1/destinations",
+        "GET /api/v1/feed",
+        "GET /api/v1/health",
+        "GET /api/v1/history/summary",
+        "GET /api/v1/paydays?closed=true",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "desktop:defaults": {
+      "total": 14,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/defaults",
+        "GET /api/v1/defaults",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "POST /api/v1/icons/resolve"
+      ]
+    },
+    "desktop:calendar": {
+      "total": 10,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/health",
+        "GET /api/v1/holidays?year=2027",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/3",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/paydays?closed=true",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "desktop:settings": {
+      "total": 9,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/health",
+        "GET /api/v1/holidays",
+        "GET /api/v1/profile",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "tablet:payday": {
+      "total": 20,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "POST /api/v1/icons/resolve",
+        "POST /api/v1/icons/resolve",
+        "POST /api/v1/paydays/ensure-upcoming",
+        "POST /api/v1/paydays/ensure-upcoming",
+        "POST /api/v1/paydays/ensure-upcoming"
+      ]
+    },
+    "tablet:spending": {
+      "total": 8,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/auth/session",
+        "GET /api/v1/health",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/spending/budgets",
+        "GET /api/v1/transactions"
+      ]
+    },
+    "tablet:history": {
+      "total": 10,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/defaults",
+        "GET /api/v1/destinations",
+        "GET /api/v1/feed",
+        "GET /api/v1/health",
+        "GET /api/v1/history/summary",
+        "GET /api/v1/paydays?closed=true",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "tablet:defaults": {
+      "total": 14,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/defaults",
+        "GET /api/v1/defaults",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "POST /api/v1/icons/resolve"
+      ]
+    },
+    "tablet:calendar": {
+      "total": 10,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/health",
+        "GET /api/v1/holidays?year=2027",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/3",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/paydays?closed=true",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "tablet:settings": {
+      "total": 9,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/health",
+        "GET /api/v1/holidays",
+        "GET /api/v1/profile",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "mobile:payday": {
+      "total": 19,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "POST /api/v1/icons/resolve",
+        "POST /api/v1/icons/resolve",
+        "POST /api/v1/paydays/ensure-upcoming",
+        "POST /api/v1/paydays/ensure-upcoming",
+        "POST /api/v1/paydays/ensure-upcoming"
+      ]
+    },
+    "mobile:spending": {
+      "total": 8,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/auth/session",
+        "GET /api/v1/health",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/spending/budgets",
+        "GET /api/v1/transactions"
+      ]
+    },
+    "mobile:history": {
+      "total": 10,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/defaults",
+        "GET /api/v1/destinations",
+        "GET /api/v1/feed",
+        "GET /api/v1/health",
+        "GET /api/v1/history/summary",
+        "GET /api/v1/paydays?closed=true",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "mobile:defaults": {
+      "total": 14,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/defaults",
+        "GET /api/v1/defaults",
+        "GET /api/v1/destinations",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings",
+        "POST /api/v1/icons/resolve"
+      ]
+    },
+    "mobile:calendar": {
+      "total": 10,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/health",
+        "GET /api/v1/holidays?year=2027",
+        "GET /api/v1/paydays/2",
+        "GET /api/v1/paydays/3",
+        "GET /api/v1/paydays?closed=false",
+        "GET /api/v1/paydays?closed=true",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    },
+    "mobile:settings": {
+      "total": 9,
+      "endpoints": [
+        "GET /api/v1/auth/session",
+        "GET /api/v1/destinations",
+        "GET /api/v1/health",
+        "GET /api/v1/health",
+        "GET /api/v1/holidays",
+        "GET /api/v1/profile",
+        "GET /api/v1/profile",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings"
+      ]
+    }
+  },
+  "consoleErrors": [],
+  "screenshots": {
+    "desktop-payday.png": "4328602e01c5de29b1f3eb62592f9531b40659f5f966cac3257cdb593316512c",
+    "desktop-spending.png": "fe7e217f22606ee9820aec80706b9094b27a1b98c96f465be98d4fe8429e7bf5",
+    "desktop-history.png": "d233d28c86c6e3298ae15ceec9b6cdf555b8f4d3848886264d8002fb73d324e0",
+    "desktop-defaults.png": "fd85a11b61af337db0a2dcb1cd9e36bd714deaa040724db0c087c7fdd8c8a62b",
+    "desktop-calendar.png": "13babec12dff4a811cc5aa6aca564f277ec8cc23aaa475a5767ddccc3f6345f5",
+    "desktop-settings.png": "375b85097e6851594e304c3d90a2d6c615948e888a6319d38234320779ed134c",
+    "tablet-payday.png": "41127485c48438ae74b547edaf28c8f0a8659b9ea84f3e1baa66ed80f3d90569",
+    "tablet-spending.png": "02207e7d8038a78f384546e79cc7b3bbca3baf5f4795915a28dcebb500cea2a1",
+    "tablet-history.png": "9eadf1341efed5023122e0b987addf0d8bb767d00d488b3e3c3ba454794b180a",
+    "tablet-defaults.png": "a5a61c9db894baecdc8fa0cd8ddd0842342dee910661e0c17b57bf5423995f6a",
+    "tablet-calendar.png": "89f8dac6a0d518dca1cf6628c09eb21fec8450dee107b3cd28c6c760d79ab5d8",
+    "tablet-settings.png": "6031bdc617872d1101a9bc4509d1cc7f94176a75edf6210621c0058aaca9a685",
+    "mobile-payday.png": "ce514b0d7a21e78bf072b9275840976b5abb1b4ed1e0d5144a116dd982a54e3c",
+    "mobile-spending.png": "fb9f71998d393655e0d8624bcd0678b91932f3cd559f3a460b173433be3212a9",
+    "mobile-history.png": "379799de4b6709fc78c209adf6c95fe554f9381a010531a2227172e27304c76b",
+    "mobile-defaults.png": "8707929a2dc6667d66843a41c8176ffb66a4b94ba87586fa829eb6df34c338fa",
+    "mobile-calendar.png": "d7c1607ae9237b23f40a7f3d6a2d6d2a781f482ecee4fbc865b9232640101ae8",
+    "mobile-settings.png": "8ea4629e824768e05a7693aa2795a48cbc6b2d5acfa7106cfd8164e5dba5d6db"
+  },
+  "paydayAddItemSheetOpened": true,
+  "paydayAddItemSheetClosed": true
+}
