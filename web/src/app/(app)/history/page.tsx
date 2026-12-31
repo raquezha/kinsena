@@ -9,32 +9,38 @@ import { TobySprite } from "@/components/toby-sprite";
 import { useTobyEnabled } from "@/lib/toby-pref";
 import { CategoryIcon } from "@/components/category-icon";
 import {
-  AccountsVsBillersCard,
-  AllocationChart,
-  BalanceSnapshotsCard,
-  BillVolatilityChart,
   buildAllocationSegments,
-  CashFlowForecastCard,
-  CutoffCompareCard,
-  DecisionHabitsCard,
+  type PaydayChartPoint,
+} from "@/features/history/charts/chart-shared";
+import {
+  AllocationChart,
   DestinationRankingChart,
-  DivergingVarianceChart,
-  ExpectedVarianceCard,
   FreeRateChart,
-  IncomeHorizonCard,
-  IncomeMixCard,
-  InstallmentProgressCard,
   MonthlyTotalsCard,
   PaydayTrendChart,
+} from "@/features/history/charts/core-charts";
+import {
+  BalanceSnapshotsCard,
+  BillVolatilityChart,
+  DecisionHabitsCard,
+  DivergingVarianceChart,
+  ExpectedVarianceCard,
+  IncomeHorizonCard,
+  IncomeMixCard,
   PayoffTimelineCard,
   PayslipBreakdownCard,
   PunctualityCard,
-  RecurringVsOneOffCard,
   SalaryHealthCard,
   ThirteenthMonthCard,
+} from "@/features/history/charts/income-cards";
+import {
+  AccountsVsBillersCard,
+  CashFlowForecastCard,
+  CutoffCompareCard,
+  InstallmentProgressCard,
+  RecurringVsOneOffCard,
   UpcomingReliefCard,
-  type PaydayChartPoint,
-} from "@/components/history-charts";
+} from "@/features/history/charts/planning-cards";
 import { is13thNote } from "@/lib/thirteenth";
 import { RightNowHeader, YearInReview } from "@/components/insights-year";
 import {
@@ -55,6 +61,7 @@ import {
 import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { fetchHistoryBootstrap } from "@/features/history/use-history-data";
 import { api, effectiveItemAmount, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
 import type {
   ActivityEvent,
@@ -183,47 +190,27 @@ export default function HistoryPage() {
 
   const load = useCallback(async () => {
     try {
-      const [pRes, hsRes, aRes, sRes, dRes, tRes] = await Promise.allSettled([
-        api.get<Payday[]>("/api/v1/paydays?closed=true"),
-        api.get<HistorySummary>("/api/v1/history/summary"),
-        api.get<ActivityEvent[]>("/api/v1/feed"),
-        api.get<Settings>("/api/v1/settings"),
-        api.get<Destination[]>("/api/v1/destinations"),
-        api.get<TemplateItem[]>("/api/v1/defaults"),
-      ]);
-      const failed: string[] = [];
-      if (pRes.status === "fulfilled") {
-        setClosed(pRes.value);
-      } else {
-        const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
-        failed.push(`paydays (${msg})`);
-      }
-      if (hsRes.status === "fulfilled") {
-        setHistorySummary(hsRes.value);
+      const res = await fetchHistoryBootstrap();
+      if (res.closed) setClosed(res.closed);
+      if (res.historySummary) {
+        setHistorySummary(res.historySummary);
         // Clear cached payday details on refresh so edited/reopened paydays revalidate cleanly.
         setClosedDetails({});
         setInsightsVersion((v) => v + 1);
         setInsightsStatus("idle");
         setInsightsError(null);
       }
-      if (aRes.status === "fulfilled") {
-        setActivityTotal(aRes.value.length);
-        setActivity(aRes.value.slice(0, 40));
-      } else {
-        const msg = aRes.reason instanceof Error ? aRes.reason.message : "unknown error";
-        failed.push(`activity (${msg})`);
+      if (res.activity) {
+        setActivityTotal(res.activity.length);
+        setActivity(res.activity.slice(0, 40));
       }
-      if (sRes.status === "fulfilled") {
-        setCurrency(sRes.value.currency);
-        setSettings(sRes.value);
+      if (res.settings) {
+        setCurrency(res.settings.currency);
+        setSettings(res.settings);
       }
-      if (dRes.status === "fulfilled") setDestinations(dRes.value);
-      if (tRes.status === "fulfilled") setTemplates(tRes.value);
-      setLoadError(
-        failed.length > 0
-          ? `Could not load ${failed.join(" and ")}.`
-          : null,
-      );
+      if (res.destinations) setDestinations(res.destinations);
+      if (res.templates) setTemplates(res.templates);
+      setLoadError(res.loadError);
     } finally {
       setLoading(false);
     }
@@ -231,44 +218,22 @@ export default function HistoryPage() {
 
   useEffect(() => {
     let alive = true;
-    Promise.allSettled([
-      api.get<Payday[]>("/api/v1/paydays?closed=true"),
-      api.get<HistorySummary>("/api/v1/history/summary"),
-      api.get<ActivityEvent[]>("/api/v1/feed"),
-      api.get<Settings>("/api/v1/settings"),
-      api.get<Destination[]>("/api/v1/destinations"),
-      api.get<TemplateItem[]>("/api/v1/defaults"),
-    ])
-      .then(async ([pRes, hsRes, aRes, sRes, dRes, tRes]) => {
+    void fetchHistoryBootstrap()
+      .then((res) => {
         if (!alive) return;
-        const failed: string[] = [];
-        if (pRes.status === "fulfilled") {
-          setClosed(pRes.value);
-        } else {
-          const msg = pRes.reason instanceof Error ? pRes.reason.message : "unknown error";
-          failed.push(`paydays (${msg})`);
+        if (res.closed) setClosed(res.closed);
+        if (res.historySummary) setHistorySummary(res.historySummary);
+        if (res.activity) {
+          setActivityTotal(res.activity.length);
+          setActivity(res.activity.slice(0, 40));
         }
-        if (hsRes.status === "fulfilled" && alive) {
-          setHistorySummary(hsRes.value);
+        if (res.settings) {
+          setCurrency(res.settings.currency);
+          setSettings(res.settings);
         }
-        if (aRes.status === "fulfilled") {
-          setActivityTotal(aRes.value.length);
-          setActivity(aRes.value.slice(0, 40));
-        } else {
-          const msg = aRes.reason instanceof Error ? aRes.reason.message : "unknown error";
-          failed.push(`activity (${msg})`);
-        }
-        if (sRes.status === "fulfilled") {
-          setCurrency(sRes.value.currency);
-          setSettings(sRes.value);
-        }
-        if (dRes.status === "fulfilled") setDestinations(dRes.value);
-        if (tRes.status === "fulfilled") setTemplates(tRes.value);
-        setLoadError(
-          failed.length > 0
-            ? `Could not load ${failed.join(" and ")}.`
-            : null,
-        );
+        if (res.destinations) setDestinations(res.destinations);
+        if (res.templates) setTemplates(res.templates);
+        setLoadError(res.loadError);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -276,7 +241,7 @@ export default function HistoryPage() {
     return () => {
       alive = false;
     };
-  }, [fetchDetailsMap]);
+  }, []);
 
   // Explicit Insights detail loading with invalidation, retry, and stale-response protection.
   const [insightsVersion, setInsightsVersion] = useState(0);
