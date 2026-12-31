@@ -548,7 +548,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             .border(1.0, t.line)
             .child(text("Spending review").font(theme::ENTRY_NAME).color(t.ink))
             .child(
-                text("Recorded review includes excluded and Payday-linked expenses. Budget totals remain separate.")
+                text("Recorded review includes excluded and Payday-linked expenses. Date filter uses entry date; monthly grouping uses single-month billing period when set.")
                     .font(theme::ENTRY_META)
                     .color(t.ink_muted),
             )
@@ -556,17 +556,91 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             .child(filter_bar);
 
         if let Some(err) = &s.review_error {
-            rev_card = rev_card.child(error_banner(err.clone(), t));
+            rev_card = rev_card.child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .items_center()
+                    .child(error_banner(err.clone(), t))
+                    .child(pill_action("rev-retry", "Retry", false, t, |s| {
+                        s.fetch_spending_review();
+                    })),
+            );
         }
 
         if let Some(rev) = &s.spending_review {
             if rev.has_mixed_currencies {
+                let mut cur_bar = row()
+                    .w_full()
+                    .gap(6.0)
+                    .items_center()
+                    .child(text("Currencies kept separate:").font(theme::ENTRY_META).color(t.ink_muted));
+                for cur in &rev.available_currencies {
+                    let c_key = format!("rev-cur-{}", cur.to_lowercase());
+                    let c_val = cur.clone();
+                    let c_lbl = cur.clone();
+                    let active = rev.currency == *cur;
+                    cur_bar = cur_bar.child(
+                        row()
+                            .key(c_key)
+                            .px(10.0)
+                            .h(26.0)
+                            .items_center()
+                            .radius(13.0)
+                            .fill(if active { t.accent } else { t.surface })
+                            .border(if active { 0.0 } else { 1.0 }, t.line)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| {
+                                s.review_currency = c_val.clone();
+                                s.fetch_spending_review();
+                            })
+                            .child(text(c_lbl).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary })),
+                    );
+                }
+                rev_card = rev_card.child(cur_bar);
+            }
+            if s.budget_id.is_some() {
+                let rev_scope = if !s.review_start.text.trim().is_empty() || !s.review_end.text.trim().is_empty() {
+                    format!(
+                        "{} to {}",
+                        if s.review_start.text.trim().is_empty() { "Any" } else { s.review_start.text.trim() },
+                        if s.review_end.text.trim().is_empty() { "Any" } else { s.review_end.text.trim() }
+                    )
+                } else {
+                    "All recorded dates".to_string()
+                };
                 rev_card = rev_card.child(
-                    text(format!("Showing {} only. Other currencies are kept separate.", rev.currency))
-                        .font(theme::ENTRY_META)
-                        .color(t.ink_muted),
+                    row()
+                        .w_full()
+                        .gap(12.0)
+                        .px(14.0)
+                        .py(10.0)
+                        .radius(12.0)
+                        .fill(t.subtle)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .child(text("Budget spending").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(text(money_str(spent)).font(theme::ENTRY_AMOUNT).color(t.ink))
+                                .child(text(format!("{} to {}", s.budget_start, s.budget_end)).font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(el().w(1.0).h(44.0).fill(t.line))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .child(text("Recorded expenses").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(text(if masked { "••••".to_string() } else { format_money(rev.net_recorded, &rev.currency) }).font(theme::ENTRY_AMOUNT).color(t.ink))
+                                .child(text(rev_scope).font(theme::ENTRY_META).color(t.ink_muted)),
+                        ),
                 );
             }
+            let qty_heading = match rev.measurement_kind.as_str() {
+                "USAGE" => "Recorded usage",
+                "PURCHASED" => "Recorded purchases",
+                _ => "Recorded quantities",
+            };
             let usage_val = if rev.unit_totals.len() == 1 {
                 format!("{} {}", rev.unit_totals[0].net_quantity, rev.unit_totals[0].unit)
             } else if rev.unit_totals.len() > 1 {
@@ -584,7 +658,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 format!("{} of {} measured", rev.measured_count, rev.record_count)
             };
             let rec_meta = if rev.total_refunds > 0 {
-                format!("{} records · {} refunded", rev.record_count, money_str(rev.total_refunds))
+                format!("{} records · {} refunded", rev.record_count, if masked { "••••".to_string() } else { format_money(rev.total_refunds, &rev.currency) })
             } else {
                 format!("{} records", rev.record_count)
             };
@@ -600,7 +674,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         .grow(1.0)
                         .gap(2.0)
                         .child(text("Recorded cost").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(money_str(rev.net_recorded)).font(theme::BRAND_WORDMARK).color(t.ink))
+                        .child(text(if masked { "••••".to_string() } else { format_money(rev.net_recorded, &rev.currency) }).font(theme::BRAND_WORDMARK).color(t.ink))
                         .child(text(rec_meta).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
                 .child(el().w(1.0).h(52.0).fill(t.line))
@@ -608,7 +682,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     col()
                         .grow(1.0)
                         .gap(2.0)
-                        .child(text("Recorded usage").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(qty_heading).font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(usage_val).font(theme::BRAND_WORDMARK).color(t.ink))
                         .child(text(coverage_lbl).font(theme::ENTRY_META).color(t.ink_muted)),
                 );
@@ -627,30 +701,66 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
 
             if rev.trend_eligible {
                 if let Some(ref unit) = rev.trend_unit {
-                    let max_q = rev
+                    let max_abs = rev
                         .monthly_series
                         .iter()
                         .filter_map(|m| m.net_quantity.as_deref().and_then(|q| q.parse::<f32>().ok()))
+                        .map(f32::abs)
                         .fold(0.001_f32, f32::max);
+                    let trend_title = if rev.measurement_kind == "USAGE" {
+                        "Recorded usage by month"
+                    } else {
+                        "Recorded purchases by month"
+                    };
                     let mut series_col = col()
                         .w_full()
                         .gap(6.0)
-                        .child(text("Recorded usage by month").font(theme::FORM_LABEL).color(t.ink_muted));
+                        .child(text(trend_title).font(theme::FORM_LABEL).color(t.ink_muted));
                     for m in &rev.monthly_series {
                         let q_num = m.net_quantity.as_deref().and_then(|q| q.parse::<f32>().ok());
+                        let is_partial = m.measured_count > 0 && m.cost_only_count > 0;
                         let val_lbl = match &m.net_quantity {
                             Some(q) => format!("{q} {unit}"),
                             None => "Unknown".to_string(),
                         };
+                        let label_col = if is_partial {
+                            col()
+                                .w(52.0)
+                                .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary))
+                                .child(text(format!("{}/{} meas.", m.measured_count, m.record_count)).font(rune::tok::TextStyle::new(8.5, 500.0)).color(t.ink_muted))
+                        } else {
+                            col()
+                                .w(52.0)
+                                .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary))
+                        };
                         let bar_track = if let Some(q) = q_num {
-                            let frac = (q.max(0.0) / max_q).clamp(0.04, 1.0);
-                            row()
-                                .grow(1.0)
-                                .h(18.0)
-                                .radius(5.0)
-                                .fill(t.subtle)
-                                .child(el().h(18.0).grow(frac).radius(5.0).fill(t.accent))
-                                .child(el().h(18.0).grow((1.0 - frac).max(0.0)))
+                            let frac = (q.abs() / max_abs).clamp(0.0, 1.0);
+                            let left_side = if q < 0.0 {
+                                let w = frac.max(0.04);
+                                row()
+                                    .grow(1.0)
+                                    .h(18.0)
+                                    .child(el().h(18.0).grow((1.0 - w).max(0.0)))
+                                    .child(el().h(18.0).grow(w).radius(4.0).fill(t.danger))
+                            } else {
+                                row().grow(1.0).h(18.0)
+                            };
+                            let right_side = if q > 0.0 {
+                                let w = frac.max(0.04);
+                                row()
+                                    .grow(1.0)
+                                    .h(18.0)
+                                    .child(el().h(18.0).grow(w).radius(4.0).fill(t.accent))
+                                    .child(el().h(18.0).grow((1.0 - w).max(0.0)))
+                            } else {
+                                row().grow(1.0).h(18.0)
+                            };
+                            let center = if q == 0.0 {
+                                row().w(8.0).h(18.0).center().child(el().size(7.0, 7.0).radius(4.0).fill(t.ink))
+                            } else {
+                                row().w(8.0).h(18.0).center().child(el().w(1.0).h(18.0).fill(t.line))
+                            };
+                            row().grow(1.0).h(18.0).items_center().child(left_side).child(center).child(right_side)
                         } else {
                             row()
                                 .grow(1.0)
@@ -666,13 +776,18 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                                 .w_full()
                                 .items_center()
                                 .gap(10.0)
-                                .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(40.0))
+                                .child(label_col)
                                 .child(bar_track)
                                 .child(text(val_lbl).font(theme::LEGEND_VALUE).color(t.ink).w(88.0)),
                         );
                     }
+                    let footer = if rev.series_truncated {
+                        "Zero stays on the center line. Returns extend left. Missing months are gaps, not zero. Showing the latest 36 months."
+                    } else {
+                        "Zero stays on the center line. Returns extend left. Missing months are gaps, not zero."
+                    };
                     series_col = series_col.child(
-                        text("Grouped by single-month billing period when set, otherwise entry date. Missing months are gaps, not zero.")
+                        text(footer)
                             .font(theme::ENTRY_META)
                             .color(t.ink_muted),
                     );
@@ -691,11 +806,19 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         String::new()
                     };
                     let meta = format!("{} record(s) · {} measured{}", cat.record_count, cat.measured_count, qty_part);
+                    let cat_val = cat.category.clone();
+                    let cat_key = format!("rev-row-{}", cat.category.to_lowercase().replace(' ', "-"));
                     rev_card = rev_card.child(
                         row()
+                            .key(cat_key)
                             .w_full()
                             .items_center()
                             .gap(10.0)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| {
+                                s.review_category = cat_val.clone();
+                                s.fetch_spending_review();
+                            })
                             .child(icons::category_badge(&cat.category, t))
                             .child(
                                 col()
@@ -704,7 +827,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                                     .child(text(cat.category.clone()).font(theme::ENTRY_NAME).color(t.ink))
                                     .child(text(meta).font(theme::ENTRY_META).color(t.ink_muted)),
                             )
-                            .child(text(money_str(cat.net_recorded)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                            .child(text(if masked { "••••".to_string() } else { format_money(cat.net_recorded, &rev.currency) }).font(theme::ENTRY_AMOUNT).color(t.ink)),
                     );
                 }
             }
@@ -742,12 +865,18 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     } else {
                         re.merchant.clone()
                     };
+                    let re_id = re.id;
                     rev_card = rev_card.child(
                         row()
-                            .key(format!("rev-entry-{}", re.id))
+                            .key(format!("rev-entry-{re_id}"))
                             .w_full()
                             .items_center()
                             .gap(10.0)
+                            .focusable(true)
+                            .label("Edit reviewed expense")
+                            .on_press(move |s: &mut State| {
+                                s.start_edit_expense(re_id);
+                            })
                             .child(icons::category_badge(&re.category, t))
                             .child(
                                 col()

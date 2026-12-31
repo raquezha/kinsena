@@ -727,6 +727,9 @@ pub struct ReviewCategorySummary {
     pub cost_only_count: usize,
     #[serde(default)]
     pub unit_totals: Vec<ReviewUnitTotal>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub measurement_kind: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -760,6 +763,12 @@ pub struct ReviewMonthlyBucket {
     pub label: String,
     #[allow(dead_code)]
     pub is_gap: bool,
+    #[serde(default)]
+    pub record_count: usize,
+    #[serde(default)]
+    pub measured_count: usize,
+    #[serde(default)]
+    pub cost_only_count: usize,
     pub net_quantity: Option<String>,
 }
 
@@ -767,6 +776,8 @@ pub struct ReviewMonthlyBucket {
 #[serde(rename_all = "camelCase")]
 pub struct SpendingReview {
     pub currency: String,
+    #[serde(default)]
+    pub available_currencies: Vec<String>,
     pub has_mixed_currencies: bool,
     #[allow(dead_code)]
     pub selected_category: Option<String>,
@@ -794,6 +805,10 @@ pub struct SpendingReview {
     pub monthly_series: Vec<ReviewMonthlyBucket>,
     pub trend_eligible: bool,
     pub trend_unit: Option<String>,
+    #[serde(default)]
+    pub series_truncated: bool,
+    #[serde(default)]
+    pub measurement_kind: String,
 }
 
 pub fn fetch_spending_review(
@@ -802,6 +817,7 @@ pub fn fetch_spending_review(
     category: Option<&str>,
     start_date: Option<&str>,
     end_date: Option<&str>,
+    currency: Option<&str>,
 ) -> Result<SpendingReview, String> {
     let mut params: Vec<(&str, &str)> = Vec::new();
     if let Some(c) = category.map(str::trim).filter(|s| !s.is_empty()) {
@@ -812,6 +828,9 @@ pub fn fetch_spending_review(
     }
     if let Some(e) = end_date.map(str::trim).filter(|s| !s.is_empty()) {
         params.push(("endDate", e));
+    }
+    if let Some(cur) = currency.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(("currency", cur));
     }
     let mut url = format!("{origin}/api/v1/spending/review");
     if !params.is_empty() {

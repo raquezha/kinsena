@@ -748,7 +748,7 @@ pub fn record_bill_payment(
 			// Idempotent retry: if an active linked transaction with matching amount already exists, return it.
 			let sql = format!(
 				"SELECT {SELECT_COLS} FROM transactions
-				 WHERE route_item_id = ?1 AND deleted_at IS NULL LIMIT 1"
+				 WHERE route_item_id = ?1 AND deleted_at IS NULL AND type = 'EXPENSE' LIMIT 1"
 			);
 			if let Some(existing) = tx
 				.query_row(&sql, params![item_id], tx_row)
@@ -765,7 +765,7 @@ pub fn record_bill_payment(
 			let kept_amount: Option<i64> = tx
 				.query_row(
 					"SELECT amount FROM transactions
-					 WHERE detached_from_route_item_id = ?1 AND deleted_at IS NULL
+					 WHERE detached_from_route_item_id = ?1 AND deleted_at IS NULL AND type = 'EXPENSE'
 					 ORDER BY id DESC LIMIT 1",
 					params![item_id],
 					|r| r.get(0),

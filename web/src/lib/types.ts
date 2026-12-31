@@ -270,6 +270,7 @@ export interface ReviewCategorySummary {
   measuredCount: number;
   costOnlyCount: number;
   unitTotals: ReviewUnitTotal[];
+  measurementKind: "USAGE" | "PURCHASED" | "MIXED" | "NONE";
 }
 
 export interface ReviewEntry {
@@ -343,6 +344,8 @@ export interface SpendingReview {
   trendUnit: string | null;
   trendThreshold: number;
   measuredPeriodCount: number;
+  seriesTruncated: boolean;
+  measurementKind: "USAGE" | "PURCHASED" | "MIXED" | "NONE";
 }
 
 export const FUND_FROM_LABELS: Record<FundFrom, string> = {

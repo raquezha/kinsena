@@ -217,11 +217,11 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 				        ri.is_done, ri.sort_order, ri.template_id, ri.icon, ri.revision,
 				        t.id, t.amount, t.occurred_on, t.payment_method,
 				        (SELECT kt.amount FROM transactions kt
-				         WHERE kt.detached_from_route_item_id = ri.id AND kt.deleted_at IS NULL
+				         WHERE kt.detached_from_route_item_id = ri.id AND kt.deleted_at IS NULL AND kt.type = 'EXPENSE'
 				         ORDER BY kt.id DESC LIMIT 1)
 				 FROM route_items ri
 				 LEFT JOIN transactions t
-				   ON t.route_item_id = ri.id AND t.deleted_at IS NULL
+				   ON t.route_item_id = ri.id AND t.deleted_at IS NULL AND t.type = 'EXPENSE'
 				 WHERE ri.payday_id = ?1
 				 ORDER BY CASE WHEN ri.decision = 'SKIPPED' THEN 2 WHEN ri.is_done = 1 THEN 1 ELSE 0 END ASC, ri.sort_order ASC, ri.id ASC",
 			)

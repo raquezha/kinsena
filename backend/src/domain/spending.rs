@@ -68,6 +68,8 @@ pub struct ReviewCategorySummary {
 	pub measured_count: usize,
 	pub cost_only_count: usize,
 	pub unit_totals: Vec<ReviewUnitTotal>,
+	/// "USAGE" (kWh/m³), "PURCHASED" (kg/L), "MIXED", or "NONE".
+	pub measurement_kind: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -154,6 +156,29 @@ pub struct SpendingReview {
 	pub trend_unit: Option<String>,
 	pub trend_threshold: usize,
 	pub measured_period_count: usize,
+	pub series_truncated: bool,
+	/// "USAGE" (kWh/m³), "PURCHASED" (kg/L), "MIXED", or "NONE".
+	pub measurement_kind: String,
+}
+
+fn classify_measurement_kind(unit_totals: &[ReviewUnitTotal]) -> &'static str {
+	if unit_totals.is_empty() {
+		return "NONE";
+	}
+	let mut has_usage = false;
+	let mut has_purchased = false;
+	for u in unit_totals {
+		match u.unit.as_str() {
+			"kWh" | "m³" => has_usage = true,
+			_ => has_purchased = true,
+		}
+	}
+	match (has_usage, has_purchased) {
+		(true, false) => "USAGE",
+		(false, true) => "PURCHASED",
+		(true, true) => "MIXED",
+		(false, false) => "NONE",
+	}
 }
 
 fn format_signed_quantity_scaled(scaled: i64) -> String {
@@ -421,19 +446,24 @@ pub fn compute_spending_review(
 
 	let mut categories: Vec<ReviewCategorySummary> = cat_map
 		.into_iter()
-		.map(|(category, acc)| ReviewCategorySummary {
-			category,
-			total_expenses: acc.total_expenses,
-			total_refunds: acc.total_refunds,
-			net_recorded: acc.total_expenses - acc.total_refunds,
-			budget_included_net: acc.budget_included_net,
-			excluded_net: acc.excluded_net,
-			record_count: acc.record_count,
-			expense_count: acc.expense_count,
-			refund_count: acc.refund_count,
-			measured_count: acc.measured_count,
-			cost_only_count: acc.cost_only_count,
-			unit_totals: build_unit_totals(acc.units),
+		.map(|(category, acc)| {
+			let unit_totals = build_unit_totals(acc.units);
+			let measurement_kind = classify_measurement_kind(&unit_totals).to_string();
+			ReviewCategorySummary {
+				category,
+				total_expenses: acc.total_expenses,
+				total_refunds: acc.total_refunds,
+				net_recorded: acc.total_expenses - acc.total_refunds,
+				budget_included_net: acc.budget_included_net,
+				excluded_net: acc.excluded_net,
+				record_count: acc.record_count,
+				expense_count: acc.expense_count,
+				refund_count: acc.refund_count,
+				measured_count: acc.measured_count,
+				cost_only_count: acc.cost_only_count,
+				unit_totals,
+				measurement_kind,
+			}
 		})
 		.collect();
 	categories.sort_by(|a, b| {
@@ -551,6 +581,7 @@ pub fn compute_spending_review(
 	// Build contiguous monthly series with explicit null gaps (never zero-filled).
 	let mut monthly_series = Vec::new();
 	let mut measured_period_count = 0usize;
+	let mut series_truncated = false;
 	if let (Some(first_key), Some(last_key)) = (month_map.keys().next().cloned(), month_map.keys().last().cloned())
 		&& let (Some((sy, sm)), Some((ey, em))) = (month_key_to_ym(&first_key), month_key_to_ym(&last_key))
 	{
@@ -559,6 +590,7 @@ pub fn compute_spending_review(
 		let multi_year = sy != ey;
 		let span = (end_idx - start_idx + 1).max(0) as usize;
 		let iter_start = if span > MAX_CONTIGUOUS_MONTHS {
+			series_truncated = true;
 			end_idx - (MAX_CONTIGUOUS_MONTHS as i32 - 1)
 		} else {
 			start_idx
@@ -630,6 +662,7 @@ pub fn compute_spending_review(
 	} else {
 		None
 	};
+	let measurement_kind = classify_measurement_kind(&unit_totals).to_string();
 
 	SpendingReview {
 		currency: selected_currency,
@@ -663,6 +696,8 @@ pub fn compute_spending_review(
 		trend_unit,
 		trend_threshold: TREND_MIN_MEASURED_PERIODS,
 		measured_period_count,
+		series_truncated,
+		measurement_kind,
 	}
 }
 

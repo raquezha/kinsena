@@ -106,6 +106,8 @@ export default function SpendingPage() {
   const [reviewCategory, setReviewCategory] = useState<string>("");
   const [reviewStart, setReviewStart] = useState<string>("");
   const [reviewEnd, setReviewEnd] = useState<string>("");
+  const [reviewCurrency, setReviewCurrency] = useState<string>("");
+  const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
   const reviewReqSeq = useRef(0);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -178,27 +180,6 @@ export default function SpendingPage() {
     }
   }
 
-  const loadReview = useCallback(async (cat: string, start: string, end: string) => {
-    const seq = ++reviewReqSeq.current;
-    setReviewLoading(true);
-    setReviewError("");
-    const params = new URLSearchParams();
-    if (cat.trim()) params.set("category", cat.trim());
-    if (start.trim()) params.set("startDate", start.trim());
-    if (end.trim()) params.set("endDate", end.trim());
-    const qs = params.toString();
-    try {
-      const data = await api.get<SpendingReview>(`/api/v1/spending/review${qs ? `?${qs}` : ""}`);
-      if (seq === reviewReqSeq.current) setReview(data);
-    } catch (err) {
-      if (seq === reviewReqSeq.current) {
-        setReviewError(err instanceof Error ? err.message : "Could not load recorded-expense review.");
-      }
-    } finally {
-      if (seq === reviewReqSeq.current) setReviewLoading(false);
-    }
-  }, []);
-
   const load = useCallback(async () => {
     const [nextBudgets, nextEntries] = await Promise.all([
       api.get<Budget[]>("/api/v1/spending/budgets"), api.get<TxWire[]>("/api/v1/transactions"),
@@ -209,8 +190,8 @@ export default function SpendingPage() {
       if (current === "all" || (current !== null && nextBudgets.some(b => b.id === current))) return current;
       return nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all";
     });
-    void loadReview(reviewCategory, reviewStart, reviewEnd);
-  }, [loadReview, reviewCategory, reviewStart, reviewEnd]);
+    setReviewRefreshKey(k => k + 1);
+  }, [setReviewRefreshKey]);
 
   useEffect(() => {
     if (viewMode !== "review" && !reviewSheetOpen) return;
@@ -219,6 +200,7 @@ export default function SpendingPage() {
     if (reviewCategory.trim()) params.set("category", reviewCategory.trim());
     if (reviewStart.trim()) params.set("startDate", reviewStart.trim());
     if (reviewEnd.trim()) params.set("endDate", reviewEnd.trim());
+    if (reviewCurrency.trim()) params.set("currency", reviewCurrency.trim());
     const qs = params.toString();
     const seq = ++reviewReqSeq.current;
     api.get<SpendingReview>(`/api/v1/spending/review${qs ? `?${qs}` : ""}`)
@@ -226,15 +208,18 @@ export default function SpendingPage() {
         if (alive && seq === reviewReqSeq.current) {
           setReview(data);
           setReviewError("");
+          setReviewLoading(false);
         }
       })
       .catch(err => {
         if (alive && seq === reviewReqSeq.current) {
+          setReview(null);
           setReviewError(err instanceof Error ? err.message : "Could not load recorded-expense review.");
+          setReviewLoading(false);
         }
       });
     return () => { alive = false; };
-  }, [viewMode, reviewSheetOpen, reviewCategory, reviewStart, reviewEnd]);
+  }, [viewMode, reviewSheetOpen, reviewCategory, reviewStart, reviewEnd, reviewCurrency, reviewRefreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -884,17 +869,24 @@ export default function SpendingPage() {
                   <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
                     {formatMoney(current.netSpent, currency)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">Included in {current.name}</p>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                    {current.name} · {formatShortDate(current.startDate)} to {formatShortDate(current.endDate)}
+                  </p>
                 </div>
                 <div className="min-w-0 border-l border-[var(--line)] pl-3">
                   <p className="text-xs font-medium text-[var(--ink-muted)]">Recorded expenses</p>
                   <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
                     {formatMoney(review.netRecorded, review.currency)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">All matching records</p>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                    {reviewStart || reviewEnd
+                      ? `${reviewStart || "Any"} to ${reviewEnd || "Any"}`
+                      : "All recorded dates"}
+                    {reviewCategory ? ` · ${reviewCategory}` : ""}
+                  </p>
                 </div>
                 <p className="col-span-2 text-xs text-[var(--ink-muted)]">
-                  Both totals are correct. Budget spending counts only items in this budget. Recorded review includes excluded and Payday-linked expenses.
+                  These totals answer different questions and can cover different date ranges. Budget spending counts only items in this budget. Recorded review includes excluded and Payday-linked expenses.
                 </p>
               </div>
             )}
@@ -913,7 +905,13 @@ export default function SpendingPage() {
                 <button
                   type="button"
                   aria-pressed={reviewCategory === ""}
-                  onClick={() => setReviewCategory("")}
+                  onClick={() => {
+                    if (reviewCategory === "") return;
+                    setReview(null);
+                    setReviewError("");
+                    setReviewLoading(true);
+                    setReviewCategory("");
+                  }}
                   className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
                 >
                   All
@@ -923,7 +921,13 @@ export default function SpendingPage() {
                     key={cat}
                     type="button"
                     aria-pressed={reviewCategory === cat}
-                    onClick={() => setReviewCategory(cat)}
+                    onClick={() => {
+                      if (reviewCategory === cat) return;
+                      setReview(null);
+                      setReviewError("");
+                      setReviewLoading(true);
+                      setReviewCategory(cat);
+                    }}
                     className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
                   >
                     {cat}
@@ -938,7 +942,12 @@ export default function SpendingPage() {
                     type="date"
                     aria-label="Review start date"
                     value={reviewStart}
-                    onChange={e => setReviewStart(e.target.value)}
+                    onChange={e => {
+                      setReview(null);
+                      setReviewError("");
+                      setReviewLoading(true);
+                      setReviewStart(e.target.value);
+                    }}
                     className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
                   />
                 </label>
@@ -948,14 +957,35 @@ export default function SpendingPage() {
                     type="date"
                     aria-label="Review end date"
                     value={reviewEnd}
-                    onChange={e => setReviewEnd(e.target.value)}
+                    onChange={e => {
+                      setReview(null);
+                      setReviewError("");
+                      setReviewLoading(true);
+                      setReviewEnd(e.target.value);
+                    }}
                     className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
                   />
                 </label>
               </div>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                Date filter uses entry date. Monthly grouping uses single-month billing period when set, otherwise entry date.
+              </p>
 
               {reviewError && (
-                <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-xs text-[var(--danger)]">{reviewError}</p>
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] p-3 text-xs text-[var(--danger)]">
+                  <span>{reviewError}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewError("");
+                      setReviewLoading(true);
+                      setReviewRefreshKey(k => k + 1);
+                    }}
+                    className="shrink-0 rounded-full border border-[var(--danger)] px-3 py-1 font-semibold"
+                  >
+                    Retry
+                  </button>
+                </div>
               )}
               {reviewLoading && !review && (
                 <p className="text-xs text-[var(--ink-muted)]">Loading review...</p>
@@ -964,9 +994,24 @@ export default function SpendingPage() {
               {review && (
                 <>
                   {review.hasMixedCurrencies && (
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      Showing {review.currency} only. Other currencies are kept separate.
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--ink-muted)]">
+                      <span>Currencies are kept separate.</span>
+                      <select
+                        aria-label="Review currency"
+                        value={reviewCurrency || review.currency}
+                        onChange={e => {
+                          setReview(null);
+                          setReviewError("");
+                          setReviewLoading(true);
+                          setReviewCurrency(e.target.value);
+                        }}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-xs font-semibold text-[var(--ink)]"
+                      >
+                        {review.availableCurrencies.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
                   )}
                   <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[var(--bg-canvas)] p-4">
                     <div className="min-w-0">
@@ -980,7 +1025,13 @@ export default function SpendingPage() {
                       </p>
                     </div>
                     <div className="min-w-0 border-l border-[var(--line)] pl-3">
-                      <p className="text-xs text-[var(--ink-muted)]">Recorded usage</p>
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {review.measurementKind === "USAGE"
+                          ? "Recorded usage"
+                          : review.measurementKind === "PURCHASED"
+                            ? "Recorded purchases"
+                            : "Recorded quantities"}
+                      </p>
                       {review.unitTotals.length === 1 ? (
                         <p className="font-display tabular mt-1 text-2xl font-bold text-[var(--ink)]">
                           {review.unitTotals[0].netQuantity} {review.unitTotals[0].unit}
@@ -1009,27 +1060,62 @@ export default function SpendingPage() {
 
                   {review.trendEligible && review.trendUnit && (
                     <div className="space-y-2.5">
-                      <p className="text-xs font-semibold text-[var(--ink-muted)]">Recorded usage by month</p>
+                      <p className="text-xs font-semibold text-[var(--ink-muted)]">
+                        {review.measurementKind === "USAGE"
+                          ? "Recorded usage by month"
+                          : "Recorded purchases by month"}
+                      </p>
                       {(() => {
-                        const maxQty = Math.max(
-                          ...review.monthlySeries.map(m => (m.netQuantity !== null ? Math.max(0, Number(m.netQuantity)) : 0)),
+                        const maxAbs = Math.max(
+                          ...review.monthlySeries.map(m => (m.netQuantity !== null ? Math.abs(Number(m.netQuantity)) : 0)),
                           0.001,
                         );
                         return (
                           <div className="space-y-2">
                             {review.monthlySeries.map(m => {
                               const qtyNum = m.netQuantity !== null ? Number(m.netQuantity) : null;
-                              const pct = qtyNum !== null ? Math.max(4, Math.min(100, (Math.max(0, qtyNum) / maxQty) * 100)) : 0;
+                              const isPartial = m.measuredCount > 0 && m.costOnlyCount > 0;
+                              const frac = qtyNum !== null ? Math.min(100, (Math.abs(qtyNum) / maxAbs) * 100) : 0;
                               return (
                                 <div key={m.key} className="flex items-center gap-3 text-xs">
-                                  <span className="w-11 shrink-0 text-[var(--ink-muted)]">{m.label}</span>
+                                  <span className="w-14 shrink-0">
+                                    <span className="block text-[var(--ink-muted)]">{m.label}</span>
+                                    {isPartial && (
+                                      <span className="block text-[10px] text-[var(--ink-muted)]">
+                                        {m.measuredCount}/{m.recordCount} meas.
+                                      </span>
+                                    )}
+                                  </span>
                                   {qtyNum === null ? (
                                     <div className="flex h-6 flex-1 items-center justify-center rounded-md border border-dashed border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-[11px] text-[var(--ink-muted)]">
                                       Not recorded
                                     </div>
                                   ) : (
-                                    <div className="h-6 flex-1 overflow-hidden rounded-md bg-[var(--bg-subtle)]">
-                                      <div className="h-full rounded-md bg-[var(--accent)]" style={{ width: `${pct}%` }} />
+                                    <div className="relative flex h-6 flex-1 items-center">
+                                      <div className="flex h-full w-1/2 justify-end pr-0.5">
+                                        {qtyNum < 0 && (
+                                          <div
+                                            className="h-full rounded-l-md bg-[var(--danger)]"
+                                            style={{ width: `${Math.max(4, frac)}%` }}
+                                          />
+                                        )}
+                                      </div>
+                                      <div className="relative h-full w-px shrink-0 bg-[var(--line-strong)]">
+                                        {qtyNum === 0 && (
+                                          <span
+                                            aria-label="Zero"
+                                            className="absolute top-1/2 left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--ink)]"
+                                          />
+                                        )}
+                                      </div>
+                                      <div className="flex h-full w-1/2 justify-start pl-0.5">
+                                        {qtyNum > 0 && (
+                                          <div
+                                            className="h-full rounded-r-md bg-[var(--accent)]"
+                                            style={{ width: `${Math.max(4, frac)}%` }}
+                                          />
+                                        )}
+                                      </div>
                                     </div>
                                   )}
                                   <span className="tabular w-24 shrink-0 whitespace-nowrap text-right font-semibold text-[var(--ink)]">
@@ -1042,7 +1128,8 @@ export default function SpendingPage() {
                         );
                       })()}
                       <p className="text-[11px] text-[var(--ink-muted)]">
-                        Grouped by single-month billing period when set, otherwise entry date. Missing months are gaps, not zero.
+                        Zero stays on the center line. Returns extend left. Missing months are gaps, not zero.
+                        {review.seriesTruncated ? " Showing the latest 36 months." : ""}
                       </p>
                     </div>
                   )}
@@ -1056,6 +1143,9 @@ export default function SpendingPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                setReview(null);
+                                setReviewError("");
+                                setReviewLoading(true);
                                 setReviewCategory(cat.category);
                                 setReviewSheetOpen(true);
                               }}
@@ -1196,16 +1286,29 @@ export default function SpendingPage() {
             </div>
             <ul className="divide-y divide-[var(--line)]">
               {review.entries.map(re => (
-                <li key={re.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[var(--ink)]">{re.merchant || re.category}</p>
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {[formatShortDate(re.occurredOn), formatMeasurementLabel(re) ?? "Quantity not recorded", formatBillingPeriodLabel(re), re.paymentMethod].filter(Boolean).join(" · ")}
-                    </p>
-                  </div>
-                  <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
-                    {re.type === "REFUND" ? "+" : "−"}{formatMoney(re.amount, re.currency)}
-                  </span>
+                <li key={re.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const match = entries.find(e => e.id === re.id);
+                      if (match) {
+                        setReviewSheetOpen(false);
+                        editEntry(match);
+                      }
+                    }}
+                    className="flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left text-sm"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-[var(--ink)]">{re.merchant || re.category}</p>
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {[formatShortDate(re.occurredOn), formatMeasurementLabel(re) ?? "Quantity not recorded", formatBillingPeriodLabel(re), re.paymentMethod].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
+                      {re.type === "REFUND" ? "+" : "−"}{formatMoney(re.amount, re.currency)}
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />
+                  </button>
                 </li>
               ))}
             </ul>

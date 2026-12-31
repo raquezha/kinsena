@@ -371,6 +371,7 @@ struct State {
     review_category: String,
     review_start: TextEdit,
     review_end: TextEdit,
+    review_currency: String,
     review_error: Option<String>,
     review_loading: bool,
     review_req_id: u64,
@@ -574,6 +575,7 @@ impl Default for State {
             review_category: String::new(),
             review_start: TextEdit::default(),
             review_end: TextEdit::default(),
+            review_currency: String::new(),
             review_error: None,
             review_loading: false,
             review_req_id: 0,
@@ -1086,6 +1088,11 @@ impl State {
             self.history_summary = snap.history_summary;
             self.history_summary_by_year = snap.history_summary_by_year;
             self.history_loading_year = None;
+            self.review_req_id = self.review_req_id.wrapping_add(1);
+            self.spending_review = None;
+            if self.spending_mode == 2 {
+                self.fetch_spending_review();
+            }
             self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
             self.history_error = None;
             let _ = snap.history;
@@ -1499,6 +1506,18 @@ impl State {
         self.fetch_history_year_summary(y);
     }
 
+    fn reset_spending_review(&mut self) {
+        self.review_req_id = self.review_req_id.wrapping_add(1);
+        self.spending_mode = 0;
+        self.spending_review = None;
+        self.review_category.clear();
+        self.review_start = TextEdit::default();
+        self.review_end = TextEdit::default();
+        self.review_currency.clear();
+        self.review_error = None;
+        self.review_loading = false;
+    }
+
     fn fetch_spending_review(&mut self) {
         if self.mode != Mode::Live {
             return;
@@ -1508,11 +1527,14 @@ impl State {
         };
         self.review_req_id = self.review_req_id.wrapping_add(1);
         let req_id = self.review_req_id;
+        // Clear previous review data immediately so stale totals never appear under new filters.
+        self.spending_review = None;
         self.review_loading = true;
         self.review_error = None;
         let category = self.review_category.clone();
         let start = self.review_start.text.trim().to_string();
         let end = self.review_end.text.trim().to_string();
+        let currency = self.review_currency.clone();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -1522,6 +1544,7 @@ impl State {
                 (!category.is_empty()).then_some(category.as_str()),
                 (!start.is_empty()).then_some(start.as_str()),
                 (!end.is_empty()).then_some(end.as_str()),
+                (!currency.is_empty()).then_some(currency.as_str()),
             );
             let _ = tx.send(WorkerEvent::SpendingReviewLoaded {
                 token,
@@ -2732,6 +2755,7 @@ impl State {
         self.history_loading_year = None;
         self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
         self.history_error = None;
+        self.reset_spending_review();
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
         self.holidays = fresh.holidays;
@@ -3615,6 +3639,56 @@ mod tests {
         // A non-toggle payday write still blocks toggles.
         s.pending_bill_ids.clear();
         assert!(!s.payday_can_toggle_bill(2));
+    }
+
+    #[test]
+    fn logout_and_reset_clear_spending_review_and_invalidate_inflight_requests() {
+        let mut s = State::default();
+        s.session_token = Some("user-a-token".into());
+        s.spending_mode = 2;
+        s.review_category = "Electricity".into();
+        s.review_start = TextEdit::new("2026-10-01");
+        s.review_end = TextEdit::new("2026-12-31");
+        s.review_currency = "USD".into();
+        s.review_error = Some("Timeout".into());
+        s.review_loading = true;
+        s.review_req_id = 7;
+        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+            "currency": "USD",
+            "availableCurrencies": ["PHP", "USD"],
+            "hasMixedCurrencies": true,
+            "selectedCategory": "Electricity",
+            "availableCategories": ["Electricity"],
+            "totalExpenses": 245000,
+            "totalRefunds": 0,
+            "netRecorded": 245000,
+            "budgetIncludedNet": 0,
+            "excludedNet": 245000,
+            "recordCount": 1,
+            "measuredCount": 1,
+            "costOnlyCount": 0,
+            "multiMonthExcludedCount": 0,
+            "unitTotals": [],
+            "categories": [],
+            "entries": [],
+            "monthlySeries": [],
+            "trendEligible": false,
+            "trendUnit": null,
+            "seriesTruncated": false,
+            "measurementKind": "USAGE"
+        })).unwrap());
+
+        s.logout();
+
+        assert_eq!(s.spending_mode, 0);
+        assert!(s.spending_review.is_none());
+        assert!(s.review_category.is_empty());
+        assert!(s.review_start.text.is_empty());
+        assert!(s.review_end.text.is_empty());
+        assert!(s.review_currency.is_empty());
+        assert!(s.review_error.is_none());
+        assert!(!s.review_loading);
+        assert!(s.review_req_id > 7);
     }
 
     #[test]
