@@ -1,0 +1,1283 @@
+{
+  "db": {
+    "activity_events": [],
+    "destinations": [],
+    "holidays": [
+      {
+        "created_at": "<TS>",
+        "date": "2026-01-01",
+        "id": 1,
+        "kind": "NATIONAL",
+        "name": "New Year's Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-02-17",
+        "id": 2,
+        "kind": "NATIONAL",
+        "name": "Chinese New Year"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-04-02",
+        "id": 3,
+        "kind": "NATIONAL",
+        "name": "Maundy Thursday"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-04-03",
+        "id": 4,
+        "kind": "NATIONAL",
+        "name": "Good Friday"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-04-04",
+        "id": 5,
+        "kind": "NATIONAL",
+        "name": "Black Saturday"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-04-09",
+        "id": 6,
+        "kind": "NATIONAL",
+        "name": "Araw ng Kagitingan"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-05-01",
+        "id": 7,
+        "kind": "NATIONAL",
+        "name": "Labor Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-06-12",
+        "id": 8,
+        "kind": "NATIONAL",
+        "name": "Independence Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-08-21",
+        "id": 9,
+        "kind": "NATIONAL",
+        "name": "Ninoy Aquino Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-08-31",
+        "id": 10,
+        "kind": "NATIONAL",
+        "name": "National Heroes Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-11-01",
+        "id": 11,
+        "kind": "NATIONAL",
+        "name": "All Saints' Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-11-02",
+        "id": 12,
+        "kind": "NATIONAL",
+        "name": "All Souls' Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-11-30",
+        "id": 13,
+        "kind": "NATIONAL",
+        "name": "Bonifacio Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-12-08",
+        "id": 14,
+        "kind": "NATIONAL",
+        "name": "Feast of the Immaculate Conception of Mary"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-12-24",
+        "id": 15,
+        "kind": "NATIONAL",
+        "name": "Christmas Eve"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-12-25",
+        "id": 16,
+        "kind": "NATIONAL",
+        "name": "Christmas Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-12-30",
+        "id": 17,
+        "kind": "NATIONAL",
+        "name": "Rizal Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2026-12-31",
+        "id": 18,
+        "kind": "NATIONAL",
+        "name": "Last Day of the Year"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-01-01",
+        "id": 19,
+        "kind": "NATIONAL",
+        "name": "New Year's Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-02-06",
+        "id": 20,
+        "kind": "NATIONAL",
+        "name": "Chinese New Year"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-03-25",
+        "id": 21,
+        "kind": "NATIONAL",
+        "name": "Maundy Thursday"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-03-26",
+        "id": 22,
+        "kind": "NATIONAL",
+        "name": "Good Friday"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-03-27",
+        "id": 23,
+        "kind": "NATIONAL",
+        "name": "Black Saturday"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-04-09",
+        "id": 24,
+        "kind": "NATIONAL",
+        "name": "Araw ng Kagitingan"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-05-01",
+        "id": 25,
+        "kind": "NATIONAL",
+        "name": "Labor Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-06-12",
+        "id": 26,
+        "kind": "NATIONAL",
+        "name": "Independence Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-08-21",
+        "id": 27,
+        "kind": "NATIONAL",
+        "name": "Ninoy Aquino Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-08-30",
+        "id": 28,
+        "kind": "NATIONAL",
+        "name": "National Heroes Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-11-01",
+        "id": 29,
+        "kind": "NATIONAL",
+        "name": "All Saints' Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-11-02",
+        "id": 30,
+        "kind": "NATIONAL",
+        "name": "All Souls' Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-11-30",
+        "id": 31,
+        "kind": "NATIONAL",
+        "name": "Bonifacio Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-12-08",
+        "id": 32,
+        "kind": "NATIONAL",
+        "name": "Feast of the Immaculate Conception of Mary"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-12-24",
+        "id": 33,
+        "kind": "NATIONAL",
+        "name": "Christmas Eve"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-12-25",
+        "id": 34,
+        "kind": "NATIONAL",
+        "name": "Christmas Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-12-30",
+        "id": 35,
+        "kind": "NATIONAL",
+        "name": "Rizal Day"
+      },
+      {
+        "created_at": "<TS>",
+        "date": "2027-12-31",
+        "id": 36,
+        "kind": "NATIONAL",
+        "name": "Last Day of the Year"
+      }
+    ],
+    "pay_date_overrides": [],
+    "payday_incomes": [],
+    "paydays": [],
+    "route_items": [],
+    "settings": [
+      {
+        "currency": "PHP",
+        "id": 1,
+        "mid_month_salary": null,
+        "month_end_salary": null,
+        "pay_rule": null,
+        "spending_enabled": 1
+      }
+    ],
+    "spending_budgets": [],
+    "template_items": [],
+    "transactions": []
+  },
+  "responses": [
+    {
+      "body": {
+        "demoEnabled": true,
+        "maintenanceMode": false,
+        "serverName": "Kinsena",
+        "status": "ok",
+        "version": "0.8.65"
+      },
+      "label": "health",
+      "method": "GET",
+      "path": "/api/v1/health",
+      "status": 200
+    },
+    {
+      "body": {
+        "expires_in_seconds": 604800,
+        "token": "<TOKEN>",
+        "token_type": "Bearer"
+      },
+      "label": "admin_login",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "body": {
+        "banReason": "",
+        "banned": false,
+        "enabled": true,
+        "id": 1,
+        "role": "user",
+        "username": "tester"
+      },
+      "label": "create_user",
+      "method": "POST",
+      "path": "/api/v1/users",
+      "status": 201
+    },
+    {
+      "body": {
+        "expires_in_seconds": 604800,
+        "token": "<TOKEN>",
+        "token_type": "Bearer"
+      },
+      "label": "user_login",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "body": {
+        "currency": "PHP",
+        "midMonthSalary": 2500000,
+        "monthEndSalary": 2500000,
+        "payRule": {
+          "daysOfMonth": [
+            15,
+            30
+          ],
+          "includeLocalHolidays": true,
+          "includeNationalHolidays": true,
+          "shift": "PREVIOUS",
+          "shiftOnNonWorking": true,
+          "shortMonthPolicy": "LAST_DAY",
+          "weekendDays": [
+            0,
+            6
+          ]
+        },
+        "spendingEnabled": true
+      },
+      "label": "settings_update_ok",
+      "method": "PATCH",
+      "path": "/api/v1/settings",
+      "status": 200
+    },
+    {
+      "body": {
+        "error": "Currency must be a valid 3-letter ISO 4217 code"
+      },
+      "label": "settings_update_bad_currency",
+      "method": "PATCH",
+      "path": "/api/v1/settings",
+      "status": 400
+    },
+    {
+      "body": {
+        "createdAt": "<TS>",
+        "currentBalance": 100000,
+        "id": 1,
+        "isArchived": false,
+        "kind": "ACCOUNT",
+        "name": "Main Bank",
+        "openingBalance": 100000
+      },
+      "label": "destination_create_ok",
+      "method": "POST",
+      "path": "/api/v1/destinations",
+      "status": 201
+    },
+    {
+      "body": {
+        "error": "Destination not found"
+      },
+      "label": "destination_delete_missing",
+      "method": "DELETE",
+      "path": "/api/v1/destinations/99999",
+      "status": 404
+    },
+    {
+      "body": {
+        "error": "Holiday not found"
+      },
+      "label": "holiday_delete_missing",
+      "method": "DELETE",
+      "path": "/api/v1/holidays/99999",
+      "status": 404
+    },
+    {
+      "body": {
+        "balanceSnapshot": null,
+        "balanceUpdatedAt": null,
+        "createdAt": "<TS>",
+        "defaultAmount": 1000000,
+        "destinationId": 1,
+        "dueDay": null,
+        "fundFrom": "EVERY",
+        "icon": null,
+        "id": 1,
+        "installmentCount": 4,
+        "installmentPerPayday": false,
+        "installmentsCompleted": 0,
+        "isActive": true,
+        "isArchived": false,
+        "minimumAmount": null,
+        "name": "Rent"
+      },
+      "label": "template_create_ok",
+      "method": "POST",
+      "path": "/api/v1/defaults",
+      "status": 201
+    },
+    {
+      "body": {
+        "error": "Template name is required"
+      },
+      "label": "template_create_missing_name",
+      "method": "POST",
+      "path": "/api/v1/defaults",
+      "status": 400
+    },
+    {
+      "body": {
+        "error": "Template not found"
+      },
+      "label": "template_archive_missing",
+      "method": "DELETE",
+      "path": "/api/v1/defaults/99999",
+      "status": 404
+    },
+    {
+      "body": {
+        "cadence": "MID_MONTH",
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "expectedAmount": 2500000,
+        "id": 1,
+        "isClosed": false,
+        "note": null,
+        "payDate": "2027-01-15",
+        "receivedAmount": null,
+        "receivedAt": null,
+        "scheduledDate": "2027-01-15",
+        "title": "Jan 15 Payday"
+      },
+      "label": "payday_create_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays",
+      "status": 201
+    },
+    {
+      "body": {
+        "incomes": [],
+        "items": [
+          {
+            "chosenAmount": 0,
+            "decision": "PENDING",
+            "decisionReason": null,
+            "destinationId": 1,
+            "dueDate": null,
+            "fullAmount": 500000,
+            "fullAmountExpr": "5000.00",
+            "hasKeptExpense": false,
+            "icon": null,
+            "id": 1,
+            "isDone": false,
+            "minimumAmount": null,
+            "name": "Rent",
+            "paydayId": 1,
+            "revision": 0,
+            "sortOrder": 1,
+            "templateId": 1
+          }
+        ],
+        "payday": {
+          "cadence": "MID_MONTH",
+          "createdAt": "<TS>",
+          "currency": "PHP",
+          "expectedAmount": 2500000,
+          "id": 1,
+          "isClosed": false,
+          "note": null,
+          "payDate": "2027-01-15",
+          "receivedAmount": null,
+          "receivedAt": null,
+          "scheduledDate": "2027-01-15",
+          "title": "Jan 15 Payday"
+        },
+        "spendingBudgetId": null,
+        "summary": {
+          "actualPaidTotal": 0,
+          "blankCount": 0,
+          "checkedAmount": 0,
+          "doneCount": 0,
+          "effectivePlanned": 500000,
+          "leftToRoute": 0,
+          "linkedPaymentCount": 0,
+          "moneyIn": 0,
+          "openAmount": 500000,
+          "openCount": 1,
+          "planned": 500000,
+          "routed": 0
+        }
+      },
+      "label": "payday_sync_defaults",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/sync-defaults",
+      "status": 200
+    },
+    {
+      "body": {
+        "incomes": [
+          {
+            "amount": 2500000,
+            "breakdown": null,
+            "createdAt": "<TS>",
+            "grossAmount": null,
+            "id": 1,
+            "note": null,
+            "paydayId": 1,
+            "receivedAt": "2027-01-15",
+            "source": "SALARY"
+          }
+        ],
+        "items": [
+          {
+            "chosenAmount": 0,
+            "decision": "PENDING",
+            "decisionReason": null,
+            "destinationId": 1,
+            "dueDate": null,
+            "fullAmount": 500000,
+            "fullAmountExpr": "5000.00",
+            "hasKeptExpense": false,
+            "icon": null,
+            "id": 1,
+            "isDone": false,
+            "minimumAmount": null,
+            "name": "Rent",
+            "paydayId": 1,
+            "revision": 0,
+            "sortOrder": 1,
+            "templateId": 1
+          }
+        ],
+        "payday": {
+          "cadence": "MID_MONTH",
+          "createdAt": "<TS>",
+          "currency": "PHP",
+          "expectedAmount": 2500000,
+          "id": 1,
+          "isClosed": false,
+          "note": null,
+          "payDate": "2027-01-15",
+          "receivedAmount": 2500000,
+          "receivedAt": "2027-01-15",
+          "scheduledDate": "2027-01-15",
+          "title": "Jan 15 Payday"
+        },
+        "spendingBudgetId": null,
+        "summary": {
+          "actualPaidTotal": 0,
+          "blankCount": 0,
+          "checkedAmount": 0,
+          "doneCount": 0,
+          "effectivePlanned": 500000,
+          "leftToRoute": 2500000,
+          "linkedPaymentCount": 0,
+          "moneyIn": 2500000,
+          "openAmount": 500000,
+          "openCount": 1,
+          "planned": 500000,
+          "routed": 0
+        }
+      },
+      "label": "income_add_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/incomes",
+      "status": 201
+    },
+    {
+      "body": {
+        "error": "Enter an amount greater than zero"
+      },
+      "label": "income_add_zero_err",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/incomes",
+      "status": 400
+    },
+    {
+      "body": {
+        "error": "Payday not found"
+      },
+      "label": "income_add_missing_payday",
+      "method": "POST",
+      "path": "/api/v1/paydays/99999/incomes",
+      "status": 404
+    },
+    {
+      "body": {
+        "chosenAmount": 0,
+        "decision": "PENDING",
+        "decisionReason": null,
+        "destinationId": 1,
+        "dueDate": "2027-01-20",
+        "fullAmount": 200000,
+        "fullAmountExpr": "2000.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Internet",
+        "paydayId": 1,
+        "revision": 0,
+        "sortOrder": 2,
+        "templateId": null
+      },
+      "label": "item_add_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/items",
+      "status": 201
+    },
+    {
+      "body": {
+        "chosenAmount": 200000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 1,
+        "dueDate": "2027-01-20",
+        "fullAmount": 200000,
+        "fullAmountExpr": "2000.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Internet",
+        "paydayId": 1,
+        "revision": 1,
+        "sortOrder": 2,
+        "templateId": null
+      },
+      "label": "item_decide_full",
+      "method": "POST",
+      "path": "/api/v1/items/2/decide",
+      "status": 200
+    },
+    {
+      "body": {
+        "chosenAmount": 200000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 1,
+        "dueDate": "2027-01-20",
+        "fullAmount": 200000,
+        "fullAmountExpr": "2000.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": true,
+        "minimumAmount": null,
+        "name": "Internet",
+        "paydayId": 1,
+        "revision": 2,
+        "sortOrder": 2,
+        "templateId": null
+      },
+      "label": "item_done_ok",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "status": 200
+    },
+    {
+      "body": {
+        "error": "Item changed. Refresh before confirming again."
+      },
+      "label": "item_done_stale_409",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "status": 409
+    },
+    {
+      "body": {
+        "error": "Unmark this item before skipping or moving it."
+      },
+      "label": "item_skip_checked_400",
+      "method": "POST",
+      "path": "/api/v1/items/2/decide",
+      "status": 400
+    },
+    {
+      "body": {
+        "chosenAmount": 200000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 1,
+        "dueDate": "2027-01-20",
+        "fullAmount": 200000,
+        "fullAmountExpr": "2000.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Internet",
+        "paydayId": 1,
+        "revision": 3,
+        "sortOrder": 2,
+        "templateId": null
+      },
+      "label": "item_undo_ok",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "status": 200
+    },
+    {
+      "body": {
+        "amount": 195000,
+        "billingPeriodEnd": null,
+        "billingPeriodStart": null,
+        "budgetId": null,
+        "category": "Bills",
+        "clientTxId": null,
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "destinationId": 1,
+        "detachedFromRouteItemId": null,
+        "id": 1,
+        "merchant": "Internet",
+        "note": "",
+        "occurredOn": "2027-01-16",
+        "paymentMethod": null,
+        "quantity": null,
+        "revision": 0,
+        "routeItemId": 2,
+        "source": "PAYDAY",
+        "toDestinationId": null,
+        "type": "EXPENSE",
+        "unit": null,
+        "updatedAt": "<TS>"
+      },
+      "label": "item_pay_ok",
+      "method": "POST",
+      "path": "/api/v1/items/2/pay",
+      "status": 200
+    },
+    {
+      "body": {
+        "id": 1
+      },
+      "label": "budget_create_ok",
+      "method": "POST",
+      "path": "/api/v1/spending/budgets",
+      "status": 201
+    },
+    {
+      "body": {
+        "error": "This payday already has a budget. Refresh to view it."
+      },
+      "label": "budget_create_duplicate_payday",
+      "method": "POST",
+      "path": "/api/v1/spending/budgets",
+      "status": 400
+    },
+    {
+      "body": {
+        "cadence": "MONTH_END",
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "expectedAmount": 2500000,
+        "id": 2,
+        "isClosed": false,
+        "note": null,
+        "payDate": "2027-01-29",
+        "receivedAmount": null,
+        "receivedAt": null,
+        "scheduledDate": "2027-01-30",
+        "title": "Jan 30 Payday"
+      },
+      "label": "payday2_create_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays",
+      "status": 201
+    },
+    {
+      "body": {
+        "incomes": [
+          {
+            "amount": 500000,
+            "breakdown": null,
+            "createdAt": "<TS>",
+            "grossAmount": null,
+            "id": 2,
+            "note": null,
+            "paydayId": 2,
+            "receivedAt": "2027-01-30",
+            "source": "SALARY"
+          }
+        ],
+        "items": [],
+        "payday": {
+          "cadence": "MONTH_END",
+          "createdAt": "<TS>",
+          "currency": "PHP",
+          "expectedAmount": 2500000,
+          "id": 2,
+          "isClosed": false,
+          "note": null,
+          "payDate": "2027-01-29",
+          "receivedAmount": 500000,
+          "receivedAt": "2027-01-30",
+          "scheduledDate": "2027-01-30",
+          "title": "Jan 30 Payday"
+        },
+        "spendingBudgetId": null,
+        "summary": {
+          "actualPaidTotal": 0,
+          "blankCount": 0,
+          "checkedAmount": 0,
+          "doneCount": 0,
+          "effectivePlanned": 0,
+          "leftToRoute": 500000,
+          "linkedPaymentCount": 0,
+          "moneyIn": 500000,
+          "openAmount": 0,
+          "openCount": 0,
+          "planned": 0,
+          "routed": 0
+        }
+      },
+      "label": "income2_add_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays/2/incomes",
+      "status": 201
+    },
+    {
+      "body": {
+        "error": "Check the amount left after bills and try again."
+      },
+      "label": "budget_create_over_available",
+      "method": "POST",
+      "path": "/api/v1/spending/budgets",
+      "status": 400
+    },
+    {
+      "body": {
+        "incomes": [
+          {
+            "amount": 2500000,
+            "breakdown": null,
+            "createdAt": "<TS>",
+            "grossAmount": null,
+            "id": 1,
+            "note": null,
+            "paydayId": 1,
+            "receivedAt": "2027-01-15",
+            "source": "SALARY"
+          }
+        ],
+        "items": [
+          {
+            "chosenAmount": 0,
+            "decision": "PENDING",
+            "decisionReason": null,
+            "destinationId": 1,
+            "dueDate": null,
+            "fullAmount": 500000,
+            "fullAmountExpr": "5000.00",
+            "hasKeptExpense": false,
+            "icon": null,
+            "id": 1,
+            "isDone": false,
+            "minimumAmount": null,
+            "name": "Rent",
+            "paydayId": 1,
+            "revision": 0,
+            "sortOrder": 1,
+            "templateId": 1
+          },
+          {
+            "actualPaidAmount": 195000,
+            "chosenAmount": 200000,
+            "decision": "FULL",
+            "decisionReason": null,
+            "destinationId": 1,
+            "dueDate": "2027-01-20",
+            "fullAmount": 200000,
+            "fullAmountExpr": "2000.00",
+            "hasKeptExpense": false,
+            "icon": null,
+            "id": 2,
+            "isDone": true,
+            "linkedTransactionId": 1,
+            "minimumAmount": null,
+            "name": "Internet",
+            "paidOn": "2027-01-16",
+            "paydayId": 1,
+            "revision": 4,
+            "sortOrder": 2,
+            "templateId": null
+          }
+        ],
+        "payday": {
+          "cadence": "MID_MONTH",
+          "createdAt": "<TS>",
+          "currency": "PHP",
+          "expectedAmount": 2500000,
+          "id": 1,
+          "isClosed": false,
+          "note": null,
+          "payDate": "2027-01-15",
+          "receivedAmount": 2500000,
+          "receivedAt": "2027-01-15",
+          "scheduledDate": "2027-01-15",
+          "title": "Jan 15 Payday"
+        },
+        "spendingBudgetId": 1,
+        "summary": {
+          "actualPaidTotal": 195000,
+          "blankCount": 0,
+          "checkedAmount": 200000,
+          "doneCount": 1,
+          "effectivePlanned": 700000,
+          "leftToRoute": 2300000,
+          "linkedPaymentCount": 1,
+          "moneyIn": 2500000,
+          "openAmount": 500000,
+          "openCount": 1,
+          "planned": 700000,
+          "routed": 200000
+        }
+      },
+      "label": "payday_detail",
+      "method": "GET",
+      "path": "/api/v1/paydays/1",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "amount": 1000000,
+          "currency": "PHP",
+          "currencyStatus": "CONFIRMED",
+          "endDate": "2027-01-29",
+          "id": 1,
+          "mismatchedCurrencyCount": 0,
+          "name": "Jan First Half",
+          "netSpent": 0,
+          "paydayTitle": "Jan 15 Payday",
+          "recordedByCurrency": [],
+          "remaining": 1000000,
+          "startDate": "2027-01-15"
+        }
+      ],
+      "label": "budgets_list",
+      "method": "GET",
+      "path": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "body": {
+        "budgetAmount": 1000000,
+        "budgetId": 1,
+        "currency": "PHP",
+        "currencyStatus": "CONFIRMED",
+        "endDate": "2027-01-29",
+        "isOverspent": false,
+        "mismatchedCurrencyCount": 0,
+        "name": "Jan First Half",
+        "netSpent": 0,
+        "paydayVariance": {
+          "actualTotal": 195000,
+          "bills": [
+            {
+              "actualAmount": 195000,
+              "actualCurrency": "PHP",
+              "isCurrencyMismatch": false,
+              "name": "Internet",
+              "plannedAmount": 200000,
+              "routeItemId": 2,
+              "variance": -5000
+            }
+          ],
+          "mismatchedCurrencyCount": 0,
+          "paydayCurrency": "PHP",
+          "paydayId": 1,
+          "paydayTitle": "Jan 15 Payday",
+          "plannedTotal": 200000,
+          "variance": -5000
+        },
+        "percentUsed": 0,
+        "recordedByCurrency": [],
+        "remaining": 1000000,
+        "startDate": "2027-01-15",
+        "topCategories": [],
+        "totalExpenses": 0,
+        "totalRefunds": 0
+      },
+      "label": "budget_recap",
+      "method": "GET",
+      "path": "/api/v1/spending/budgets/1/recap",
+      "status": 200
+    },
+    {
+      "body": {
+        "actualPaidTotal": 195000,
+        "availableYears": [
+          2027
+        ],
+        "averageFree": 1400000,
+        "averageReceived": 1500000,
+        "checkedAllocationTotal": 200000,
+        "coverage": {
+          "finishedCount": 0,
+          "includedPaydayCount": 2,
+          "incomeOnlyCount": 1,
+          "missingRoutingCount": 0,
+          "openWithActivityCount": 2
+        },
+        "cutoffComparison": [
+          {
+            "averageChecked": 200000,
+            "averageReceived": 2500000,
+            "cadence": "MID_MONTH",
+            "checkedTotal": 200000,
+            "label": "Mid-month",
+            "paydayCount": 1,
+            "receivedTotal": 2500000
+          },
+          {
+            "averageChecked": 0,
+            "averageReceived": 500000,
+            "cadence": "MONTH_END",
+            "checkedTotal": 0,
+            "label": "Month-end",
+            "paydayCount": 1,
+            "receivedTotal": 500000
+          }
+        ],
+        "destinationRanking": [
+          {
+            "amount": 200000,
+            "destinationId": 1,
+            "itemCount": 1,
+            "key": "d:1",
+            "name": "Main Bank"
+          }
+        ],
+        "finishedCount": 0,
+        "freeRatePct": 92.0,
+        "freeTotal": 2800000,
+        "isOverAllocated": false,
+        "monthlyTotals": [
+          {
+            "actualPaid": 195000,
+            "checkedAllocations": 200000,
+            "free": 2800000,
+            "incomeOnlyCount": 1,
+            "isOverAllocated": false,
+            "key": "2027-01",
+            "label": "Jan",
+            "missingRoutingCount": 0,
+            "paydayCount": 2,
+            "received": 3000000,
+            "routedCount": 1,
+            "year": 2027
+          }
+        ],
+        "openWithActivityCount": 2,
+        "paydays": [
+          {
+            "actualPaid": 0,
+            "cadence": "MONTH_END",
+            "checkedAllocations": 0,
+            "expectedAmount": 2500000,
+            "free": 500000,
+            "hasMissingDetails": false,
+            "hasRouting": false,
+            "id": 2,
+            "isClosed": false,
+            "isOverAllocated": false,
+            "payDate": "2027-01-29",
+            "received": 500000,
+            "routingStatus": "INCOME_ONLY",
+            "scheduledDate": "2027-01-30",
+            "title": "Jan 30 Payday",
+            "year": 2027
+          },
+          {
+            "actualPaid": 195000,
+            "cadence": "MID_MONTH",
+            "checkedAllocations": 200000,
+            "expectedAmount": 2500000,
+            "free": 2300000,
+            "hasMissingDetails": false,
+            "hasRouting": true,
+            "id": 1,
+            "isClosed": false,
+            "isOverAllocated": false,
+            "payDate": "2027-01-15",
+            "received": 2500000,
+            "routingStatus": "ROUTED",
+            "scheduledDate": "2027-01-15",
+            "title": "Jan 15 Payday",
+            "year": 2027
+          }
+        ],
+        "receivedTotal": 3000000,
+        "selectedYear": null,
+        "yearlyTotals": [
+          {
+            "actualPaid": 195000,
+            "checkedAllocations": 200000,
+            "finishedCount": 0,
+            "free": 2800000,
+            "missingRoutingCount": 0,
+            "paydayCount": 2,
+            "received": 3000000,
+            "year": 2027
+          }
+        ]
+      },
+      "label": "history_summary",
+      "method": "GET",
+      "path": "/api/v1/history/summary",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "balanceSnapshot": null,
+          "balanceUpdatedAt": null,
+          "createdAt": "<TS>",
+          "defaultAmount": 1000000,
+          "destinationId": 1,
+          "dueDay": null,
+          "fundFrom": "EVERY",
+          "icon": null,
+          "id": 1,
+          "installmentCount": 4,
+          "installmentPerPayday": false,
+          "installmentsCompleted": 0,
+          "isActive": true,
+          "isArchived": false,
+          "minimumAmount": null,
+          "name": "Rent"
+        }
+      ],
+      "label": "defaults_list",
+      "method": "GET",
+      "path": "/api/v1/defaults",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "action": "toggle done",
+          "createdAt": "<TS>",
+          "entityId": 2,
+          "entityType": "route_item",
+          "id": 5,
+          "paydayId": 1,
+          "summary": "Marked Internet routed"
+        },
+        {
+          "action": "toggle done",
+          "createdAt": "<TS>",
+          "entityId": 2,
+          "entityType": "route_item",
+          "id": 4,
+          "paydayId": 1,
+          "summary": "Unmarked Internet"
+        },
+        {
+          "action": "toggle done",
+          "createdAt": "<TS>",
+          "entityId": 2,
+          "entityType": "route_item",
+          "id": 3,
+          "paydayId": 1,
+          "summary": "Marked Internet routed"
+        },
+        {
+          "action": "decide",
+          "createdAt": "<TS>",
+          "entityId": 2,
+          "entityType": "route_item",
+          "id": 2,
+          "paydayId": 1,
+          "summary": "Chose full for Internet"
+        },
+        {
+          "action": "add item",
+          "createdAt": "<TS>",
+          "entityId": 2,
+          "entityType": "route_item",
+          "id": 1,
+          "paydayId": 1,
+          "summary": "Added Internet"
+        }
+      ],
+      "label": "activity_list",
+      "method": "GET",
+      "path": "/api/v1/activity",
+      "status": 200
+    },
+    {
+      "body": {
+        "cadence": "MID_MONTH",
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "expectedAmount": 2500000,
+        "id": 1,
+        "isClosed": true,
+        "note": null,
+        "payDate": "2027-01-15",
+        "receivedAmount": 2500000,
+        "receivedAt": "2027-01-15",
+        "scheduledDate": "2027-01-15",
+        "title": "Jan 15 Payday"
+      },
+      "label": "payday_finish_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/finish",
+      "status": 200
+    },
+    {
+      "body": {
+        "error": "This payday is finished"
+      },
+      "label": "item_add_closed_400",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/items",
+      "status": 400
+    },
+    {
+      "body": {
+        "cadence": "MID_MONTH",
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "expectedAmount": 2500000,
+        "id": 1,
+        "isClosed": false,
+        "note": null,
+        "payDate": "2027-01-15",
+        "receivedAmount": 2500000,
+        "receivedAt": "2027-01-15",
+        "scheduledDate": "2027-01-15",
+        "title": "Jan 15 Payday"
+      },
+      "label": "payday_reopen_ok",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/reopen",
+      "status": 200
+    },
+    {
+      "body": {
+        "error": "Only one-off custom paydays can be deleted"
+      },
+      "label": "payday_delete_non_custom_400",
+      "method": "DELETE",
+      "path": "/api/v1/paydays/1",
+      "status": 400
+    },
+    {
+      "body": {
+        "error": "Payday not found"
+      },
+      "label": "payday_delete_missing_404",
+      "method": "DELETE",
+      "path": "/api/v1/paydays/99999",
+      "status": 404
+    }
+  ]
+}

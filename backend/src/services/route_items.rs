@@ -15,19 +15,10 @@ use crate::services::common::{
 use crate::services::models::{
     CreateRouteItemInput, DecideItemInput, RouteItem, SetDoneInput, UpdateRouteItemInput,
 };
-use crate::services::paydays::next_scheduled_slot;
+use crate::domain::paydays::next_scheduled_slot;
 use crate::services::settings::{get_settings, load_holiday_map, load_override_map};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
-
-/// The reservation for a checklist item, independent of any actual payment.
-pub(crate) fn effective_item_amount(item: &RouteItem) -> i64 {
-    match item.decision {
-        Decision::Skipped => 0,
-        Decision::Pending => item.full_amount,
-        _ => item.chosen_amount,
-    }
-}
 
 pub fn add_route_item(
     db: &Db,

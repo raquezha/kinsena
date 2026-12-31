@@ -19,8 +19,7 @@ pub mod transactions;
 
 pub use activity::list_activity;
 pub use defaults::{
-    archive_template, create_template, list_templates, sync_defaults_to_payday,
-    toggle_template_active, update_template,
+    archive_template, create_template, list_templates, toggle_template_active, update_template,
 };
 pub use destinations::{
     archive_destination, create_destination, list_destinations, update_destination,
@@ -28,7 +27,7 @@ pub use destinations::{
 pub use paydays::{
     add_income, confirm_payday_currency, create_payday, delete_payday, ensure_upcoming_paydays,
     finish_payday, get_payday_detail, list_paydays, remove_income, reopen_payday,
-    update_income_breakdown, update_payday,
+    sync_defaults_to_payday, update_income_breakdown, update_payday,
 };
 pub use route_items::{
     add_route_item, decide_route_item, remove_route_item, reorder_items, set_item_done,

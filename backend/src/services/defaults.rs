@@ -7,11 +7,10 @@ use crate::domain::{
     split_every_amount, template_fits_payday,
 };
 use crate::error::AppError;
-use crate::services::common::{PAYDAY_COLUMNS, map_err, map_service_err, row_to_payday};
-use crate::services::models::{
-    CreateTemplateInput, PaydayDetail, TemplateItem, UpdateTemplateInput,
+use crate::services::common::{
+    PAYDAY_COLUMNS, list_open_payday_ids, map_err, map_service_err, row_to_payday,
 };
-use crate::services::paydays::{get_payday_detail, list_paydays};
+use crate::services::models::{CreateTemplateInput, TemplateItem, UpdateTemplateInput};
 use rusqlite::{OptionalExtension, Row, params};
 
 const TEMPLATE_COLUMNS: &str = "id, name, default_amount, minimum_amount, due_day, fund_from, destination_id, installment_count, installments_completed, installment_per_payday, is_active, icon, is_archived, balance_snapshot, balance_updated_at, created_at";
@@ -52,7 +51,7 @@ fn normalize_installments(
     (count, completed, per_payday)
 }
 
-pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppError> {
+pub(crate) fn sync_templates_into_payday(db: &Db, payday_id: i64) -> Result<(), AppError> {
     db.with_conn(|conn| {
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let sql = format!("SELECT {PAYDAY_COLUMNS} FROM paydays WHERE id = ?1");
@@ -144,9 +143,7 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 		tx.commit().map_err(|e| e.to_string())?;
 		Ok(())
 	})
-	.map_err(map_service_err)?;
-
-    get_payday_detail(db, payday_id)
+	.map_err(map_service_err)
 }
 
 pub fn list_templates(db: &Db) -> Result<Vec<TemplateItem>, AppError> {
@@ -217,8 +214,11 @@ pub fn create_template(db: &Db, input: CreateTemplateInput) -> Result<TemplateIt
 		.map_err(map_err)?;
 
     if input.apply_to_open.unwrap_or(true) {
-        for p in list_paydays(db, Some(false))? {
-            let _ = sync_defaults_to_payday(db, p.id);
+        let open_ids = db
+            .with_conn(|conn| list_open_payday_ids(conn))
+            .map_err(map_err)?;
+        for pid in open_ids {
+            let _ = sync_templates_into_payday(db, pid);
         }
     }
 

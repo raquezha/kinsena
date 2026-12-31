@@ -3,9 +3,10 @@
 use crate::auth::now_ms;
 use crate::db::Db;
 use crate::domain::currency::{currencies_match, parse_currency};
+use crate::domain::paydays::{PaydayItemSummaryInput, clamp_day, compute_payday_summary};
 use crate::domain::{
-    Decision, IncomeSource, PayRule, PaydayCadence, parse_amount, parse_iso_date,
-    parse_optional_amount, shift_pay_date,
+    IncomeSource, PaydayCadence, parse_amount, parse_iso_date, parse_optional_amount,
+    shift_pay_date,
 };
 use crate::error::AppError;
 use crate::services::activity::record_activity;
@@ -13,64 +14,48 @@ use crate::services::common::{
     ITEM_BY_ID, PAYDAY_COLUMNS, ensure_payday_is_open, map_err, map_service_err, row_to_item,
     row_to_payday,
 };
-use crate::services::defaults::sync_defaults_to_payday;
+use crate::services::defaults::sync_templates_into_payday;
 use crate::services::models::{
     AddIncomeInput, CreatePaydayInput, Payday, PaydayDetail, PaydayIncome, PaydaySummary,
     PayslipLine, RouteItem, UpdateIncomeBreakdownInput, UpdatePaydayInput,
 };
-use crate::services::route_items::{completion_counted, effective_item_amount};
+use crate::services::route_items::completion_counted;
 use crate::services::settings::{get_settings, load_holiday_map, load_override_map};
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySummary {
-    let money_in: i64 = incomes.iter().map(|i| i.amount).sum();
-    let mut planned: i64 = 0;
-    let mut routed: i64 = 0;
-    let mut checked_amount: i64 = 0;
-    let mut open_amount: i64 = 0;
-    let mut actual_paid_total: i64 = 0;
-    let mut linked_payment_count = 0usize;
-    let mut done_count = 0usize;
-    let mut open_count = 0usize;
-    let mut blank_count = 0usize;
-
-    for item in items {
-        if let Some(actual) = item.actual_paid_amount {
-            actual_paid_total += actual;
-            linked_payment_count += 1;
-        }
-        if item.decision != Decision::Skipped {
-            if item.full_amount == 0 && item.full_amount_expr.as_deref().unwrap_or("").is_empty() {
-                blank_count += 1;
-            }
-            planned += item.full_amount;
-            let effective = effective_item_amount(item);
-            if item.is_done {
-                routed += item.chosen_amount;
-                checked_amount += effective;
-                done_count += 1;
-            } else {
-                open_amount += effective;
-                open_count += 1;
-            }
-        }
-    }
-
+    let inputs: Vec<PaydayItemSummaryInput<'_>> = items
+        .iter()
+        .map(|item| PaydayItemSummaryInput {
+            decision: item.decision,
+            full_amount: item.full_amount,
+            full_amount_expr: item.full_amount_expr.as_deref(),
+            chosen_amount: item.chosen_amount,
+            is_done: item.is_done,
+            actual_paid_amount: item.actual_paid_amount,
+        })
+        .collect();
+    let totals = compute_payday_summary(incomes.iter().map(|i| i.amount), &inputs);
     PaydaySummary {
-        money_in,
-        planned,
-        routed,
-        left_to_route: money_in - routed,
-        effective_planned: checked_amount + open_amount,
-        checked_amount,
-        open_amount,
-        actual_paid_total,
-        linked_payment_count,
-        done_count,
-        open_count,
-        blank_count,
+        money_in: totals.money_in,
+        planned: totals.planned,
+        routed: totals.routed,
+        left_to_route: totals.left_to_route,
+        effective_planned: totals.effective_planned,
+        checked_amount: totals.checked_amount,
+        open_amount: totals.open_amount,
+        actual_paid_total: totals.actual_paid_total,
+        linked_payment_count: totals.linked_payment_count,
+        done_count: totals.done_count,
+        open_count: totals.open_count,
+        blank_count: totals.blank_count,
     }
+}
+
+pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppError> {
+    sync_templates_into_payday(db, payday_id)?;
+    get_payday_detail(db, payday_id)
 }
 
 fn clean_breakdown_json(breakdown: Option<Vec<PayslipLine>>) -> Result<Option<String>, AppError> {
@@ -98,59 +83,6 @@ fn clean_breakdown_json(breakdown: Option<Vec<PayslipLine>>) -> Result<Option<St
     } else {
         serde_json::to_string(&cleaned).map(Some).map_err(map_err)
     }
-}
-
-fn clamp_day(year: i32, month: u32, day: u8) -> NaiveDate {
-    let mut d = day as u32;
-    loop {
-        if let Some(date) = NaiveDate::from_ymd_opt(year, month, d) {
-            return date;
-        }
-        d -= 1;
-    }
-}
-
-pub(crate) fn next_scheduled_slot(
-    after: NaiveDate,
-    rule: &PayRule,
-) -> (NaiveDate, PaydayCadence, String) {
-    let [d1, d2] = rule.days_of_month;
-    let first_this = clamp_day(after.year(), after.month(), d1);
-    if first_this > after {
-        return (
-            first_this,
-            PaydayCadence::MidMonth,
-            format!(
-                "{} Payday",
-                first_this.format("%B %e").to_string().replace("  ", " ")
-            ),
-        );
-    }
-    let second_this = clamp_day(after.year(), after.month(), d2);
-    if second_this > after {
-        return (
-            second_this,
-            PaydayCadence::MonthEnd,
-            format!(
-                "{} Payday",
-                second_this.format("%B %e").to_string().replace("  ", " ")
-            ),
-        );
-    }
-    let (ny, nm) = if after.month() == 12 {
-        (after.year() + 1, 1)
-    } else {
-        (after.year(), after.month() + 1)
-    };
-    let first_next = clamp_day(ny, nm, d1);
-    (
-        first_next,
-        PaydayCadence::MidMonth,
-        format!(
-            "{} Payday",
-            first_next.format("%B %e").to_string().replace("  ", " ")
-        ),
-    )
 }
 
 pub fn list_paydays(db: &Db, closed: Option<bool>) -> Result<Vec<Payday>, AppError> {
@@ -623,7 +555,7 @@ pub fn ensure_upcoming_paydays(db: &Db, today_iso: &str) -> Result<Vec<Payday>, 
 		.map_err(map_err)?;
 
     for pid in newly_created_ids {
-        let _ = sync_defaults_to_payday(db, pid);
+        let _ = sync_templates_into_payday(db, pid);
     }
 
     list_paydays(db, Some(false))

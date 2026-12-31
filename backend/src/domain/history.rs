@@ -149,13 +149,7 @@ pub struct HistorySummary {
 	pub paydays: Vec<HistoryPaydayRow>,
 }
 
-pub fn effective_allocation_amount(decision: Decision, full_amount: i64, chosen_amount: i64) -> i64 {
-	match decision {
-		Decision::Skipped => 0,
-		Decision::Pending => full_amount,
-		_ => chosen_amount,
-	}
-}
+pub use crate::domain::paydays::effective_allocation_amount;
 
 pub fn month_short_label(ym: &str) -> String {
 	let month = ym.get(5..7).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
