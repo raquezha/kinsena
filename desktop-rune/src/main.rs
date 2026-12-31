@@ -1978,7 +1978,7 @@ impl State {
             self.expenses
                 .iter()
                 .find(|x| x.id == eid)
-                .map(|x| (x.occurred_on.clone(), x.route_item_id))
+                .map(|x| (x.occurred_on.clone(), x.route_item_id, x.revision))
         });
         let (budget_id, auto_budget) = match self.exp_budget_mode {
             1 => (Some(None), false),
@@ -1990,9 +1990,10 @@ impl State {
         self.cancel_edit_expense();
         let date = existing_meta
             .as_ref()
-            .map(|(d, _)| d.clone())
+            .map(|(d, _, _)| d.clone())
             .unwrap_or_else(api::today_iso);
-        let route_item_id = existing_meta.and_then(|(_, rid)| rid);
+        let route_item_id = existing_meta.as_ref().and_then(|(_, rid, _)| *rid);
+        let expected_rev = existing_meta.as_ref().map(|(_, _, rev)| *rev);
         self.spawn_live(move |origin, token| {
             let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
             let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str.as_str()) };
@@ -2000,7 +2001,7 @@ impl State {
             let ps_opt = if p_start.is_empty() { None } else { Some(p_start.as_str()) };
             let pe_opt = if p_end.is_empty() { None } else { Some(p_end.as_str()) };
             if let Some(eid) = edit_id {
-                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id)
+                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
             } else {
                 api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id)
             }

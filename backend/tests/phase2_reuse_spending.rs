@@ -113,7 +113,8 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             source: None,
             client_tx_id: None,
             occurred_on: "2026-07-16".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
 
@@ -170,7 +171,8 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             source: None,
             client_tx_id: None,
             occurred_on: "2026-07-16".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     let linked_excl = transactions::link_transaction_to_item(
@@ -214,7 +216,8 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             source: None,
             client_tx_id: None,
             occurred_on: "2026-07-17".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     let bad = transactions::link_transaction_to_item(
@@ -470,7 +473,8 @@ fn phase2_split_payment_records_underlying_cost_once_and_edits_after_close() {
             source: None,
             client_tx_id: None,
             occurred_on: "2026-09-30".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(edited.amount, 260_000);
@@ -805,7 +809,8 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             source: None,
             client_tx_id: None,
             occurred_on: "2026-10-15".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
 
@@ -913,7 +918,8 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             source: None,
             client_tx_id: None,
             occurred_on: "2026-10-15".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(edited.route_item_id, Some(winner_item));

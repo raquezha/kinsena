@@ -283,6 +283,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -311,6 +312,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -339,6 +341,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -367,6 +370,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -395,6 +399,7 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -871,6 +876,7 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -900,6 +906,7 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();

@@ -1,0 +1,27 @@
+{
+  "mode": "authenticated-web-mutations-all-viewports",
+  "viewports": {
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "persistedQuantity": "190.25",
+      "persistedUnit": "kWh",
+      "revision": 1
+    },
+    "tablet": {
+      "width": 820,
+      "height": 1180,
+      "persistedQuantity": "0",
+      "persistedUnit": "kWh",
+      "revision": 2
+    },
+    "desktop": {
+      "width": 1440,
+      "height": 900,
+      "persistedQuantity": "205.125",
+      "persistedUnit": "kWh",
+      "revision": 3
+    }
+  },
+  "allAssertionsPassed": true
+}

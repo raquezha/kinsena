@@ -15,7 +15,7 @@ import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
 type Entry = {
-  id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string;
+  id: number; revision?: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string;
   paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; budgetMode: BudgetMode;
   routeItemId: number | null; detachedFromRouteItemId?: number | null; source?: string | null;
   destinationId?: number | null; toDestinationId?: number | null;
@@ -49,7 +49,7 @@ function daysRemaining(end: string): number {
 }
 
 type TxWire = {
-  id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string;
+  id: number; revision?: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string;
   paymentMethod?: string | null; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null;
   detachedFromRouteItemId?: number | null; source?: string | null; destinationId?: number | null; toDestinationId?: number | null;
   quantity?: string | null; unit?: string | null; billingPeriodStart?: string | null; billingPeriodEnd?: string | null;
@@ -58,7 +58,7 @@ function fromTx(t: TxWire): Entry {
   const budgetId = t.budgetId ?? null;
   const budgetMode: BudgetMode = budgetId !== null ? "budget" : "excluded";
   return {
-    id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId,
+    id: t.id, revision: t.revision, destinationId: t.destinationId, toDestinationId: t.toDestinationId,
     kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category,
     merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn,
     budgetId, budgetMode, routeItemId: t.routeItemId ?? null,
@@ -83,6 +83,7 @@ function toTx(e: EntryForm, amount: number, isEdit = false) {
     billingPeriodEnd: e.billingPeriodEnd.trim() === "" ? null : e.billingPeriodEnd.trim(),
     note: e.note,
     occurredOn: e.occurredOn,
+    ...(isEdit && e.revision !== undefined ? { expectedRevision: e.revision } : {}),
     ...serializeBudgetChoice(e.budgetMode, e.budgetId, e.kind, isEdit),
   };
 }
@@ -197,9 +198,9 @@ export default function SpendingPage() {
       const linked = nextBudgets.find(b => b.id === requested);
       const targetEntry = editReq > 0 ? visibleEntries.find(e => e.id === editReq) : undefined;
       if (targetEntry) {
-        const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = targetEntry;
+        const { revision, kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = targetEntry;
         setEntryId(targetEntry.id);
-        setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
+        setEntry({ revision, kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
         setEntryOpen(true);
       }
       setSelected(linked?.id ?? (targetEntry ? "all" : undefined) ?? nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
@@ -262,8 +263,8 @@ export default function SpendingPage() {
   function editEntry(e: Entry) {
     setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
-    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = e;
-    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
+    const { revision, kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = e;
+    setEntry({ revision, kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
     setEntryOpen(true); setBudgetOpen(false); setError("");
   }
   function editBudget(b?: Budget) {

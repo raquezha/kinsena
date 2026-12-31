@@ -1431,6 +1431,8 @@ struct UpdateEntryBody<'a> {
     auto_budget: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     route_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expected_revision: Option<i64>,
     occurred_on: &'a str,
 }
 
@@ -1494,6 +1496,7 @@ pub fn update_expense(
     budget_id: Option<Option<i64>>,
     auto_budget: bool,
     route_item_id: Option<i64>,
+    expected_revision: Option<i64>,
 ) -> Result<(), String> {
     let pm = Some(payment_method.map(str::trim).filter(|s| !s.is_empty()));
     let qty = Some(quantity.map(str::trim).filter(|s| !s.is_empty()));
@@ -1517,6 +1520,7 @@ pub fn update_expense(
             budget_id,
             auto_budget,
             route_item_id,
+            expected_revision,
             occurred_on,
         })
         .map_err(|e| format!("Could not update expense: {e}"))?;

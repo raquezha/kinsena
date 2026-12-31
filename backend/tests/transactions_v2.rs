@@ -196,6 +196,7 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap();
@@ -453,6 +454,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     };
     assert_eq!(create_transaction(&db, &base_tx).unwrap_err().status, StatusCode::BAD_REQUEST);
 
@@ -495,6 +497,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap_err();
@@ -523,6 +526,7 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     },
     )
     .unwrap_err();
@@ -583,6 +587,7 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         unit: None,
         billing_period_start: None,
         billing_period_end: None,
+        expected_revision: None,
     };
 
     // +5,000 income to BPI, -1,000 expense from BPI, +300 refund to BPI -> 14,300

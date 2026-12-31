@@ -73,6 +73,10 @@ pub struct TransactionInput {
 	pub source: Option<String>,
 	#[serde(default)]
 	pub client_tx_id: Option<String>,
+	/// Optional optimistic concurrency check on update.
+	/// Omitted keeps older-client compatibility; stale revision returns 409 Conflict.
+	#[serde(default)]
+	pub expected_revision: Option<i64>,
 	pub occurred_on: String,
 }
 
@@ -499,6 +503,17 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 	})
 }
 
+struct ExistingTxState {
+	budget_id: Option<i64>,
+	payment_method: Option<String>,
+	route_item_id: Option<i64>,
+	quantity_scaled: Option<i64>,
+	unit: Option<String>,
+	billing_period_start: Option<String>,
+	billing_period_end: Option<String>,
+	revision: i64,
+}
+
 pub fn update_transaction(
 	db: &Db,
 	id: i64,
@@ -507,49 +522,38 @@ pub fn update_transaction(
 	validate_tx(input)?;
 	let now = now_ms();
 	db.with_conn(|conn| {
-		let existing: Option<(
-			Option<i64>,
-			Option<String>,
-			Option<i64>,
-			Option<i64>,
-			Option<String>,
-			Option<String>,
-			Option<String>,
-		)> = conn
+		let existing: Option<ExistingTxState> = conn
 			.query_row(
 				"SELECT budget_id, payment_method, route_item_id,
-				        quantity_scaled, unit, billing_period_start, billing_period_end
+				        quantity_scaled, unit, billing_period_start, billing_period_end, revision
 				 FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![id],
 				|r| {
-					Ok((
-						r.get(0)?,
-						r.get(1)?,
-						r.get(2)?,
-						r.get(3)?,
-						r.get(4)?,
-						r.get(5)?,
-						r.get(6)?,
-					))
+					Ok(ExistingTxState {
+						budget_id: r.get(0)?,
+						payment_method: r.get(1)?,
+						route_item_id: r.get(2)?,
+						quantity_scaled: r.get(3)?,
+						unit: r.get(4)?,
+						billing_period_start: r.get(5)?,
+						billing_period_end: r.get(6)?,
+						revision: r.get(7)?,
+					})
 				},
 			)
 			.optional()
 			.map_err(|e| e.to_string())?;
-		let Some((
-			existing_budget,
-			existing_pm,
-			existing_route_item_id,
-			existing_qty,
-			existing_unit,
-			existing_period_start,
-			existing_period_end,
-		)) = existing
-		else {
+		let Some(prev) = existing else {
 			return Ok(None);
 		};
+		if let Some(expected_rev) = input.expected_revision
+			&& prev.revision != expected_rev
+		{
+			return Err("CONFLICT".to_string());
+		}
 		// Preserve existing route_item_id when omitted so editing a linked expense cannot
 		// accidentally break its Payday association. Detaching uses /items/{id}/undo-pay.
-		let resolved_route_item_id = input.route_item_id.or(existing_route_item_id);
+		let resolved_route_item_id = input.route_item_id.or(prev.route_item_id);
 		// Preserve existing budget membership and payment_method when omitted by older clients.
 		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
 		let resolved_budget = if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
@@ -567,24 +571,24 @@ pub fn update_transaction(
 		} else {
 			match input.budget_id {
 				Some(explicit) => explicit,
-				None => existing_budget,
+				None => prev.budget_id,
 			}
 		};
 		let resolved_pm = match &input.payment_method {
 			Some(opt) => normalize_payment_method(opt.as_deref()),
-			None => existing_pm,
+			None => prev.payment_method,
 		};
 		// Tri-state measurement updates: omitted preserves existing values for older clients.
 		let (resolved_qty, resolved_unit, resolved_p_start, resolved_p_end) =
 			if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
 				(None, None, None, None)
 			} else {
-				let qty = resolve_measurement_field(&input.quantity, existing_qty)
+				let qty = resolve_measurement_field(&input.quantity, prev.quantity_scaled)
 					.map_err(|e| format!("VALIDATION:{}", e.message))?;
-				let unit = resolve_unit_field(&input.unit, existing_unit)
+				let unit = resolve_unit_field(&input.unit, prev.unit)
 					.map_err(|e| format!("VALIDATION:{}", e.message))?;
-				let p_start = resolve_period_field(&input.billing_period_start, existing_period_start);
-				let p_end = resolve_period_field(&input.billing_period_end, existing_period_end);
+				let p_start = resolve_period_field(&input.billing_period_start, prev.billing_period_start);
+				let p_end = resolve_period_field(&input.billing_period_end, prev.billing_period_end);
 				measurements::validate_measurement_pair(qty, unit.as_deref())
 					.map_err(|m| format!("VALIDATION:{m}"))?;
 				measurements::validate_billing_period(p_start.as_deref(), p_end.as_deref())
@@ -629,7 +633,12 @@ pub fn update_transaction(
 			.map_err(|e| e.to_string())
 	})
 	.map_err(|e| {
-		if let Some(msg) = e.strip_prefix("VALIDATION:") {
+		if e == "CONFLICT" {
+			AppError {
+				status: axum::http::StatusCode::CONFLICT,
+				message: "Expense changed on another device. Refresh and try again.".into(),
+			}
+		} else if let Some(msg) = e.strip_prefix("VALIDATION:") {
 			AppError::bad_request(msg.to_string())
 		} else if e.starts_with("BAD_REF:") {
 			AppError::bad_request("Invalid budget, destination, or route item reference")
