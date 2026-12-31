@@ -3955,12 +3955,34 @@ mod tests {
             // Expect PUT /api/v1/transactions/777 then GET /api/v1/sync
             for _ in 0..2 {
                 let (mut stream, _) = listener.accept().unwrap();
-                let mut buf = [0u8; 8192];
-                let n = stream.read(&mut buf).unwrap();
-                let req = String::from_utf8_lossy(&buf[..n]);
-                if req.starts_with("PUT /api/v1/transactions/777 ") {
-                    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
-                    captured_put = Some(serde_json::from_str::<serde_json::Value>(body).unwrap());
+                let mut raw = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let header_end = loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0, "unexpected EOF before headers");
+                    raw.extend_from_slice(&chunk[..n]);
+                    if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break pos + 4;
+                    }
+                };
+                let headers = String::from_utf8_lossy(&raw[..header_end]).into_owned();
+                let content_len = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (k, v) = line.split_once(':')?;
+                        k.eq_ignore_ascii_case("content-length")
+                            .then(|| v.trim().parse::<usize>().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                while raw.len() < header_end + content_len {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0, "unexpected EOF before body");
+                    raw.extend_from_slice(&chunk[..n]);
+                }
+                if headers.starts_with("PUT /api/v1/transactions/777 ") {
+                    let body = &raw[header_end..header_end + content_len];
+                    captured_put = Some(serde_json::from_slice::<serde_json::Value>(body).unwrap());
                     let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
                     stream.write_all(resp.as_bytes()).unwrap();
                 } else {
