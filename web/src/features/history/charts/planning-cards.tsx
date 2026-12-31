@@ -2,8 +2,7 @@
 
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
-import { effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
-import { buildMonthlyTotals } from "@/lib/insights-year";
+import { effectiveItemAmount, formatMoney } from "@/lib/api";
 import {
   buildThirteenthSchedule,
   collectBasicRows,

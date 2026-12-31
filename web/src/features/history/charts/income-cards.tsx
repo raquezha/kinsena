@@ -2,19 +2,17 @@
 
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
-import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
 import { bulletScale } from "@/lib/chart-geometry";
 import {
   basicPerPayday,
-  buildThirteenthSchedule,
   collectBasicRows,
   collectThirteenthSlips,
   is13thNote,
   planNextThirteenth,
   THIRTEENTH_LABEL,
 } from "@/lib/thirteenth";
-import type { PaydayDetail, Settings, TemplateItem } from "@/lib/types";
+import type { PaydayDetail, TemplateItem } from "@/lib/types";
 import { CALM_EASE, BarLabel, compactMoney, type PaydayChartPoint, useElementWidth } from "./chart-shared";
 import { barGapPx, planBarLabels } from "@/lib/chart-labels";
 

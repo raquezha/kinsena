@@ -25,7 +25,6 @@ import { useRouter } from "next/navigation";
 import { budgetEnd, cents } from "@/lib/spending";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
-import { CategoryIcon } from "@/components/category-icon";
 import { EmptyRoutedArt } from "@/components/empty-routed-art";
 import { Field } from "@/components/form-field";
 import { IconPicker } from "@/components/icon-picker";
@@ -43,7 +42,6 @@ import type {
   Payday,
   PaydayDetail,
   PaydayIncome,
-  ResolvedBrandIcon,
   RouteItem,
   Settings,
 } from "@/lib/types";

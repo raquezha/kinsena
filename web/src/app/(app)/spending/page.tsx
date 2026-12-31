@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { MeasurementFields } from "@/components/measurement-fields";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { Select } from "@/components/ui-select";
 import { CategoryIcon } from "@/components/category-icon";
 import { CategoryReviewSheet } from "@/features/spending/category-review-sheet";
 import { RecapSheet } from "@/features/spending/recap-sheet";

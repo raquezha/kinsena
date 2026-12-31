@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
 import { buildLineGeometry } from "@/lib/chart-geometry";
-import { barGapPx, planBarLabels } from "@/lib/chart-labels";
+import { planBarLabels } from "@/lib/chart-labels";
 import { buildMonthlyTotals } from "@/lib/insights-year";
 import type { Destination, HistoryMonthlyTotal, Payday, PaydayDetail } from "@/lib/types";
 import {
