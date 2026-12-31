@@ -106,10 +106,15 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             merchant: "Meralco".into(),
             note: "".into(),
             payment_method: Some(Some("Bank transfer".into())),
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             source: None,
             client_tx_id: None,
             occurred_on: "2026-07-16".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
 
@@ -159,10 +164,15 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             merchant: "Water Co".into(),
             note: "".into(),
             payment_method: None,
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             source: None,
             client_tx_id: None,
             occurred_on: "2026-07-16".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     let linked_excl = transactions::link_transaction_to_item(
@@ -199,10 +209,15 @@ fn phase2_link_existing_budgeted_expense_preserves_or_excludes_budget() {
             merchant: "Refund".into(),
             note: "".into(),
             payment_method: None,
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             source: None,
             client_tx_id: None,
             occurred_on: "2026-07-17".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     let bad = transactions::link_transaction_to_item(
@@ -274,6 +289,10 @@ fn phase2_post_check_capture_relink_kept_and_delete_preserves_provenance() {
             destination_id: None,
             category: Some("Bills".into()),
             payment_method: Some("Bank transfer".into()),
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             allow_duplicate: false,
             tx_type: Some("EXPENSE".into()),
             occurred_on: "2026-08-15".into(),
@@ -409,6 +428,10 @@ fn phase2_split_payment_records_underlying_cost_once_and_edits_after_close() {
             destination_id: None,
             category: Some("Bills".into()),
             payment_method: Some("Card".into()),
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             allow_duplicate: false,
             tx_type: Some("EXPENSE".into()),
             occurred_on: "2026-09-30".into(),
@@ -443,10 +466,15 @@ fn phase2_split_payment_records_underlying_cost_once_and_edits_after_close() {
             merchant: "Electricity".into(),
             note: "Corrected reading".into(),
             payment_method: Some(Some("Card".into())),
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             source: None,
             client_tx_id: None,
             occurred_on: "2026-09-30".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(edited.amount, 260_000);
@@ -774,10 +802,15 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             merchant: "Utility".into(),
             note: "".into(),
             payment_method: Some(Some("Cash".into())),
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             source: None,
             client_tx_id: None,
             occurred_on: "2026-10-15".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
 
@@ -878,10 +911,15 @@ fn phase2_link_concurrency_stale_revisions_retry_and_edit_preserves_link() {
             merchant: "Utility Revised".into(),
             note: "Edited".into(),
             payment_method: None,
+            quantity: None,
+            unit: None,
+            billing_period_start: None,
+            billing_period_end: None,
             source: None,
             client_tx_id: None,
             occurred_on: "2026-10-15".into(),
-        },
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(edited.route_item_id, Some(winner_item));
@@ -942,7 +980,7 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
                VALUES (10, 'EXPENSE', 65000, 1, NULL, 'Groceries', 'Market', 'Cash', 'MANUAL', '2026-07-15', 1, 1);
              INSERT INTO transactions (id, type, amount, destination_id, to_destination_id, category, merchant, source, occurred_on, created_at, updated_at)
                VALUES (11, 'TRANSFER', 100000, 1, 2, 'Transfer', 'Top up', 'MANUAL', '2026-07-15', 1, 1);
-             DELETE FROM schema_migrations WHERE id = 20;
+             DELETE FROM schema_migrations WHERE id IN (20, 21);
              PRAGMA foreign_keys = ON;",
         )
         .map_err(|e| e.to_string())?;
@@ -956,7 +994,7 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
     let version = upgraded
         .with_conn(|c| kinsena_server::db::migrations::applied_version(c))
         .unwrap();
-    assert_eq!(version, 20);
+    assert_eq!(version, 21);
 
     // Existing rows survive intact.
     let all = transactions::list_transactions(&upgraded).unwrap();

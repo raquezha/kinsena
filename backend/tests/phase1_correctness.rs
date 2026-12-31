@@ -153,7 +153,11 @@ fn phase1_history_lifecycle_reopen_preserves_income_and_allocations() {
             category: Some("Bills".into()),
             payment_method: Some("BANK".into()),
             tx_type: None, allow_duplicate: false, occurred_on: "2026-01-30".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap();
     services::set_item_done(
@@ -275,7 +279,12 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-10".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(auto_exp.budget_id, Some(1));
@@ -299,7 +308,12 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-11".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(excluded_exp.budget_id, None);
@@ -323,7 +337,12 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-12".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(refund.budget_id, None);
@@ -347,7 +366,12 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-10".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(updated_auto.budget_id, Some(1));
@@ -371,7 +395,12 @@ fn phase1_tristate_budget_exclusion_refunds_and_payment_method() {
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-11".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(updated_excl.budget_id, None);
@@ -420,7 +449,11 @@ fn phase1_linked_expense_keep_vs_remove_and_spending_disabled() {
             category: Some("Bills".into()),
             payment_method: Some("E-WALLET".into()),
             tx_type: None, allow_duplicate: false, occurred_on: "2026-03-15".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap()
     .unwrap();
@@ -660,7 +693,11 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             payment_method: Some("BANK".into()),
             tx_type: None, allow_duplicate: false,
             occurred_on: "2026-05-15".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap();
 
@@ -694,7 +731,11 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             payment_method: Some("BANK".into()),
             tx_type: None, allow_duplicate: false,
             occurred_on: "2026-05-15".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap_err();
     assert_eq!(dup_err.status, StatusCode::CONFLICT);
@@ -712,7 +753,11 @@ fn phase1_keep_expense_prevents_duplicate_payment_on_recheck() {
             payment_method: None,
             tx_type: None, allow_duplicate: false,
             occurred_on: "2026-05-15".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap();
     assert_eq!(list_transactions(&db).unwrap().len(), 1);
@@ -827,7 +872,12 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-08-10".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(excl.budget_id, None);
@@ -852,7 +902,12 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-08-10".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
     assert_eq!(reattached.budget_id, Some(1));
@@ -897,7 +952,11 @@ fn phase1_auto_budget_on_edit_reattaches_excluded_expense_and_rejects_transfer_b
             tx_type: Some("TRANSFER".into()),
             allow_duplicate: false,
             occurred_on: "2026-08-15".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap_err();
     assert_eq!(err.status, StatusCode::BAD_REQUEST);

@@ -950,7 +950,89 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .placeholder("Card, Cash, or transfer", t.ink_muted)
                         .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
                         .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.bill_payment_method));
+                        .on_edit(|s: &mut State| &mut s.bill_payment_method))
+                    .child(
+                        row()
+                            .key("sheet-bill-details-toggle")
+                            .w_full()
+                            .px(10.0)
+                            .py(8.0)
+                            .radius(10.0)
+                            .fill(t.subtle)
+                            .border(1.0, t.line)
+                            .items_center()
+                            .gap(8.0)
+                            .focusable(true)
+                            .on_press(|s: &mut State| s.bill_show_details = !s.bill_show_details)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(1.0)
+                                    .child(text("Additional details").font(theme::ENTRY_META).color(t.ink))
+                                    .child(text("Optional quantity and billing period").font(theme::SMALL_LABEL).color(t.ink_muted)),
+                            )
+                            .child(icons::render(if s.bill_show_details { &icons::X } else { &icons::PLUS }, 14.0, t.ink_muted)),
+                    );
+                if s.bill_show_details {
+                    let b_unit_label = match crate::MEASUREMENT_UNITS[s.bill_unit_idx % crate::MEASUREMENT_UNITS.len()] {
+                        "" => "No unit",
+                        u => u,
+                    };
+                    payment_sheet = payment_sheet
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(6.0)
+                                .items_center()
+                                .child(
+                                    text_input(&s.bill_quantity, theme::INPUT_TEXT)
+                                        .key("bill-quantity")
+                                        .label("Quantity")
+                                        .placeholder("Qty (185.5)", t.ink_muted)
+                                        .color(t.ink).grow(1.0).h(36.0).px(10.0).py(8.0)
+                                        .radius(10.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
+                                        .on_edit(|s: &mut State| &mut s.bill_quantity),
+                                )
+                                .child(
+                                    row()
+                                        .key("bill-unit-cycle")
+                                        .px(10.0)
+                                        .h(36.0)
+                                        .center()
+                                        .radius(10.0)
+                                        .fill(if s.bill_unit_idx != 0 { t.accent } else { t.subtle })
+                                        .border(1.0, if s.bill_unit_idx != 0 { t.accent } else { t.line })
+                                        .focusable(true)
+                                        .on_press(|s: &mut State| {
+                                            s.bill_unit_idx = (s.bill_unit_idx + 1) % crate::MEASUREMENT_UNITS.len();
+                                        })
+                                        .child(text(b_unit_label).font(theme::SMALL_LABEL).color(if s.bill_unit_idx != 0 { t.accent_ink } else { t.ink_muted })),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(6.0)
+                                .child(
+                                    text_input(&s.bill_period_start, theme::INPUT_TEXT)
+                                        .key("bill-period-start")
+                                        .label("Period start")
+                                        .placeholder("Start YYYY-MM-DD", t.ink_muted)
+                                        .color(t.ink).grow(1.0).h(34.0).px(10.0).py(7.0)
+                                        .radius(10.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
+                                        .on_edit(|s: &mut State| &mut s.bill_period_start),
+                                )
+                                .child(
+                                    text_input(&s.bill_period_end, theme::INPUT_TEXT)
+                                        .key("bill-period-end")
+                                        .label("Period end")
+                                        .placeholder("End YYYY-MM-DD", t.ink_muted)
+                                        .color(t.ink).grow(1.0).h(34.0).px(10.0).py(7.0)
+                                        .radius(10.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
+                                        .on_edit(|s: &mut State| &mut s.bill_period_end),
+                                ),
+                        );
+                }
             }
             let mut action_sheet = payment_sheet.child(
                     row()

@@ -192,7 +192,12 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-16".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap();
 
@@ -205,6 +210,10 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
         category: Some("Utilities".into()),
         payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-19".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
     };
     let saved_tx = kinsena_server::services::transactions::record_bill_payment(&db, 54, &pay_input)
         .expect("bill payment succeeds")
@@ -305,7 +314,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: None,
             payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap_err();
     assert_eq!(closed_pay.status, StatusCode::BAD_REQUEST);
@@ -325,7 +338,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: None,
             payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap_err();
     assert_eq!(skipped.status, StatusCode::BAD_REQUEST);
@@ -342,7 +359,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: Some("x".repeat(51)),
             payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap_err();
     assert_eq!(long_cat.status, StatusCode::BAD_REQUEST);
@@ -359,7 +380,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: None,
             payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap_err();
     assert_eq!(bad_dest.status, StatusCode::BAD_REQUEST);
@@ -376,7 +401,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: None,
             payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap();
     record_bill_payment(
@@ -390,7 +419,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             category: None,
             payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    },
     )
     .unwrap();
     let act_count: i64 = db
@@ -417,6 +450,11 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
         source: Some("MANUAL".into()),
         client_tx_id: None,
         occurred_on: "2026-07-31".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
     };
     assert_eq!(create_transaction(&db, &base_tx).unwrap_err().status, StatusCode::BAD_REQUEST);
 
@@ -455,7 +493,12 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             source: Some("MANUAL".into()),
             client_tx_id: None,
             occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap_err();
     assert_eq!(upd_err.status, StatusCode::BAD_REQUEST);
@@ -479,7 +522,12 @@ fn qa_guards_reject_closed_paydays_skipped_bills_bad_refs_and_deleted_idempotenc
             source: Some("MANUAL".into()),
             client_tx_id: Some("idem-del-1".into()),
             occurred_on: "2026-07-31".into(),
-        },
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
+    },
     )
     .unwrap_err();
     assert_eq!(retry_deleted.status, StatusCode::CONFLICT);
@@ -535,6 +583,11 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         source: Some("MANUAL".into()),
         client_tx_id: None,
         occurred_on: "2026-07-20".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        expected_revision: None,
     };
 
     // +5,000 income to BPI, -1,000 expense from BPI, +300 refund to BPI -> 14,300
@@ -603,6 +656,10 @@ fn payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate() {
         category: None,
         payment_method: None,
         tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
     }).unwrap().unwrap();
     assert_eq!(actual.amount, 245000);
 
@@ -662,13 +719,17 @@ fn installment_progress_is_shared_across_check_pay_undo_and_retry() {
             let pay = BillPaymentInput {
                 actual_amount: 245000, expected_revision: rev, record_transaction: record,
                 destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
-            };
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+    };
             if record {
                 let invalid = BillPaymentInput {
                     destination_id: Some(9999),
                     ..BillPaymentInput {
                         actual_amount: 245000, expected_revision: rev, record_transaction: true,
-                        destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
+                        destination_id: None, category: None, payment_method: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
                     }
                 };
                 assert_eq!(record_bill_payment(&db, id, &invalid).unwrap_err().status, StatusCode::BAD_REQUEST);
@@ -750,6 +811,10 @@ fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
     record_bill_payment(&db, 10, &BillPaymentInput {
         actual_amount: 245000, expected_revision: rev, record_transaction: true,
         destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-31".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
     }).unwrap();
     assert_eq!(completed(), 3, "adding transaction evidence to a checked item does not count twice");
     let rev = get_payday_detail(&db, 1).unwrap().items.iter().find(|i| i.id == 10).unwrap().revision;
@@ -798,6 +863,10 @@ fn installment_undo_reverses_original_step_when_template_rules_change() {
     record_bill_payment(&db, 10, &BillPaymentInput {
         actual_amount: 125000, expected_revision: revision(10), record_transaction: true,
         destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-15".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
     }).unwrap();
     assert_eq!(completed(1), 4);
     set_per_payday(0);
@@ -838,6 +907,10 @@ fn custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evi
     let payment = record_bill_payment(&db, 11, &BillPaymentInput {
         actual_amount: 245000, expected_revision: 0, record_transaction: true,
         destination_id: None, category: None, payment_method: None, tx_type: None, allow_duplicate: false, occurred_on: "2026-07-12".into(),
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
     }).unwrap().unwrap();
     assert_eq!(progress(), 4);
     delete_payday(&db, 1).unwrap();

@@ -17,8 +17,8 @@ const recurring = { key: "repeat", label: "Recurring", icon: Repeat };
 const other = { key: "tag", label: "Other", icon: Tag, spending: "Other" };
 
 export const ICON_CATALOG: readonly CatalogItem[] = [
-  { key: "zap", label: "Power", icon: Zap, match: /electric|power|energy|casureco|meralco/ },
-  { key: "droplet", label: "Water", icon: Droplet, match: /water|aqua|beta waters|maynilad/ },
+  { key: "zap", label: "Power", icon: Zap, spending: "Electricity", match: /electric|power|energy|casureco|meralco/ },
+  { key: "droplet", label: "Water", icon: Droplet, spending: "Water", match: /water|aqua|beta waters|maynilad/ },
   { key: "wifi", label: "Internet", icon: Wifi, match: /internet|wifi|fiber|dctv|pldt|converge|globe/ },
   { key: "home", label: "Home", icon: Home, spending: "Home", match: /rent|housing|home|hoa|condo|mortgage/ },
   { key: "smartphone", label: "Phone", icon: Smartphone, match: /phone|mobile|s25|tempered|iphone|galaxy|load/ },
@@ -26,7 +26,7 @@ export const ICON_CATALOG: readonly CatalogItem[] = [
   { key: "piggy-bank", label: "Savings", icon: PiggyBank, match: /saving|emergency|stash|pag-ibig|pagibig/ },
   { key: "wallet", label: "Wallet", icon: Wallet, match: /budget|allowance|grocery|food|cash/ },
   { key: "gamepad", label: "Gaming", icon: Gamepad2, match: /game|steam|netflix|spotify/ },
-  { key: "paw-print", label: "Pet", icon: PawPrint, match: /litter|pet|dog|vet|\bcat\b/ },
+  { key: "paw-print", label: "Pet", icon: PawPrint, spending: "Pet", match: /litter|pet|dog|vet|\bcat\b/ },
   { key: "utensils", label: "Dining", icon: Utensils, spending: "Food", match: /dinner|dining|restaurant|coffee|cafe|\bdate\b/ },
   recurring,
   { key: "shopping-cart", label: "Groceries", icon: ShoppingCart, spending: "Groceries" },
@@ -37,7 +37,11 @@ export const ICON_CATALOG: readonly CatalogItem[] = [
   other,
 ];
 
-export const spendingCategories = ICON_CATALOG.flatMap(item => item.spending ? [item.spending] : []);
+const EXTRA_SPENDING_PRESETS = ["Fuel", "Bills"] as const;
+export const spendingCategories = [
+  ...ICON_CATALOG.flatMap(item => item.spending ? [item.spending] : []),
+  ...EXTRA_SPENDING_PRESETS,
+];
 
 export function resolveCategoryIcon(name: string, iconKey?: string | null, fallback: "repeat" | "tag" = "repeat") {
   const normalized = name.trim().toLowerCase();

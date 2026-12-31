@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetEnd, cents, isDailySpending, isVisibleSpending, spendingProvenanceLabel } from "./spending.ts";
+import { budgetEnd, cents, formatMeasurementLabel, isDailySpending, isVisibleSpending, MEASUREMENT_UNITS, spendingProvenanceLabel } from "./spending.ts";
 
 test("end the budget before the nearest later pay date", () => {
   assert.equal(budgetEnd("2028-02-15", ["2028-03-15", "2028-02-15", "2028-03-01"]), "2028-02-29");
@@ -54,4 +54,13 @@ test("visible spending includes linked expenses and formats provenance labels wi
   assert.equal(spendingProvenanceLabel({ routeItemId: null, budgetId: null, detachedFromRouteItemId: 10, source: "PAYDAY" }), "Previously linked to Payday");
   assert.equal(spendingProvenanceLabel({ routeItemId: null, budgetId: null, source: "PAYDAY" }), "Previously linked to Payday");
   assert.equal(spendingProvenanceLabel({ routeItemId: null, budgetId: 3, source: "MANUAL" }), null);
+});
+
+test("formatMeasurementLabel preserves explicit zero and hides missing quantities", () => {
+  assert.deepEqual([...MEASUREMENT_UNITS], ["kWh", "m³", "kg", "L"]);
+  assert.equal(formatMeasurementLabel({ quantity: "185.5", unit: "kWh" }), "185.5 kWh");
+  assert.equal(formatMeasurementLabel({ quantity: "0", unit: "m³" }), "0 m³");
+  assert.equal(formatMeasurementLabel({ quantity: null, unit: "kWh" }), null);
+  assert.equal(formatMeasurementLabel({ quantity: "", unit: "kg" }), null);
+  assert.equal(formatMeasurementLabel({ quantity: "5", unit: null }), null);
 });

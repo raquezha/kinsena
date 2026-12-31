@@ -2,18 +2,25 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { Select } from "@/components/ui-select";
 import { CategoryIcon } from "@/components/category-icon";
 import { spendingCategories as categories } from "@/lib/icon-catalog";
 import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft,
-  Tag, CalendarDays, Store, Wallet, CreditCard, NotebookPen, Trash2, ListPlus } from "lucide-react";
+  Tag, CalendarDays, Store, Wallet, CreditCard, NotebookPen, Trash2, ListPlus, Ruler } from "lucide-react";
 import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
-import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel } from "@/lib/spending";
+import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, MEASUREMENT_UNITS, formatMeasurementLabel } from "@/lib/spending";
 import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
-type Entry = { id: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string; paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; budgetMode: BudgetMode; routeItemId: number | null; detachedFromRouteItemId?: number | null; source?: string | null; destinationId?: number | null; toDestinationId?: number | null };
+type Entry = {
+  id: number; revision?: number; kind: "EXPENSE" | "REFUND"; amount: number; category: string; merchant: string;
+  paymentMethod: string; note: string; occurredOn: string; budgetId: number | null; budgetMode: BudgetMode;
+  routeItemId: number | null; detachedFromRouteItemId?: number | null; source?: string | null;
+  destinationId?: number | null; toDestinationId?: number | null;
+  quantity: string; unit: string; billingPeriodStart: string; billingPeriodEnd: string;
+};
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "paydayTitle"> & { amount: string };
 
@@ -23,7 +30,11 @@ function localDate() {
 }
 function amountText(amount: number) { return (amount / 100).toFixed(2); }
 function defaultEntry(): EntryForm {
-  return { kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "", occurredOn: localDate(), budgetId: null, budgetMode: "auto", routeItemId: null };
+  return {
+    kind: "EXPENSE", amount: "", category: "Food", merchant: "", paymentMethod: "", note: "",
+    occurredOn: localDate(), budgetId: null, budgetMode: "auto", routeItemId: null,
+    quantity: "", unit: "", billingPeriodStart: "", billingPeriodEnd: "",
+  };
 }
 function defaultBudget(): BudgetForm {
   const date = new Date();
@@ -37,11 +48,24 @@ function daysRemaining(end: string): number {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) + 1;
 }
 
-type TxWire = { id: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string; paymentMethod?: string | null; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null; detachedFromRouteItemId?: number | null; source?: string | null; destinationId?: number | null; toDestinationId?: number | null };
+type TxWire = {
+  id: number; revision?: number; type: "EXPENSE" | "REFUND" | "INCOME" | "TRANSFER"; amount: number; category: string; merchant: string;
+  paymentMethod?: string | null; note: string; occurredOn: string; budgetId: number | null; routeItemId: number | null;
+  detachedFromRouteItemId?: number | null; source?: string | null; destinationId?: number | null; toDestinationId?: number | null;
+  quantity?: string | null; unit?: string | null; billingPeriodStart?: string | null; billingPeriodEnd?: string | null;
+};
 function fromTx(t: TxWire): Entry {
   const budgetId = t.budgetId ?? null;
   const budgetMode: BudgetMode = budgetId !== null ? "budget" : "excluded";
-  return { id: t.id, destinationId: t.destinationId, toDestinationId: t.toDestinationId, kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category, merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn, budgetId, budgetMode, routeItemId: t.routeItemId ?? null, detachedFromRouteItemId: t.detachedFromRouteItemId ?? null, source: t.source ?? null };
+  return {
+    id: t.id, revision: t.revision, destinationId: t.destinationId, toDestinationId: t.toDestinationId,
+    kind: t.type === "REFUND" ? "REFUND" : "EXPENSE", amount: t.amount, category: t.category,
+    merchant: t.merchant, paymentMethod: t.paymentMethod ?? "", note: t.note, occurredOn: t.occurredOn,
+    budgetId, budgetMode, routeItemId: t.routeItemId ?? null,
+    detachedFromRouteItemId: t.detachedFromRouteItemId ?? null, source: t.source ?? null,
+    quantity: t.quantity ?? "", unit: t.unit ?? "",
+    billingPeriodStart: t.billingPeriodStart ?? "", billingPeriodEnd: t.billingPeriodEnd ?? "",
+  };
 }
 function toTx(e: EntryForm, amount: number, isEdit = false) {
   return {
@@ -53,8 +77,13 @@ function toTx(e: EntryForm, amount: number, isEdit = false) {
     category: e.category,
     merchant: e.merchant,
     paymentMethod: e.paymentMethod.trim() || null,
+    quantity: e.quantity.trim() === "" ? null : e.quantity.trim(),
+    unit: e.unit.trim() === "" ? null : e.unit.trim(),
+    billingPeriodStart: e.billingPeriodStart.trim() === "" ? null : e.billingPeriodStart.trim(),
+    billingPeriodEnd: e.billingPeriodEnd.trim() === "" ? null : e.billingPeriodEnd.trim(),
     note: e.note,
     occurredOn: e.occurredOn,
+    ...(isEdit && e.revision !== undefined ? { expectedRevision: e.revision } : {}),
     ...serializeBudgetChoice(e.budgetMode, e.budgetId, e.kind, isEdit),
   };
 }
@@ -169,9 +198,9 @@ export default function SpendingPage() {
       const linked = nextBudgets.find(b => b.id === requested);
       const targetEntry = editReq > 0 ? visibleEntries.find(e => e.id === editReq) : undefined;
       if (targetEntry) {
-        const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId } = targetEntry;
+        const { revision, kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = targetEntry;
         setEntryId(targetEntry.id);
-        setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId });
+        setEntry({ revision, kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
         setEntryOpen(true);
       }
       setSelected(linked?.id ?? (targetEntry ? "all" : undefined) ?? nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all");
@@ -234,8 +263,8 @@ export default function SpendingPage() {
   function editEntry(e: Entry) {
     setCustom(!categories.includes(e.category)); setInvalidAmount(false);
     setQuick(false); setReviewing(null); setEntryId(e.id);
-    const { kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId } = e;
-    setEntry({ kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId });
+    const { revision, kind, amount, category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd } = e;
+    setEntry({ revision, kind, amount: amountText(amount), category, merchant, paymentMethod, note, occurredOn, budgetId, budgetMode, routeItemId, detachedFromRouteItemId, source, destinationId, toDestinationId, quantity, unit, billingPeriodStart, billingPeriodEnd });
     setEntryOpen(true); setBudgetOpen(false); setError("");
   }
   function editBudget(b?: Budget) {
@@ -694,6 +723,67 @@ export default function SpendingPage() {
                     <input name="note" placeholder="Optional" maxLength={500} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} />
                   </label>
                 </details>
+                <details className="group" open={Boolean(entry.quantity || entry.unit || entry.billingPeriodStart || entry.billingPeriodEnd)}>
+                  <summary className="expense-row cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                    <Ruler aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block">Additional details</span>
+                      <span className="block text-xs font-normal text-[var(--ink-muted)]">Optional quantity and billing period</span>
+                    </span>
+                    <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="space-y-3 pb-3">
+                    <div className="grid grid-cols-[1fr_7.5rem] gap-2">
+                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                        Quantity
+                        <input
+                          name="quantity"
+                          inputMode="decimal"
+                          placeholder="e.g. 185.5"
+                          value={entry.quantity}
+                          onChange={e => setEntry({ ...entry, quantity: e.target.value })}
+                          className="mt-1 h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-[14px] font-normal text-[var(--ink)]"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                        Unit
+                        <Select
+                          name="unit"
+                          aria-label="Unit"
+                          wrapperClassName="mt-1"
+                          value={entry.unit}
+                          onChange={e => setEntry({ ...entry, unit: e.target.value })}
+                          className="h-11 rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] pr-9 pl-3 text-[14px] font-normal text-[var(--ink)]"
+                        >
+                          <option value="">None</option>
+                          {MEASUREMENT_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                        </Select>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                        Period start
+                        <input
+                          name="billingPeriodStart"
+                          type="date"
+                          value={entry.billingPeriodStart}
+                          onChange={e => setEntry({ ...entry, billingPeriodStart: e.target.value })}
+                          className="mt-1 h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-[14px] font-normal text-[var(--ink)]"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                        Period end
+                        <input
+                          name="billingPeriodEnd"
+                          type="date"
+                          value={entry.billingPeriodEnd}
+                          onChange={e => setEntry({ ...entry, billingPeriodEnd: e.target.value })}
+                          className="mt-1 h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-[14px] font-normal text-[var(--ink)]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </details>
               </div>
               {demo && entryId === null && reviewing === null && entry.kind === "EXPENSE" && (
                 <button type="button" disabled={saving} className="flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-semibold hover:bg-[var(--bg-hover)]"
@@ -747,7 +837,7 @@ export default function SpendingPage() {
                   <span className="min-w-0 flex-1 space-y-1 break-words leading-snug">
                     <span className="entry-name block">{e.merchant || e.category}</span>
                     <span className="block text-xs leading-snug text-[var(--ink-muted)]">
-                      {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, spendingProvenanceLabel(e), e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
+                      {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, formatMeasurementLabel(e), spendingProvenanceLabel(e), e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
                     </span>
                     {e.note && <span className="block text-xs leading-snug text-[var(--ink-muted)]">{e.note}</span>}
                   </span>
