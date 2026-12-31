@@ -9,6 +9,7 @@ use crate::{
 	domain::{
 		budgets::{
 			self, BudgetCurrencyStatus, BudgetTxInput, CategorySpend, CurrencyTotal,
+			PaydayVariance, PaydayVarianceBillInput,
 		},
 		currency::{currencies_match, parse_currency},
 		dates::is_valid_iso_date,
@@ -62,27 +63,6 @@ pub struct Budget {
 	pub remaining: Option<i64>,
 	pub mismatched_currency_count: usize,
 	pub recorded_by_currency: Vec<CurrencyTotal>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct BillVariance {
-	pub route_item_id: i64,
-	pub name: String,
-	pub planned_amount: i64,
-	pub actual_amount: i64,
-	pub variance: i64,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PaydayVariance {
-	pub payday_id: i64,
-	pub payday_title: String,
-	pub planned_total: i64,
-	pub actual_total: i64,
-	pub variance: i64,
-	pub bills: Vec<BillVariance>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -533,7 +513,8 @@ pub fn get_budget_recap(db: &Db, id: i64) -> Result<BudgetRecap, AppError> {
 						.prepare(
 							"SELECT r.id, r.name,
 							        CASE r.decision WHEN 'PENDING' THEN r.full_amount ELSE r.chosen_amount END AS planned,
-							        t.amount AS actual
+							        t.amount AS actual,
+							        t.currency AS actual_currency
 							 FROM route_items r
 							 INNER JOIN transactions t
 							   ON t.route_item_id = r.id AND t.deleted_at IS NULL AND t.type = 'EXPENSE'
@@ -543,29 +524,23 @@ pub fn get_budget_recap(db: &Db, id: i64) -> Result<BudgetRecap, AppError> {
 						.map_err(|e| e.to_string())?;
 					let bills = bill_stmt
 						.query_map([pid], |r| {
-							let planned: i64 = r.get(2)?;
-							let actual: i64 = r.get(3)?;
-							Ok(BillVariance {
+							Ok(PaydayVarianceBillInput {
 								route_item_id: r.get(0)?,
 								name: r.get(1)?,
-								planned_amount: planned,
-								actual_amount: actual,
-								variance: actual - planned,
+								planned_amount: r.get(2)?,
+								actual_amount: r.get(3)?,
+								actual_currency: r.get(4)?,
 							})
 						})
 						.map_err(|e| e.to_string())?
 						.collect::<Result<Vec<_>, _>>()
 						.map_err(|e| e.to_string())?;
-					let planned_total: i64 = bills.iter().map(|b| b.planned_amount).sum();
-					let actual_total: i64 = bills.iter().map(|b| b.actual_amount).sum();
-					Some(PaydayVariance {
-						payday_id: pid,
-						payday_title: title,
-						planned_total,
-						actual_total,
-						variance: actual_total - planned_total,
-						bills,
-					})
+					Some(budgets::compute_payday_variance(
+						currency.as_deref(),
+						pid,
+						title,
+						&bills,
+					))
 				} else {
 					None
 				}

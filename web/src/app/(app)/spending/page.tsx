@@ -157,10 +157,19 @@ export default function SpendingPage() {
     paydayVariance: {
       paydayId: number;
       paydayTitle: string;
-      plannedTotal: number;
-      actualTotal: number;
-      variance: number;
-      bills: { routeItemId: number; name: string; plannedAmount: number; actualAmount: number; variance: number }[];
+      plannedTotal: number | null;
+      actualTotal: number | null;
+      variance: number | null;
+      mismatchedCurrencyCount: number;
+      bills: {
+        routeItemId: number;
+        name: string;
+        plannedAmount: number;
+        actualAmount: number;
+        actualCurrency: string;
+        isCurrencyMismatch: boolean;
+        variance: number | null;
+      }[];
     } | null;
   } | null>(null);
   const [recapOpen, setRecapOpen] = useState(false);
@@ -575,12 +584,16 @@ export default function SpendingPage() {
                   <p className="text-xs font-semibold text-[var(--ink-muted)]">
                     Bills ({recap.paydayVariance.paydayTitle})
                   </p>
-                  <p className={`tabular text-xs font-semibold ${recap.paydayVariance.variance > 0 ? "text-[var(--danger)]" : "text-[var(--ink-muted)]"}`}>
-                    {recap.paydayVariance.variance === 0
-                      ? "On plan"
-                      : recap.paydayVariance.variance < 0
-                        ? `${formatMoney(-recap.paydayVariance.variance, currency)} saved`
-                        : `${formatMoney(recap.paydayVariance.variance, currency)} over`}
+                  <p className={`tabular text-xs font-semibold ${recap.paydayVariance.variance !== null && recap.paydayVariance.variance > 0 ? "text-[var(--danger)]" : "text-[var(--ink-muted)]"}`}>
+                    {recap.paydayVariance.variance === null
+                      ? recap.paydayVariance.mismatchedCurrencyCount > 0
+                        ? "Currency mismatch"
+                        : "Variance unavailable"
+                      : recap.paydayVariance.variance === 0
+                        ? "On plan"
+                        : recap.paydayVariance.variance < 0
+                          ? `${formatMoney(-recap.paydayVariance.variance, recap.currency ?? currency)} saved`
+                          : `${formatMoney(recap.paydayVariance.variance, recap.currency ?? currency)} over`}
                   </p>
                 </div>
                 <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-canvas)] px-4">
@@ -588,8 +601,14 @@ export default function SpendingPage() {
                     <div key={bill.routeItemId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                       <dt className="min-w-0 truncate">{bill.name}</dt>
                       <dd className="tabular shrink-0 text-right text-xs">
-                        <span className="font-semibold text-[var(--ink)]">{formatMoney(bill.actualAmount, currency)}</span>
-                        <span className="ml-1.5 text-[var(--ink-muted)]">plan {formatMoney(bill.plannedAmount, currency)}</span>
+                        <span className="font-semibold text-[var(--ink)]">{formatMoney(bill.actualAmount, bill.actualCurrency || recap.currency || currency)}</span>
+                        <span className="ml-1.5 text-[var(--ink-muted)]">
+                          {bill.isCurrencyMismatch
+                            ? "different currency"
+                            : recap.currency
+                              ? `plan ${formatMoney(bill.plannedAmount, recap.currency)}`
+                              : "plan unavailable"}
+                        </span>
                       </dd>
                     </div>
                   ))}

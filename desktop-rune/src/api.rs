@@ -1101,13 +1101,21 @@ pub struct BillVariance {
     pub name: String,
     pub planned_amount: i64,
     pub actual_amount: i64,
+    #[serde(default)]
+    pub actual_currency: String,
+    #[serde(default)]
+    pub is_currency_mismatch: bool,
+    #[allow(dead_code)]
+    pub variance: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaydayVariance {
     pub payday_title: String,
-    pub variance: i64,
+    pub variance: Option<i64>,
+    #[serde(default)]
+    pub mismatched_currency_count: usize,
     pub bills: Vec<BillVariance>,
 }
 

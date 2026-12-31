@@ -37,13 +37,14 @@ This document records the architecture changes, reuse inventory, migration safet
 - **No guessing:** Pre-0022 budgets stay `currency = NULL` (`LEGACY_UNKNOWN`). Migration never infers historical budget currency from current `settings.currency` or from attached transactions.
 - **No mutation of historical transactions:** All existing `transactions` rows keep their primary keys, amounts, currencies, `budget_id`, revisions, timestamps, payment methods, measurement columns, and provenance untouched.
 - **Legacy budget behavior:** Remaining balance, percent used, overspending, daily allowance, top categories, and carryover return `null` / unavailable until the user confirms the budget currency. Per currency recorded totals remain visible separately under `recordedByCurrency`.
-- **Backup and rollback:** Take a consistent SQLite backup before upgrading. Older backend binaries expect numeric `netSpent` (not `null`), so if a pre-upgrade binary reads a database containing an unconfirmed legacy budget from the upgraded API contract, response deserialization can fail. To roll back safely after writes, restore the pre-upgrade backup.
+- **Backup and rollback:** Take a consistent SQLite backup before upgrading. Older backend binaries expect numeric `netSpent` (not `null`), so do not assume an older binary can safely operate on the upgraded schema. To roll back safely after writes, restore the pre-upgrade backup.
 
-## Older Client Compatibility Note
+## Coordinated Upgrade Policy
 
-- **Confirmed budgets (`currency` set):** `netSpent` and `remaining` remain numeric JSON values.
-- **Unconfirmed legacy budgets (`currency: null`):** `netSpent`, `remaining`, `percentUsed`, and `isOverspent` are returned as `null` instead of fabricating `0`. Older Web or Rune clients that assume non-null `netSpent: i64` are **not** compatible with unconfirmed legacy budgets until updated. Clients must upgrade alongside the backend.
-- **Transaction requests:** Older clients that omit `autoBudget` and `budgetId` on create keep auto matching for `EXPENSE` (now restricted to matching confirmed currency budgets) and keep preserving `budget_id` on update. Older clients that send `{ budgetId: 7, autoBudget: false }` keep working (explicit `budgetId` takes precedence over `autoBudget: false`).
+- This batch permits breaking API contract changes for obsolete clients so contracts stay honest and free of fabricated zeros.
+- Upgrade the **backend**, **Web**, and **Rune** clients together as a single compatible release.
+- No API version negotiation, compatibility adapters, or legacy endpoints are maintained.
+- `budget_recap.paydayVariance` now uses pure `domain::budgets::compute_payday_variance`: mismatched linked expense currencies are flagged with `isCurrencyMismatch: true`, their per bill `variance` is `null`, and aggregate totals are `null` instead of combining currencies.
 
 ## Known Limitations (Deferred to Later Batches)
 

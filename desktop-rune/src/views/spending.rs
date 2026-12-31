@@ -225,34 +225,52 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             if let Some(pv) = &recap.payday_variance
                 && !pv.bills.is_empty()
             {
-                let var_label = if pv.variance == 0 {
-                        "On plan".to_string()
-                    } else if pv.variance < 0 {
-                        format!("{} saved", money_str(-pv.variance))
+                let (var_label, var_color) = match pv.variance {
+                    Some(0) => ("On plan".to_string(), t.ink_muted),
+                    Some(v) if v < 0 => (format!("{} saved", recap_money(-v)), t.ink_muted),
+                    Some(v) => (format!("{} over", recap_money(v)), t.danger),
+                    None if pv.mismatched_currency_count > 0 => (
+                        "Currency mismatch".to_string(),
+                        t.ink_muted,
+                    ),
+                    None => ("Variance unavailable".to_string(), t.ink_muted),
+                };
+                recap_card = recap_card
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(
+                        row()
+                            .w_full()
+                            .child(text(format!("Bills ({})", pv.payday_title)).font(theme::FORM_LABEL).color(t.ink_muted))
+                            .child(el().grow(1.0))
+                            .child(text(var_label).font(theme::ENTRY_META).color(var_color)),
+                    );
+                for bill in &pv.bills {
+                    let bill_actual_cur = if bill.actual_currency.trim().is_empty() {
+                        recap_cur
                     } else {
-                        format!("{} over", money_str(pv.variance))
+                        bill.actual_currency.as_str()
                     };
-                    recap_card = recap_card
-                        .child(el().w_full().h(1.0).fill(t.line))
-                        .child(
-                            row()
-                                .w_full()
-                                .child(text(format!("Bills ({})", pv.payday_title)).font(theme::FORM_LABEL).color(t.ink_muted))
-                                .child(el().grow(1.0))
-                                .child(text(var_label).font(theme::ENTRY_META).color(if pv.variance > 0 { t.danger } else { t.ink_muted })),
-                        );
-                    for bill in &pv.bills {
-                        recap_card = recap_card.child(
-                            row()
-                                .w_full()
-                                .items_center()
-                                .gap(8.0)
-                                .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(el().grow(1.0))
-                                .child(text(format!("plan {}", money_str(bill.planned_amount))).font(theme::ENTRY_META).color(t.ink_muted))
-                                .child(text(money_str(bill.actual_amount)).font(theme::ENTRY_AMOUNT).color(t.ink)),
-                        );
-                    }
+                    let actual_str = if masked {
+                        "••••".to_string()
+                    } else {
+                        format_money(bill.actual_amount, bill_actual_cur)
+                    };
+                    let plan_str = if bill.is_currency_mismatch {
+                        "different currency".to_string()
+                    } else {
+                        format!("plan {}", recap_money(bill.planned_amount))
+                    };
+                    recap_card = recap_card.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(8.0)
+                            .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                            .child(el().grow(1.0))
+                            .child(text(plan_str).font(theme::ENTRY_META).color(t.ink_muted))
+                            .child(text(actual_str).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                    );
+                }
             }
             page = page.child(recap_card);
     }

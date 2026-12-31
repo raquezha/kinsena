@@ -473,3 +473,42 @@ async fn http_api_confirm_currency_and_legacy_contract() {
 	assert_eq!(list[0]["netSpent"], 0);
 	assert_eq!(list[0]["remaining"], 100000);
 }
+
+#[test]
+fn budget_recap_payday_variance_isolates_mismatched_linked_expense_currency() {
+	let dir = tempdir().unwrap();
+	let db = Db::open(&dir.path().join("variance.db")).unwrap();
+
+	db.with_conn(|conn| {
+		conn.execute_batch(
+			"INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, is_closed, created_at)
+			   VALUES (1, 'Jan 15', 'MID_MONTH', '2027-01-15', '2027-01-15', 0, 1);
+			 INSERT INTO spending_budgets (id, name, amount, currency, start_date, end_date, created_at, payday_id)
+			   VALUES (1, 'Jan Budget', 1000000, 'PHP', '2027-01-01', '2027-01-15', 1, 1);
+			 INSERT INTO route_items (id, payday_id, name, full_amount, chosen_amount, decision, is_done, sort_order, revision)
+			   VALUES (1, 1, 'Electric', 300000, 300000, 'FULL', 1, 0, 0);
+			 INSERT INTO route_items (id, payday_id, name, full_amount, chosen_amount, decision, is_done, sort_order, revision)
+			   VALUES (2, 1, 'Cloud Backup', 100000, 100000, 'FULL', 1, 1, 0);
+			 INSERT INTO transactions (id, type, amount, currency, route_item_id, category, merchant, source, occurred_on, revision, created_at, updated_at)
+			   VALUES (10, 'EXPENSE', 320000, 'PHP', 1, 'Bills', 'Electric', 'PAYDAY', '2027-01-02', 0, 1, 1);
+			 INSERT INTO transactions (id, type, amount, currency, route_item_id, category, merchant, source, occurred_on, revision, created_at, updated_at)
+			   VALUES (11, 'EXPENSE', 1999, 'USD', 2, 'Bills', 'Cloud Backup', 'PAYDAY', '2027-01-02', 0, 1, 1);",
+		)
+		.unwrap();
+		check_sqlite_integrity(conn);
+		Ok(())
+	})
+	.unwrap();
+
+	let recap = budgets::get_budget_recap(&db, 1).unwrap();
+	let pv = recap.payday_variance.expect("payday_variance present");
+	assert_eq!(pv.mismatched_currency_count, 1);
+	assert_eq!(pv.planned_total, None);
+	assert_eq!(pv.actual_total, None);
+	assert_eq!(pv.variance, None);
+	assert_eq!(pv.bills[0].variance, Some(20_000));
+	assert!(!pv.bills[0].is_currency_mismatch);
+	assert_eq!(pv.bills[1].variance, None);
+	assert!(pv.bills[1].is_currency_mismatch);
+	assert_eq!(pv.bills[1].actual_currency, "USD");
+}
