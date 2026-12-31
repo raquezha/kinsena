@@ -1,0 +1,27 @@
+[
+  {
+    "method": "GET",
+    "url": "/api/v1/transactions",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/spending/review",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/spending/review?currency=USD",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/spending/review?currency=PHP",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/spending/review?category=Electricity&currency=PHP",
+    "status": 200
+  }
+]

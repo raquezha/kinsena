@@ -1,0 +1,166 @@
+{
+  "history": {
+    "selectedYear": null,
+    "availableYears": [],
+    "receivedTotal": 0,
+    "checkedAllocationTotal": 0,
+    "actualPaidTotal": 0,
+    "averageReceived": null,
+    "freeTotal": 0,
+    "averageFree": null,
+    "isOverAllocated": false,
+    "freeRatePct": null,
+    "finishedCount": 0,
+    "openWithActivityCount": 0,
+    "coverage": {
+      "includedPaydayCount": 0,
+      "finishedCount": 0,
+      "openWithActivityCount": 0,
+      "incomeOnlyCount": 0,
+      "missingRoutingCount": 0
+    },
+    "monthlyTotals": [],
+    "yearlyTotals": [],
+    "destinationRanking": [],
+    "cutoffComparison": [],
+    "paydays": []
+  },
+  "paydays": [],
+  "defaults": [],
+  "destinations": [],
+  "spendingEnabled": true,
+  "budgets": [
+    {
+      "paydayTitle": null,
+      "id": 1,
+      "name": "UserB Budget",
+      "amount": 200000,
+      "startDate": "2026-12-30",
+      "endDate": "2027-01-13",
+      "netSpent": 99900
+    }
+  ],
+  "transactions": [
+    {
+      "id": 1,
+      "type": "EXPENSE",
+      "amount": 99900,
+      "currency": "PHP",
+      "destinationId": null,
+      "toDestinationId": null,
+      "budgetId": 1,
+      "routeItemId": null,
+      "detachedFromRouteItemId": null,
+      "category": "Food",
+      "merchant": "UserB Secret",
+      "note": "",
+      "paymentMethod": null,
+      "quantity": null,
+      "unit": null,
+      "billingPeriodStart": null,
+      "billingPeriodEnd": null,
+      "source": "MANUAL",
+      "clientTxId": null,
+      "occurredOn": "2027-01-01",
+      "revision": 0,
+      "createdAt": 1798736362849,
+      "updatedAt": 1798736362849
+    }
+  ],
+  "review": {
+    "currency": "PHP",
+    "availableCurrencies": [
+      "PHP"
+    ],
+    "hasMixedCurrencies": false,
+    "selectedCategory": null,
+    "availableCategories": [
+      "Food"
+    ],
+    "availablePaymentMethods": [],
+    "startDate": null,
+    "endDate": null,
+    "paymentMethod": null,
+    "dateBasis": "billing_period_or_occurred_on",
+    "totalExpenses": 99900,
+    "totalRefunds": 0,
+    "netRecorded": 99900,
+    "budgetIncludedExpenses": 99900,
+    "budgetIncludedRefunds": 0,
+    "budgetIncludedNet": 99900,
+    "excludedNet": 0,
+    "recordCount": 1,
+    "expenseCount": 1,
+    "refundCount": 0,
+    "measuredCount": 0,
+    "costOnlyCount": 1,
+    "multiMonthExcludedCount": 0,
+    "unitTotals": [],
+    "categories": [
+      {
+        "category": "Food",
+        "totalExpenses": 99900,
+        "totalRefunds": 0,
+        "netRecorded": 99900,
+        "budgetIncludedNet": 99900,
+        "excludedNet": 0,
+        "recordCount": 1,
+        "expenseCount": 1,
+        "refundCount": 0,
+        "measuredCount": 0,
+        "costOnlyCount": 1,
+        "unitTotals": [],
+        "measurementKind": "NONE"
+      }
+    ],
+    "entries": [
+      {
+        "id": 1,
+        "type": "EXPENSE",
+        "amount": 99900,
+        "currency": "PHP",
+        "category": "Food",
+        "merchant": "UserB Secret",
+        "note": "",
+        "paymentMethod": null,
+        "quantity": null,
+        "unit": null,
+        "billingPeriodStart": null,
+        "billingPeriodEnd": null,
+        "destinationId": null,
+        "toDestinationId": null,
+        "budgetId": 1,
+        "routeItemId": null,
+        "detachedFromRouteItemId": null,
+        "source": "MANUAL",
+        "occurredOn": "2027-01-01",
+        "revision": 0,
+        "isMeasured": false,
+        "monthlyBasis": "OCCURRED_ON"
+      }
+    ],
+    "monthlySeries": [
+      {
+        "key": "2027-01",
+        "label": "Jan",
+        "year": 2027,
+        "month": 1,
+        "isGap": false,
+        "recordCount": 1,
+        "measuredCount": 0,
+        "costOnlyCount": 1,
+        "totalExpenses": 99900,
+        "totalRefunds": 0,
+        "netRecorded": 99900,
+        "unit": null,
+        "netQuantity": null
+      }
+    ],
+    "trendEligible": false,
+    "trendUnit": null,
+    "trendThreshold": 3,
+    "measuredPeriodCount": 0,
+    "seriesTruncated": false,
+    "measurementKind": "NONE"
+  }
+}

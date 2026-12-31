@@ -286,6 +286,8 @@ export interface ReviewEntry {
   unit: string | null;
   billingPeriodStart: string | null;
   billingPeriodEnd: string | null;
+  destinationId?: number | null;
+  toDestinationId?: number | null;
   budgetId: number | null;
   routeItemId: number | null;
   detachedFromRouteItemId: number | null;

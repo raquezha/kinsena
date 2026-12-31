@@ -113,6 +113,9 @@ struct ExpenseRow {
     kind: String,
     occurred_on: String,
     payment_method: String,
+    note: String,
+    destination_id: Option<i64>,
+    to_destination_id: Option<i64>,
     quantity: Option<String>,
     unit: Option<String>,
     billing_period_start: Option<String>,
@@ -129,6 +132,9 @@ struct EditExpenseMeta {
     route_item_id: Option<i64>,
     revision: i64,
     original_budget_id: Option<i64>,
+    note: String,
+    destination_id: Option<i64>,
+    to_destination_id: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -574,9 +580,9 @@ impl Default for State {
             budget_cents: 1_200_000, // ₱12,000.00
             days_left: 12,
             expenses: vec![
-                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
             spending_mode: 0,
@@ -1204,6 +1210,9 @@ impl State {
                     kind: e.kind,
                     occurred_on: e.occurred_on,
                     payment_method: pm,
+                    note: e.note,
+                    destination_id: e.destination_id,
+                    to_destination_id: e.to_destination_id,
                     quantity: e.quantity,
                     unit: e.unit,
                     billing_period_start: e.billing_period_start,
@@ -1937,6 +1946,9 @@ impl State {
                     route_item_id: e.route_item_id,
                     revision: e.revision,
                     original_budget_id: e.budget_id,
+                    note: e.note.clone(),
+                    destination_id: e.destination_id,
+                    to_destination_id: e.to_destination_id,
                 },
             )
         });
@@ -1965,6 +1977,9 @@ impl State {
                             route_item_id: re.route_item_id,
                             revision: re.revision,
                             original_budget_id: re.budget_id,
+                            note: re.note.clone(),
+                            destination_id: re.destination_id,
+                            to_destination_id: re.to_destination_id,
                         },
                     )
                 })
@@ -2099,6 +2114,9 @@ impl State {
                     kind: kind.into(),
                     occurred_on: "2026-07-19".into(),
                     payment_method: pm,
+                    note: String::new(),
+                    destination_id: None,
+                    to_destination_id: None,
                     quantity: qty_opt,
                     unit: unit_opt,
                     billing_period_start: ps_opt,
@@ -2124,6 +2142,9 @@ impl State {
                     route_item_id: x.route_item_id,
                     revision: x.revision,
                     original_budget_id: x.budget_id,
+                    note: x.note.clone(),
+                    destination_id: x.destination_id,
+                    to_destination_id: x.to_destination_id,
                 })
             })
         });
@@ -2149,6 +2170,9 @@ impl State {
             .unwrap_or_else(api::today_iso);
         let route_item_id = existing_meta.as_ref().and_then(|m| m.route_item_id);
         let expected_rev = existing_meta.as_ref().map(|m| m.revision);
+        let note = existing_meta.as_ref().map(|m| m.note.clone()).unwrap_or_default();
+        let dest_id = existing_meta.as_ref().and_then(|m| m.destination_id);
+        let to_dest_id = existing_meta.as_ref().and_then(|m| m.to_destination_id);
         self.spawn_live(move |origin, token| {
             let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
             let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str.as_str()) };
@@ -2156,7 +2180,7 @@ impl State {
             let ps_opt = if p_start.is_empty() { None } else { Some(p_start.as_str()) };
             let pe_opt = if p_end.is_empty() { None } else { Some(p_end.as_str()) };
             if let Some(eid) = edit_id {
-                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
+                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &note, dest_id, to_dest_id, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
             } else {
                 api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id)
             }
@@ -3895,6 +3919,9 @@ mod tests {
             kind: "EXPENSE".into(),
             occurred_on: "2026-07-19".into(),
             payment_method: "GCash".into(),
+            note: String::new(),
+            destination_id: None,
+            to_destination_id: None,
             quantity: Some("0".into()),
             unit: Some("kWh".into()),
             billing_period_start: Some("2026-07-01".into()),
@@ -3914,5 +3941,102 @@ mod tests {
         assert_eq!(edited.category, "Custom Legacy Cat");
         assert_eq!(edited.quantity.as_deref(), Some("0"));
         assert_eq!(edited.unit.as_deref(), Some("kWh"));
+    }
+
+    #[test]
+    fn editing_review_expense_saves_untouched_note_destination_and_meta() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = thread::spawn(move || {
+            let mut captured_put = None;
+            // Expect PUT /api/v1/transactions/777 then GET /api/v1/sync
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 8192];
+                let n = stream.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                if req.starts_with("PUT /api/v1/transactions/777 ") {
+                    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+                    captured_put = Some(serde_json::from_str::<serde_json::Value>(body).unwrap());
+                    let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+                    stream.write_all(resp.as_bytes()).unwrap();
+                } else {
+                    let resp = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n";
+                    stream.write_all(resp.as_bytes()).unwrap();
+                }
+            }
+            captured_put.expect("PUT request captured")
+        });
+
+        let mut s = State::default();
+        s.mode = Mode::Live;
+        s.session_origin = Some(format!("http://127.0.0.1:{port}"));
+        s.session_token = Some("tok-review-edit".into());
+        s.budget_id = Some(99);
+        s.expenses.clear();
+        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+            "currency": "USD",
+            "availableCurrencies": ["USD"],
+            "hasMixedCurrencies": false,
+            "selectedCategory": "Electricity",
+            "availableCategories": ["Electricity"],
+            "totalExpenses": 245000,
+            "totalRefunds": 0,
+            "netRecorded": 245000,
+            "budgetIncludedNet": 245000,
+            "excludedNet": 0,
+            "recordCount": 1,
+            "measuredCount": 1,
+            "costOnlyCount": 0,
+            "multiMonthExcludedCount": 0,
+            "unitTotals": [],
+            "categories": [],
+            "entries": [{
+                "id": 777,
+                "type": "EXPENSE",
+                "amount": 245000,
+                "currency": "USD",
+                "category": "Electricity",
+                "merchant": "Old Utility",
+                "note": "Keep untouched memo",
+                "destinationId": 7,
+                "toDestinationId": 9,
+                "paymentMethod": "GCash",
+                "quantity": "185.5",
+                "unit": "kWh",
+                "billingPeriodStart": "2026-09-01",
+                "billingPeriodEnd": "2026-09-30",
+                "budgetId": 12,
+                "routeItemId": 42,
+                "occurredOn": "2026-09-15",
+                "revision": 3
+            }],
+            "monthlySeries": [],
+            "trendEligible": false,
+            "trendUnit": null,
+            "seriesTruncated": false,
+            "measurementKind": "USAGE"
+        })).unwrap());
+
+        s.start_edit_expense(777);
+        s.exp_amount_input = TextEdit::new("2500.00");
+        s.add_expense();
+
+        let put_body = handle.join().unwrap();
+        assert_eq!(put_body["amount"], 250000);
+        assert_eq!(put_body["note"], "Keep untouched memo");
+        assert_eq!(put_body["destinationId"], 7);
+        assert_eq!(put_body["toDestinationId"], 9);
+        assert_eq!(put_body["budgetId"], 12);
+        assert_eq!(put_body["routeItemId"], 42);
+        assert_eq!(put_body["occurredOn"], "2026-09-15");
+        assert_eq!(put_body["expectedRevision"], 3);
+        assert_eq!(put_body["quantity"], "185.5");
+        assert_eq!(put_body["unit"], "kWh");
+        assert_eq!(put_body["billingPeriodStart"], "2026-09-01");
+        assert_eq!(put_body["billingPeriodEnd"], "2026-09-30");
     }
 }

@@ -333,6 +333,12 @@ pub struct SpendingEntry {
     pub category: String,
     pub merchant: String,
     #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
+    #[serde(default)]
+    pub to_destination_id: Option<i64>,
+    #[serde(default)]
     pub payment_method: Option<String>,
     #[serde(default)]
     pub quantity: Option<String>,
@@ -742,8 +748,12 @@ pub struct ReviewEntry {
     pub currency: String,
     pub category: String,
     pub merchant: String,
-    #[allow(dead_code)]
+    #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
+    #[serde(default)]
+    pub to_destination_id: Option<i64>,
     pub payment_method: Option<String>,
     pub quantity: Option<String>,
     pub unit: Option<String>,
@@ -1594,6 +1604,10 @@ struct UpdateEntryBody<'a> {
     merchant: &'a str,
     note: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    destination_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to_destination_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     payment_method: Option<Option<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quantity: Option<Option<&'a str>>,
@@ -1664,6 +1678,9 @@ pub fn update_expense(
     amount_cents: i64,
     category: &str,
     merchant: &str,
+    note: &str,
+    destination_id: Option<i64>,
+    to_destination_id: Option<i64>,
     occurred_on: &str,
     payment_method: Option<&str>,
     quantity: Option<&str>,
@@ -1688,7 +1705,9 @@ pub fn update_expense(
             amount: amount_cents,
             category,
             merchant,
-            note: "",
+            note,
+            destination_id,
+            to_destination_id,
             payment_method: pm,
             quantity: qty,
             unit: unit_val,
