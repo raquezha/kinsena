@@ -100,8 +100,8 @@ export default function SpendingPage() {
   const drafts = demo ? previewExpenses(phrase) : null;
   const [viewMode, setViewMode] = useState<"entries" | "categories" | "review">("entries");
   const byCategory = viewMode === "categories";
-  const [review, setReview] = useState<SpendingReview | null>(null);
-  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewRaw, setReviewRaw] = useState<SpendingReview | null>(null);
+  const [reviewLoadedKey, setReviewLoadedKey] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [reviewCategory, setReviewCategory] = useState<string>("");
   const [reviewStart, setReviewStart] = useState<string>("");
@@ -110,6 +110,9 @@ export default function SpendingPage() {
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
   const reviewReqSeq = useRef(0);
+  const reviewQueryKey = `${reviewCategory}|${reviewStart}|${reviewEnd}|${reviewCurrency}|${reviewRefreshKey}`;
+  const review = reviewLoadedKey === reviewQueryKey ? reviewRaw : null;
+  const reviewLoading = (viewMode === "review" || reviewSheetOpen) && !reviewError && reviewLoadedKey !== reviewQueryKey;
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<number | "all" | null>(null);
@@ -206,20 +209,20 @@ export default function SpendingPage() {
     api.get<SpendingReview>(`/api/v1/spending/review${qs ? `?${qs}` : ""}`)
       .then(data => {
         if (alive && seq === reviewReqSeq.current) {
-          setReview(data);
+          setReviewRaw(data);
+          setReviewLoadedKey(reviewQueryKey);
           setReviewError("");
-          setReviewLoading(false);
         }
       })
       .catch(err => {
         if (alive && seq === reviewReqSeq.current) {
-          setReview(null);
+          setReviewRaw(null);
+          setReviewLoadedKey(null);
           setReviewError(err instanceof Error ? err.message : "Could not load recorded-expense review.");
-          setReviewLoading(false);
         }
       });
     return () => { alive = false; };
-  }, [viewMode, reviewSheetOpen, reviewCategory, reviewStart, reviewEnd, reviewCurrency, reviewRefreshKey]);
+  }, [viewMode, reviewSheetOpen, reviewCategory, reviewStart, reviewEnd, reviewCurrency, reviewRefreshKey, reviewQueryKey]);
 
   useEffect(() => {
     let active = true;
@@ -907,9 +910,7 @@ export default function SpendingPage() {
                   aria-pressed={reviewCategory === ""}
                   onClick={() => {
                     if (reviewCategory === "") return;
-                    setReview(null);
                     setReviewError("");
-                    setReviewLoading(true);
                     setReviewCategory("");
                   }}
                   className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
@@ -923,9 +924,7 @@ export default function SpendingPage() {
                     aria-pressed={reviewCategory === cat}
                     onClick={() => {
                       if (reviewCategory === cat) return;
-                      setReview(null);
                       setReviewError("");
-                      setReviewLoading(true);
                       setReviewCategory(cat);
                     }}
                     className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
@@ -943,9 +942,7 @@ export default function SpendingPage() {
                     aria-label="Review start date"
                     value={reviewStart}
                     onChange={e => {
-                      setReview(null);
                       setReviewError("");
-                      setReviewLoading(true);
                       setReviewStart(e.target.value);
                     }}
                     className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
@@ -958,9 +955,7 @@ export default function SpendingPage() {
                     aria-label="Review end date"
                     value={reviewEnd}
                     onChange={e => {
-                      setReview(null);
                       setReviewError("");
-                      setReviewLoading(true);
                       setReviewEnd(e.target.value);
                     }}
                     className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
@@ -978,7 +973,6 @@ export default function SpendingPage() {
                     type="button"
                     onClick={() => {
                       setReviewError("");
-                      setReviewLoading(true);
                       setReviewRefreshKey(k => k + 1);
                     }}
                     className="shrink-0 rounded-full border border-[var(--danger)] px-3 py-1 font-semibold"
@@ -1000,9 +994,7 @@ export default function SpendingPage() {
                         aria-label="Review currency"
                         value={reviewCurrency || review.currency}
                         onChange={e => {
-                          setReview(null);
                           setReviewError("");
-                          setReviewLoading(true);
                           setReviewCurrency(e.target.value);
                         }}
                         className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-xs font-semibold text-[var(--ink)]"
@@ -1143,9 +1135,7 @@ export default function SpendingPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                setReview(null);
                                 setReviewError("");
-                                setReviewLoading(true);
                                 setReviewCategory(cat.category);
                                 setReviewSheetOpen(true);
                               }}

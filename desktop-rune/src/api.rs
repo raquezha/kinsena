@@ -753,6 +753,8 @@ pub struct ReviewEntry {
     #[allow(dead_code)]
     pub route_item_id: Option<i64>,
     pub occurred_on: String,
+    #[serde(default)]
+    pub revision: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
