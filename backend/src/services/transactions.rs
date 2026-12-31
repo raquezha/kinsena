@@ -743,16 +743,39 @@ pub fn link_transaction_to_item(
 			return Err("SKIPPED".to_string());
 		}
 
-		let target: Option<(String, Option<i64>, Option<i64>, i64, Option<i64>)> = tx
+		struct LinkTarget {
+			tx_type: String,
+			route_item_id: Option<i64>,
+			budget_id: Option<i64>,
+			revision: i64,
+			detached_from_route_item_id: Option<i64>,
+		}
+
+		let target: Option<LinkTarget> = tx
 			.query_row(
 				"SELECT type, route_item_id, budget_id, revision, detached_from_route_item_id
 				 FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![input.transaction_id],
-				|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+				|r| {
+					Ok(LinkTarget {
+						tx_type: r.get(0)?,
+						route_item_id: r.get(1)?,
+						budget_id: r.get(2)?,
+						revision: r.get(3)?,
+						detached_from_route_item_id: r.get(4)?,
+					})
+				},
 			)
 			.optional()
 			.map_err(|e| e.to_string())?;
-		let Some((tx_type, current_route_item_id, current_budget_id, current_tx_rev, current_detached)) = target else {
+		let Some(LinkTarget {
+			tx_type,
+			route_item_id: current_route_item_id,
+			budget_id: current_budget_id,
+			revision: current_tx_rev,
+			detached_from_route_item_id: current_detached,
+		}) = target
+		else {
 			return Err("TX_NOT_FOUND".to_string());
 		};
 		if tx_type != "EXPENSE" {
