@@ -1,16 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { MeasurementFields } from "@/components/measurement-fields";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Select } from "@/components/ui-select";
 import { CategoryIcon } from "@/components/category-icon";
+import { CategoryReviewSheet } from "@/features/spending/category-review-sheet";
+import { RecapSheet } from "@/features/spending/recap-sheet";
+import { BUDGET_CURRENCIES } from "@/lib/currency";
+import { localTodayIso as localDate } from "@/lib/dates";
 import { spendingCategories as categories } from "@/lib/icon-catalog";
 import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft,
   Tag, CalendarDays, Store, Wallet, CreditCard, NotebookPen, Trash2, ListPlus, Ruler } from "lucide-react";
 import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
-import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, MEASUREMENT_UNITS, formatMeasurementLabel, formatBillingPeriodLabel } from "@/lib/spending";
+import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, formatMeasurementLabel, formatBillingPeriodLabel } from "@/lib/spending";
 import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
 import type { SpendingReview } from "@/lib/types";
 
@@ -32,12 +37,6 @@ type Entry = {
 };
 type EntryForm = Omit<Entry, "id" | "amount"> & { amount: string };
 type BudgetForm = Omit<Budget, "id" | "amount" | "netSpent" | "remaining" | "paydayTitle" | "currencyStatus" | "mismatchedCurrencyCount" | "recordedByCurrency"> & { amount: string };
-const BUDGET_CURRENCIES = ["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
-
-function localDate() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 function amountText(amount: number) { return (amount / 100).toFixed(2); }
 function defaultEntry(currency = "PHP"): EntryForm {
   return {
@@ -524,127 +523,19 @@ export default function SpendingPage() {
         </section>
       )}
 
-      <ResponsiveSheet
+      <RecapSheet
         open={recapOpen}
-        onOpenChange={open => { if (!open && !carryingOver) setRecapOpen(false); }}
-        title={recap ? `${recap.name} recap` : "Spending recap"}
-        description={recap ? `${formatShortDate(recap.startDate)} to ${formatShortDate(recap.endDate)}` : undefined}
-      >
-        {recap && (
-          <div className="space-y-5">
-            {recap.currency === null || recap.netSpent === null || recap.remaining === null || recap.percentUsed === null ? (
-              <div className="rounded-[16px] bg-[var(--bg-canvas)] p-4">
-                <p className="text-xs text-[var(--ink-muted)]">Remaining</p>
-                <p className="mt-0.5 text-2xl font-bold text-[var(--ink)]">Unavailable</p>
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  Confirm this budget&apos;s currency before viewing remaining balance or carryover.
-                </p>
-                {recap.recordedByCurrency.length > 0 && (
-                  <p className="tabular mt-2 text-xs text-[var(--ink-muted)]">
-                    Recorded separately: {recap.recordedByCurrency.map(c => formatMoney(c.netSpent, c.currency)).join(" · ")}
-                  </p>
-                )}
-              </div>
-            ) : (
-            <div className="rounded-[16px] bg-[var(--bg-canvas)] p-4">
-              <p className="text-xs text-[var(--ink-muted)]">
-                {recap.isOverspent ? "Over budget" : "Remaining"}
-              </p>
-              <p className={`tabular mt-0.5 text-2xl font-bold ${recap.isOverspent ? "text-[var(--danger)]" : "text-[var(--ink)]"}`}>
-                {formatMoney(Math.abs(recap.remaining), recap.currency)}
-              </p>
-              <p className="tabular mt-1 text-xs text-[var(--ink-muted)]">
-                {formatMoney(recap.netSpent, recap.currency)} spent of {formatMoney(recap.budgetAmount, recap.currency)} ({recap.percentUsed}%)
-              </p>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                <div
-                  className={`h-full rounded-full ${recap.isOverspent ? "bg-[var(--danger)]" : "bg-[var(--accent)]"}`}
-                  style={{ width: `${Math.min(100, Math.max(0, recap.percentUsed))}%` }}
-                />
-              </div>
-            </div>
-            )}
-
-            {recap.topCategories.length > 0 && recap.currency && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[var(--ink-muted)]">Top categories</p>
-                <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-canvas)] px-4">
-                  {recap.topCategories.map(cat => (
-                    <div key={cat.category} className="flex items-center justify-between py-2.5 text-sm">
-                      <dt>{cat.category}</dt>
-                      <dd className="tabular font-semibold">{formatMoney(cat.amount, recap.currency ?? currency)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            )}
-
-            {recap.paydayVariance && recap.paydayVariance.bills.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xs font-semibold text-[var(--ink-muted)]">
-                    Bills ({recap.paydayVariance.paydayTitle})
-                  </p>
-                  <p className={`tabular text-xs font-semibold ${recap.paydayVariance.variance !== null && recap.paydayVariance.variance > 0 ? "text-[var(--danger)]" : "text-[var(--ink-muted)]"}`}>
-                    {recap.paydayVariance.variance === null
-                      ? recap.paydayVariance.mismatchedCurrencyCount > 0
-                        ? "Currency mismatch"
-                        : "Variance unavailable"
-                      : recap.paydayVariance.variance === 0
-                        ? "On plan"
-                        : recap.paydayVariance.variance < 0
-                          ? `${formatMoney(-recap.paydayVariance.variance, recap.currency ?? currency)} saved`
-                          : `${formatMoney(recap.paydayVariance.variance, recap.currency ?? currency)} over`}
-                  </p>
-                </div>
-                <dl className="divide-y divide-[var(--line)] rounded-[14px] bg-[var(--bg-canvas)] px-4">
-                  {recap.paydayVariance.bills.map(bill => (
-                    <div key={bill.routeItemId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                      <dt className="min-w-0 truncate">{bill.name}</dt>
-                      <dd className="tabular shrink-0 text-right text-xs">
-                        <span className="font-semibold text-[var(--ink)]">{formatMoney(bill.actualAmount, bill.actualCurrency || recap.currency || currency)}</span>
-                        <span className="ml-1.5 text-[var(--ink-muted)]">
-                          {bill.isCurrencyMismatch
-                            ? recap.paydayVariance?.paydayCurrency
-                              ? `plan ${formatMoney(bill.plannedAmount, recap.paydayVariance.paydayCurrency)} (different currency)`
-                              : "different currency"
-                            : recap.paydayVariance?.paydayCurrency
-                              ? `plan ${formatMoney(bill.plannedAmount, recap.paydayVariance.paydayCurrency)}`
-                              : "plan unavailable"}
-                        </span>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            )}
-
-            {recap.currency !== null && recap.remaining !== null && recap.remaining > 0 && budgets.filter(b => b.id !== recap.budgetId && b.currency === recap.currency).length > 0 && (
-              <div className="space-y-3 rounded-[14px] bg-[var(--bg-canvas)] p-4">
-                <p className="text-xs font-semibold text-[var(--ink)]">Carry over remaining balance</p>
-                <select
-                  value={recapTargetId}
-                  onChange={e => setRecapTargetId(e.target.value)}
-                  className={inputClass}
-                >
-                  {budgets.filter(b => b.id !== recap.budgetId && b.currency === recap.currency).map(b => (
-                    <option key={b.id} value={b.id.toString()}>{b.name}</option>
-                  ))}
-                </select>
-                {recapError && <p role="alert" className="text-xs font-medium text-[var(--danger)]">{recapError}</p>}
-                <button
-                  type="button"
-                  disabled={carryingOver || !recapTargetId}
-                  onClick={() => void applyCarryover()}
-                  className="min-h-11 w-full rounded-full bg-[var(--ink)] px-4 text-sm font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
-                >
-                  {carryingOver ? "Applying..." : `Carry over ${formatMoney(recap.remaining, recap.currency)}`}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </ResponsiveSheet>
+        recap={recap}
+        fallbackCurrency={currency}
+        carryoverTargets={budgets}
+        targetId={recapTargetId}
+        onTargetChange={setRecapTargetId}
+        carryingOver={carryingOver}
+        error={recapError}
+        inputClass={inputClass}
+        onClose={() => setRecapOpen(false)}
+        onApplyCarryover={() => void applyCarryover()}
+      />
 
       <ResponsiveSheet
         open={budgetOpen}
@@ -917,57 +808,16 @@ export default function SpendingPage() {
                     </span>
                     <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-180" />
                   </summary>
-                  <div className="space-y-3 pb-3">
-                    <div className="grid grid-cols-[1fr_7.5rem] gap-2">
-                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-                        Quantity
-                        <input
-                          name="quantity"
-                          inputMode="decimal"
-                          placeholder="e.g. 185.5"
-                          value={entry.quantity}
-                          onChange={e => setEntry({ ...entry, quantity: e.target.value })}
-                          className="mt-1 h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-[14px] font-normal text-[var(--ink)]"
-                        />
-                      </label>
-                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-                        Unit
-                        <Select
-                          name="unit"
-                          aria-label="Unit"
-                          wrapperClassName="mt-1"
-                          value={entry.unit}
-                          onChange={e => setEntry({ ...entry, unit: e.target.value })}
-                          className="h-11 rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] pr-9 pl-3 text-[14px] font-normal text-[var(--ink)]"
-                        >
-                          <option value="">None</option>
-                          {MEASUREMENT_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                        </Select>
-                      </label>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-                        Period start
-                        <input
-                          name="billingPeriodStart"
-                          type="date"
-                          value={entry.billingPeriodStart}
-                          onChange={e => setEntry({ ...entry, billingPeriodStart: e.target.value })}
-                          className="mt-1 h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-[14px] font-normal text-[var(--ink)]"
-                        />
-                      </label>
-                      <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-                        Period end
-                        <input
-                          name="billingPeriodEnd"
-                          type="date"
-                          value={entry.billingPeriodEnd}
-                          onChange={e => setEntry({ ...entry, billingPeriodEnd: e.target.value })}
-                          className="mt-1 h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-[14px] font-normal text-[var(--ink)]"
-                        />
-                      </label>
-                    </div>
-                  </div>
+                  <MeasurementFields
+                    variant="spending"
+                    value={{
+                      quantity: entry.quantity,
+                      unit: entry.unit,
+                      billingPeriodStart: entry.billingPeriodStart,
+                      billingPeriodEnd: entry.billingPeriodEnd,
+                    }}
+                    onChange={(patch) => setEntry({ ...entry, ...patch })}
+                  />
                 </details>
               </div>
               {demo && entryId === null && reviewing === null && entry.kind === "EXPENSE" && (
@@ -1395,59 +1245,19 @@ export default function SpendingPage() {
         )}
       </section>
 
-      <ResponsiveSheet
+      <CategoryReviewSheet
         open={reviewSheetOpen}
-        onOpenChange={open => { if (!open) setReviewSheetOpen(false); }}
-        title={reviewCategory || "Category review"}
-        description={review ? `${review.recordCount} ${review.recordCount === 1 ? "record" : "records"} · ${review.measuredCount} measured` : undefined}
-      >
-        {review && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-[14px] bg-[var(--bg-canvas)] p-4">
-              <div>
-                <p className="text-xs text-[var(--ink-muted)]">Recorded cost</p>
-                <p className="tabular mt-1 text-lg font-bold text-[var(--ink)]">{formatMoney(review.netRecorded, review.currency)}</p>
-              </div>
-              <div className="border-l border-[var(--line)] pl-3">
-                <p className="text-xs text-[var(--ink-muted)]">Measured</p>
-                <p className="tabular mt-1 text-sm font-semibold text-[var(--ink)]">
-                  {review.unitTotals.length > 0
-                    ? review.unitTotals.map(u => `${u.netQuantity} ${u.unit}`).join(", ")
-                    : "None"}
-                </p>
-              </div>
-            </div>
-            <ul className="divide-y divide-[var(--line)]">
-              {review.entries.map(re => (
-                <li key={re.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const match = entries.find(e => e.id === re.id);
-                      if (match) {
-                        setReviewSheetOpen(false);
-                        editEntry(match);
-                      }
-                    }}
-                    className="flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left text-sm"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-[var(--ink)]">{re.merchant || re.category}</p>
-                      <p className="text-xs text-[var(--ink-muted)]">
-                        {[formatShortDate(re.occurredOn), formatMeasurementLabel(re) ?? "Quantity not recorded", formatBillingPeriodLabel(re), re.paymentMethod].filter(Boolean).join(" · ")}
-                      </p>
-                    </div>
-                    <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
-                      {re.type === "REFUND" ? "+" : "−"}{formatMoney(re.amount, re.currency)}
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </ResponsiveSheet>
+        category={reviewCategory}
+        review={review}
+        onClose={() => setReviewSheetOpen(false)}
+        onSelectEntryId={(id) => {
+          const match = entries.find((e) => e.id === id);
+          if (match) {
+            setReviewSheetOpen(false);
+            editEntry(match);
+          }
+        }}
+      />
     </div>
   );
 }
