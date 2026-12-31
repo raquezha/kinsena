@@ -548,9 +548,19 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             .border(1.0, t.line)
             .child(text("Spending review").font(theme::ENTRY_NAME).color(t.ink))
             .child(
-                text("Recorded review includes excluded and Payday-linked expenses. Date filter uses entry date; monthly grouping uses single-month billing period when set.")
-                    .font(theme::ENTRY_META)
-                    .color(t.ink_muted),
+                col()
+                    .w_full()
+                    .gap(2.0)
+                    .child(
+                        text("Includes excluded and Payday-linked expenses.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    )
+                    .child(
+                        text("Filters by entry date; groups by single-month billing period when set.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    ),
             )
             .child(cat_bar)
             .child(filter_bar);
