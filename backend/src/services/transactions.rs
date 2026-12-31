@@ -1,7 +1,7 @@
 use crate::{
 	auth::now_ms,
 	db::Db,
-	domain::Decision,
+	domain::{Decision, measurements},
 	error::AppError,
 	services::{apply_item_done_transition, open_payday_cadence, row_to_item, ITEM_BY_ID},
 };
@@ -53,6 +53,22 @@ pub struct TransactionInput {
 	#[serde(default, deserialize_with = "deserialize_double_option")]
 	#[schema(value_type = Option<String>)]
 	pub payment_method: Option<Option<String>>,
+	/// Tri-state decimal quantity string (up to 3 decimal places). Explicit "0" is preserved.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<String>)]
+	pub quantity: Option<Option<String>>,
+	/// Tri-state preset unit ("kWh", "m³", "kg", "L"). Required when quantity is set.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<String>)]
+	pub unit: Option<Option<String>>,
+	/// Tri-state ISO YYYY-MM-DD billing period start. Requires billingPeriodEnd when set.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<String>)]
+	pub billing_period_start: Option<Option<String>>,
+	/// Tri-state ISO YYYY-MM-DD billing period end. Requires billingPeriodStart when set.
+	#[serde(default, deserialize_with = "deserialize_double_option")]
+	#[schema(value_type = Option<String>)]
+	pub billing_period_end: Option<Option<String>>,
 	#[serde(default)]
 	pub source: Option<String>,
 	#[serde(default)]
@@ -77,6 +93,10 @@ pub struct Transaction {
 	pub merchant: String,
 	pub note: String,
 	pub payment_method: Option<String>,
+	pub quantity: Option<String>,
+	pub unit: Option<String>,
+	pub billing_period_start: Option<String>,
+	pub billing_period_end: Option<String>,
 	pub source: String,
 	pub client_tx_id: Option<String>,
 	pub occurred_on: String,
@@ -98,6 +118,14 @@ pub struct BillPaymentInput {
 	pub category: Option<String>,
 	#[serde(default)]
 	pub payment_method: Option<String>,
+	#[serde(default)]
+	pub quantity: Option<String>,
+	#[serde(default)]
+	pub unit: Option<String>,
+	#[serde(default)]
+	pub billing_period_start: Option<String>,
+	#[serde(default)]
+	pub billing_period_end: Option<String>,
 	#[serde(default)]
 	pub allow_duplicate: bool,
 	/// Explicit transaction classification when recording a payment. Only "EXPENSE" is recorded
@@ -164,18 +192,69 @@ fn tx_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
 		merchant: r.get(10)?,
 		note: r.get(11)?,
 		payment_method: r.get(12)?,
-		source: r.get(13)?,
-		client_tx_id: r.get(14)?,
-		occurred_on: r.get(15)?,
-		revision: r.get(16)?,
-		created_at: r.get(17)?,
-		updated_at: r.get(18)?,
+		quantity: r.get::<_, Option<i64>>(13)?.map(measurements::format_quantity_scaled),
+		unit: r.get(14)?,
+		billing_period_start: r.get(15)?,
+		billing_period_end: r.get(16)?,
+		source: r.get(17)?,
+		client_tx_id: r.get(18)?,
+		occurred_on: r.get(19)?,
+		revision: r.get(20)?,
+		created_at: r.get(21)?,
+		updated_at: r.get(22)?,
 	})
 }
 
 const SELECT_COLS: &str = "id, type, amount, currency, destination_id, to_destination_id,
-    budget_id, route_item_id, detached_from_route_item_id, category, merchant, note, payment_method, source, client_tx_id,
-    occurred_on, revision, created_at, updated_at";
+    budget_id, route_item_id, detached_from_route_item_id, category, merchant, note, payment_method,
+    quantity_scaled, unit, billing_period_start, billing_period_end,
+    source, client_tx_id, occurred_on, revision, created_at, updated_at";
+
+fn normalize_opt_date(value: Option<&str>) -> Option<String> {
+	value
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+		.map(ToString::to_string)
+}
+
+fn resolve_measurement_field(
+	input: &Option<Option<String>>,
+	existing: Option<i64>,
+) -> Result<Option<i64>, AppError> {
+	match input {
+		None => Ok(existing),
+		Some(None) => Ok(None),
+		Some(Some(raw)) if raw.trim().is_empty() => Ok(None),
+		Some(Some(raw)) => measurements::parse_quantity_scaled(raw)
+			.map(Some)
+			.map_err(AppError::bad_request),
+	}
+}
+
+fn resolve_unit_field(
+	input: &Option<Option<String>>,
+	existing: Option<String>,
+) -> Result<Option<String>, AppError> {
+	match input {
+		None => Ok(existing),
+		Some(None) => Ok(None),
+		Some(Some(raw)) if raw.trim().is_empty() => Ok(None),
+		Some(Some(raw)) => measurements::normalize_unit(raw)
+			.map(|u| Some(u.to_string()))
+			.map_err(AppError::bad_request),
+	}
+}
+
+fn resolve_period_field(
+	input: &Option<Option<String>>,
+	existing: Option<String>,
+) -> Option<String> {
+	match input {
+		None => existing,
+		Some(None) => None,
+		Some(Some(raw)) => normalize_opt_date(Some(raw.as_str())),
+	}
+}
 
 pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 	if !matches!(input.tx_type.as_str(), "EXPENSE" | "INCOME" | "TRANSFER" | "REFUND") {
@@ -223,6 +302,15 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 		&& !matches!(src.as_str(), "MANUAL" | "PAYDAY" | "IMPORT" | "AI")
 	{
 		return Err(AppError::bad_request("Invalid transaction source"));
+	}
+	let has_any_measurement = matches!(input.quantity, Some(Some(_)))
+		|| matches!(input.unit, Some(Some(_)))
+		|| matches!(input.billing_period_start, Some(Some(_)))
+		|| matches!(input.billing_period_end, Some(Some(_)));
+	if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") && has_any_measurement {
+		return Err(AppError::bad_request(
+			"Quantity and billing period apply only to expenses and refunds",
+		));
 	}
 	Ok(())
 }
@@ -308,12 +396,16 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 							merchant: r.get(11)?,
 							note: r.get(12)?,
 							payment_method: r.get(13)?,
-							source: r.get(14)?,
-							client_tx_id: r.get(15)?,
-							occurred_on: r.get(16)?,
-							revision: r.get(17)?,
-							created_at: r.get(18)?,
-							updated_at: r.get(19)?,
+							quantity: r.get::<_, Option<i64>>(14)?.map(measurements::format_quantity_scaled),
+							unit: r.get(15)?,
+							billing_period_start: r.get(16)?,
+							billing_period_end: r.get(17)?,
+							source: r.get(18)?,
+							client_tx_id: r.get(19)?,
+							occurred_on: r.get(20)?,
+							revision: r.get(21)?,
+							created_at: r.get(22)?,
+							updated_at: r.get(23)?,
 						},
 					))
 				})
@@ -332,6 +424,19 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 			.payment_method
 			.as_ref()
 			.and_then(|opt| normalize_payment_method(opt.as_deref()));
+		let quantity_scaled = resolve_measurement_field(&input.quantity, None)
+			.map_err(|e| format!("VALIDATION:{}", e.message))?;
+		let unit = resolve_unit_field(&input.unit, None)
+			.map_err(|e| format!("VALIDATION:{}", e.message))?;
+		let billing_period_start = resolve_period_field(&input.billing_period_start, None);
+		let billing_period_end = resolve_period_field(&input.billing_period_end, None);
+		measurements::validate_measurement_pair(quantity_scaled, unit.as_deref())
+			.map_err(|m| format!("VALIDATION:{m}"))?;
+		measurements::validate_billing_period(
+			billing_period_start.as_deref(),
+			billing_period_end.as_deref(),
+		)
+		.map_err(|m| format!("VALIDATION:{m}"))?;
 		let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
 			Some(c) => c.to_uppercase(),
 			None => tx
@@ -345,8 +450,9 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 			"INSERT INTO transactions (
 			     type, amount, currency, destination_id, to_destination_id,
 			     budget_id, route_item_id, category, merchant, note, payment_method,
+			     quantity_scaled, unit, billing_period_start, billing_period_end,
 			     source, client_tx_id, occurred_on, created_at, updated_at
-			 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+			 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?19)",
 			params![
 				input.tx_type,
 				input.amount,
@@ -359,6 +465,10 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 				input.merchant.trim(),
 				input.note.trim(),
 				payment_method,
+				quantity_scaled,
+				unit,
+				billing_period_start,
+				billing_period_end,
 				source,
 				client_key,
 				input.occurred_on,
@@ -379,6 +489,8 @@ pub fn create_transaction(db: &Db, input: &TransactionInput) -> Result<Transacti
 				status: axum::http::StatusCode::CONFLICT,
 				message: "This transaction key belongs to a deleted transaction.".into(),
 			}
+		} else if let Some(msg) = e.strip_prefix("VALIDATION:") {
+			AppError::bad_request(msg.to_string())
 		} else if e.starts_with("BAD_REF:") {
 			AppError::bad_request("Invalid budget, destination, or route item reference")
 		} else {
@@ -395,15 +507,44 @@ pub fn update_transaction(
 	validate_tx(input)?;
 	let now = now_ms();
 	db.with_conn(|conn| {
-		let existing: Option<(Option<i64>, Option<String>, Option<i64>)> = conn
+		let existing: Option<(
+			Option<i64>,
+			Option<String>,
+			Option<i64>,
+			Option<i64>,
+			Option<String>,
+			Option<String>,
+			Option<String>,
+		)> = conn
 			.query_row(
-				"SELECT budget_id, payment_method, route_item_id FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+				"SELECT budget_id, payment_method, route_item_id,
+				        quantity_scaled, unit, billing_period_start, billing_period_end
+				 FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![id],
-				|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+				|r| {
+					Ok((
+						r.get(0)?,
+						r.get(1)?,
+						r.get(2)?,
+						r.get(3)?,
+						r.get(4)?,
+						r.get(5)?,
+						r.get(6)?,
+					))
+				},
 			)
 			.optional()
 			.map_err(|e| e.to_string())?;
-		let Some((existing_budget, existing_pm, existing_route_item_id)) = existing else {
+		let Some((
+			existing_budget,
+			existing_pm,
+			existing_route_item_id,
+			existing_qty,
+			existing_unit,
+			existing_period_start,
+			existing_period_end,
+		)) = existing
+		else {
 			return Ok(None);
 		};
 		// Preserve existing route_item_id when omitted so editing a linked expense cannot
@@ -433,13 +574,31 @@ pub fn update_transaction(
 			Some(opt) => normalize_payment_method(opt.as_deref()),
 			None => existing_pm,
 		};
+		// Tri-state measurement updates: omitted preserves existing values for older clients.
+		let (resolved_qty, resolved_unit, resolved_p_start, resolved_p_end) =
+			if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
+				(None, None, None, None)
+			} else {
+				let qty = resolve_measurement_field(&input.quantity, existing_qty)
+					.map_err(|e| format!("VALIDATION:{}", e.message))?;
+				let unit = resolve_unit_field(&input.unit, existing_unit)
+					.map_err(|e| format!("VALIDATION:{}", e.message))?;
+				let p_start = resolve_period_field(&input.billing_period_start, existing_period_start);
+				let p_end = resolve_period_field(&input.billing_period_end, existing_period_end);
+				measurements::validate_measurement_pair(qty, unit.as_deref())
+					.map_err(|m| format!("VALIDATION:{m}"))?;
+				measurements::validate_billing_period(p_start.as_deref(), p_end.as_deref())
+					.map_err(|m| format!("VALIDATION:{m}"))?;
+				(qty, unit, p_start, p_end)
+			};
 		let n = conn
 			.execute(
 				"UPDATE transactions
 				 SET type = ?1, amount = ?2, destination_id = ?3, to_destination_id = ?4,
 				     budget_id = ?5, route_item_id = ?6, category = ?7, merchant = ?8,
-				     note = ?9, payment_method = ?10, occurred_on = ?11, updated_at = ?12
-				 WHERE id = ?13 AND deleted_at IS NULL",
+				     note = ?9, payment_method = ?10, occurred_on = ?11, updated_at = ?12,
+				     quantity_scaled = ?13, unit = ?14, billing_period_start = ?15, billing_period_end = ?16
+				 WHERE id = ?17 AND deleted_at IS NULL",
 				params![
 					input.tx_type,
 					input.amount,
@@ -453,6 +612,10 @@ pub fn update_transaction(
 					resolved_pm,
 					input.occurred_on,
 					now,
+					resolved_qty,
+					resolved_unit,
+					resolved_p_start,
+					resolved_p_end,
 					id,
 				],
 			)
@@ -466,7 +629,9 @@ pub fn update_transaction(
 			.map_err(|e| e.to_string())
 	})
 	.map_err(|e| {
-		if e.starts_with("BAD_REF:") {
+		if let Some(msg) = e.strip_prefix("VALIDATION:") {
+			AppError::bad_request(msg.to_string())
+		} else if e.starts_with("BAD_REF:") {
 			AppError::bad_request("Invalid budget, destination, or route item reference")
 		} else {
 			AppError::internal(e)
@@ -525,6 +690,25 @@ pub fn record_bill_payment(
 		return Err(AppError::bad_request("Payment method exceeds maximum length"));
 	}
 	let payment_method = normalize_payment_method(input.payment_method.as_deref());
+	let quantity_scaled = match input.quantity.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+		Some(raw) => Some(measurements::parse_quantity_scaled(raw).map_err(AppError::bad_request)?),
+		None => None,
+	};
+	let unit = match input.unit.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+		Some(raw) => Some(measurements::normalize_unit(raw).map_err(AppError::bad_request)?.to_string()),
+		None => None,
+	};
+	let billing_period_start = normalize_opt_date(input.billing_period_start.as_deref());
+	let billing_period_end = normalize_opt_date(input.billing_period_end.as_deref());
+	if input.record_transaction {
+		measurements::validate_measurement_pair(quantity_scaled, unit.as_deref())
+			.map_err(AppError::bad_request)?;
+		measurements::validate_billing_period(
+			billing_period_start.as_deref(),
+			billing_period_end.as_deref(),
+		)
+		.map_err(AppError::bad_request)?;
+	}
 	let now = now_ms();
 	db.with_conn(|conn| {
 		let tx = conn
@@ -599,8 +783,10 @@ pub fn record_bill_payment(
 			tx.execute(
 				"INSERT INTO transactions (
 				     type, amount, currency, destination_id, budget_id, route_item_id,
-				     category, merchant, payment_method, source, occurred_on, created_at, updated_at
-				 ) VALUES ('EXPENSE', ?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, 'PAYDAY', ?8, ?9, ?9)",
+				     category, merchant, payment_method,
+				     quantity_scaled, unit, billing_period_start, billing_period_end,
+				     source, occurred_on, created_at, updated_at
+				 ) VALUES ('EXPENSE', ?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'PAYDAY', ?12, ?13, ?13)",
 				params![
 					input.actual_amount,
 					currency,
@@ -609,6 +795,10 @@ pub fn record_bill_payment(
 					category,
 					item.name,
 					payment_method,
+					quantity_scaled,
+					unit,
+					billing_period_start,
+					billing_period_end,
 					input.occurred_on,
 					now,
 				],

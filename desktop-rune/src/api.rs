@@ -335,6 +335,14 @@ pub struct SpendingEntry {
     #[serde(default)]
     pub payment_method: Option<String>,
     #[serde(default)]
+    pub quantity: Option<String>,
+    #[serde(default)]
+    pub unit: Option<String>,
+    #[serde(default)]
+    pub billing_period_start: Option<String>,
+    #[serde(default)]
+    pub billing_period_end: Option<String>,
+    #[serde(default)]
     pub source: Option<String>,
     pub occurred_on: String,
 }
@@ -476,6 +484,14 @@ struct CreateEntryBody<'a> {
     note: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     payment_method: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quantity: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unit: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    billing_period_start: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    billing_period_end: Option<Option<&'a str>>,
     /// Tri-state: None = omitted (auto-match EXPENSE), Some(None) = explicit null (excluded),
     /// Some(Some(id)) = explicit budget.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -723,6 +739,14 @@ struct PayItemBody<'a> {
     destination_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     payment_method: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quantity: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unit: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    billing_period_start: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    billing_period_end: Option<&'a str>,
     occurred_on: &'a str,
 }
 
@@ -742,6 +766,7 @@ struct UndoPayItemBody {
     remove_transaction: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn pay_item(
     origin: &str,
     token: &str,
@@ -751,9 +776,17 @@ pub fn pay_item(
     record_transaction: bool,
     destination_id: Option<i64>,
     payment_method: Option<&str>,
+    quantity: Option<&str>,
+    unit: Option<&str>,
+    billing_period_start: Option<&str>,
+    billing_period_end: Option<&str>,
     occurred_on: &str,
 ) -> Result<(), String> {
     let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
+    let qty = quantity.map(str::trim).filter(|s| !s.is_empty());
+    let unit_val = unit.map(str::trim).filter(|s| !s.is_empty());
+    let p_start = billing_period_start.map(str::trim).filter(|s| !s.is_empty());
+    let p_end = billing_period_end.map(str::trim).filter(|s| !s.is_empty());
     agent()
         .post(&format!("{origin}/api/v1/items/{item_id}/pay"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -764,6 +797,10 @@ pub fn pay_item(
             tx_type: if record_transaction { Some("EXPENSE") } else { None },
             destination_id,
             payment_method: pm,
+            quantity: qty,
+            unit: unit_val,
+            billing_period_start: p_start,
+            billing_period_end: p_end,
             occurred_on,
         })
         .map_err(|e| format!("Could not record bill payment: {e}"))?;
@@ -1382,6 +1419,14 @@ struct UpdateEntryBody<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     payment_method: Option<Option<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    quantity: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unit: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    billing_period_start: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    billing_period_end: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     budget_id: Option<Option<i64>>,
     auto_budget: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1399,9 +1444,17 @@ pub fn create_expense(
     merchant: &str,
     occurred_on: &str,
     payment_method: Option<&str>,
+    quantity: Option<&str>,
+    unit: Option<&str>,
+    billing_period_start: Option<&str>,
+    billing_period_end: Option<&str>,
     budget_id: Option<Option<i64>>,
 ) -> Result<(), String> {
     let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
+    let qty = quantity.map(str::trim).filter(|s| !s.is_empty());
+    let unit_val = unit.map(str::trim).filter(|s| !s.is_empty());
+    let p_start = billing_period_start.map(str::trim).filter(|s| !s.is_empty());
+    let p_end = billing_period_end.map(str::trim).filter(|s| !s.is_empty());
     agent()
         .post(&format!("{origin}/api/v1/transactions"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -1412,6 +1465,10 @@ pub fn create_expense(
             merchant,
             note: "",
             payment_method: pm,
+            quantity: qty.map(Some),
+            unit: unit_val.map(Some),
+            billing_period_start: p_start.map(Some),
+            billing_period_end: p_end.map(Some),
             budget_id,
             occurred_on,
         })
@@ -1430,11 +1487,19 @@ pub fn update_expense(
     merchant: &str,
     occurred_on: &str,
     payment_method: Option<&str>,
+    quantity: Option<&str>,
+    unit: Option<&str>,
+    billing_period_start: Option<&str>,
+    billing_period_end: Option<&str>,
     budget_id: Option<Option<i64>>,
     auto_budget: bool,
     route_item_id: Option<i64>,
 ) -> Result<(), String> {
     let pm = Some(payment_method.map(str::trim).filter(|s| !s.is_empty()));
+    let qty = Some(quantity.map(str::trim).filter(|s| !s.is_empty()));
+    let unit_val = Some(unit.map(str::trim).filter(|s| !s.is_empty()));
+    let p_start = Some(billing_period_start.map(str::trim).filter(|s| !s.is_empty()));
+    let p_end = Some(billing_period_end.map(str::trim).filter(|s| !s.is_empty()));
     agent()
         .put(&format!("{origin}/api/v1/transactions/{entry_id}"))
         .header("Authorization", &format!("Bearer {token}"))
@@ -1445,6 +1510,10 @@ pub fn update_expense(
             merchant,
             note: "",
             payment_method: pm,
+            quantity: qty,
+            unit: unit_val,
+            billing_period_start: p_start,
+            billing_period_end: p_end,
             budget_id,
             auto_budget,
             route_item_id,

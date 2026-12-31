@@ -23,7 +23,7 @@ import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summary
 import { useSpendingPreference } from "@/lib/spending-pref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { budgetEnd, cents } from "@/lib/spending";
+import { budgetEnd, cents, MEASUREMENT_UNITS } from "@/lib/spending";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CategoryIcon } from "@/components/category-icon";
@@ -78,6 +78,10 @@ export default function ActivePage() {
     amount: string;
     destinationId: string;
     recordTransaction: boolean;
+    quantity: string;
+    unit: string;
+    billingPeriodStart: string;
+    billingPeriodEnd: string;
     error: string;
   } | null>(null);
   const [linkCandidates, setLinkCandidates] = useState<{
@@ -462,6 +466,10 @@ export default function ActivePage() {
       amount: formatCentsInput(planned > 0 ? planned : item.fullAmount),
       destinationId: item.destinationId?.toString() ?? "",
       recordTransaction: forceRecord ?? shouldDefaultRecordTransaction(item, destinations),
+      quantity: "",
+      unit: "",
+      billingPeriodStart: "",
+      billingPeriodEnd: "",
       error: "",
     });
     if (spendingOn) {
@@ -522,6 +530,10 @@ export default function ActivePage() {
           recordTransaction: true,
           txType: "EXPENSE",
           destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
+          quantity: payDraft.quantity.trim() || undefined,
+          unit: payDraft.unit.trim() || undefined,
+          billingPeriodStart: payDraft.billingPeriodStart.trim() || undefined,
+          billingPeriodEnd: payDraft.billingPeriodEnd.trim() || undefined,
           occurredOn: today,
         });
       } else {
@@ -1991,6 +2003,67 @@ export default function ActivePage() {
                   </select>
                 </Field>
               )}
+              <details className="group border-t border-[var(--line)] pt-2">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 text-[13px] [&::-webkit-details-marker]:hidden">
+                  <span>
+                    <span className="block font-semibold text-[var(--ink)]">Additional details</span>
+                    <span className="block text-[12px] text-[var(--ink-muted)]">Optional quantity and billing period</span>
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-3 pt-2 pb-1">
+                  <div className="grid grid-cols-[1fr_7.5rem] gap-2">
+                    <Field label="Quantity">
+                      <input
+                        inputMode="decimal"
+                        value={payDraft.quantity}
+                        onChange={(e) =>
+                          setPayDraft({ ...payDraft, quantity: e.target.value, error: "" })
+                        }
+                        placeholder="e.g. 185.5"
+                        className="h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                      />
+                    </Field>
+                    <Field label="Unit">
+                      <Select
+                        aria-label="Unit"
+                        value={payDraft.unit}
+                        onChange={(e) =>
+                          setPayDraft({ ...payDraft, unit: e.target.value, error: "" })
+                        }
+                        className="h-11 rounded-[12px] bg-[var(--bg-canvas)] pr-9 pl-3 ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                      >
+                        <option value="">None</option>
+                        {MEASUREMENT_UNITS.map((u) => (
+                          <option key={u} value={u}>{u}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Period start">
+                      <input
+                        type="date"
+                        value={payDraft.billingPeriodStart}
+                        onChange={(e) =>
+                          setPayDraft({ ...payDraft, billingPeriodStart: e.target.value, error: "" })
+                        }
+                        className="h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                      />
+                    </Field>
+                    <Field label="Period end">
+                      <input
+                        type="date"
+                        value={payDraft.billingPeriodEnd}
+                        onChange={(e) =>
+                          setPayDraft({ ...payDraft, billingPeriodEnd: e.target.value, error: "" })
+                        }
+                        className="h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                      />
+                    </Field>
+                  </div>
+                </div>
+              </details>
               </>}
               <label className="flex cursor-pointer items-start gap-3 rounded-[14px] bg-[var(--bg-canvas)] px-4 py-3 text-[13px] text-[var(--ink)]">
                 <input

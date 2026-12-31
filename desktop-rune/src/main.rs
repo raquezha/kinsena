@@ -113,6 +113,10 @@ struct ExpenseRow {
     kind: String,
     occurred_on: String,
     payment_method: String,
+    quantity: Option<String>,
+    unit: Option<String>,
+    billing_period_start: Option<String>,
+    billing_period_end: Option<String>,
     budget_id: Option<i64>,
     route_item_id: Option<i64>,
     detached_from_route_item_id: Option<i64>,
@@ -261,7 +265,11 @@ enum WorkerEvent {
     Error(String),
 }
 
-const EXPENSE_CATEGORIES: &[&str] = &["Food", "Transport", "Bills", "Shopping", "Other"];
+const EXPENSE_CATEGORIES: &[&str] = &[
+    "Food", "Groceries", "Transport", "Fuel", "Bills", "Electricity", "Water",
+    "Home", "Pet", "Shopping", "Entertainment", "Health", "Other",
+];
+const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L"];
 
 #[derive(Clone, Debug, PartialEq)]
 enum UpdateStage {
@@ -333,6 +341,11 @@ struct State {
     edit_bill_amount: TextEdit,
     actual_bill_amount: TextEdit,
     bill_payment_method: TextEdit,
+    bill_show_details: bool,
+    bill_quantity: TextEdit,
+    bill_unit_idx: usize,
+    bill_period_start: TextEdit,
+    bill_period_end: TextEdit,
     record_bill_tx: bool,
     link_exclude_budget: bool,
     finish_open: bool,
@@ -352,9 +365,16 @@ struct State {
     show_budget_form: bool,
     budget_amount_input: TextEdit,
     exp_category_idx: usize,
+    /// Preserves legacy/custom categories when editing instead of resetting to index 0 (Food).
+    exp_custom_category: Option<String>,
     exp_amount_input: TextEdit,
     exp_name_input: TextEdit,
     exp_payment_method: TextEdit,
+    exp_show_details: bool,
+    exp_quantity: TextEdit,
+    exp_unit_idx: usize,
+    exp_period_start: TextEdit,
+    exp_period_end: TextEdit,
     /// 0 = Automatic (omit budgetId), 1 = Excluded (explicit null), 2 = Current budget (explicit ID).
     exp_budget_mode: u8,
     exp_is_refund: bool,
@@ -513,6 +533,11 @@ impl Default for State {
             edit_bill_amount: TextEdit::new(""),
             actual_bill_amount: TextEdit::new(""),
             bill_payment_method: TextEdit::new(""),
+            bill_show_details: false,
+            bill_quantity: TextEdit::new(""),
+            bill_unit_idx: 0,
+            bill_period_start: TextEdit::new(""),
+            bill_period_end: TextEdit::new(""),
             record_bill_tx: true,
             link_exclude_budget: false,
             finish_open: false,
@@ -525,9 +550,9 @@ impl Default for State {
             budget_cents: 1_200_000, // ₱12,000.00
             days_left: 12,
             expenses: vec![
-                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Food".into(), meta: "Food · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
             show_recap: false,
@@ -535,9 +560,15 @@ impl Default for State {
             show_budget_form: false,
             budget_amount_input: TextEdit::new(""),
             exp_category_idx: 0,
+            exp_custom_category: None,
             exp_amount_input: TextEdit::new(""),
             exp_name_input: TextEdit::new(""),
             exp_payment_method: TextEdit::new(""),
+            exp_show_details: false,
+            exp_quantity: TextEdit::new(""),
+            exp_unit_idx: 0,
+            exp_period_start: TextEdit::new(""),
+            exp_period_end: TextEdit::new(""),
             exp_budget_mode: 0,
             exp_is_refund: false,
             editing_expense_id: None,
@@ -1107,6 +1138,14 @@ impl State {
                     meta.push_str(" · ");
                     meta.push_str(&pm);
                 }
+                if let (Some(q), Some(u)) = (e.quantity.as_deref(), e.unit.as_deref()) {
+                    if !q.trim().is_empty() && !u.trim().is_empty() {
+                        meta.push_str(" · ");
+                        meta.push_str(q);
+                        meta.push(' ');
+                        meta.push_str(u);
+                    }
+                }
                 if let Some(label) = prov {
                     meta.push_str(" · ");
                     meta.push_str(label);
@@ -1125,6 +1164,10 @@ impl State {
                     kind: e.kind,
                     occurred_on: e.occurred_on,
                     payment_method: pm,
+                    quantity: e.quantity,
+                    unit: e.unit,
+                    billing_period_start: e.billing_period_start,
+                    billing_period_end: e.billing_period_end,
                     budget_id: e.budget_id,
                     route_item_id: e.route_item_id,
                     detached_from_route_item_id: e.detached_from_route_item_id,
@@ -1294,8 +1337,17 @@ impl State {
         let expected_revision = bill.revision;
         let dest_id = bill.destination_id;
         let pm = self.bill_payment_method.text.trim().to_string();
+        let b_qty = self.bill_quantity.text.trim().to_string();
+        let b_unit = MEASUREMENT_UNITS[self.bill_unit_idx % MEASUREMENT_UNITS.len()].to_string();
+        let b_p_start = self.bill_period_start.text.trim().to_string();
+        let b_p_end = self.bill_period_end.text.trim().to_string();
         self.selected_bill_id = None;
         self.bill_payment_method = TextEdit::new("");
+        self.bill_show_details = false;
+        self.bill_quantity = TextEdit::new("");
+        self.bill_unit_idx = 0;
+        self.bill_period_start = TextEdit::new("");
+        self.bill_period_end = TextEdit::new("");
         self.error = None;
         if self.mode == Mode::Demo {
             // Actual payments never alter the plan.
@@ -1306,7 +1358,11 @@ impl State {
         let date = api::today_iso();
         self.spawn_live(move |origin, token| {
             let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
-            api::pay_item(origin, token, id, cents, expected_revision, true, dest_id, pm_opt, &date)
+            let qty_opt = if b_qty.is_empty() { None } else { Some(b_qty.as_str()) };
+            let unit_opt = if b_unit.is_empty() { None } else { Some(b_unit.as_str()) };
+            let ps_opt = if b_p_start.is_empty() { None } else { Some(b_p_start.as_str()) };
+            let pe_opt = if b_p_end.is_empty() { None } else { Some(b_p_end.as_str()) };
+            api::pay_item(origin, token, id, cents, expected_revision, true, dest_id, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, &date)
         });
     }
 
@@ -1780,10 +1836,25 @@ impl State {
         self.exp_amount_input = TextEdit::new(api::format_cents_plain(e.amount_cents.abs()));
         self.exp_payment_method = TextEdit::new(e.payment_method);
         self.exp_is_refund = e.kind == "REFUND";
-        self.exp_category_idx = EXPENSE_CATEGORIES
-            .iter()
-            .position(|c| *c == e.category)
+        if let Some(pos) = EXPENSE_CATEGORIES.iter().position(|c| *c == e.category) {
+            self.exp_category_idx = pos;
+            self.exp_custom_category = None;
+        } else {
+            self.exp_category_idx = 0;
+            self.exp_custom_category = Some(e.category);
+        }
+        self.exp_quantity = TextEdit::new(e.quantity.clone().unwrap_or_default());
+        self.exp_unit_idx = e
+            .unit
+            .as_deref()
+            .and_then(|u| MEASUREMENT_UNITS.iter().position(|p| *p == u))
             .unwrap_or(0);
+        self.exp_period_start = TextEdit::new(e.billing_period_start.clone().unwrap_or_default());
+        self.exp_period_end = TextEdit::new(e.billing_period_end.clone().unwrap_or_default());
+        self.exp_show_details = e.quantity.is_some()
+            || e.unit.is_some()
+            || e.billing_period_start.is_some()
+            || e.billing_period_end.is_some();
         self.exp_budget_mode = if e.budget_id.is_some() { 2 } else { 1 };
         self.error = None;
     }
@@ -1793,6 +1864,12 @@ impl State {
         self.exp_name_input = TextEdit::new("");
         self.exp_amount_input = TextEdit::new("");
         self.exp_payment_method = TextEdit::new("");
+        self.exp_custom_category = None;
+        self.exp_show_details = false;
+        self.exp_quantity = TextEdit::new("");
+        self.exp_unit_idx = 0;
+        self.exp_period_start = TextEdit::new("");
+        self.exp_period_end = TextEdit::new("");
         self.exp_is_refund = false;
         self.exp_budget_mode = 0;
         self.error = None;
@@ -1812,18 +1889,37 @@ impl State {
         } else {
             label
         };
-        let category = EXPENSE_CATEGORIES[self.exp_category_idx % EXPENSE_CATEGORIES.len()];
+        let category = self
+            .exp_custom_category
+            .clone()
+            .unwrap_or_else(|| EXPENSE_CATEGORIES[self.exp_category_idx % EXPENSE_CATEGORIES.len()].to_string());
         let kind = if self.exp_is_refund { "REFUND" } else { "EXPENSE" };
         let signed_cents = if self.exp_is_refund { -cents } else { cents };
+        let qty_str = self.exp_quantity.text.trim().to_string();
+        let unit_str = MEASUREMENT_UNITS[self.exp_unit_idx % MEASUREMENT_UNITS.len()].to_string();
+        let p_start = self.exp_period_start.text.trim().to_string();
+        let p_end = self.exp_period_end.text.trim().to_string();
 
         if self.mode == Mode::Demo {
             let pm = self.exp_payment_method.text.trim().to_string();
-            let meta = match (pm.is_empty(), self.exp_is_refund) {
-                (true, false) => format!("{category} · Jul 19"),
-                (false, false) => format!("{category} · Jul 19 · {pm}"),
-                (true, true) => format!("{category} · Jul 19 · Refund"),
-                (false, true) => format!("{category} · Jul 19 · {pm} · Refund"),
-            };
+            let mut meta = format!("{category} · Jul 19");
+            if !pm.is_empty() {
+                meta.push_str(" · ");
+                meta.push_str(&pm);
+            }
+            if !qty_str.is_empty() && !unit_str.is_empty() {
+                meta.push_str(" · ");
+                meta.push_str(&qty_str);
+                meta.push(' ');
+                meta.push_str(&unit_str);
+            }
+            if self.exp_is_refund {
+                meta.push_str(" · Refund");
+            }
+            let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str) };
+            let unit_opt = if unit_str.is_empty() { None } else { Some(unit_str) };
+            let ps_opt = if p_start.is_empty() { None } else { Some(p_start) };
+            let pe_opt = if p_end.is_empty() { None } else { Some(p_end) };
             if let Some(edit_id) = self.editing_expense_id {
                 let budget_id = match self.exp_budget_mode {
                     1 => None,
@@ -1832,11 +1928,15 @@ impl State {
                 };
                 if let Some(e) = self.expenses.iter_mut().find(|x| x.id == edit_id) {
                     e.name = display_name;
-                    e.category = category.into();
+                    e.category = category;
                     e.meta = meta;
                     e.amount_cents = signed_cents;
                     e.kind = kind.into();
                     e.payment_method = pm;
+                    e.quantity = qty_opt;
+                    e.unit = unit_opt;
+                    e.billing_period_start = ps_opt;
+                    e.billing_period_end = pe_opt;
                     e.budget_id = budget_id;
                     e.in_budget = self.budget_id.is_none() || budget_id == self.budget_id;
                 }
@@ -1851,12 +1951,16 @@ impl State {
                     id,
                     revision: 0,
                     name: display_name,
-                    category: category.into(),
+                    category,
                     meta,
                     amount_cents: signed_cents,
                     kind: kind.into(),
                     occurred_on: "2026-07-19".into(),
                     payment_method: pm,
+                    quantity: qty_opt,
+                    unit: unit_opt,
+                    billing_period_start: ps_opt,
+                    billing_period_end: pe_opt,
                     budget_id,
                     route_item_id: None,
                     detached_from_route_item_id: None,
@@ -1882,7 +1986,7 @@ impl State {
             _ if self.exp_is_refund => (Some(None), false),
             _ => (None, edit_id.is_some()),
         };
-        let cat = category.to_string();
+        let cat = category;
         self.cancel_edit_expense();
         let date = existing_meta
             .as_ref()
@@ -1891,10 +1995,14 @@ impl State {
         let route_item_id = existing_meta.and_then(|(_, rid)| rid);
         self.spawn_live(move |origin, token| {
             let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
+            let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str.as_str()) };
+            let unit_opt = if unit_str.is_empty() { None } else { Some(unit_str.as_str()) };
+            let ps_opt = if p_start.is_empty() { None } else { Some(p_start.as_str()) };
+            let pe_opt = if p_end.is_empty() { None } else { Some(p_end.as_str()) };
             if let Some(eid) = edit_id {
-                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &date, pm_opt, budget_id, auto_budget, route_item_id)
+                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id)
             } else {
-                api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, budget_id)
+                api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id)
             }
         });
     }
@@ -3485,5 +3593,39 @@ mod tests {
         assert_eq!(format_money(-5_025, "PHP"), "-₱50.25");
         assert_eq!(format_short_money(15_000_00, "PHP"), "₱15k");
         assert_eq!(format_short_money(-2_500_00, "USD"), "-$2.5k");
+    }
+
+    #[test]
+    fn editing_legacy_custom_category_preserves_category_and_measurement() {
+        let mut s = State::default();
+        s.expenses.push(ExpenseRow {
+            id: 99,
+            revision: 1,
+            name: "Solar credit".into(),
+            category: "Custom Legacy Cat".into(),
+            meta: "Custom Legacy Cat · Jul 19 · 0 kWh".into(),
+            amount_cents: 120_000,
+            kind: "EXPENSE".into(),
+            occurred_on: "2026-07-19".into(),
+            payment_method: "GCash".into(),
+            quantity: Some("0".into()),
+            unit: Some("kWh".into()),
+            billing_period_start: Some("2026-07-01".into()),
+            billing_period_end: Some("2026-07-31".into()),
+            budget_id: None,
+            route_item_id: None,
+            detached_from_route_item_id: None,
+            in_budget: false,
+        });
+        s.start_edit_expense(99);
+        assert_eq!(s.exp_custom_category.as_deref(), Some("Custom Legacy Cat"));
+        assert_eq!(s.exp_quantity.text, "0");
+        assert_eq!(s.exp_unit_idx, 1); // kWh
+        assert!(s.exp_show_details);
+        s.add_expense();
+        let edited = s.expenses.iter().find(|e| e.id == 99).unwrap();
+        assert_eq!(edited.category, "Custom Legacy Cat");
+        assert_eq!(edited.quantity.as_deref(), Some("0"));
+        assert_eq!(edited.unit.as_deref(), Some("kWh"));
     }
 }

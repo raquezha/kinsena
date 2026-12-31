@@ -78,3 +78,14 @@ export function spendingProvenanceLabel(tx: {
   }
   return null;
 }
+
+export const MEASUREMENT_UNITS = ["kWh", "m³", "kg", "L"] as const;
+
+// Preserves explicit zero ("0 kWh") while returning null for missing quantities.
+export function formatMeasurementLabel(tx: {
+  quantity?: string | null;
+  unit?: string | null;
+}): string | null {
+  if (tx.quantity == null || tx.quantity.trim() === "" || !tx.unit) return null;
+  return `${tx.quantity} ${tx.unit}`;
+}

@@ -108,6 +108,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0020_allow_linked_budget_membership",
 		run: migrate_0020_allow_linked_budget_membership,
 	},
+	Migration {
+		id: 21,
+		name: "0021_expense_quantity_details",
+		run: migrate_0021_expense_quantity_details,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -982,5 +987,33 @@ fn migrate_0020_allow_linked_budget_membership(conn: &Connection) -> Result<(), 
     let fk_restore = conn.execute_batch("PRAGMA foreign_keys = ON;");
     rebuild.map_err(|e| format!("Failed rebuilding transactions table for 0020: {e}"))?;
     fk_restore.map_err(|e| format!("Failed re-enabling foreign_keys after 0020: {e}"))?;
+    Ok(())
+}
+
+fn migrate_0021_expense_quantity_details(conn: &Connection) -> Result<(), String> {
+    // Phase 3: optional, nullable expense quantity details stored as exact integer thousandths.
+    // Historical rows remain NULL (unknown) and are never estimated.
+    ensure_column(conn, "transactions", "quantity_scaled", "INTEGER")?;
+    ensure_column(conn, "transactions", "unit", "TEXT")?;
+    ensure_column(conn, "transactions", "billing_period_start", "TEXT")?;
+    ensure_column(conn, "transactions", "billing_period_end", "TEXT")?;
+
+    conn.execute_batch(
+        "DROP TRIGGER IF EXISTS transaction_revision;
+         CREATE TRIGGER transaction_revision
+             AFTER UPDATE OF type, amount, currency, destination_id, to_destination_id,
+                             budget_id, route_item_id, category, merchant, note,
+                             payment_method, occurred_on, deleted_at,
+                             detached_from_route_item_id,
+                             quantity_scaled, unit, billing_period_start, billing_period_end
+             ON transactions
+             BEGIN
+                 UPDATE transactions
+                 SET revision = OLD.revision + 1
+                 WHERE id = NEW.id;
+             END;",
+    )
+    .map_err(|e| format!("Failed updating transaction_revision trigger for 0021: {e}"))?;
+
     Ok(())
 }

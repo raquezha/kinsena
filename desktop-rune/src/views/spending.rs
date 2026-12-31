@@ -1,5 +1,5 @@
 use crate::{
-    EXPENSE_CATEGORIES, State, format_money, icons, theme, KinsenaTheme,
+    EXPENSE_CATEGORIES, MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
 };
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
@@ -15,7 +15,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     } else {
         0.0
     };
-    let cat_label = EXPENSE_CATEGORIES[s.exp_category_idx % EXPENSE_CATEGORIES.len()];
+    let cat_label = s
+        .exp_custom_category
+        .clone()
+        .unwrap_or_else(|| EXPENSE_CATEGORIES[s.exp_category_idx % EXPENSE_CATEGORIES.len()].to_string());
 
     let masked = s.hide_money;
     let money_str = |v: i64| {
@@ -230,9 +233,22 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .focus_border(t.accent)
                 .on_edit(|s: &mut State| &mut s.exp_name_input),
         )
-        .child(pill_action("cycle-category", cat_label, false, t, |s| {
-            s.exp_category_idx = (s.exp_category_idx + 1) % EXPENSE_CATEGORIES.len();
-        }))
+        .child(
+            row()
+                .key("cycle-category")
+                .px(12.0)
+                .h(34.0)
+                .center()
+                .radius(999.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focusable(true)
+                .on_press(|s: &mut State| {
+                    s.exp_custom_category = None;
+                    s.exp_category_idx = (s.exp_category_idx + 1) % EXPENSE_CATEGORIES.len();
+                })
+                .child(text(cat_label).font(theme::SMALL_LABEL).color(t.ink)),
+        )
         .child(
             text_input(&s.exp_amount_input, theme::INPUT_TEXT)
                 .key("exp-amount")
@@ -265,7 +281,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             text_input(&s.exp_payment_method, theme::INPUT_TEXT)
                 .key("exp-payment-method")
                 .label("Payment method")
-                .placeholder("Payment method (optional, e.g. Card, Cash)", t.ink_muted)
+                .placeholder("Payment method (optional)", t.ink_muted)
                 .color(t.ink)
                 .grow(1.0)
                 .h(34.0)
@@ -283,6 +299,9 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == 1, t, |s| {
             let max_mode = if s.budget_id.is_some() { 3 } else { 2 };
             s.exp_budget_mode = (s.exp_budget_mode + 1) % max_mode;
+        }))
+        .child(pill_action("toggle-exp-details", if s.exp_show_details { "Hide details" } else { "Additional details" }, s.exp_show_details, t, |s| {
+            s.exp_show_details = !s.exp_show_details;
         }));
     if s.editing_expense_id.is_some() {
         options_bar = options_bar.child(pill_action("cancel-edit-exp", "Cancel", false, t, |s| {
@@ -291,6 +310,69 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     }
 
     page = page.child(add_bar).child(options_bar);
+    if s.exp_show_details {
+        let unit_label = match MEASUREMENT_UNITS[s.exp_unit_idx % MEASUREMENT_UNITS.len()] {
+            "" => "No unit",
+            u => u,
+        };
+        page = page.child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text_input(&s.exp_quantity, theme::INPUT_TEXT)
+                        .key("exp-quantity")
+                        .label("Quantity")
+                        .placeholder("Qty (e.g. 185.5)", t.ink_muted)
+                        .color(t.ink)
+                        .w(128.0)
+                        .h(34.0)
+                        .px(12.0)
+                        .py(7.0)
+                        .radius(12.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .focus_border(t.accent)
+                        .on_edit(|s: &mut State| &mut s.exp_quantity),
+                )
+                .child(pill_action("cycle-exp-unit", unit_label, s.exp_unit_idx != 0, t, |s| {
+                    s.exp_unit_idx = (s.exp_unit_idx + 1) % MEASUREMENT_UNITS.len();
+                }))
+                .child(
+                    text_input(&s.exp_period_start, theme::INPUT_TEXT)
+                        .key("exp-period-start")
+                        .label("Billing period start")
+                        .placeholder("Start YYYY-MM-DD", t.ink_muted)
+                        .color(t.ink)
+                        .grow(1.0)
+                        .h(34.0)
+                        .px(12.0)
+                        .py(7.0)
+                        .radius(12.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .focus_border(t.accent)
+                        .on_edit(|s: &mut State| &mut s.exp_period_start),
+                )
+                .child(
+                    text_input(&s.exp_period_end, theme::INPUT_TEXT)
+                        .key("exp-period-end")
+                        .label("Billing period end")
+                        .placeholder("End YYYY-MM-DD", t.ink_muted)
+                        .color(t.ink)
+                        .grow(1.0)
+                        .h(34.0)
+                        .px(12.0)
+                        .py(7.0)
+                        .radius(12.0)
+                        .fill(t.surface)
+                        .border(1.0, t.line)
+                        .focus_border(t.accent)
+                        .on_edit(|s: &mut State| &mut s.exp_period_end),
+                ),
+        );
+    }
 
     if let Some(err) = &s.error {
         page = page.child(error_banner(err.clone(), t));

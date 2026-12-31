@@ -1,0 +1,4 @@
+39777c77f7cdb800a58d1b08dfb9f605042060b5461e9d207cd2c395baf7c295  rune-demo-spending.png
+236ff29c20fcff1eeae128cec8a749ade128b6690b40e587fed1b75cfb6c3f8e  web-desktop-edit-expense-details.png
+e1f7a7f3b8e96166023788d0c8240dcfbd9e498150e68bf7c639affdb061a5ee  web-desktop-payday-additional-details.png
+32efc800c4b9228efe09338523320adf75d7bbc740e3314cafcd8f14ae87b50b  web-desktop-spending-entries.png
