@@ -10,7 +10,6 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
-  GripVertical,
   Pencil,
   Plus,
   RefreshCw,
@@ -18,24 +17,27 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { AnimatePresence, Reorder, motion, useDragControls } from "motion/react";
+import { AnimatePresence, Reorder, motion } from "motion/react";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
 import { useSpendingPreference } from "@/lib/spending-pref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { budgetEnd, cents, MEASUREMENT_UNITS } from "@/lib/spending";
+import { budgetEnd, cents } from "@/lib/spending";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CategoryIcon } from "@/components/category-icon";
 import { EmptyRoutedArt } from "@/components/empty-routed-art";
+import { Field } from "@/components/form-field";
 import { IconPicker } from "@/components/icon-picker";
+import { MeasurementFields } from "@/components/measurement-fields";
 import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
+import { DraggableItemRow, ItemRow } from "@/features/payday/item-row";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import { canStartItemToggle, createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
 import { shouldDefaultRecordTransaction } from "@/lib/phase1-rules";
-import { dueAttention, localDay } from "@/lib/due-attention";
+import { localDay } from "@/lib/due-attention";
 import type {
   Destination,
   Payday,
@@ -2011,57 +2013,19 @@ export default function ActivePage() {
                   </span>
                   <ChevronDown className="h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-180" />
                 </summary>
-                <div className="space-y-3 pt-2 pb-1">
-                  <div className="grid grid-cols-[1fr_7.5rem] gap-2">
-                    <Field label="Quantity">
-                      <input
-                        inputMode="decimal"
-                        value={payDraft.quantity}
-                        onChange={(e) =>
-                          setPayDraft({ ...payDraft, quantity: e.target.value, error: "" })
-                        }
-                        placeholder="e.g. 185.5"
-                        className="h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
-                      />
-                    </Field>
-                    <Field label="Unit">
-                      <Select
-                        aria-label="Unit"
-                        value={payDraft.unit}
-                        onChange={(e) =>
-                          setPayDraft({ ...payDraft, unit: e.target.value, error: "" })
-                        }
-                        className="h-11 rounded-[12px] bg-[var(--bg-canvas)] pr-9 pl-3 ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
-                      >
-                        <option value="">None</option>
-                        {MEASUREMENT_UNITS.map((u) => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Field label="Period start">
-                      <input
-                        type="date"
-                        value={payDraft.billingPeriodStart}
-                        onChange={(e) =>
-                          setPayDraft({ ...payDraft, billingPeriodStart: e.target.value, error: "" })
-                        }
-                        className="h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
-                      />
-                    </Field>
-                    <Field label="Period end">
-                      <input
-                        type="date"
-                        value={payDraft.billingPeriodEnd}
-                        onChange={(e) =>
-                          setPayDraft({ ...payDraft, billingPeriodEnd: e.target.value, error: "" })
-                        }
-                        className="h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
-                      />
-                    </Field>
-                  </div>
+                <div className="pt-2">
+                  <MeasurementFields
+                    variant="payday"
+                    value={{
+                      quantity: payDraft.quantity,
+                      unit: payDraft.unit,
+                      billingPeriodStart: payDraft.billingPeriodStart,
+                      billingPeriodEnd: payDraft.billingPeriodEnd,
+                    }}
+                    onChange={(patch) =>
+                      setPayDraft({ ...payDraft, ...patch, error: "" })
+                    }
+                  />
                 </div>
               </details>
               </>}
@@ -2421,179 +2385,6 @@ export default function ActivePage() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
-        {label}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-function itemDetails(item: RouteItem, destination?: string, showDue = true) {
-  const choice = item.decision === "MINIMUM" ? "Minimum" : item.decision === "CUSTOM" ? "Custom" : null;
-  return [choice, showDue && item.dueDate ? `Due ${formatShortDate(item.dueDate)}` : null, destination]
-    .filter(Boolean).join(" · ");
-}
-
-function DraggableItemRow({
-  item,
-  disabled,
-  today,
-  showGrip,
-  brand,
-  destName,
-  amountLabel,
-  onToggle,
-  onOpen,
-  onDragEnd,
-}: {
-  item: RouteItem;
-  disabled: boolean;
-  today: string;
-  showGrip: boolean;
-  brand?: ResolvedBrandIcon;
-  destName?: string;
-  amountLabel: string;
-  onToggle: () => void;
-  onOpen: () => void;
-  onDragEnd: () => void;
-}) {
-  const controls = useDragControls();
-  const attention = dueAttention(item, today);
-  return (
-    <Reorder.Item
-      value={item}
-      dragListener={false}
-      dragControls={controls}
-      onDragEnd={onDragEnd}
-      className="flex items-center gap-2 bg-[var(--bg-surface)] px-3.5 py-3 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:gap-3 sm:px-4 sm:py-3.5"
-    >
-      {showGrip && (
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={`Reorder ${item.name}`}
-          onPointerDown={(e) => controls.start(e)}
-          className="flex h-8 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-[var(--ink-muted)]/55 hover:text-[var(--ink)] active:cursor-grabbing"
-        >
-          <GripVertical className="h-4 w-4" strokeWidth={1.9} />
-        </button>
-      )}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-      >
-        <CategoryIcon name={item.name} iconKey={item.icon} brand={brand} size={40} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate entry-name text-[var(--ink)]">
-            {item.name}
-          </p>
-          {attention && (
-            <span className={cn("mt-0.5 block text-xs font-semibold", attention === "Past due" ? "text-[var(--danger)]" : "text-[var(--warning)]")}>
-              {attention}
-            </span>
-          )}
-          <p className="truncate text-xs text-[var(--ink-muted)] empty:hidden">
-            {itemDetails(item, destName, !attention)}
-          </p>
-        </div>
-        <span className="entry-amount shrink-0 text-[var(--ink)] lg:w-[96px] lg:text-right">
-          {amountLabel}
-        </span>
-      </button>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onToggle}
-        aria-label={`Check off ${item.name}`}
-        aria-pressed={false}
-        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
-      >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-transparent transition-colors group-hover:border-[var(--positive-bar)]" />
-      </button>
-    </Reorder.Item>
-  );
-}
-
-function ItemRow({
-  item,
-  disabled,
-  brand,
-  destName,
-  amountLabel,
-  onToggle,
-  onOpen,
-}: {
-  item: RouteItem;
-  disabled: boolean;
-  brand?: ResolvedBrandIcon;
-  destName?: string;
-  amountLabel: string;
-  onToggle: () => void;
-  onOpen: () => void;
-}) {
-  return (
-    <div
-      className="flex items-center gap-2 px-3.5 py-3 transition-colors sm:gap-3 sm:px-4 sm:py-3.5"
-    >
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-      >
-        <CategoryIcon name={item.name} iconKey={item.icon} brand={brand} size={40} />
-        <div className="min-w-0 flex-1">
-          <p
-            className={cn(
-              "truncate entry-name text-[var(--ink)]",
-              item.isDone && "text-[var(--ink-muted)] line-through",
-            )}
-          >
-            {item.name}
-          </p>
-          <p className="truncate text-xs text-[var(--ink-muted)] empty:hidden">
-            {itemDetails(item, destName)}
-          </p>
-        </div>
-        <span
-          className={cn(
-            "entry-amount shrink-0 lg:w-[96px] lg:text-right",
-            item.isDone ? "text-[var(--positive)]" : "text-[var(--ink)]",
-          )}
-        >
-          {amountLabel}
-        </span>
-      </button>
-
-      {item.decision !== "SKIPPED" && <button
-        type="button"
-        disabled={disabled}
-        onClick={onToggle}
-        aria-label={item.isDone ? `Unmark ${item.name}` : `Check off ${item.name}`}
-        aria-pressed={item.isDone}
-        className="group -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
-      >
-        <span
-          className={cn(
-            "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-colors",
-            item.isDone
-              ? "border-[var(--positive-bar)] bg-[var(--positive-bar)] text-white"
-              : "border-[var(--line-strong)] bg-transparent group-hover:border-[var(--positive-bar)]",
-          )}
-        >
-          {item.isDone && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-        </span>
-      </button>}
     </div>
   );
 }
