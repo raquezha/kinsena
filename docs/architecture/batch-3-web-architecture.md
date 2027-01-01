@@ -56,6 +56,12 @@ No feature imports from another feature. No feature imports from `app/`. No glob
 - `npm run test:unit`: PASS (215/215, including new `src/lib/dates.test.ts`).
 - `npm run lint`: PASS (0 errors, 2 existing warnings matching baseline).
 - `npm run build:export`: PASS (11/11 static pages, dev API route restored).
-- Authenticated Playwright (`1280x800`, `820x1180`, `390x844` across 6 routes): 18/18 screenshots captured, 0 console errors, Add Item sheet opened and closed via Escape.
-- Screenshot comparison: 15/18 byte-for-byte identical; the 3 History screenshots differ only in the live activity timestamp (`4:52 AM` vs `4:56 AM`).
+- Backend regression suites (9 targeted suites): PASS.
+- Authenticated Playwright (`1280x800`, `820x1180`, `390x844` across 6 routes): 18/18 screenshots captured, 0 console errors, 15/18 byte-for-byte identical, 3 History screenshots differ only in the live activity timestamp (`4:52 AM` vs `4:56 AM`).
 - API request counts: 16/18 exact match; `desktop:payday` and `tablet:payday` dropped from 20 to 19 requests.
+
+## Acceptance Gap Closure Evidence
+
+- **Gap 1 (`CategoryReviewSheet`):** Opened via the actual `Food` category row under the Spending Review tab across desktop (`1280x800`), tablet (`820x1180`), and mobile (`390x844`). Verified title `Food`, merchant `Corner Cafe`, amount `₱450.00`, quantity `2.5 L`, and closing via Escape (desktop/tablet) and Close button (mobile). Screenshots saved under `docs/architecture/batch-3-evidence/screenshots/category-review-sheet-{desktop,tablet,mobile}.png` (and `spending-category-review-sheet.png` replaced with the desktop open drawer). Note: focus returned to `BODY` after closing on all 3 viewports (pre-existing `ResponsiveSheet` focus capture behavior on this row, not a Batch 3 regression).
+- **Gap 2 (Drag-and-drop reorder):** Desktop (`1280x800`) mouse drag moved `Alpha Bill` past `Gamma Bill` (`["Alpha Bill","Beta Bill","Gamma Bill"]` to `["Beta Bill","Gamma Bill","Alpha Bill"]`), fired `POST /api/v1/paydays/1/reorder` (`{"itemIds":[2,3,1]}` -> `204`), persisted in SQLite `route_items.sort_order`, survived reload, and left `summary` and `installments_completed` unchanged. Mobile touch drag via CDP `Input.dispatchTouchEvent` did not trigger reorder (`changed: false`, `reorderReq: null`) in headless Chromium; manual touch verification on a physical device remains recommended.
+- **Gap 3 (Before vs after 16-mutation and SQLite diff):** Compared `763f136` against current PR #15 using equivalent disposable SQLite databases. Result: **0 bytes diff** (`mutation-snapshot.diff` empty) across all HTTP methods, endpoints, request payloads, status codes, response bodies, and all 9 SQLite tables. Only nondeterministic fields were normalized (`createdAt`, `updatedAt`, `created_at`, `updated_at`, `deleted_at`, `at`, `timestamp`, `serverTime` to `<TS>`, and `token` to `<TOKEN>`).
