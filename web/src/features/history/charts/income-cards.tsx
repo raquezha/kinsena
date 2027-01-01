@@ -48,7 +48,7 @@ export function IncomeMixCard({
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Income mix
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
@@ -145,7 +145,7 @@ export function DecisionHabitsCard({ details }: { details: PaydayDetail[] }) {
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Payment decisions
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
@@ -224,7 +224,7 @@ export function ExpectedVarianceCard({
       className="surface-card flex flex-col justify-between gap-3 self-start p-5 sm:self-stretch"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Expected vs actual
         </p>
         <p
@@ -332,7 +332,7 @@ export function DivergingVarianceChart({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {focused ? `Variance · ${focused.label}` : "Salary variance"}
           </p>
           <p
@@ -460,7 +460,7 @@ export function BillVolatilityChart({
     >
       <div className="flex items-baseline justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Variable bill swings
           </p>
           <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
@@ -581,7 +581,7 @@ export function PunctualityCard({
     >
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Punctuality
           </p>
           <span
@@ -754,7 +754,7 @@ export function IncomeHorizonCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Income by {granularity} · {focused.label}
           </p>
           <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
@@ -1060,7 +1060,7 @@ export function ThirteenthMonthCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             13th month pay · {data.year}
           </p>
           <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
@@ -1328,7 +1328,7 @@ export function SalaryHealthCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Salary consistency
           </p>
           <p className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
@@ -1467,7 +1467,7 @@ export function PayslipBreakdownCard({
     >
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Payslip breakdown
           </p>
           <p className="font-display tabular mt-1 text-[22px] font-bold leading-tight text-[var(--ink)]">
@@ -1590,7 +1590,7 @@ export function BalanceSnapshotsCard({
     >
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Balance snapshots
           </p>
           <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
@@ -1681,7 +1681,7 @@ export function PayoffTimelineCard({
       className="surface-card flex h-full flex-col gap-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Payoff timeline
         </p>
         <p className="text-[11px] text-[var(--ink-muted)]">Estimated finish</p>

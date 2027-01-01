@@ -88,7 +88,7 @@ export function PaydayTrendChart({
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {focused
               ? `${focused.payday.title} · Paid ${formatShortDate(focused.payday.payDate)}`
               : "Payday trend"}
@@ -291,7 +291,7 @@ export function FreeRateChart({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {focused ? `Unallocated · ${focused.label}` : "Unallocated routing rate"}
           </p>
           <p className="font-display tabular mt-1 text-[28px] font-bold leading-none text-[var(--ink)]">
@@ -754,7 +754,7 @@ export function MonthlyTotalsCard({
       className="surface-card min-w-0 space-y-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Monthly totals
         </p>
         <p className="text-[11.5px] text-[var(--ink-muted)]">
