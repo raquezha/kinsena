@@ -251,7 +251,7 @@ pub(crate) fn view_sidebar(s: &State, t: &KinsenaTheme) -> El {
         .child(nav_button_dot(&icons::CLOCK, "History", Tab::History, s.tab == Tab::History, false, collapsed, t))
         .child(nav_button_dot(&icons::BOOKMARK, "Defaults", Tab::Defaults, s.tab == Tab::Defaults, false, collapsed, t))
         .child(nav_button_dot(&icons::CALENDAR, "Calendar", Tab::Calendar, s.tab == Tab::Calendar, false, collapsed, t))
-        .child(nav_button_dot(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, s.update_available_tag.is_some(), collapsed, t))
+        .child(nav_button_dot(&icons::SETTINGS, "Settings", Tab::Settings, s.tab == Tab::Settings, s.updater.available_tag.is_some(), collapsed, t))
         .child(el().key("sidebar-spacer").grow(1.0));
 
     if s.toby_enabled {

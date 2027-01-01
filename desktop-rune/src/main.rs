@@ -6,12 +6,14 @@ mod icons;
 mod palette_icons;
 mod palettes;
 mod prefs;
+mod state;
 mod theme;
 mod types;
 mod updater;
 mod views;
 
 use format::{format_money, format_short_money, funding_label};
+use state::{SessionState, UpdateStage, UpdaterState};
 use types::{BudgetParticipation, SpendingMode};
 
 use api::WorkspaceSnapshot;
@@ -299,15 +301,6 @@ const EXPENSE_CATEGORIES: &[&str] = &[
 const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L"];
 const BUDGET_CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
 
-#[derive(Clone, Debug, PartialEq)]
-enum UpdateStage {
-    Idle,
-    Downloading(Option<f32>),
-    Verifying,
-    ReadyToRestart(std::path::PathBuf),
-    Failed(String),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SecuritySheet {
     Password,
@@ -333,8 +326,7 @@ struct State {
     user_input: TextEdit,
     pass_input: TextEdit,
     show_password: bool,
-    session_origin: Option<String>,
-    session_token: Option<String>,
+    session: SessionState,
 
     // Payday state.
     next_id: i64,
@@ -467,7 +459,6 @@ struct State {
     transfer_from_idx: usize,
     transfer_to_idx: usize,
     transfer_amount_input: TextEdit,
-    session_role: String,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
     user_panel: UserPanel,
@@ -501,10 +492,7 @@ struct State {
     admin_new_user: TextEdit,
     admin_new_user_pw: TextEdit,
     admin_user_status: String,
-    update_status: String,
-    update_available_tag: Option<String>,
-    update_stage: UpdateStage,
-    checking_updates: bool,
+    updater: UpdaterState,
     last_sync_at: f64,
 
     // Async worker channel.
@@ -534,8 +522,7 @@ impl Default for State {
             user_input: TextEdit::new(""),
             pass_input: TextEdit::new("").secure(),
             show_password: false,
-            session_origin: None,
-            session_token: None,
+            session: SessionState::default(),
 
             next_id: 100,
             payday_id: Some(1),
@@ -718,7 +705,6 @@ impl Default for State {
             transfer_from_idx: 0,
             transfer_to_idx: 1,
             transfer_amount_input: TextEdit::new(""),
-            session_role: String::new(),
             profile_username: TextEdit::new(""),
             profile_display_name: TextEdit::new(""),
             user_panel: UserPanel::List,
@@ -769,10 +755,7 @@ impl Default for State {
             admin_new_user: TextEdit::new(""),
             admin_new_user_pw: TextEdit::new("").secure(),
             admin_user_status: String::new(),
-            update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
-            update_available_tag: None,
-            update_stage: UpdateStage::Idle,
-            checking_updates: false,
+            updater: UpdaterState::default(),
             last_sync_at: 0.0,
 
             tx,
@@ -846,7 +829,7 @@ impl State {
             self.error = Some("Refresh the payday before making another change.".into());
             return false;
         }
-        if self.mode == Mode::Live && (self.session_origin.is_none() || self.session_token.is_none()) {
+        if self.mode == Mode::Live && (self.session.origin.is_none() || self.session.token.is_none()) {
             self.error = Some("Sign in again before changing the payday.".into());
             return false;
         }
@@ -866,7 +849,7 @@ impl State {
             self.error = Some("Refresh the payday before making another change.".into());
             return false;
         }
-        if self.mode == Mode::Live && (self.session_origin.is_none() || self.session_token.is_none()) {
+        if self.mode == Mode::Live && (self.session.origin.is_none() || self.session.token.is_none()) {
             self.error = Some("Sign in again before changing the payday.".into());
             return false;
         }
@@ -886,7 +869,7 @@ impl State {
             self.error = Some("Wait for the workspace to refresh before making another change.".into());
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.workspace_pending = true;
@@ -908,7 +891,7 @@ impl State {
         payday_id: i64,
         op: impl FnOnce(&str, &str) -> Result<CreatedPaydayRecord, api::CreateError> + Send + 'static,
     ) {
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.workspace_pending = true;
@@ -1342,7 +1325,7 @@ impl State {
             }
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.pending_bill_ids.insert(id);
@@ -1373,7 +1356,7 @@ impl State {
             return;
         }
         let revision = bill.revision;
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.pending_bill_ids.insert(id);
@@ -1601,7 +1584,7 @@ impl State {
         if self.mode != Mode::Live {
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.review_req_id = self.review_req_id.wrapping_add(1);
@@ -1640,7 +1623,7 @@ impl State {
         if self.mode != Mode::Live {
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
@@ -1670,7 +1653,7 @@ impl State {
         req_id: u64,
         result: Result<api::HistorySummary, String>,
     ) {
-        if self.session_token.as_deref() != Some(token) {
+        if self.session.token.as_deref() != Some(token) {
             return;
         }
         if req_id != self.history_year_req_id {
@@ -1806,7 +1789,7 @@ impl State {
             self.status = "Up to date (offline demo).".into();
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.workspace_pending = true;
@@ -1950,8 +1933,8 @@ impl State {
             return;
         }
         let (Some(origin), Some(token), Some(bid)) = (
-            self.session_origin.clone(),
-            self.session_token.clone(),
+            self.session.origin.clone(),
+            self.session.token.clone(),
             self.budget_id,
         ) else {
             return;
@@ -2408,7 +2391,7 @@ impl State {
     fn run_admin(&mut self, message: &'static str, reload: bool, generated: Option<(String, String)>,
         op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
         if self.admin_pending { return; }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else { return; };
         self.admin_pending = true;
         self.error = None;
         self.admin_status.clear();
@@ -2450,7 +2433,7 @@ impl State {
             self.user_pw_status = "Password updated (demo).".into();
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.user_pw_busy = true;
@@ -2598,7 +2581,7 @@ impl State {
     }
 
     fn reload_backups(&self) {
-        let (Some(o), Some(t)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
+        let (Some(o), Some(t)) = (self.session.origin.clone(), self.session.token.clone()) else { return; };
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -2778,11 +2761,11 @@ impl State {
     }
 
     fn check_for_updates(&mut self) {
-        if self.checking_updates {
+        if self.updater.checking {
             return;
         }
-        self.checking_updates = true;
-        self.update_status = "Checking...".into();
+        self.updater.checking = true;
+        self.updater.status = "Checking...".into();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -2799,41 +2782,41 @@ impl State {
     }
 
     fn start_self_update(&mut self) {
-        if matches!(self.update_stage, UpdateStage::Downloading(_) | UpdateStage::Verifying) {
+        if matches!(self.updater.stage, UpdateStage::Downloading(_) | UpdateStage::Verifying) {
             return;
         }
-        let Some(tag) = self.update_available_tag.clone() else {
+        let Some(tag) = self.updater.available_tag.clone() else {
             return;
         };
         let (Some(current_ver), Some(next_ver)) = (
             api::parse_desktop_version(&format!("desktop-v{}", env!("CARGO_PKG_VERSION"))),
             api::parse_desktop_version(&tag),
         ) else {
-            self.update_stage = UpdateStage::Failed("Invalid desktop version tag.".into());
+            self.updater.stage = UpdateStage::Failed("Invalid desktop version tag.".into());
             return;
         };
         if !api::is_newer_version(next_ver, current_ver) {
-            self.update_stage = UpdateStage::Failed("Refusing to install non-newer version.".into());
+            self.updater.stage = UpdateStage::Failed("Refusing to install non-newer version.".into());
             return;
         }
         let Some(pub_pem) = updater::configured_public_key() else {
-            self.update_stage = UpdateStage::Failed(
+            self.updater.stage = UpdateStage::Failed(
                 "Self-update disabled: no trusted Ed25519 public key configured.".into(),
             );
             return;
         };
         let Some(platform) = updater::current_platform() else {
-            self.update_stage = UpdateStage::Failed("Unsupported platform for self-update.".into());
+            self.updater.stage = UpdateStage::Failed("Unsupported platform for self-update.".into());
             return;
         };
         let target_exe = match std::env::current_exe() {
             Ok(p) => p,
             Err(e) => {
-                self.update_stage = UpdateStage::Failed(format!("Could not locate current binary: {e}"));
+                self.updater.stage = UpdateStage::Failed(format!("Could not locate current binary: {e}"));
                 return;
             }
         };
-        self.update_stage = UpdateStage::Downloading(None);
+        self.updater.stage = UpdateStage::Downloading(None);
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -2871,10 +2854,10 @@ impl State {
     }
 
     fn restart_updated_app(&mut self) {
-        if let UpdateStage::ReadyToRestart(exe) = &self.update_stage {
+        if let UpdateStage::ReadyToRestart(exe) = &self.updater.stage {
             match updater::restart_app(exe) {
                 Ok(()) => std::process::exit(0),
-                Err(e) => self.update_stage = UpdateStage::Failed(e),
+                Err(e) => self.updater.stage = UpdateStage::Failed(e),
             }
         }
     }
@@ -2888,7 +2871,7 @@ impl State {
         self.user_pw_status.clear();
         self.user_pw_error.clear();
         self.user_pw_busy = false;
-        self.session_role.clear();
+        self.session.role.clear();
         self.profile_username = TextEdit::new("");
         self.profile_display_name = TextEdit::new("");
         self.admin_users.clear();
@@ -2896,9 +2879,10 @@ impl State {
         self.admin_backups.clear();
         self.settings_loaded = false;
         self.admin_tab = AdminTab::Users;
-        if let (Some(origin), Some(token)) = (self.session_origin.take(), self.session_token.take()) {
+        if let (Some(origin), Some(token)) = (self.session.origin.take(), self.session.token.take()) {
             thread::spawn(move || api::logout(&origin, &token));
         }
+        self.session.clear();
         let fresh = Self::default();
         self.next_id = fresh.next_id;
         self.payday_id = fresh.payday_id;
@@ -2998,8 +2982,8 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 profile,
                 snapshot,
             } => {
-                s.session_origin = Some(origin);
-                s.session_token = Some(token);
+                s.session.origin = Some(origin);
+                s.session.token = Some(token);
                 s.pass_input = TextEdit::new("").secure();
                 s.mode = Mode::Live;
                 s.last_sync_at = now;
@@ -3009,13 +2993,13 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
                 s.profile_username = TextEdit::new(&profile.username);
                 s.profile_display_name = TextEdit::new(&profile.display_name);
-                s.session_role = profile.role;
-                if s.session_role == "admin" {
+                s.session.role = profile.role;
+                if s.session.role == "admin" {
                     s.tab = Tab::Admin;
                     s.admin_users.clear();
                     s.reload_backups();
                     s.run_admin("", true, None, |_, _| Ok(()));
-                    if let (Some(o), Some(t)) = (s.session_origin.clone(), s.session_token.clone()) {
+                    if let (Some(o), Some(t)) = (s.session.origin.clone(), s.session.token.clone()) {
                         let tx = s.tx.clone();
                         let waker = s.waker.clone();
                         thread::spawn(move || {
@@ -3029,7 +3013,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::BillToggled { token, id, error } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.pending_bill_ids.remove(&id);
                 if let Some(msg) = error {
                     s.error = Some(msg);
@@ -3040,7 +3024,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::Refreshed { token, result, saved, focus_payday } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.workspace_pending = false;
                 s.last_sync_at = now;
                 match result {
@@ -3064,7 +3048,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::PaydayCreated { token, payday_id, created, refreshed } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.workspace_pending = false;
                 s.last_sync_at = now;
                 if s.payday_id != Some(payday_id) { continue; }
@@ -3114,7 +3098,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.apply_history_year_loaded(&token, year, req_id, result);
             }
             WorkerEvent::SpendingReviewLoaded { token, req_id, result } => {
-                if s.session_token.as_deref() == Some(token.as_str())
+                if s.session.token.as_deref() == Some(token.as_str())
                     && req_id == s.review_req_id
                 {
                     s.review_loading = false;
@@ -3130,14 +3114,14 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::Backups(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 match result {
                     Ok(backups) => s.admin_backups = backups,
                     Err(e) => s.admin_backup_status = e,
                 }
             }
             WorkerEvent::ServerSettings(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 match result {
                     Ok(settings) => {
                         s.admin_server_name = TextEdit::new(&settings.server_name);
@@ -3149,7 +3133,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::AdminResult(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.admin_pending = false;
                 match result {
                     Ok(done) => {
@@ -3180,32 +3164,32 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.recap = Some(recap);
             }
             WorkerEvent::UpdateChecked(msg) => {
-                s.checking_updates = false;
-                if !matches!(s.update_stage, UpdateStage::ReadyToRestart(_)) {
+                s.updater.checking = false;
+                if !matches!(s.updater.stage, UpdateStage::ReadyToRestart(_)) {
                     if let Some(tag) = msg.strip_prefix("Update available: ") {
-                        s.update_available_tag = Some(tag.to_string());
+                        s.updater.available_tag = Some(tag.to_string());
                     } else if msg.starts_with("Current (") {
-                        s.update_available_tag = None;
-                        s.update_stage = UpdateStage::Idle;
+                        s.updater.available_tag = None;
+                        s.updater.stage = UpdateStage::Idle;
                     }
-                    s.update_status = msg;
+                    s.updater.status = msg;
                 }
             }
             WorkerEvent::UpdateProgress(progress) => {
-                s.update_stage = UpdateStage::Downloading(progress);
+                s.updater.stage = UpdateStage::Downloading(progress);
             }
             WorkerEvent::UpdateVerifying => {
-                s.update_stage = UpdateStage::Verifying;
+                s.updater.stage = UpdateStage::Verifying;
             }
             WorkerEvent::UpdateReady(exe) => {
-                s.update_stage = UpdateStage::ReadyToRestart(exe);
-                s.update_status = "Update verified and ready. Restart to finish.".into();
+                s.updater.stage = UpdateStage::ReadyToRestart(exe);
+                s.updater.status = "Update verified and ready. Restart to finish.".into();
             }
             WorkerEvent::UpdateFailed(err) => {
-                s.update_stage = UpdateStage::Failed(err);
+                s.updater.stage = UpdateStage::Failed(err);
             }
             WorkerEvent::PasswordChanged(token, result) => {
-                if s.session_token.as_ref() != Some(&token) {
+                if s.session.token.as_ref() != Some(&token) {
                     continue;
                 }
                 s.user_pw_busy = false;
@@ -3309,12 +3293,12 @@ fn main() {
             ("admin", |s| s.tab = Tab::Admin),
             ("admin-update", |s| {
                 s.tab = Tab::Admin;
-                s.update_available_tag = Some("desktop-v0.2.0".into());
+                s.updater.available_tag = Some("desktop-v0.2.0".into());
             }),
             ("admin-settings-update", |s| {
                 s.tab = Tab::Admin;
                 s.admin_tab = AdminTab::Settings;
-                s.update_available_tag = Some("desktop-v0.2.0".into());
+                s.updater.available_tag = Some("desktop-v0.2.0".into());
             }),
             ("admin-user", |s| {
                 s.tab = Tab::Admin;
@@ -3529,8 +3513,11 @@ mod tests {
         let mut s = State {
             mode: Mode::Live,
             spending_enabled: true,
-            session_origin: Some("http://127.0.0.1:1".into()),
-            session_token: Some("synthetic".into()),
+            session: SessionState {
+                origin: Some("http://127.0.0.1:1".into()),
+                token: Some("synthetic".into()),
+                role: String::new(),
+            },
             ..Default::default()
         };
         let id = s.bills.iter().find(|b| !b.paid && !b.skipped && b.amount_cents > 0).unwrap().id;
@@ -3685,15 +3672,15 @@ mod tests {
         s.delete_destination(id);
         assert!(!s.destinations.iter().any(|d| d.id == id));
 
-        s.session_origin = Some("https://kinsena.example.com".into());
-        s.session_token = Some("secret-token".into());
+        s.session.origin = Some("https://kinsena.example.com".into());
+        s.session.token = Some("secret-token".into());
         s.admin_rotated_pw = Some(("sample".into(), "private".into()));
         s.admin_new_user_pw = TextEdit::new("unsaved").secure();
         s.pass_input = TextEdit::new("secret-pass");
         s.mode = Mode::Live;
         s.logout();
-        assert!(s.session_origin.is_none());
-        assert!(s.session_token.is_none());
+        assert!(s.session.origin.is_none());
+        assert!(s.session.token.is_none());
         assert!(s.admin_rotated_pw.is_none());
         assert!(s.admin_new_user_pw.text.is_empty());
         assert!(s.admin_users.is_empty());
@@ -3825,7 +3812,11 @@ mod tests {
     #[test]
     fn logout_and_reset_clear_spending_review_and_invalidate_inflight_requests() {
         let mut s = State {
-            session_token: Some("user-a-token".into()),
+            session: SessionState {
+                origin: None,
+                token: Some("user-a-token".into()),
+                role: String::new(),
+            },
             spending_mode: SpendingMode::Review,
             review_category: "Electricity".into(),
             review_start: TextEdit::new("2026-10-01"),
@@ -3880,7 +3871,7 @@ mod tests {
             mode: Mode::Live,
             ..Default::default()
         };
-        s.session_token = Some("tok-1".into());
+        s.session.token = Some("tok-1".into());
         s.history_year = Some(2025);
         s.history_loading_year = Some(2025);
         s.history_year_req_id = 2;
@@ -4021,8 +4012,8 @@ mod tests {
             mode: Mode::Live,
             ..Default::default()
         };
-        s.session_origin = Some(format!("http://127.0.0.1:{port}"));
-        s.session_token = Some("tok-review-edit".into());
+        s.session.origin = Some(format!("http://127.0.0.1:{port}"));
+        s.session.token = Some("tok-review-edit".into());
         s.budget_id = Some(99);
         s.expenses.clear();
         s.spending_review = Some(serde_json::from_value(serde_json::json!({

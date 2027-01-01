@@ -146,9 +146,9 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
         AdminTab::Settings => "Settings",
     };
 
-    let has_update = s.update_available_tag.is_some();
+    let has_update = s.updater.available_tag.is_some();
     let update_ver_label = s
-        .update_available_tag
+        .updater.available_tag
         .as_deref()
         .map(|tag| tag.to_string())
         .unwrap_or_default();
@@ -1328,11 +1328,11 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         ),
                 );
 
-            if let Some(tag) = &s.update_available_tag {
+            if let Some(tag) = &s.updater.available_tag {
                 let release_url =
                     format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
                 let has_key = crate::updater::configured_public_key().is_some();
-                let (subtitle, action_label) = match &s.update_stage {
+                let (subtitle, action_label) = match &s.updater.stage {
                     crate::UpdateStage::Downloading(Some(p)) => (
                         format!("{update_ver_label} · Downloading {}%", (p * 100.0).round() as u32),
                         "Downloading...",
@@ -1358,7 +1358,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         if has_key { "Download & install" } else { "View release" },
                     ),
                 };
-                let ready = matches!(s.update_stage, crate::UpdateStage::ReadyToRestart(_));
+                let ready = matches!(s.updater.stage, crate::UpdateStage::ReadyToRestart(_));
                 let mut update_row = row()
                     .key("settings-update-row")
                     .w_full()
@@ -1400,7 +1400,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             .font(rune::tok::TextStyle::new(13.5, 500.0))
                             .color(t.accent),
                     );
-                if matches!(s.update_stage, crate::UpdateStage::Failed(_)) && has_key {
+                if matches!(s.updater.stage, crate::UpdateStage::Failed(_)) && has_key {
                     let fallback_url = format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
                     update_row = update_row.child(
                         row()
@@ -1723,7 +1723,7 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                         .focusable(true)
                         .on_press(|s: &mut State| s.check_for_updates())
                         .child(
-                            text(if s.update_status == "Checking..." {
+                            text(if s.updater.status == "Checking..." {
                                 "Checking..."
                             } else {
                                 "Check for updates"
@@ -1732,16 +1732,16 @@ pub(crate) fn view_admin(s: &State, t: &KinsenaTheme) -> El {
                             .color(t.accent),
                         ),
                 );
-            if s.update_status.starts_with("Current (")
-                || s.update_status.contains("rate limit")
-                || s.update_status.contains("timed out")
-                || s.update_status.contains("Could not reach")
-                || s.update_status.contains("failed")
-                || s.update_status.contains("Unexpected")
-                || s.update_status.contains("unavailable")
+            if s.updater.status.starts_with("Current (")
+                || s.updater.status.contains("rate limit")
+                || s.updater.status.contains("timed out")
+                || s.updater.status.contains("Could not reach")
+                || s.updater.status.contains("failed")
+                || s.updater.status.contains("Unexpected")
+                || s.updater.status.contains("unavailable")
             {
                 identity_footer = identity_footer.child(el().h(6.0)).child(
-                    text(s.update_status.clone())
+                    text(s.updater.status.clone())
                         .font(rune::tok::TextStyle::new(12.0, 400.0))
                         .color(t.ink_muted),
                 );
