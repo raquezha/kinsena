@@ -1405,7 +1405,7 @@ export default function ActivePage() {
               type="button"
               onClick={() => void deleteItem(editingItem)}
               disabled={busy || !canWrite}
-              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold text-[#b91c1c] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)] dark:text-[var(--danger)]"
+              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)]"
             >
               <Trash2 className="h-4 w-4" />
               Remove item

@@ -153,7 +153,7 @@ export function AccountsVsBillersCard({
           Accounts vs billers
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
-          <span className="tabular font-semibold text-[var(--ink)]">{split.accPct}%</span> went to accounts you keep.
+          <span className="tabular font-semibold text-[var(--ink)]">{split.accPct}%</span> routed to accounts
         </p>
       </div>
 

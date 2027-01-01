@@ -1,83 +1,91 @@
 # Batch 5 Acceptance Report: Usability and UI/UX Polish
 
 - Worktree: `/Users/raquezha/RQZ/personal/kinsena-batch-5`
-- Branch: `refactor/batch-5-ui-ux-polish` (stacked on PR #16, `33f8f264d32bed4b2caff7d154dbbbec5d6b580a`)
-- Scope: **11 files changed, +293 / -243 lines** (Web and Rune only)
-- Backend, migrations, 42 palettes, Admin, and Login: **unchanged**
+- Branch: `refactor/batch-5-ui-ux-polish` (stacked draft PR #17 targeting PR #16, `33f8f264d32bed4b2caff7d154dbbbec5d6b580a`)
+- Reviewed code base: `adbb1a0` plus final polish commit (semantic `--danger` token on `Remove item`, `Accounts vs billers` copy alignment, refreshed evidence)
+- Evidence manifest: `docs/architecture/batch-5-evidence/SHA256SUMS.txt` (**77 checksummed screenshots**, preserving `web-before/` and `rune-before/` baselines)
+- Backend, database migrations, all 42 palettes, Admin, and Login: **unchanged**
 
-## 1. Summary of Changes
+## Final Verdict
 
-| ID | Platform | Change | Status |
+**Accepted with explicitly documented release gates.**
+
+All confirmed functional defects, typography inconsistencies, empty-state gaps, duplicate filter controls, and layout alignment issues are resolved and verified against the final build. Three explicit gates remain outside this automated environment before merge/release:
+
+1. **Physical-device mobile touch drag test (Web):** Synthetic CDP touch events did not reorder `motion/react` `Reorder.Item` on `390x844`. Full keyboard reorder (`ArrowUp` / `ArrowDown`) is verified as an accessible alternative, and real iOS Safari / Android Chrome drag verification is required on a physical phone.
+2. **Authenticated native Linux Rune runtime verification:** Carried forward from Batch 4 as a release gate under `Xvfb` against disposable SQLite databases.
+3. **Historical multi-currency follow-ups:** Scoped out of Batch 5 (multi-currency History aggregation, Payday detail `actualPaidTotal`, linked payment currency mismatch) remain tracked separately.
+
+## 1. User-Reported Usability Findings Checklist
+
+| Finding | Status | Verification |
+|---|---|---|
+| Scalable year selectors without duplicate filter controls | Done | Replaced crowded year pills with shared `<Select>` dropdown in History Overview and Insights; removed duplicate year selector inside `YearInReview`. |
+| Shared authoritative History year state | Done | Single `insightYear` / `setInsightYearPick` state drives History KPIs, toolbar, charts, and `YearInReview`. |
+| Responsive filter toolbar alignment | Done | Combined Insights pills (`Trends`, `Bills`, `Income`, `Goals`, `All`) and year `<Select>` into one non-stretching responsive toolbar. |
+| Consistent typography across equivalent card titles, subtitles, metrics, legends, and metadata | Done | Standardized 21 ordinary History Insights card titles to `text-[15px] font-semibold leading-snug text-[var(--ink)]` sentence case; aligned `Accounts vs billers` copy to `routed to accounts`. |
+| No wrapped count badges or unnecessarily truncated values | Done | Stacked `Income allocation` and `Routing destinations` headers; removed wrapping `4 of 7` pill; switched `YearInReview` KPI grid to `grid-cols-1 sm:grid-cols-2` with `truncate` and `title`. |
+| No internal event identifiers exposed to users | Done | Replaced `toggle_done` / `finish` pills in `Recent activity` with Lucide icons and human-readable event text. |
+| Consistent History list headers, row spacing, and footer actions | Done | Aligned `Finished paydays` and `Recent activity` headings (`h-8`), equal columns (`lg:grid-cols-2 items-start`), row heights (`min-h-[58px]`), summary dividers, unified `Show all` footers, and hid redundant `Paid <date>` when matching `scheduledDate`. |
+| Compact, aligned Defaults layout without equal-height whitespace | Done | Converted 2-column card grid to compact `surface-card divide-y` list with slim inline installment bar and theme-aware `--accent` switches; guarded `balanceUpdatedAt` against raw numeric epochs. |
+| Settings progressive disclosure and consistent selection controls | Done | Renamed `Pay rule` to `Pay schedule` on Web and Rune; converted holiday pills to Radix `Switch` rows; collapsed `Add holiday` behind `+ Add holiday`; updated weekday buttons to `--accent` / `--accent-ink`. |
+| Calendar summary hierarchy, status colors, legends, and year navigation | Done | Removed redundant pill timeline bar and repeated `View list` text on Web; removed unlabeled 24-pill strip on Rune. |
+| Contextual empty states instead of silently blank sections | Done | Added reusable `web/src/components/empty-state.tsx`; income-only years (2020 to 2024) show `No routing records for 2024` in History `Bills`. Rune already renders `No routed history yet.` / `Historical ranking unavailable.` in `Destination ranking`. |
+| Accurate financial terminology and clearly identified data scopes | Done | Hero labels updated to `LEFT AFTER ALLOCATIONS` / `PLANNED ALLOCATIONS`; History KPIs scoped as `TOTAL RECEIVED · <YEAR>`, `FINISHED · <YEAR>`, `TOTAL ACTIVITY · ALL TIME`; `Income allocation`, `Unallocated`, `Routing destinations`, `Payment decisions`. |
+| Consistent focus indicators and accessible keyboard interactions | Done | `CategoryReviewSheet` restores focus to `BUTTON data-review-category="Electricity"` on desktop, tablet, and mobile. Keyboard reorder verified (`ArrowDown` moves row and persists). |
+
+## 2. Core Batch 5 Changes (D1 to D8, U1 to U6, Polish)
+
+| ID | Platform | Summary |
+|---|---|---|
+| D1 | Web, Rune | Keep `Spending` accessible during Payday overage; keep `Set budget` gated on positive unallocated funds. |
+| D2 | Web | Enlarged `DraggableItemRow` grip handle (`40x44px`, `touch-action: none`), removed `e.preventDefault()` on `onPointerDown`, added `ArrowUp` / `ArrowDown` reorder. |
+| D3 | Web | Hidden duplicate mobile header `+ Add expense` button (`hidden md:inline-flex`). |
+| D4 | Web | Fixed `CategoryReviewSheet` focus restoration across desktop, tablet, and mobile viewports. |
+| D5 | Web | Scoped History `Total received` and `Finished` KPIs to active year filter; labeled `Total activity · All time`. |
+| D6 | Web | Replaced bezier spline in `PaydayTrendChart` with discrete stacked bars matching Rune. |
+| D7 | Rune | Fixed `Additional details` `+` icon overflow in Payday payment sheet. |
+| D8 | Rune | Fixed x-axis label collisions on 26+ paydays and added 2-digit year labels in `Monthly totals`. |
+| U1 | Web, Rune | Replaced redundant Review comparison card with one-line scope note; trimmed repeated text from Rune Recap. |
+| U2 | Rune | Replaced unlabeled currency cycle button with `Confirm <CODE>` and `Change (i/19)`. |
+| U3 | Web | Replaced `window.confirm` deletes on Spending with inline two-step confirms. |
+| U4 | Rune | Added `Finish` label next to Payday header checkmark icon. |
+| U5 | Web, Rune | Auto-show `Custom amount` when `Custom` is selected (preserving value on edit); added 1-line budget mode helper on Rune Spending. |
+| U6 | Web, Rune | Updated hero labels to `LEFT AFTER ALLOCATIONS` / `PLANNED ALLOCATIONS`. |
+| Polish | Web, Rune | Progress bar in `ExpectedVsActual`; cleaned Calendar summaries; softened `Remove item` button using `var(--danger)`; ISO payday tabs formatted as short dates (`Jan 15`). |
+
+## 3. Cross-Platform Parity Matrix (Web vs Rune)
+
+| Area / Feature | Web | Rune | Classification |
 |---|---|---|---|
-| D1 | Web, Rune | Keep `Spending` link/button accessible on Payday hero card even during overage, unknown amounts, or missing income. Keep `Set budget` gated on positive unallocated funds. | Done, verified visually |
-| D2 | Web | Enlarged `DraggableItemRow` grip handle hit area (`40x44px`, `touch-action: none`, `select-none`), removed `e.preventDefault()` on `onPointerDown` so touch pointer events flow cleanly, and added keyboard `ArrowUp` / `ArrowDown` reorder wired to `commitReorder`. | Keyboard verified (`["Alpha","Beta","Gamma"]` to `["Beta","Alpha","Gamma"]`); physical-device touch test required |
-| D3 | Web | Hidden duplicate mobile header `+ Add expense` button (`hidden md:inline-flex`) so only the bottom `+` FAB appears on mobile Spending. | Done, verified live (`2` down to `1`) |
-| D4 | Web | Fixed `CategoryReviewSheet` focus restoration: excluded overlay controls from `lastFocusedElement`, captured opener in `useLayoutEffect` only when outside `[role="dialog"]`, and restored focus to the remounted `[data-review-category]` row button on close. | **Fixed & verified (3/3 viewports return focus to `BUTTON Electricity`)** |
-| D5 | Web | Scoped History `Total received` and `Finished` KPIs to active year filter (`2026`, `2025`, or `All time`), and labeled `Total activity`. | Done, verified live |
-| D6 | Web | Replaced bezier spline curve in `PaydayTrendChart` with discrete stacked bars (`routed` + `free`), keeping dashed average line, legend, click-to-open payday summary, and selected-year filtering. | Done, verified visually |
-| D7 | Rune | Fixed `Additional details` `+` icon overflow in Payday payment sheet (`min_w(0.0)` and shorter subtitle). | Done, verified visually |
-| D8 | Rune | Prevented right-edge x-axis label collisions on 26+ paydays (`12-15` / `12-30` and `31%` / `29%`) and added 2-digit year labels (`Dec 25` to `Dec 26`) in `Monthly totals`. | Done, verified visually |
-| U1 | Web, Rune | Replaced redundant stacked Review comparison card on Web with a clear one-line scope note; trimmed repeated spent/remaining text from Rune Recap. | Done, verified visually |
-| U2 | Rune | Replaced unlabeled currency cycle button with explicit `Confirm <CODE>` primary button plus `Change (i/19)` secondary button. | Done, compiled and tested |
-| U3 | Web | Replaced native `window.confirm` deletes on Spending entries and budgets with inline two-step confirm buttons. | Done |
-| U4 | Rune | Added `Finish` text label next to the Payday header checkmark icon. | Done, verified visually |
-| U5 | Web, Rune | Show `Custom amount` on Web Payday item sheet when `Custom` is selected (preserving existing values on edit, no extra toggle); added 1-line helper explaining budget participation mode on Rune Spending. | Done, verified visually |
-| U6 | Web, Rune | Updated Payday hero card labels to `LEFT AFTER ALLOCATIONS` / `PLANNED ALLOCATIONS` (verified both clients sum all route items, not bills only). | Done, verified visually |
-| Polish | Web, Rune | Added expected-vs-actual progress bar to `ExpectedVsActual` (eliminating empty vertical gap), removed unlabeled 24-pill strip from Rune Calendar summary card, and softened Web `Remove item` button to quiet text/icon style. | Done, verified visually |
+| Payday overage keeps `Spending` accessible | Accessible button | Accessible button | Equivalent |
+| Payday hero labels (`LEFT AFTER ALLOCATIONS` / `PLANNED ALLOCATIONS`) | Updated | Updated | Equivalent |
+| Short payday tab titles (`Jan 15`) | Formatted | Formatted | Equivalent |
+| Payday item sheet progressive disclosure | `Custom amount` shown when `Custom` selected; `Remove item` softened with `var(--danger)` | `Additional details` `+` overflow fixed; `Finish` labeled | Equivalent (platform sheet layout) |
+| Payday reordering | Pointer drag (physical device gate) + keyboard `ArrowUp`/`ArrowDown` | Desktop row actions | Intentional platform-specific adaptation |
+| Spending mobile Add action | Single FAB (`hidden md:inline-flex` header button) | Desktop window toolbar button | Intentional platform-specific adaptation |
+| Spending Review / Recap deduplication | One-line scope note | Trimmed repeated spent/remaining text | Equivalent |
+| Spending currency confirmation | Inline selector | `Confirm <CODE>` + `Change (i/19)` | Intentional platform-specific adaptation |
+| Spending delete confirmation | Inline two-step confirm | Native dialog/sheet confirm | Equivalent |
+| History discrete trend bars | Discrete stacked bars (`routed` + `free`) | Discrete stacked bars | Equivalent |
+| History year selector | Shared `<Select>` dropdown across Overview & Insights | Desktop year switcher | Equivalent |
+| History `Bills` empty state | Reusable `EmptyState` (`No routing records for <year>`) | `No routed history yet.` / `Historical ranking unavailable.` | Equivalent |
+| Defaults layout | Compact `surface-card divide-y` list with inline installment bar & empty state | Desktop list with empty state | Equivalent |
+| Calendar summary | Removed pill timeline & repeated `View list` text | Removed unlabeled 24-pill strip | Equivalent |
+| Settings `Pay schedule` | Renamed from `Pay rule`; Radix switches; collapsed `Add holiday` | Renamed from `Pay rule` | Intentional platform-specific adaptation (Web mobile-first progressive disclosure) |
+| Category review focus restoration | Fixed & verified 3/3 viewports (`BUTTON data-review-category="Electricity"`) | Desktop window focus model | Intentional platform-specific adaptation |
 
-## 2. Before / After Visual Verification
+No unresolved cross-platform parity defects were found within Batch 5 scope.
 
-### Web Payday Overage (`1280x800`)
-````carousel
-![Before: Web Payday overage](batch-5-evidence/screenshots/web-before/payday-overage-desktop.png)
-<!-- slide -->
-![After: Web Payday overage](batch-5-evidence/screenshots/web-after/payday-overage-desktop.png)
-````
+## 4. Architecture Quality Check
 
-### Web Mobile Spending (`390x844`)
-````carousel
-![Before: Web mobile Spending (2 Add buttons)](batch-5-evidence/screenshots/web-before/spending-entries-mobile.png)
-<!-- slide -->
-![After: Web mobile Spending (1 Add button)](batch-5-evidence/screenshots/web-after/spending-entries-mobile.png)
-````
+- **Reuse:** Reused shared `<EmptyState>` (`web/src/components/empty-state.tsx`) and shared `<Select>` primitive across History Overview and Insights.
+- **Warning suppressions:** One intentional `#[allow(dead_code)]` on `BudgetRecap.budget_amount` (`desktop-rune/src/api.rs:1133`) to preserve backend JSON deserialization after trimming redundant recap copy.
+- **Hardcoded colors:** Removed the last hardcoded `text-[#b91c1c]` on `Remove item` in `web/src/app/(app)/page.tsx` in favor of `text-[var(--danger)]`.
+- **Minor follow-up note:** The base `<Select>` wrapper keeps `focus:ring-2 focus:ring-[var(--ink)]` alongside `focus-visible:ring-2 focus-visible:ring-[var(--accent)]` passed from callers; left unchanged to avoid altering shared primitive behavior outside this pass.
+- **Dependencies & boundaries:** Zero new npm or Cargo dependencies. Zero backend API or SQLite migration changes. All 42 palettes preserved.
 
-### Web History Insights (`2026` selected)
-````carousel
-![Before: Web History Insights](batch-5-evidence/screenshots/web-before/history-insights-2026-desktop.png)
-<!-- slide -->
-![After: Web History Insights](batch-5-evidence/screenshots/web-after/history-insights-2026-desktop.png)
-````
-
-### Web Mobile Payday Item Sheet (`390x844`)
-````carousel
-![Before: Web Payday item sheet](batch-5-evidence/screenshots/web-before/payday-sheet-mobile.png)
-<!-- slide -->
-![After: Web Payday item sheet](batch-5-evidence/screenshots/web-after/payday-sheet-mobile.png)
-````
-
-### Rune Payday Overage & Payment Sheet (`1280x800`)
-````carousel
-![Before: Rune Payday overage](batch-5-evidence/screenshots/rune-before/payday-overage-1280x800-dark.png)
-<!-- slide -->
-![After: Rune Payday overage](batch-5-evidence/screenshots/rune-after/payday-overage-1280x800-dark.png)
-<!-- slide -->
-![Before: Rune Payday sheet (+ overflow)](batch-5-evidence/screenshots/rune-before/payday-sheet-1280x800-dark.png)
-<!-- slide -->
-![After: Rune Payday sheet (+ contained)](batch-5-evidence/screenshots/rune-after/payday-sheet-1280x800-dark.png)
-````
-
-### Rune History Insights (26+ paydays) & Spending Recap
-````carousel
-![Before: Rune History Insights](batch-5-evidence/screenshots/rune-before/history-insights-1280x800-dark.png)
-<!-- slide -->
-![After: Rune History Insights](batch-5-evidence/screenshots/rune-after/history-insights-1280x800-dark.png)
-<!-- slide -->
-![Before: Rune Spending Recap](batch-5-evidence/screenshots/rune-before/spending-recap-1280x800-dark.png)
-<!-- slide -->
-![After: Rune Spending Recap](batch-5-evidence/screenshots/rune-after/spending-recap-1280x800-dark.png)
-````
-
-## 3. Automated Checks
+## 5. Automated Verification Results
 
 | Check | Result |
 |---|---|
@@ -87,16 +95,41 @@
 | `npm --prefix web run build:export` | **PASS** (11/11 static pages exported) |
 | `cargo +1.99.1 clippy --manifest-path desktop-rune/Cargo.toml --locked --offline --all-targets -- -D warnings` | **PASS** (0 warnings, 0 errors) |
 | `cargo +1.99.1 test --manifest-path desktop-rune/Cargo.toml --locked --offline` | **PASS** (45/45 passed) |
-| `cargo +1.99.1 build --manifest-path desktop-rune/Cargo.toml --release --locked --offline` | **PASS** (0 errors) |
-| `cargo +1.99.1 build --manifest-path desktop-rune/Cargo.toml --features tooling --locked --offline` | **PASS** (0 errors) |
-| `CategoryReviewSheet` focus restoration probe (desktop, tablet, mobile) | **PASS** (`BUTTON data-review-category="Electricity"` on all 3 viewports) |
-| Keyboard reorder probe (`ArrowDown` on `Alpha` handle) | **PASS** (`["Alpha","Beta","Gamma"]` to `["Beta","Alpha","Gamma"]`) |
-| Authenticated Playwright Web run (desktop, tablet, mobile) | **PASS** (0 console errors) |
+| `cargo +1.99.1 build --manifest-path desktop-rune/Cargo.toml --release --locked --offline` | **PASS** |
+| `cargo +1.99.1 build --manifest-path desktop-rune/Cargo.toml --features tooling --locked --offline` | **PASS** |
+| `CategoryReviewSheet` focus restore (desktop `1280x800`, tablet `820x1180`, mobile `390x844`) | **PASS** (`BUTTON data-review-category="Electricity"` on all 3 viewports) |
+| Keyboard reorder (`ArrowDown`) | **PASS** (`["Alpha","Beta","Gamma"]` to `["Beta","Alpha","Gamma"]`) |
+| Fresh screenshot capture | **PASS** (29 Web `web-after` + 10 Rune `rune-after`, 77 total files in `SHA256SUMS.txt`) |
 
-## 4. Remaining Limitations & Carry-Forward Gates
+## 6. Key Evidence Highlights
 
-- **Mobile touch drag (physical-device check required):** Synthetic CDP `Input.dispatchTouchEvent` did not reorder `motion/react` `Reorder.Item` on `390x844` even after enlarging the grip handle to `40x44px` and removing `e.preventDefault()` on `onPointerDown`. Because CDP synthetic touch does not always match native iOS Safari / Android Chrome pointer capture for `motion/react`, do **not** consider touch drag fixed until tested on a physical phone. Full keyboard reordering (`ArrowUp` / `ArrowDown`) is verified as an accessible alternative.
-  - **Physical-device steps:** Open the LAN review URL on a phone, sign in, press and hold the grip icon on `Electricity`, drag above `Credit card`, release, verify order updates, reload the page, and confirm the new order persists.
-- **Native Linux Rune runtime verification:** Carries forward from Batch 4 as a release gate under `Xvfb` against disposable SQLite databases.
-- **Historical currency follow-ups:** Scoped out of Batch 5 (multi-currency History aggregation, Payday detail `actualPaidTotal`, linked payment currency mismatch) remain tracked separately.
-- **Stacked draft PR:** Targets `refactor/batch-4-rune-architecture` (PR #16). Waiting for product-owner UI/UX review before merge.
+### Web History `Bills` Empty State (`2024`, income-only year)
+![Web History 2024 Bills empty state](batch-5-evidence/screenshots/web-after/history-insights-2024-bills-empty-desktop.png)
+
+### Web History `Trends` (`2025`, discrete stacked bars)
+![Web History 2025 Trends](batch-5-evidence/screenshots/web-after/history-insights-2025-desktop.png)
+
+### Web Defaults (compact aligned list)
+![Web Defaults list](batch-5-evidence/screenshots/web-after/defaults-desktop.png)
+
+### Web Settings `Pay schedule`
+![Web Settings Pay schedule](batch-5-evidence/screenshots/web-after/settings-pay-schedule-desktop.png)
+
+### Baseline Before / After Comparison
+````carousel
+![Before: Web Payday overage](batch-5-evidence/screenshots/web-before/payday-overage-desktop.png)
+<!-- slide -->
+![After: Web Payday overage](batch-5-evidence/screenshots/web-after/payday-overage-desktop.png)
+<!-- slide -->
+![Before: Web History Insights](batch-5-evidence/screenshots/web-before/history-insights-2026-desktop.png)
+<!-- slide -->
+![After: Web History Insights](batch-5-evidence/screenshots/web-after/history-insights-2026-desktop.png)
+<!-- slide -->
+![Before: Rune Payday sheet](batch-5-evidence/screenshots/rune-before/payday-sheet-1280x800-dark.png)
+<!-- slide -->
+![After: Rune Payday sheet](batch-5-evidence/screenshots/rune-after/payday-sheet-1280x800-dark.png)
+<!-- slide -->
+![Before: Rune History Insights](batch-5-evidence/screenshots/rune-before/history-insights-1280x800-dark.png)
+<!-- slide -->
+![After: Rune History Insights](batch-5-evidence/screenshots/rune-after/history-insights-1280x800-dark.png)
+````
