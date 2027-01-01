@@ -333,6 +333,8 @@ struct State {
     // Payday state.
     next_id: i64,
     payday_id: Option<i64>,
+    payday_currency: Option<String>,
+    confirm_payday_currency_idx: Option<usize>,
     payday_title: String,
     payday_date: String,
     payday_scheduled_date: String,
@@ -512,6 +514,8 @@ impl Default for State {
 
             next_id: 100,
             payday_id: Some(1),
+            payday_currency: Some("PHP".into()),
+            confirm_payday_currency_idx: None,
             payday_title: "July 15 Payday".into(),
             payday_date: "2026-07-15".into(),
             payday_scheduled_date: "2026-07-15".into(),
@@ -917,6 +921,10 @@ impl State {
             self.close_payday_forms();
         }
         self.payday_id = Some(detail.payday.id);
+        self.payday_currency = detail.payday.currency;
+        if self.payday_currency.is_some() {
+            self.confirm_payday_currency_idx = None;
+        }
         self.payday_title = detail.payday.title;
         self.payday_date = detail.payday.pay_date;
         self.payday_scheduled_date = detail.payday.scheduled_date;
@@ -1728,6 +1736,22 @@ impl State {
         let date = api::today_iso();
         self.spawn_live(move |origin, token| {
             api::create_transfer(origin, token, from_id, to_id, cents, &date)
+        });
+    }
+
+    fn confirm_payday_currency(&mut self) {
+        let (Some(payday_id), Some(idx)) = (self.payday_id, self.confirm_payday_currency_idx) else {
+            return;
+        };
+        let code = BUDGET_CURRENCIES[idx % BUDGET_CURRENCIES.len()].to_string();
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.payday_currency = Some(code);
+            self.confirm_payday_currency_idx = None;
+            return;
+        }
+        self.spawn_live(move |origin, token| {
+            api::confirm_payday_currency(origin, token, payday_id, &code)
         });
     }
 

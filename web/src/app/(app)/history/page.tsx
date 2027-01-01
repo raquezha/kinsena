@@ -94,7 +94,8 @@ import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { fetchHistoryBootstrap } from "@/features/history/history-data";
-import { api, effectiveItemAmount, effectivePaydayReceived, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { PaydayCurrencyConfirm } from "@/components/payday-currency-confirm";
+import { api, effectiveItemAmount, effectivePaydayReceived, formatCentsInput, formatMoney, formatMoneyOrUnconfirmed, formatShortDate } from "@/lib/api";
 import type {
   ActivityEvent,
   Destination,
@@ -1128,15 +1129,24 @@ export default function HistoryPage() {
           </div>
         ) : (
           <div className="space-y-5">
+            {detail.payday.currency === null && (
+              <PaydayCurrencyConfirm
+                paydayId={detail.payday.id}
+                onConfirmed={async (updated) => {
+                  setDetail((prev) => (prev ? { ...prev, payday: updated } : prev));
+                  await load();
+                }}
+              />
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-[16px] bg-[var(--pastel-mint)] px-4 py-3 text-[var(--pastel-mint-ink)]">
                 <p className="text-[11px] font-semibold uppercase tracking-wide">
                   Money in
                 </p>
                 <p className="tabular mt-0.5 text-[18px] font-bold">
-                  {formatMoney(
+                  {formatMoneyOrUnconfirmed(
                     effectivePaydayReceived(detail.payday, detail.incomes),
-                    currency,
+                    detail.payday.currency,
                   )}
                 </p>
               </div>
@@ -1145,20 +1155,20 @@ export default function HistoryPage() {
                   Allocated
                 </p>
                 <p className="tabular mt-0.5 text-[18px] font-bold">
-                  {formatMoney(
+                  {formatMoneyOrUnconfirmed(
                     detail.items
                       .filter((i) => i.isDone && i.decision !== "SKIPPED")
                       .reduce((s, i) => s + effectiveItemAmount(i), 0),
-                    currency,
+                    detail.payday.currency,
                   )}
                 </p>
               </div>
             </div>
 
-            {detailSegments.length > 0 && (
+            {detailSegments.length > 0 && detail.payday.currency !== null && (
               <AllocationChart
                 segments={detailSegments}
-                currency={currency}
+                currency={detail.payday.currency}
                 title="Breakdown"
                 compact
               />
@@ -1190,7 +1200,7 @@ export default function HistoryPage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className="tabular text-[13px] font-semibold text-[var(--ink)]">
-                          {formatMoney(inc.amount, currency)}
+                          {formatMoneyOrUnconfirmed(inc.amount, detail.payday.currency)}
                         </span>
                         <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
                       </div>
@@ -1236,7 +1246,10 @@ export default function HistoryPage() {
                       <span className="tabular shrink-0 text-[13px] font-semibold text-[var(--ink)]">
                         {item.decision === "SKIPPED"
                           ? "Skipped"
-                          : formatMoney(effectiveItemAmount(item), currency)}
+                          : formatMoneyOrUnconfirmed(
+                              effectiveItemAmount(item),
+                              detail.payday.currency,
+                            )}
                       </span>
                     </div>
                   ))}

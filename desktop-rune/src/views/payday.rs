@@ -46,12 +46,13 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
     } else {
         format!("{} in · {} planned", money_str(s.received_cents), money_str(planned))
     };
+    let payday_cur = s.payday_currency.as_deref().unwrap_or(&s.currency);
     let headline = if complete {
         text(format!("{checked_count} of {total_count} checked off")).font(theme::PAGE_TITLE).color(t.ink)
     } else if all_skipped {
         text("No open items").font(theme::PAGE_TITLE).color(t.ink)
     } else {
-        summary_amount(if !s.has_money_in || free < 0 || unknown_count > 0 { planned } else { free }, &s.currency, masked, t)
+        summary_amount(if !s.has_money_in || free < 0 || unknown_count > 0 { planned } else { free }, payday_cur, masked, t)
     };
     let mut hero = col()
         .w_full()
@@ -86,6 +87,88 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .child(headline)
                 .child(text(comparison).font(theme::ENTRY_META).color(t.ink_muted)),
         );
+    if s.mode == crate::Mode::Live && s.payday_id.is_some() && s.payday_currency.is_none() {
+        let pick_label = match s.confirm_payday_currency_idx {
+            Some(idx) => {
+                let code = crate::BUDGET_CURRENCIES[idx % crate::BUDGET_CURRENCIES.len()];
+                format!("Confirm {code}")
+            }
+            None => "Select currency first".to_string(),
+        };
+        let cycle_label = match s.confirm_payday_currency_idx {
+            Some(idx) => format!(
+                "Change ({}/{})",
+                (idx % crate::BUDGET_CURRENCIES.len()) + 1,
+                crate::BUDGET_CURRENCIES.len()
+            ),
+            None => "Choose currency".to_string(),
+        };
+        let mut actions = row().gap(8.0).items_center().child(
+            row()
+                .key("cycle-payday-currency")
+                .px(14.0)
+                .h(34.0)
+                .center()
+                .radius(999.0)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .focusable(true)
+                .on_press(|s: &mut State| {
+                    let next = match s.confirm_payday_currency_idx {
+                        Some(idx) => (idx + 1) % crate::BUDGET_CURRENCIES.len(),
+                        None => 0,
+                    };
+                    s.confirm_payday_currency_idx = Some(next);
+                })
+                .child(text(cycle_label).font(theme::CHIP_LABEL).color(t.ink_secondary)),
+        );
+        if s.confirm_payday_currency_idx.is_some() {
+            actions = actions
+                .child(
+                    row()
+                        .key("confirm-payday-currency-btn")
+                        .px(14.0)
+                        .h(34.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.accent)
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.confirm_payday_currency())
+                        .child(text(pick_label).font(theme::CHIP_LABEL).color(t.accent_ink)),
+                )
+                .child(
+                    row()
+                        .key("cancel-payday-currency-btn")
+                        .px(12.0)
+                        .h(34.0)
+                        .center()
+                        .radius(999.0)
+                        .focusable(true)
+                        .on_press(|s: &mut State| {
+                            s.confirm_payday_currency_idx = None;
+                            s.error = None;
+                        })
+                        .child(text("Cancel").font(theme::CHIP_LABEL).color(t.ink_muted)),
+                );
+        }
+        hero = hero.child(
+            col()
+                .w_full()
+                .px(14.0)
+                .py(12.0)
+                .gap(8.0)
+                .radius(14.0)
+                .fill(t.subtle)
+                .border(1.0, t.line)
+                .child(text("Confirm currency for this legacy payday").font(theme::ENTRY_NAME).color(t.ink))
+                .child(
+                    text("Currency was not saved when this payday was created. This confirmation is permanent.")
+                        .font(theme::ENTRY_META)
+                        .color(t.ink_muted),
+                )
+                .child(actions),
+        );
+    }
     if !s.has_salary && let Some(expected) = s.expected_cents {
         hero = hero.child(text(format!("Expected salary {}", money_str(expected))).font(theme::ENTRY_META).color(t.ink_muted));
     }

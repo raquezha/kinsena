@@ -58,6 +58,20 @@ export function formatMoney(cents: number, currency = "PHP"): string {
   })}`;
 }
 
+export function formatMoneyOrUnconfirmed(
+  cents: number,
+  currency: string | null | undefined,
+): string {
+  const code = currency?.trim();
+  if (code) return formatMoney(cents, code);
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(cents) / 100;
+  return `${sign}${abs.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} (unconfirmed)`;
+}
+
 export function formatCentsInput(cents: number | null): string {
   if (cents === null) return "";
   return (cents / 100).toFixed(2).replace(/\.00$/, "");

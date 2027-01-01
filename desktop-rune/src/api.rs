@@ -1181,6 +1181,20 @@ pub fn confirm_budget_currency(
     Ok(())
 }
 
+pub fn confirm_payday_currency(
+    origin: &str,
+    token: &str,
+    payday_id: i64,
+    currency: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/confirm-currency"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(serde_json::json!({ "currency": currency }))
+        .map_err(|e| format!("Could not confirm payday currency: {e}"))?;
+    Ok(())
+}
+
 pub fn fetch_budget_recap(
     origin: &str,
     token: &str,

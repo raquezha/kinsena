@@ -108,6 +108,15 @@ flowchart LR
 - **No blended History nested aggregates:** Cleared `monthly_totals` and `yearly_totals` on mixed/unknown sets in `backend/src/domain/history.rs`. Web pauses Insights charts and displays per-currency totals instead of blending.
 - **Usable Destination balances:** Zero opening balance accounts with one confirmed currency return exact `current_balance` and `current_balance_currency`. Nonzero opening balance accounts preserve `opening_balance` separately (`unconfirmed`, no false symbol) alongside `balances_by_currency` in both Web and Rune.
 - **Dead-code suppression cleanup:** Removed the newly introduced `#[allow(dead_code)]` on `HistoryCurrencyTotal` and the existing `#[allow(dead_code)]` on `DestinationRow.opening_balance` in Rune now that both are actively rendered.
+- **Legacy Payday currency confirmation UI (Web & Rune):** Added reusable `web/src/components/payday-currency-confirm.tsx` (wired into active Payday, History detail sheet, and Calendar detail sheet) and Rune `confirm_payday_currency` banner on `views/payday.rs`. Never preselects `settings.currency`, warns confirmation is permanent, supports explicit cancel without mutation, and refreshes data after confirmation.
+- **Detail-view currency formatting:** Added shared `formatMoneyOrUnconfirmed` in `web/src/lib/currency.ts` and updated active Payday, Calendar preview/sheet, and History detail sheet to use `detail.payday.currency` (plain amounts with `(unconfirmed)` when `null`, preserving masking). Verified 7/7 end-to-end checks including recording a PHP payment after confirming a legacy payday while global settings are `USD`.
+
+## 7. Coordinated Release Order
+
+1. Verify staging copy of a legacy database (confirm legacy `currency: NULL` paydays/budgets, verify PHP history keeps `₱` after switching settings to `USD`, run `PRAGMA integrity_check` and `PRAGMA foreign_key_check`) **before** production deployment.
+2. Complete authenticated native Linux Rune runtime test (Linux machine) and physical mobile touch drag test (iPhone 12).
+3. Merge PRs #12 through #18 in dependency order preserving commit ancestry.
+4. Back up production `kinsena.db` and `kinsena.workspaces/`, then deploy backend, Web static export, and matching Rune release together.
 
 ## 6. Remaining Technical Debt and Deferred Items
 
