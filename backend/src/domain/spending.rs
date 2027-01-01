@@ -310,7 +310,7 @@ pub fn compute_spending_review(
 		.collect();
 
 	let mut currency_set: BTreeSet<String> = BTreeSet::new();
-	let mut category_set: BTreeSet<String> = BTreeSet::new();
+	let mut category_map: BTreeMap<String, String> = BTreeMap::new();
 	let mut pm_set: BTreeSet<String> = BTreeSet::new();
 
 	for tx in &economic {
@@ -318,7 +318,8 @@ pub fn compute_spending_review(
 		if !cur.is_empty() {
 			currency_set.insert(cur);
 		}
-		category_set.insert(normalized_category(&tx.category));
+		let cat = normalized_category(&tx.category);
+		category_map.entry(cat.to_ascii_lowercase()).or_insert(cat);
 		if let Some(pm) = tx.payment_method.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
 			pm_set.insert(pm.to_string());
 		}
@@ -679,7 +680,7 @@ pub fn compute_spending_review(
 		available_currencies,
 		has_mixed_currencies,
 		selected_category,
-		available_categories: category_set.into_iter().collect(),
+		available_categories: category_map.into_values().collect(),
 		available_payment_methods: pm_set.into_iter().collect(),
 		start_date,
 		end_date,
@@ -835,6 +836,8 @@ mod tests {
 		let a = tx(1, "EXPENSE", 100_000, "Bills", "2026-12-01");
 		let b = tx(2, "EXPENSE", 50_000, "bills", "2026-12-02");
 		let r = compute_spending_review(vec![a, b], &SpendingReviewQuery::default(), "PHP");
+		assert_eq!(r.available_categories.len(), 1);
+		assert!(r.available_categories[0].eq_ignore_ascii_case("Bills"));
 		assert_eq!(r.categories.len(), 1);
 		assert!(r.categories[0].category.eq_ignore_ascii_case("Bills"));
 		assert_eq!(r.categories[0].net_recorded, 150_000);
