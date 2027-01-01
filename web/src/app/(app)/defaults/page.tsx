@@ -1,7 +1,7 @@
 "use client";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Plus, Trash2 } from "lucide-react";
+import { Bookmark, Plus, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
@@ -224,6 +224,24 @@ export default function DefaultsPage() {
         <div className="space-y-3">
           <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
           <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
+        </div>
+      ) : templates.length === 0 ? (
+        <div className="surface-card flex flex-col items-center gap-2 px-5 py-10 text-center">
+          <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+            <Bookmark className="h-5 w-5" strokeWidth={1.9} />
+          </div>
+          <p className="text-[14px] font-semibold text-[var(--ink)]">No defaults yet</p>
+          <p className="max-w-sm text-[13px] text-[var(--ink-muted)]">
+            Add recurring bills, savings, or installments to copy into upcoming paydays.
+          </p>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[var(--brand-mint)] px-4 text-[13px] font-semibold text-[var(--brand-accent-ink)] transition-transform hover:brightness-95 active:scale-95"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.3} />
+            Add item
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
