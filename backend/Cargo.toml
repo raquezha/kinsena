@@ -1,6 +1,6 @@
 [package]
 name = "kinsena-server"
-version = "0.8.65"
+version = "0.8.66"
 edition = "2024"
 description = "Kinsena Rust backend serving /api/v1/*, OpenAPI/Scalar docs, and the SvelteKit SPA."
 
