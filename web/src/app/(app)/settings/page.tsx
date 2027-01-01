@@ -101,6 +101,7 @@ export default function SettingsPage() {
   const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
 
   const [holidayDate, setHolidayDate] = useState("");
+  const [holidayFormOpen, setHolidayFormOpen] = useState(false);
   const [holidayName, setHolidayName] = useState("");
   const [destName, setDestName] = useState("");
   const [destKind, setDestKind] = useState<"ACCOUNT" | "BILLER">("ACCOUNT");
@@ -291,7 +292,7 @@ export default function SettingsPage() {
     setSettings({ ...settings, payRule: nextRule });
     const updated = await api.patch<Settings>("/api/v1/settings", { payRule: nextRule });
     setSettings(updated);
-    notify("Pay rule saved");
+    notify("Pay schedule saved");
   }
 
   async function changeCurrency(currency: string) {
@@ -371,7 +372,7 @@ export default function SettingsPage() {
 
   const tabs: Array<{ id: SettingsTab; label: string }> = [
     { id: "appearance", label: "Appearance" },
-    { id: "pay-rule", label: "Pay rule" },
+    { id: "pay-rule", label: "Pay schedule" },
     { id: "destinations", label: "Destinations" },
     { id: "account", label: "Account" },
   ];
@@ -605,7 +606,7 @@ export default function SettingsPage() {
             {rule && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[15px] font-bold text-[var(--ink)]">Pay rule</h2>
+                  <h2 className="text-[15px] font-bold text-[var(--ink)]">Pay schedule</h2>
                   <Link
                     href="/calendar"
                     className="text-[13px] font-semibold text-[var(--positive)] hover:underline"
@@ -708,10 +709,10 @@ export default function SettingsPage() {
                                   void savePayRule({ ...rule, weekendDays: next });
                                 }}
                                 className={cn(
-                                  "h-9 rounded-[10px] text-[12px] font-semibold transition-colors",
+                                  "h-9 rounded-[10px] text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
                                   active
-                                    ? "bg-[var(--mint-pill)] text-[var(--ink)]"
-                                    : "bg-[var(--bg-subtle)] text-[var(--ink-muted)]",
+                                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                                    : "bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]",
                                 )}
                               >
                                 {day}
@@ -721,41 +722,43 @@ export default function SettingsPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void savePayRule({
-                              ...rule,
-                              includeNationalHolidays: !rule.includeNationalHolidays,
-                            })
-                          }
-                          className={cn(
-                            "rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors",
-                            rule.includeNationalHolidays
-                              ? "bg-[var(--mint-pill)] text-[var(--ink)]"
-                              : "bg-[var(--bg-subtle)] text-[var(--ink-muted)]",
-                          )}
-                        >
-                          National holidays
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void savePayRule({
-                              ...rule,
-                              includeLocalHolidays: !rule.includeLocalHolidays,
-                            })
-                          }
-                          className={cn(
-                            "rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors",
-                            rule.includeLocalHolidays
-                              ? "bg-[var(--mint-pill)] text-[var(--ink)]"
-                              : "bg-[var(--bg-subtle)] text-[var(--ink-muted)]",
-                          )}
-                        >
-                          Local holidays
-                        </button>
+                      <div className="divide-y divide-[var(--line)] border-t border-[var(--line)] pt-1">
+                        <div className="flex items-center justify-between gap-4 py-3">
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-medium text-[var(--ink)]">National holidays</p>
+                            <p className="text-[12px] text-[var(--ink-muted)]">Philippines · Automatic</p>
+                          </div>
+                          <Switch.Root
+                            checked={rule.includeNationalHolidays}
+                            onCheckedChange={(checked) =>
+                              void savePayRule({ ...rule, includeNationalHolidays: checked })
+                            }
+                            aria-label="Include national holidays"
+                            className="h-6 w-10 shrink-0 rounded-full bg-black/15 p-0.5 transition-colors data-[state=checked]:bg-[var(--accent)] dark:bg-white/15"
+                          >
+                            <Switch.Thumb className="block h-5 w-5 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-4" />
+                          </Switch.Root>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 py-3">
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-medium text-[var(--ink)]">Local holidays</p>
+                            <p className="text-[12px] text-[var(--ink-muted)]">
+                              {localHolidays.length === 0
+                                ? "No custom holidays added"
+                                : `${localHolidays.length} custom ${localHolidays.length === 1 ? "holiday" : "holidays"}`}
+                            </p>
+                          </div>
+                          <Switch.Root
+                            checked={rule.includeLocalHolidays}
+                            onCheckedChange={(checked) =>
+                              void savePayRule({ ...rule, includeLocalHolidays: checked })
+                            }
+                            aria-label="Include local holidays"
+                            className="h-6 w-10 shrink-0 rounded-full bg-black/15 p-0.5 transition-colors data-[state=checked]:bg-[var(--accent)] dark:bg-white/15"
+                          >
+                            <Switch.Thumb className="block h-5 w-5 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-4" />
+                          </Switch.Root>
+                        </div>
                       </div>
                     </>
                   )}
@@ -765,13 +768,19 @@ export default function SettingsPage() {
 
             {rule?.includeLocalHolidays && (
               <section className="space-y-2.5">
-                <h2 className="px-1 text-[15px] font-bold text-[var(--ink)]">
-                  Local holidays{" "}
-                  <span className="tabular ml-1 font-normal text-[var(--ink-muted)]">
-                    {localHolidays.length}
-                  </span>
-                </h2>
-                <div className="surface-card space-y-5 p-5">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[15px] font-bold text-[var(--ink)]">Local holidays</h2>
+                  <button
+                    type="button"
+                    onClick={() => setHolidayFormOpen((v) => !v)}
+                    className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    {holidayFormOpen ? "Hide form" : "Add holiday"}
+                  </button>
+                </div>
+                <div className="surface-card space-y-4 p-5">
+                  {holidayFormOpen && (
                   <form onSubmit={addHoliday} className="flex flex-col gap-3 sm:flex-row">
                     <input
                       type="date"
@@ -795,6 +804,7 @@ export default function SettingsPage() {
                       Add
                     </button>
                   </form>
+                  )}
 
                   {localHolidays.length === 0 ? (
                     <p className="text-[13px] text-[var(--ink-muted)]">
