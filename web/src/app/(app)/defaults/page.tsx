@@ -1,7 +1,7 @@
 "use client";
 
 import * as Switch from "@radix-ui/react-switch";
-import { Plus, Trash2 } from "lucide-react";
+import { Bookmark, Plus, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
@@ -225,14 +225,31 @@ export default function DefaultsPage() {
           <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
           <div className="h-24 motion-safe:animate-pulse rounded-[20px] bg-[var(--bg-subtle)]" />
         </div>
+      ) : templates.length === 0 ? (
+        <div className="surface-card flex flex-col items-center gap-2 px-5 py-10 text-center">
+          <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+            <Bookmark className="h-5 w-5" strokeWidth={1.9} />
+          </div>
+          <p className="text-[14px] font-semibold text-[var(--ink)]">No defaults yet</p>
+          <p className="max-w-sm text-[13px] text-[var(--ink-muted)]">
+            Add recurring bills, savings, or installments to copy into upcoming paydays.
+          </p>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[var(--brand-mint)] px-4 text-[13px] font-semibold text-[var(--brand-accent-ink)] transition-transform hover:brightness-95 active:scale-95"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.3} />
+            Add item
+          </button>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
           {templates.map((t) => {
             const pct =
               t.installmentCount && t.installmentCount > 0
                 ? Math.min(100, Math.round((t.installmentsCompleted / t.installmentCount) * 100))
                 : null;
-            const filledBlocks = pct === null ? 0 : Math.round((pct / 100) * 10);
             const amountLabel =
               t.defaultAmount === null
                 ? "Varies"
@@ -251,106 +268,73 @@ export default function DefaultsPage() {
               t.installmentCount !== null
                 ? Math.max(0, t.installmentCount - t.installmentsCompleted)
                 : 0;
-            const leftAmount =
-              t.installmentCount !== null && t.defaultAmount !== null
-                ? remaining * t.defaultAmount
-                : null;
+            const dName = t.destinationId ? destMap.get(t.destinationId) : undefined;
+            const brand = brandIcons[t.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
+            const metaParts = [
+              dName,
+              t.fundFrom === "EVERY" && t.installmentPerPayday && t.installmentCount
+                ? "Every payday"
+                : FUND_FROM_LABELS[t.fundFrom],
+              t.dueDay ? `Due day ${t.dueDay}` : null,
+            ].filter(Boolean);
 
             return (
               <motion.div
                 key={t.id}
                 layout
                 className={cn(
-                  "surface-card flex min-w-0 flex-col justify-between gap-3.5 p-4 transition-opacity",
+                  "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--bg-subtle)]/40 sm:px-5",
                   !t.isActive && "opacity-55",
                 )}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(t)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                  >
-                    {(() => {
-                      const dName = t.destinationId ? destMap.get(t.destinationId) : undefined;
-                      const brand = brandIcons[t.name.trim()] ?? (dName ? brandIcons[dName.trim()] : undefined);
-                      return <CategoryIcon name={t.name} iconKey={t.icon} brand={brand} />;
-                    })()}
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-bold">
-                        {t.name}
-                      </p>
-                      <p className="truncate text-[12px] opacity-75">
-                        {t.fundFrom === "EVERY" && t.installmentPerPayday && t.installmentCount
-                          ? "Every payday"
-                          : FUND_FROM_LABELS[t.fundFrom]}
-                        {t.dueDay ? ` · Due day ${t.dueDay}` : ""}
-                      </p>
-                      {t.balanceSnapshot !== null && t.balanceSnapshot > 0 && (
-                        <p className="tabular mt-0.5 truncate text-[11.5px] font-medium text-[var(--ink-muted)]">
-                          Balance {formatMoney(t.balanceSnapshot, currency)}
-                          {t.balanceUpdatedAt ? ` · ${formatShortDate(t.balanceUpdatedAt)}` : ""}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-
-                  <Switch.Root
-                    checked={t.isActive}
-                    onCheckedChange={() => void toggleActive(t)}
-                    aria-label={`Toggle ${t.name}`}
-                    className="h-6 w-10 shrink-0 rounded-full bg-black/15 p-0.5 transition-colors data-[state=checked]:bg-[#11221b] dark:bg-white/15 dark:data-[state=checked]:bg-[#bde898]"
-                  >
-                    <Switch.Thumb className="block h-5 w-5 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-4 dark:data-[state=checked]:bg-[#11221b]" />
-                  </Switch.Root>
-                </div>
-
-                {pct !== null && t.installmentCount !== null && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-10 gap-1" aria-hidden="true">
-                      {Array.from({ length: 10 }, (_, idx) => (
-                        <span
-                          key={idx}
-                          className={cn(
-                            "h-2 rounded-[3px]",
-                            idx < filledBlocks
-                              ? "bg-[var(--positive-bar)]"
-                              : "bg-[var(--bg-subtle)]",
-                          )}
-                        />
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] text-[var(--ink-secondary)]">
-                      <span className="flex items-center gap-1.5">
-                        <span className="tabular font-semibold text-[var(--ink)]">
-                          {t.installmentsCompleted} of {t.installmentCount} paid
+                <button
+                  type="button"
+                  onClick={() => openEdit(t)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:rounded-xl"
+                >
+                  <CategoryIcon name={t.name} iconKey={t.icon} brand={brand} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate entry-name text-[var(--ink)]">{t.name}</p>
+                    <p className="truncate text-[12px] text-[var(--ink-muted)]">
+                      {metaParts.join(" · ")}
+                      {t.balanceSnapshot !== null && t.balanceSnapshot > 0
+                        ? ` · Bal ${formatMoney(t.balanceSnapshot, currency)}${t.balanceUpdatedAt && !/^\d+$/.test(String(t.balanceUpdatedAt)) ? ` (${formatShortDate(t.balanceUpdatedAt)})` : ""}`
+                        : ""}
+                    </p>
+                    {pct !== null && t.installmentCount !== null && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="h-1.5 w-24 max-w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--positive-bar)]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="tabular text-[11px] font-medium text-[var(--ink-muted)]">
+                          {remaining === 0
+                            ? `${t.installmentCount} paid`
+                            : `${t.installmentsCompleted} of ${t.installmentCount} paid · ${pct}%`}
                         </span>
-                        <span className="tabular rounded-full bg-[var(--pastel-mint)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--pastel-mint-ink)]">
-                          {pct}%
-                        </span>
-                      </span>
-                      <span className="tabular font-medium text-[var(--ink-muted)]">
-                        {remaining === 0
-                          ? "Done"
-                          : `${leftAmount !== null ? `${formatMoney(leftAmount, currency)} left · ` : ""}${remaining} ${t.installmentPerPayday ? (remaining === 1 ? "payday" : "paydays") : remaining === 1 ? "mo" : "mos"}`}
-                      </span>
-                    </div>
+                      </div>
+                    )}
                   </div>
-                )}
-
-                <div className="flex items-end justify-between gap-2 pt-0.5">
-                  <span className="min-w-0 truncate rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
-                    {t.destinationId ? (destMap.get(t.destinationId) ?? "Destination") : "Unassigned"}
-                  </span>
-                  <div className="text-right">
-                    <p className="tabular text-[14px] font-bold">
+                  <div className="shrink-0 text-right">
+                    <p className="tabular text-[14px] font-semibold text-[var(--ink)]">
                       {amountLabel}
                     </p>
                     {splitHint && (
-                      <p className="tabular text-[11px] opacity-70">{splitHint}</p>
+                      <p className="tabular text-[11.5px] text-[var(--ink-muted)]">{splitHint}</p>
                     )}
                   </div>
-                </div>
+                </button>
+
+                <Switch.Root
+                  checked={t.isActive}
+                  onCheckedChange={() => void toggleActive(t)}
+                  aria-label={`Toggle ${t.name}`}
+                  className="h-6 w-10 shrink-0 rounded-full bg-black/15 p-0.5 transition-colors data-[state=checked]:bg-[var(--accent)] dark:bg-white/15"
+                >
+                  <Switch.Thumb className="block h-5 w-5 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-4" />
+                </Switch.Root>
               </motion.div>
             );
           })}

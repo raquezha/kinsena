@@ -67,7 +67,7 @@ export function CutoffCompareCard({
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Cutoff comparison
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
@@ -149,11 +149,11 @@ export function AccountsVsBillersCard({
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-          Accounts vs Billers
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
+          Accounts vs billers
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
-          <span className="tabular font-semibold text-[var(--ink)]">{split.accPct}%</span> went to accounts you keep.
+          <span className="tabular font-semibold text-[var(--ink)]">{split.accPct}%</span> routed to accounts
         </p>
       </div>
 
@@ -282,7 +282,7 @@ export function UpcomingReliefCard({
       className="surface-card flex h-full flex-col gap-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Upcoming relief
         </p>
         <p className="font-display tabular mt-1 text-[24px] font-bold leading-tight text-[var(--ink)]">
@@ -403,7 +403,7 @@ export function InstallmentProgressCard({
       className="surface-card flex h-full min-w-0 flex-col gap-4 overflow-hidden p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Installment progress
         </p>
         <p className="tabular text-[11px] text-[var(--ink-muted)]">
@@ -490,11 +490,11 @@ export function RecurringVsOneOffCard({
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Recurring vs one-off
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
-          <span className="tabular font-semibold text-[var(--ink)]">{split.recPct}%</span> of routed money is predictable.
+          <span className="tabular font-semibold text-[var(--ink)]">{split.recPct}%</span> classified as recurring.
         </p>
       </div>
 
@@ -698,7 +698,7 @@ export function CashFlowForecastCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Next 3 months forecast
           </p>
           <p className="font-display tabular mt-0.5 text-[24px] font-bold leading-tight text-[var(--ink)]">

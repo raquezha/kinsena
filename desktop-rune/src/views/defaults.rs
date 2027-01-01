@@ -2,7 +2,7 @@ use crate::{
     FUND_OPTIONS, State, format_money, format_short_money, funding_label, icons, theme,
     KinsenaTheme,
 };
-use crate::views::{error_banner, pill_action};
+use crate::views::{empty_state, error_banner, pill_action};
 use rune::{El, Tx, col, el, row, text, text_input};
 
 pub(crate) fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
@@ -123,6 +123,15 @@ pub(crate) fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
                 })
                 .child(text(format_money(d.amount_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(ink)),
         );
+    }
+
+    if s.defaults.is_empty() {
+        return page.child(empty_state(
+            &icons::BOOKMARK,
+            "No defaults yet",
+            "Add recurring bills, savings, or installments to copy into upcoming paydays.",
+            t,
+        ));
     }
 
     page.child(text("Recurring templates").font(theme::FORM_LABEL).color(t.ink_muted)).child(list)

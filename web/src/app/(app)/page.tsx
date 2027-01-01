@@ -137,6 +137,7 @@ export default function ActivePage() {
   const [otherExpected, setOtherExpected] = useState("");
   const [otherNote, setOtherNote] = useState("");
   const [customAmount, setCustomAmount] = useState("");
+  const [customOpen, setCustomOpen] = useState(false);
   const [skipExpanded, setSkipExpanded] = useState(false);
   const [skipReason, setSkipReason] = useState("");
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -567,6 +568,7 @@ export default function ActivePage() {
     if (!writeTarget(item)) return;
     setEditingItem(item);
     setCustomAmount(formatCentsInput(amountSeed ?? effectiveItemAmount(item)));
+    setCustomOpen(item.decision === "CUSTOM");
     setSkipExpanded(false);
     setSkipReason(item.decisionReason ?? "");
     setDecisionError(null);
@@ -983,7 +985,11 @@ export default function ActivePage() {
                     transition={timing.selection}
                   />
                 )}
-                <span className="relative z-10">{p.title.replace(/\s+payday$/i, "")}</span>
+                <span className="relative z-10">
+                  {/^\d{4}-\d{2}-\d{2}/.test(p.title)
+                    ? formatShortDate(p.scheduledDate)
+                    : p.title.replace(/\s+payday$/i, "")}
+                </span>
               </button>
             );
           })}
@@ -1089,8 +1095,8 @@ export default function ActivePage() {
               <div className="flex min-w-0 items-center gap-1">
                 <span className={summaryLabelClass}>
                   {checklistComplete ? "Checklist complete" : allSkipped ? "All items skipped" :
-                    hasMoney && blankCount === 0 && freeAfterPlanned >= 0 ? "Left after bills" :
-                    blankCount > 0 ? "Known planned bills" : "Planned bills"}
+                    hasMoney && blankCount === 0 && freeAfterPlanned >= 0 ? "Left after allocations" :
+                    blankCount > 0 ? "Known planned allocations" : "Planned allocations"}
                 </span>
                 <button type="button" onClick={() => setHideMoney(h => !h)}
                   aria-label={hideMoney ? "Show amounts" : "Hide amounts"}
@@ -1157,11 +1163,16 @@ export default function ActivePage() {
                   className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold">
                   Spending <ArrowRight className="size-4" />
                 </Link>
-              ) : blankCount === 0 && freeAfterPlanned > 0 && !hideMoney && (
+              ) : blankCount === 0 && freeAfterPlanned > 0 && !hideMoney ? (
                 <button type="button" disabled={!canWrite || busy} onClick={() => planSpending(detail.payday)} aria-label="Plan daily spending"
                   className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--pastel-mint)] text-[13px] font-semibold text-[var(--pastel-mint-ink)]">
                   Set budget <ArrowRight className="size-4" />
                 </button>
+              ) : (
+                <Link href="/spending/" aria-label="Open spending"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]">
+                  Spending <ArrowRight className="size-4" />
+                </Link>
               ))}
             </div>
           </section>
@@ -1305,6 +1316,17 @@ export default function ActivePage() {
                                 void commitReorder(latestOrderRef.current);
                               }
                             }}
+                            onMoveBy={(delta) => {
+                              if (!detail || q || busy || !canWrite) return;
+                              const idx = openItems.findIndex((x) => x.id === item.id);
+                              const nextIdx = idx + delta;
+                              if (idx < 0 || nextIdx < 0 || nextIdx >= openItems.length) return;
+                              const reordered = [...openItems];
+                              const [moved] = reordered.splice(idx, 1);
+                              reordered.splice(nextIdx, 0, moved);
+                              const ids = reordered.map((x) => x.id);
+                              void commitReorder({ paydayId: detail.payday.id, ids });
+                            }}
                           />
                         );
                       })}
@@ -1383,7 +1405,7 @@ export default function ActivePage() {
               type="button"
               onClick={() => void deleteItem(editingItem)}
               disabled={busy || !canWrite}
-              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--danger-soft)] text-[13px] font-semibold text-[#b91c1c] dark:text-[var(--danger)]"
+              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)]"
             >
               <Trash2 className="h-4 w-4" />
               Remove item
@@ -1408,30 +1430,46 @@ export default function ActivePage() {
                 editingItem.minimumAmount !== null &&
                 editingItem.minimumAmount > 0 &&
                 editingItem.minimumAmount < editingItem.fullAmount;
+              const isCustomSelected = editingItem.decision === "CUSTOM" || customOpen;
               return (
-                <div className="grid grid-cols-2 gap-2 empty:hidden">
-                  {showMin && (
+                <>
+                  <div className={cn("grid gap-2", showMin ? "grid-cols-3" : "grid-cols-2")}>
+                    {showMin && (
+                      <button
+                        type="button"
+                        disabled={busy || !canWrite}
+                        onClick={() => void decide(editingItem, "MINIMUM")}
+                        className="h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                      >
+                        Min ({masked(editingItem.minimumAmount!)})
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy || !canWrite}
-                      onClick={() => void decide(editingItem, "MINIMUM")}
-                      className={cn("h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]", editingItem.isDone && "col-span-2")}
+                      aria-pressed={isCustomSelected}
+                      onClick={() => setCustomOpen(true)}
+                      className={cn(
+                        "h-11 rounded-full text-[13px] font-semibold transition-colors",
+                        isCustomSelected
+                          ? "bg-[var(--pastel-mint)] text-[var(--pastel-mint-ink)]"
+                          : "bg-[var(--bg-subtle)] text-[var(--ink)] hover:bg-[var(--bg-hover)]",
+                      )}
                     >
-                      Min ({masked(editingItem.minimumAmount!)})
+                      Custom
                     </button>
-                  )}
-                  {!editingItem.isDone && <button
-                    type="button"
-                    disabled={busy || !canWrite}
-                    onClick={() => setSkipExpanded((v) => !v)}
-                    className={cn(
-                      "h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]",
-                      !showMin && "col-span-2",
+                    {!editingItem.isDone && (
+                      <button
+                        type="button"
+                        disabled={busy || !canWrite}
+                        onClick={() => setSkipExpanded((v) => !v)}
+                        className="h-11 rounded-full bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+                      >
+                        Skip
+                      </button>
                     )}
-                  >
-                    Skip this payday
-                  </button>}
-                </div>
+                  </div>
+                </>
               );
             })()}
 
@@ -1496,6 +1534,7 @@ export default function ActivePage() {
               </div>
             )}
 
+            {(editingItem.decision === "CUSTOM" || customOpen) && (
             <form
               className="space-y-2 pt-1"
               onSubmit={(e) => {
@@ -1526,6 +1565,7 @@ export default function ActivePage() {
                 </button>
               </div>
             </form>
+            )}
 
             {decisionError && (
               <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">{decisionError}</p>

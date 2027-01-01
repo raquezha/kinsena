@@ -298,93 +298,50 @@ export default function CalendarPage() {
               <button
                 type="button"
                 onClick={() => setListMode("paydays")}
-                className="group px-3.5 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-4"
+                className="group px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-3.5"
               >
-                <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
-                    Paydays
-                  </span>
-                  <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
-                    View list
-                  </span>
+                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
+                  Paydays
                 </p>
-                <p className="font-display tabular mt-1.5 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                <p className="font-display tabular mt-1 flex items-center gap-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                   {slots.length}
+                  <ChevronRight className="h-4 w-4 text-[var(--ink-muted)] opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                 </p>
               </button>
               <button
                 type="button"
                 onClick={() => setListMode("shifted")}
-                className="group px-3.5 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-4"
+                className="group px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-3.5"
               >
-                <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
-                    Shifted
-                  </span>
-                  <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
-                    View list
-                  </span>
+                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                  Shifted
                 </p>
-                <p className="font-display tabular mt-1.5 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                <p className="font-display tabular mt-1 flex items-center gap-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                   {shiftedCount}
+                  <ChevronRight className="h-4 w-4 text-[var(--ink-muted)] opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                 </p>
               </button>
               <button
                 type="button"
                 onClick={() => setListMode("holidays")}
-                className="group px-3.5 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-4"
+                className="group px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/60 sm:px-5 sm:py-3.5"
               >
-                <p className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[var(--pastel-sky-ink)]" aria-hidden="true" />
-                    Holidays
-                  </span>
-                  <span className="hidden text-[10px] font-medium normal-case tracking-normal text-[var(--ink-muted)] group-hover:text-[var(--ink)] sm:inline">
-                    View list
-                  </span>
+                <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                  <span className="h-2 w-2 rounded-full bg-[var(--pastel-sky-ink)]" aria-hidden="true" />
+                  Holidays
                 </p>
-                <p className="font-display tabular mt-1.5 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[30px]">
+                <p className="font-display tabular mt-1 flex items-center gap-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                   {yearHolidays.length}
+                  <ChevronRight className="h-4 w-4 text-[var(--ink-muted)] opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                 </p>
               </button>
             </div>
 
             {slots.length > 0 && (
-              <div className="border-t border-[var(--line)] px-4 py-3 sm:px-5">
-                <div className="flex items-center gap-1" aria-label={`${year} payday timeline`}>
-                  {slots.map((slot) => {
-                    const isOpen = slot.paydayId !== null && openIds.has(slot.paydayId);
-                    const detail = slot.paydayId !== null ? detailsById[slot.paydayId] : undefined;
-                    const colorClass = slot.locked
-                      ? "bg-[var(--positive-bar)]"
-                      : isOpen
-                        ? "bg-[var(--accent)]"
-                        : slot.shifted
-                          ? "bg-[var(--warning)]"
-                          : "bg-[var(--bg-hover)]";
-                    const title = `${formatWeekdayDate(slot.payDate)}${slot.locked ? " · Finished" : isOpen ? " · Open" : slot.shifted ? " · Shifted" : ""}`;
-                    const slotKey = slot.paydayId !== null ? `p-${slot.paydayId}` : slot.scheduledDate;
-                    return detail ? (
-                      <button
-                        key={slotKey}
-                        type="button"
-                        title={title}
-                        aria-label={title}
-                        onClick={() => setSelectedDetail(detail)}
-                        className={`h-2.5 flex-1 rounded-full transition-opacity hover:opacity-80 ${colorClass}`}
-                      />
-                    ) : (
-                      <span
-                        key={slotKey}
-                        title={title}
-                        className={`h-2.5 flex-1 rounded-full ${colorClass}`}
-                      />
-                    );
-                  })}
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] font-medium text-[var(--ink-muted)]">
+              <div className="border-t border-[var(--line)] px-4 py-2.5 sm:px-5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] font-medium text-[var(--ink-muted)]">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[var(--positive-bar)]" aria-hidden="true" />
                     Finished

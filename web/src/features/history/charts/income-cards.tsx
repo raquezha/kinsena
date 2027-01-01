@@ -48,7 +48,7 @@ export function IncomeMixCard({
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Income mix
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
@@ -145,11 +145,11 @@ export function DecisionHabitsCard({ details }: { details: PaydayDetail[] }) {
       className="surface-card flex flex-col justify-between space-y-4 p-5"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-          Decision habits
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
+          Payment decisions
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
-          <span className="tabular font-semibold text-[var(--ink)]">{habits.fullPct}%</span> of bills were paid in full.
+          Full payment selected for <span className="tabular font-semibold text-[var(--ink)]">{habits.fullPct}%</span> of decisions.
         </p>
       </div>
 
@@ -212,15 +212,19 @@ export function ExpectedVarianceCard({
   const isPositive = variance.diff > 0;
   const isZero = variance.diff === 0;
 
+  const ratio = variance.totalExpected > 0
+    ? Math.min(100, Math.round((variance.totalReceived / variance.totalExpected) * 100))
+    : 0;
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.42, delay: 0.24, ease: CALM_EASE }}
-      className="surface-card flex flex-col justify-between space-y-4 p-5"
+      transition={{ duration: 0.35, delay: 0.16, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between gap-3 self-start p-5 sm:self-stretch"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Expected vs actual
         </p>
         <p
@@ -243,6 +247,18 @@ export function ExpectedVarianceCard({
               ? "matches expected salary exactly."
               : "below expected across tracked paydays."}
         </p>
+        <div className="mt-3 space-y-1.5">
+          <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+            <div
+              className={`h-full rounded-full ${isPositive || isZero ? "bg-[var(--positive-bar)]" : "bg-[var(--warning)]"}`}
+              style={{ width: `${ratio}%` }}
+            />
+          </div>
+          <div className="tabular flex justify-between text-[11px] text-[var(--ink-muted)]">
+            <span>{ratio}% of expected</span>
+            <span>Plan {compactMoney(variance.totalExpected, currency)}</span>
+          </div>
+        </div>
       </div>
 
       <div className="flex items-center justify-between border-t border-[var(--line)] pt-3 text-[11.5px] text-[var(--ink-muted)]">
@@ -316,7 +332,7 @@ export function DivergingVarianceChart({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {focused ? `Variance · ${focused.label}` : "Salary variance"}
           </p>
           <p
@@ -444,7 +460,7 @@ export function BillVolatilityChart({
     >
       <div className="flex items-baseline justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Variable bill swings
           </p>
           <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
@@ -565,7 +581,7 @@ export function PunctualityCard({
     >
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Punctuality
           </p>
           <span
@@ -738,7 +754,7 @@ export function IncomeHorizonCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Income by {granularity} · {focused.label}
           </p>
           <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
@@ -1044,7 +1060,7 @@ export function ThirteenthMonthCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             13th month pay · {data.year}
           </p>
           <p className="font-display tabular mt-1 text-[26px] font-bold leading-none text-[var(--ink)]">
@@ -1312,7 +1328,7 @@ export function SalaryHealthCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Salary consistency
           </p>
           <p className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
@@ -1451,7 +1467,7 @@ export function PayslipBreakdownCard({
     >
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Payslip breakdown
           </p>
           <p className="font-display tabular mt-1 text-[22px] font-bold leading-tight text-[var(--ink)]">
@@ -1574,7 +1590,7 @@ export function BalanceSnapshotsCard({
     >
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             Balance snapshots
           </p>
           <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
@@ -1665,7 +1681,7 @@ export function PayoffTimelineCard({
       className="surface-card flex h-full flex-col gap-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Payoff timeline
         </p>
         <p className="text-[11px] text-[var(--ink-muted)]">Estimated finish</p>

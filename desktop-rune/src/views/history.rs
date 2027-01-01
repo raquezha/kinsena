@@ -371,7 +371,8 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 let routed_h = ((h.routed_cents as f32 / h.money_in_cents.max(1) as f32) * total_h).max(4.0);
                 let free_h = free_for(h).filter(|&free| free > 0)
                     .map_or(0.0, |_| (total_h - routed_h).max(3.0));
-                let show_lbl = pos % label_step == 0 || pos + 1 == total_bars;
+                let near_end = pos + 1 < total_bars && (total_bars - 1 - pos) < (label_step / 2).max(2);
+                let show_lbl = (pos % label_step == 0 && !near_end) || pos + 1 == total_bars;
                 let short_lbl = if show_lbl {
                     h.pay_date.get(5..).unwrap_or(&h.pay_date).to_string()
                 } else {
@@ -425,7 +426,8 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 let rate = free_for(h).filter(|_| h.money_in_cents > 0)
                     .map(|free| free as f32 / h.money_in_cents as f32);
                 let height = rate.filter(|&rate| rate > 0.0).map_or(0.0, |rate| (rate.min(1.0) * max_rate_h).max(4.0));
-                let show_lbl = pos % label_step == 0 || pos + 1 == total_bars;
+                let near_end = pos + 1 < total_bars && (total_bars - 1 - pos) < (label_step / 2).max(2);
+                let show_lbl = (pos % label_step == 0 && !near_end) || pos + 1 == total_bars;
                 let lbl = if show_lbl {
                     rate.map_or_else(|| "?".into(), |r| format!("{}%", (r * 100.0).round() as i64))
                 } else {
@@ -516,7 +518,13 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     entry.2 += h.routed_cents;
                 }
                 let max_m = by_month.values().map(|v| v.1).max().unwrap_or(1).max(1) as f32;
-                for (m, m_in, m_routed) in by_month.values() {
+                let multi_year = by_month.keys().map(|ym| ym.get(0..4).unwrap_or("")).collect::<std::collections::BTreeSet<_>>().len() > 1;
+                for (ym, (m, m_in, m_routed)) in &by_month {
+                    let row_lbl = if multi_year {
+                        format!("{m} {}", ym.get(2..4).unwrap_or(""))
+                    } else {
+                        m.clone()
+                    };
                     let r_frac = ((*m_routed).max(0) as f32 / max_m).clamp(0.0, 1.0);
                     let f_frac = ((*m_in - *m_routed).max(0) as f32 / max_m).clamp(0.0, 1.0 - r_frac);
                     let rem_frac = (1.0 - r_frac - f_frac).max(0.0);
@@ -525,7 +533,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                             .w_full()
                             .items_center()
                             .gap(10.0)
-                            .child(text(m.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary).w(36.0))
+                            .child(text(row_lbl).font(theme::SMALL_LABEL).color(t.ink_secondary).w(52.0))
                             .child(
                                 row()
                                     .grow(1.0)

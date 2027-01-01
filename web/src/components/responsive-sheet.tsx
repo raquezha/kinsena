@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 
 interface ResponsiveSheetProps {
@@ -24,7 +24,7 @@ if (typeof document !== "undefined") {
     "focusin",
     (event) => {
       const target = event.target;
-      if (target instanceof HTMLElement && target !== document.body) {
+      if (target instanceof HTMLElement && target !== document.body && !target.closest('[role="dialog"]')) {
         lastFocusedElement = target;
       }
     },
@@ -69,32 +69,46 @@ export function ResponsiveSheet({
   // ourselves and hand focus back to it when the sheet closes. Some sheets are
   // keyed and mount already open (or unmount on close), so capture the opener
   // during the render that opens the sheet, before focus moves into it.
-  const [opener, setOpener] = useState<HTMLElement | null>(null);
-  const [wasOpen, setWasOpen] = useState(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
 
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open && typeof document !== "undefined") {
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current && typeof document !== "undefined") {
+      // Dialog.Content may have already moved focus inside the sheet on mount,
+      // so prefer lastFocusedElement if activeElement is inside a dialog/drawer.
       const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== document.body) {
-        setOpener(active);
-      } else {
-        // Focus may already have dropped to <body> (e.g. the sheet underneath
-        // was hidden); fall back to the last element that had focus.
-        const last = lastFocusedElement;
-        if (last?.isConnected) setOpener(last);
+      const inOverlay =
+        active instanceof HTMLElement &&
+        Boolean(active.closest('[role="dialog"]'));
+      if (active instanceof HTMLElement && active !== document.body && !inOverlay) {
+        openerRef.current = active;
+      } else if (lastFocusedElement?.isConnected) {
+        openerRef.current = lastFocusedElement;
       }
     }
-  }
+    wasOpenRef.current = open;
+  }, [open]);
 
-  const restoreFocus = useCallback((event: Event) => {
-    event.preventDefault();
-    if (!opener || !opener.isConnected) return;
-    // Let a sheet underneath (stacked sheets) become visible again first.
+  const restoreFocus = useCallback((event?: Event) => {
+    event?.preventDefault();
+    const target = openerRef.current;
+    if (!target || !target.isConnected) return;
     requestAnimationFrame(() => {
-      if (opener.isConnected) opener.focus({ preventScroll: true });
+      if (target.isConnected) target.focus({ preventScroll: true });
     });
-  }, [opener]);
+  }, []);
+
+  useEffect(() => {
+    if (!open && openerRef.current) {
+      const target = openerRef.current;
+      openerRef.current = null;
+      requestAnimationFrame(() => {
+        if (target.isConnected && document.activeElement === document.body) {
+          target.focus({ preventScroll: true });
+        }
+      });
+    }
+  }, [open]);
 
   if (mode === "desktop" || mode === "tablet" || mobileDialog) {
     const contentClass =

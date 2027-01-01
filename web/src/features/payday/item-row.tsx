@@ -35,6 +35,7 @@ export function DraggableItemRow({
   onToggle,
   onOpen,
   onDragEnd,
+  onMoveBy,
 }: {
   item: RouteItem;
   disabled: boolean;
@@ -46,6 +47,7 @@ export function DraggableItemRow({
   onToggle: () => void;
   onOpen: () => void;
   onDragEnd: () => void;
+  onMoveBy?: (delta: -1 | 1) => void;
 }) {
   const controls = useDragControls();
   const attention = dueAttention(item, today);
@@ -55,15 +57,28 @@ export function DraggableItemRow({
       dragListener={false}
       dragControls={controls}
       onDragEnd={onDragEnd}
-      className="flex items-center gap-2 bg-[var(--bg-surface)] px-3.5 py-3 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:gap-3 sm:px-4 sm:py-3.5"
+      className="flex items-center gap-1.5 bg-[var(--bg-surface)] px-2.5 py-3 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:gap-2.5 sm:px-4 sm:py-3.5"
     >
       {showGrip && (
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Reorder ${item.name}`}
-          onPointerDown={(e) => controls.start(e)}
-          className="flex h-8 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-[var(--ink-muted)]/55 hover:text-[var(--ink)] active:cursor-grabbing"
+          aria-label={`Reorder ${item.name}. Use Arrow Up or Arrow Down keys to move.`}
+          onPointerDown={(e) => {
+            if (disabled) return;
+            controls.start(e);
+          }}
+          onKeyDown={(e) => {
+            if (disabled || !onMoveBy) return;
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              onMoveBy(-1);
+            } else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              onMoveBy(1);
+            }
+          }}
+          className="-ml-1 flex h-11 w-10 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-[var(--ink-muted)]/60 hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] active:cursor-grabbing"
         >
           <GripVertical className="h-4 w-4" strokeWidth={1.9} />
         </button>

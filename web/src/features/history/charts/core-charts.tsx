@@ -1,10 +1,9 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
-import { buildLineGeometry } from "@/lib/chart-geometry";
 import { planBarLabels } from "@/lib/chart-labels";
 import { buildMonthlyTotals } from "@/lib/insights-year";
 import type { Destination, HistoryMonthlyTotal, Payday, PaydayDetail } from "@/lib/types";
@@ -71,26 +70,11 @@ export function PaydayTrendChart({
     });
   }, [ordered, focused, barsWidth]);
 
-  const gradId = useId();
-  const chartW = barsWidth || 320;
-  const geometry = useMemo(
-    () =>
-      buildLineGeometry(
-        ordered.map((p) => p.received),
-        chartW,
-        PLOT_H,
-      ),
-    [ordered, chartW],
+  const maxReceived = useMemo(
+    () => Math.max(1, ...ordered.map((p) => Math.max(p.received, p.routed))),
+    [ordered],
   );
-  const linePath = useMemo(() => buildSmoothPath(geometry.points), [geometry]);
-  const areaPath = useMemo(() => {
-    const pts = geometry.points;
-    if (pts.length < 2) return "";
-    return `${buildSmoothPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${PLOT_H} L ${pts[0].x.toFixed(1)} ${PLOT_H} Z`;
-  }, [geometry]);
-  const focusedIdx = focused ? ordered.findIndex((p) => p.payday.id === focused.payday.id) : -1;
-  const focusedPt = focusedIdx >= 0 ? geometry.points[focusedIdx] : null;
-  const avgY = geometry.yOf(avgReceived);
+  const avgPct = Math.min(100, (avgReceived / maxReceived) * 100);
 
   if (ordered.length === 0) return null;
 
@@ -104,7 +88,7 @@ export function PaydayTrendChart({
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {focused
               ? `${focused.payday.title} · Paid ${formatShortDate(focused.payday.payDate)}`
               : "Payday trend"}
@@ -151,79 +135,23 @@ export function PaydayTrendChart({
 
       <div className="relative pt-2">
         <div ref={barsRef} className="relative h-[190px]">
-          <svg
-            aria-hidden="true"
-            width={chartW}
-            height={PLOT_H}
-            viewBox={`0 0 ${chartW} ${PLOT_H}`}
-            className="pointer-events-none absolute inset-x-0 top-0 z-0 overflow-visible"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            {ordered.length > 1 && (
-              <line
-                x1={0}
-                x2={chartW}
-                y1={avgY}
-                y2={avgY}
-                stroke="var(--line-strong)"
-                strokeWidth={1}
-                strokeDasharray="4 4"
-              />
-            )}
-            {focusedPt && (
-              <line
-                x1={focusedPt.x}
-                x2={focusedPt.x}
-                y1={4}
-                y2={PLOT_H}
-                stroke="var(--line-strong)"
-                strokeWidth={1}
-              />
-            )}
-            {ordered.length > 1 && (
-              <>
-                <path d={areaPath} fill={`url(#${gradId})`} />
-                <motion.path
-                  d={linePath}
-                  fill="none"
-                  stroke="var(--accent)"
-                  strokeWidth={2.25}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0, opacity: 0.4 }}
-                  animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{ duration: 0.7, ease: CALM_EASE }}
-                />
-              </>
-            )}
-            {geometry.points.map((pt, idx) => {
-              const isSelected = focused?.payday.id === ordered[idx].payday.id;
-              return (
-                <g key={ordered[idx].payday.id}>
-                  {isSelected && (
-                    <circle cx={pt.x} cy={pt.y} r={9} fill="var(--accent)" fillOpacity={0.16} />
-                  )}
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={isSelected ? 5 : 3.5}
-                    fill={isSelected ? "var(--accent)" : "var(--bg-surface)"}
-                    stroke="var(--accent)"
-                    strokeWidth={2}
-                  />
-                </g>
-              );
-            })}
-          </svg>
+          {ordered.length > 1 && (
+            <div
+              aria-hidden="true"
+              style={{ bottom: `${34 + (avgPct / 100) * PLOT_H}px` }}
+              className="pointer-events-none absolute inset-x-0 z-0 border-t border-dashed border-[var(--line-strong)]"
+            />
+          )}
 
-          <div className="absolute inset-0 z-10 flex">
+          <div className="absolute inset-0 z-10 flex items-end gap-[3px] sm:gap-1.5">
             {ordered.map((point, idx) => {
               const isSelected = focused?.payday.id === point.payday.id;
+              const routedPx = point.routed > 0 ? Math.max(4, (point.routed / maxReceived) * PLOT_H) : 0;
+              const freeVal = point.freeUnknown ? 0 : Math.max(0, point.free);
+              const freePx = freeVal > 0 ? Math.max(3, (freeVal / maxReceived) * PLOT_H) : 0;
+              const totalPx = Math.min(PLOT_H, routedPx + freePx);
+              const clampedRoutedPx = Math.min(totalPx, routedPx);
+              const clampedFreePx = Math.max(0, totalPx - clampedRoutedPx);
               return (
                 <button
                   key={point.payday.id}
@@ -234,10 +162,32 @@ export function PaydayTrendChart({
                     setActiveId(point.payday.id);
                     onSelect(point.payday);
                   }}
-                  aria-label={`${point.payday.title}: received ${formatMoney(point.received, currency)}, routed ${formatMoney(point.routed, currency)}`}
-                  className="group relative flex h-full min-w-0 flex-1 flex-col justify-end focus:outline-none focus-visible:bg-[var(--bg-subtle)]/60"
+                  aria-label={`${point.payday.title}: received ${formatMoney(point.received, currency)}, routed ${formatMoney(point.routed, currency)}, ${point.freeUnknown ? "unallocated unavailable" : `free ${formatMoney(point.free, currency)}`}`}
+                  className="group relative flex h-full min-w-0 flex-1 flex-col justify-end focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:rounded-md"
                 >
-                  <span style={{ height: PLOT_H }} className="block w-full" />
+                  <div className="flex w-full flex-col items-center justify-end" style={{ height: PLOT_H }}>
+                    <div
+                      className={`flex w-full max-w-[34px] flex-col-reverse overflow-hidden rounded-t-[6px] transition-opacity ${
+                        isSelected ? "opacity-100 ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg-surface)]" : "opacity-80 group-hover:opacity-100"
+                      }`}
+                    >
+                      {clampedRoutedPx > 0 && (
+                        <div
+                          style={{ height: `${clampedRoutedPx}px` }}
+                          className="w-full bg-[var(--accent)]"
+                        />
+                      )}
+                      {clampedFreePx > 0 && (
+                        <div
+                          style={{ height: `${clampedFreePx}px` }}
+                          className="w-full bg-[var(--bg-hover)]"
+                        />
+                      )}
+                      {totalPx === 0 && point.received === 0 && (
+                        <div className="h-[2px] w-full bg-[var(--line-strong)]" />
+                      )}
+                    </div>
+                  </div>
                   <BarLabel
                     text={point.label}
                     selected={isSelected}
@@ -251,7 +201,7 @@ export function PaydayTrendChart({
       </div>
 
       <p className="text-[12px] text-[var(--ink-muted)]">
-        Tap any payday dot to open its full summary.
+        Tap any payday bar to open its full summary.
       </p>
     </motion.section>
   );
@@ -341,7 +291,7 @@ export function FreeRateChart({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
             {focused ? `Unallocated · ${focused.label}` : "Unallocated routing rate"}
           </p>
           <p className="font-display tabular mt-1 text-[28px] font-bold leading-none text-[var(--ink)]">
@@ -376,7 +326,7 @@ export function FreeRateChart({
           viewBox={`0 0 ${w} ${h}`}
           className="h-[128px] w-full touch-none select-none overflow-visible"
           role="img"
-          aria-label="Kept free percentage over recent paydays"
+          aria-label="Unallocated percentage over recent paydays"
           onPointerMove={(e) => {
             if (ordered.length <= 1) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -516,7 +466,7 @@ export function FreeRateChart({
 export function AllocationChart({
   segments,
   currency,
-  title = "Where money went",
+  title = "Income allocation",
   subtitle,
   compact = false,
 }: {
@@ -541,7 +491,7 @@ export function AllocationChart({
 
   return (
     <Wrapper {...wrapperProps}>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="space-y-0.5">
         <p
           className={
             compact
@@ -552,7 +502,7 @@ export function AllocationChart({
           {title}
         </p>
         {subtitle && (
-          <p className="text-[12px] text-[var(--ink-muted)]">{subtitle}</p>
+          <p className="tabular text-[12px] text-[var(--ink-muted)]">{subtitle}</p>
         )}
       </div>
 
@@ -721,23 +671,14 @@ export function DestinationRankingChart({
         className="surface-card flex min-w-0 flex-col justify-between space-y-5 overflow-hidden p-6"
       >
         <div className="space-y-5">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <p className="text-[15px] font-semibold text-[var(--ink)]">
-                Top destinations
-              </p>
-              {canExpand && (
-                <button
-                  type="button"
-                  onClick={() => setExpanded(true)}
-                  className="tabular rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-                >
-                  4 of {allRows.length}
-                </button>
-              )}
-            </div>
-            <p className="text-[12px] text-[var(--ink-muted)]">
-              Across {details.length} {details.length === 1 ? "payday" : "paydays"}
+          <div className="space-y-0.5">
+            <p className="text-[15px] font-semibold text-[var(--ink)]">
+              Routing destinations
+            </p>
+            <p className="tabular text-[12px] text-[var(--ink-muted)]">
+              {canExpand
+                ? `Showing 4 of ${allRows.length} · ${details.length} ${details.length === 1 ? "payday" : "paydays"}`
+                : `Across ${details.length} ${details.length === 1 ? "payday" : "paydays"}`}
             </p>
           </div>
 
@@ -813,7 +754,7 @@ export function MonthlyTotalsCard({
       className="surface-card min-w-0 space-y-4 p-5"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
           Monthly totals
         </p>
         <p className="text-[11.5px] text-[var(--ink-muted)]">

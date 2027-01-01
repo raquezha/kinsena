@@ -256,22 +256,6 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             .child(text(value).font(theme::PAGE_TITLE).color(t.ink))
     };
 
-    let mut timeline = row().w_full().gap(4.0).items_center();
-    for sl in &slots {
-        let is_past = (sl.pay_year, sl.pay_month, sl.pay_day) < (cur_year, cur_month, cur_day);
-        let is_current = sl.pay_year == cur_year && sl.pay_month == cur_month && !is_past;
-        let bar_color = if is_past {
-            t.positive_bar_soft
-        } else if is_current {
-            t.accent
-        } else if sl.shifted {
-            warning
-        } else {
-            t.hover
-        };
-        timeline = timeline.child(el().grow(1.0).h(8.0).radius(4.0).fill(bar_color));
-    }
-
     let summary_card = col()
         .w_full()
         .radius(20.0)
@@ -307,9 +291,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                         .to_string(),
                     CalendarListMode::Holidays,
                 )),
-        )
-        .child(el().w_full().h(1.0).fill(t.line))
-        .child(row().w_full().px(16.0).py(10.0).child(timeline));
+        );
 
     let mut grid = col().w_full().gap(10.0);
     for quad in (1..=12u32).collect::<Vec<u32>>().chunks(4) {

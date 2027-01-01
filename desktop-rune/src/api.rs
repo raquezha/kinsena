@@ -1130,6 +1130,7 @@ pub struct BudgetRecap {
     pub currency: Option<String>,
     pub net_spent: Option<i64>,
     pub remaining: Option<i64>,
+    #[allow(dead_code)]
     pub budget_amount: i64,
     pub percent_used: Option<i64>,
     pub is_overspent: Option<bool>,

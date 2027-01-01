@@ -2,7 +2,37 @@
 
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
-import { Activity, ChevronDown, ChevronRight, Clock, Plus, RotateCcw } from "lucide-react";
+import {
+  Activity,
+  CalendarCheck,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  MinusCircle,
+  Plus,
+  PlusCircle,
+  RotateCcw,
+  SlidersHorizontal,
+} from "lucide-react";
+
+function renderActivityIcon(action: string) {
+  switch (action) {
+    case "toggle_done":
+      return <CheckCircle2 className="h-4 w-4" strokeWidth={1.9} />;
+    case "finish":
+      return <CalendarCheck className="h-4 w-4" strokeWidth={1.9} />;
+    case "add_item":
+      return <PlusCircle className="h-4 w-4" strokeWidth={1.9} />;
+    case "remove_item":
+      return <MinusCircle className="h-4 w-4" strokeWidth={1.9} />;
+    case "decide":
+    case "skip":
+      return <SlidersHorizontal className="h-4 w-4" strokeWidth={1.9} />;
+    default:
+      return <Activity className="h-4 w-4" strokeWidth={1.9} />;
+  }
+}
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
@@ -42,6 +72,8 @@ import {
   UpcomingReliefCard,
 } from "@/features/history/charts/planning-cards";
 import { is13thNote } from "@/lib/thirteenth";
+import { EmptyState } from "@/components/empty-state";
+import { Select } from "@/components/ui-select";
 import { RightNowHeader, YearInReview } from "@/components/insights-year";
 import {
   deriveInsightYears,
@@ -103,14 +135,7 @@ function decisionLabel(decision: string): string {
   }
 }
 
-function cnYear(active: boolean): string {
-  return (
-    "tabular rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] " +
-    (active
-      ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-      : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]")
-  );
-}
+
 
 export default function HistoryPage() {
   const timing = useMotionTiming();
@@ -141,10 +166,6 @@ export default function HistoryPage() {
   const historyWindow = useMemo(
     () => windowPaydays(historyFiltered, showAllPaydays),
     [historyFiltered, showAllPaydays],
-  );
-  const latestClosedId = useMemo(
-    () => filterPaydaysByYear(closed, "all")[0]?.id ?? null,
-    [closed],
   );
   const selectHistoryYear = (y: string | "all") => {
     setHistoryYear(y);
@@ -305,11 +326,6 @@ export default function HistoryPage() {
   );
   const brandIcons = useBrandIcons(brandNames);
 
-  const totalReceived = historySummary
-    ? historySummary.receivedTotal
-    : closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0);
-  const finishedCount = historySummary ? historySummary.finishedCount : closed.length;
-
   const summaryRowById = useMemo(
     () => new Map((historySummary?.paydays ?? []).map((hp) => [hp.id, hp])),
     [historySummary],
@@ -377,6 +393,26 @@ export default function HistoryPage() {
   );
   const insightYears = useMemo(() => deriveInsightYears(insightPaydays), [insightPaydays]);
   const insightYear = resolveInsightYear(insightYears, insightYearPick);
+  const kpiPaydays = useMemo(() => {
+    const scopeYear = tab === "insights" ? insightYear : (selectedHistoryYear === "all" ? null : selectedHistoryYear);
+    const closedSource = historySummary
+      ? historySummary.paydays.filter((p) => p.isClosed)
+      : closed.map((p) => ({
+          id: p.id,
+          payDate: p.payDate,
+          received: effectivePaydayReceived(p, closedDetails[p.id]?.incomes),
+        }));
+    const filtered = scopeYear === null
+      ? closedSource
+      : closedSource.filter((p) => p.payDate.startsWith(`${scopeYear}-`));
+    return {
+      scopeLabel: scopeYear === null ? "All time" : scopeYear,
+      received: filtered.reduce((sum, p) => sum + p.received, 0),
+      finished: filtered.length,
+    };
+  }, [tab, insightYear, selectedHistoryYear, historySummary, closed, closedDetails]);
+  const totalReceived = kpiPaydays.received;
+  const finishedCount = kpiPaydays.finished;
   const prevInsightYear = previousInsightYear(insightYears, insightYear);
   const yearClosed = useMemo(() => scopePaydaysToYear(insightPaydays, insightYear), [insightPaydays, insightYear]);
   const chartPoints = useMemo(() => buildPoints(yearClosed), [buildPoints, yearClosed]);
@@ -573,15 +609,15 @@ export default function HistoryPage() {
           <div className="surface-card grid grid-cols-2 divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="col-span-2 px-5 py-4 sm:col-span-1">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Total received
+                Total received · {kpiPaydays.scopeLabel}
               </p>
               <p className="font-display tabular mt-1 text-[28px] font-bold leading-tight text-[var(--ink)] sm:text-[24px]">
                 {formatMoney(totalReceived, currency)}
               </p>
             </div>
-            <div className="border-r border-[var(--line)] px-5 py-3.5 sm:border-r-0 sm:py-4">
+            <div className="border-r border-[var(--line)] px-5 py-3.5 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Finished
+                Finished · {kpiPaydays.scopeLabel}
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                 {finishedCount}
@@ -589,7 +625,7 @@ export default function HistoryPage() {
             </div>
             <div className="px-5 py-3.5 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Activity
+                Total activity · All time
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                 {activityTotal}
@@ -630,40 +666,71 @@ export default function HistoryPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-1 py-0.5 sm:gap-1.5">
-                      {(
-                        [
-                          { id: "trends", label: "Trends" },
-                          { id: "spending", label: "Bills" },
-                          { id: "income", label: "Income" },
-                          { id: "goals", label: "Goals" },
-                          { id: "all", label: "All" },
-                        ] as const
-                      ).map((g) => {
-                        const active = insightGroup === g.id;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setInsightGroup(g.id)}
-                            className={`relative flex-1 rounded-full px-2 py-1.5 text-center text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:flex-none sm:px-3.5 sm:text-[12.5px] ${
-                              active
-                                ? "text-[var(--accent-ink)]"
-                                : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]"
-                            }`}
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center justify-between sm:hidden">
+                        <span className="text-[14px] font-semibold text-[var(--ink)]">Insights</span>
+                        {insightGroup !== "goals" && insightYear && insightYears.length > 1 && (
+                          <Select
+                            aria-label="Filter insights by year"
+                            value={insightYear}
+                            onChange={(e) => setInsightYearPick(e.target.value)}
+                            className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                           >
-                            {active && (
-                              <motion.span
-                                layoutId="insight-group-pill"
-                                transition={timing.selection}
-                                className="absolute inset-0 rounded-full bg-[var(--accent)]"
-                              />
-                            )}
-                            <span className="relative z-10">{g.label}</span>
-                          </button>
-                        );
-                      })}
+                            {insightYears.map((y) => (
+                              <option key={y} value={y}>{y}</option>
+                            ))}
+                          </Select>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {(
+                          [
+                            { id: "trends", label: "Trends" },
+                            { id: "spending", label: "Bills" },
+                            { id: "income", label: "Income" },
+                            { id: "goals", label: "Goals" },
+                            { id: "all", label: "All" },
+                          ] as const
+                        ).map((g) => {
+                          const active = insightGroup === g.id;
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setInsightGroup(g.id)}
+                              className={`relative h-8 shrink-0 rounded-full px-3.5 text-[12.5px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                                active
+                                  ? "text-[var(--accent-ink)]"
+                                  : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]"
+                              }`}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId="insight-group-pill"
+                                  transition={timing.selection}
+                                  className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                                />
+                              )}
+                              <span className="relative z-10">{g.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {insightGroup !== "goals" && insightYear && insightYears.length > 1 && (
+                        <div className="hidden shrink-0 sm:block">
+                          <Select
+                            aria-label="Filter insights by year"
+                            value={insightYear}
+                            onChange={(e) => setInsightYearPick(e.target.value)}
+                            className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                          >
+                            {insightYears.map((y) => (
+                              <option key={y} value={y}>{y}</option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
                     </div>
 
                     <AnimatePresence initial={false}>
@@ -672,7 +739,7 @@ export default function HistoryPage() {
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                         className="flex flex-col gap-5"
                       >
-                        {insightGroup !== "goals" && insightYear && (
+                        {insightGroup === "all" && insightYear && (
                           <YearInReview
                             years={insightYears}
                             year={insightYear}
@@ -680,7 +747,7 @@ export default function HistoryPage() {
                             summary={yearSummary}
                             deltas={yearDeltas}
                             currency={currency}
-                            showSummary={insightGroup === "all"}
+                            showSummary
                           />
                         )}
 
@@ -735,13 +802,29 @@ export default function HistoryPage() {
                           </>
                         )}
 
-                        {(insightGroup === "all" || insightGroup === "spending") && (
+                        {insightGroup === "spending" && routedDetails.length === 0 && (
+                          <EmptyState
+                            icon={<Activity className="h-5 w-5" strokeWidth={1.9} />}
+                            title={
+                              insightYear
+                                ? `No routing records for ${insightYear}`
+                                : "No routing records yet"
+                            }
+                            description={
+                              yearClosed.length > 0
+                                ? `${yearClosed.length} finished ${yearClosed.length === 1 ? "payday contains" : "paydays contain"} recorded income, but no routing details are available for this period.`
+                                : "No routing allocations have been recorded for this period."
+                            }
+                          />
+                        )}
+
+                        {(insightGroup === "all" || insightGroup === "spending") && routedDetails.length > 0 && (
                           <>
                             <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                               <AllocationChart
                                 segments={allocationSegments}
                                 currency={currency}
-                                title="Where money went"
+                                title="Income allocation"
                                 subtitle={`${insightYear ?? "Latest"} · ${routedPoints.length} routed ${routedPoints.length === 1 ? "payday" : "paydays"}`}
                               />
                               <DestinationRankingChart
@@ -782,33 +865,26 @@ export default function HistoryPage() {
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                 className="space-y-6"
               >
-                <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+                <div className="grid items-start gap-6 lg:grid-cols-2">
             <section className="space-y-3">
-              <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
+              <div className="flex h-8 items-center justify-between gap-x-3 px-1">
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Finished paydays
                 </h2>
                 {historyYears.length > 1 && (
-                  <div
-                    role="group"
+                  <Select
                     aria-label="Filter finished paydays by year"
-                    className="flex max-w-full flex-wrap items-center gap-1"
+                    value={selectedHistoryYear}
+                    onChange={(e) => selectHistoryYear(e.target.value)}
+                    className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   >
-                    {[...historyYears, "all"].map((y) => {
-                      const active = selectedHistoryYear === y;
-                      return (
-                        <button
-                          key={y}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => selectHistoryYear(y)}
-                          className={cnYear(active)}
-                        >
-                          {y === "all" ? "All" : y}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    {historyYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                    <option value="all">All years</option>
+                  </Select>
                 )}
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
@@ -835,25 +911,22 @@ export default function HistoryPage() {
                         key={p.id}
                         type="button"
                         onClick={() => void openDetail(p)}
-                        className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[var(--bg-hover)]"
+                        className="flex min-h-[58px] w-full min-w-0 items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-[var(--bg-hover)]"
                       >
                         <div className="min-w-0">
-                          <p className="flex items-center gap-2 truncate text-[14px] font-semibold text-[var(--ink)]">
-                            <span className="truncate">{p.title}</span>
-                            {p.id === latestClosedId && (
-                              <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
-                                Latest
-                              </span>
-                            )}
+                          <p className="flex items-center gap-2 truncate text-[14px] font-medium text-[var(--ink)]">
+                            <span className="truncate">{p.title.replace(/\s+payday$/i, "")}</span>
                             {closedDetails[p.id] && closedDetails[p.id].items.length === 0 && (
-                              <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+                              <span className="shrink-0 text-[11px] font-normal text-[var(--ink-muted)]">
                                 Income only
                               </span>
                             )}
                           </p>
-                          <p className="text-[12px] text-[var(--ink-muted)]">
-                            Paid {formatShortDate(p.payDate)}
-                          </p>
+                          {p.payDate !== p.scheduledDate && (
+                            <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">
+                              Paid {formatShortDate(p.payDate)}
+                            </p>
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
@@ -893,19 +966,14 @@ export default function HistoryPage() {
             </section>
 
             <section className="space-y-3">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex h-8 items-center justify-between px-1">
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Recent activity
                 </h2>
-                {activity.length > 8 && (
-                  <button
-                    type="button"
-                    onClick={() => setActivityExpanded((v) => !v)}
-                    aria-expanded={activityExpanded}
-                    className="tabular rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-                  >
-                    {activityExpanded ? `All ${activity.length}` : `8 of ${activity.length}`}
-                  </button>
+                {activity.length > 0 && (
+                  <span className="tabular text-[12px] text-[var(--ink-muted)]">
+                    {activity.length} {activity.length === 1 ? "event" : "events"}
+                  </span>
                 )}
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
@@ -927,30 +995,41 @@ export default function HistoryPage() {
                   </div>
                 ) : (
                   <>
-                    {(activityExpanded ? activity : activity.slice(0, 8)).map((ev) => (
-                      <div key={ev.id} className="px-4 py-3">
-                        <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
-                          {ev.summary}
-                        </p>
-                        <div className="mt-1 flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold capitalize text-[var(--ink-secondary)]">
-                            {ev.action}
-                          </span>
-                          <span className="tabular text-[11px] text-[var(--ink-muted)]">
+                    {(activityExpanded ? activity : activity.slice(0, 6)).map((ev) => (
+                      <div key={ev.id} className="flex min-h-[58px] items-center gap-3 px-4 py-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                        >
+                          {renderActivityIcon(ev.action)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
+                            {ev.summary}
+                          </p>
+                          <p className="tabular mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
                             {formatEventTime(ev.createdAt)}
-                          </span>
+                          </p>
                         </div>
                       </div>
                     ))}
-                    {activity.length > 8 && (
+                    {activity.length > 6 && (
                       <button
                         type="button"
                         onClick={() => setActivityExpanded((v) => !v)}
-                        className="flex w-full items-center justify-center py-3 text-[12.5px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                        aria-expanded={activityExpanded}
+                        className="flex w-full items-center justify-center gap-1.5 bg-[var(--bg-subtle)]/50 px-4 py-3 text-[12.5px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
                       >
                         {activityExpanded
-                          ? "Show latest 8"
+                          ? "Show less"
                           : `Show all ${activity.length} events`}
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={
+                            "h-3.5 w-3.5 transition-transform duration-200 " +
+                            (activityExpanded ? "rotate-180" : "")
+                          }
+                        />
                       </button>
                     )}
                   </>

@@ -262,7 +262,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
         .fill(t.surface)
         .border(1.0, t.line)
         .child(tab_btn("settings-tab-appearance", "Appearance", SettingsTab::Appearance))
-        .child(tab_btn("settings-tab-pay-rule", "Pay rule", SettingsTab::PayRule))
+        .child(tab_btn("settings-tab-pay-rule", "Pay schedule", SettingsTab::PayRule))
         .child(tab_btn("settings-tab-destinations", "Destinations", SettingsTab::Destinations))
         .child(tab_btn("settings-tab-account", "Account", SettingsTab::Account));
 
@@ -453,7 +453,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                         .fill(t.accent)
                         .focusable(true)
                         .on_press(|s: &mut State| s.save_pay_rule())
-                        .child(text("Save pay rule").font(theme::BUTTON_LABEL).color(t.accent_ink)),
+                        .child(text("Save schedule").font(theme::BUTTON_LABEL).color(t.accent_ink)),
                 );
 
             page = page
@@ -462,7 +462,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                     row()
                         .w_full()
                         .items_center()
-                        .child(text("Pay rule").font(theme::FORM_LABEL).color(t.ink_muted))
+                        .child(text("Pay schedule").font(theme::FORM_LABEL).color(t.ink_muted))
                         .child(el().grow(1.0))
                         .child(pill_action("goto-calendar", "View full-year pay calendar", false, t, |s| {
                             s.tab = Tab::Calendar;
