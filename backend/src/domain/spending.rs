@@ -399,6 +399,7 @@ pub fn compute_spending_review(
 	period_scoped.sort_by(|a, b| b.occurred_on.cmp(&a.occurred_on).then_with(|| b.id.cmp(&a.id)));
 
 	struct CatAccum {
+		label: String,
 		total_expenses: i64,
 		total_refunds: i64,
 		budget_included_net: i64,
@@ -414,7 +415,9 @@ pub fn compute_spending_review(
 	let mut cat_map: BTreeMap<String, CatAccum> = BTreeMap::new();
 	for tx in &period_scoped {
 		let cat = normalized_category(&tx.category);
-		let acc = cat_map.entry(cat).or_insert(CatAccum {
+		let key = cat.to_ascii_lowercase();
+		let acc = cat_map.entry(key).or_insert(CatAccum {
+			label: cat,
 			total_expenses: 0,
 			total_refunds: 0,
 			budget_included_net: 0,
@@ -450,12 +453,12 @@ pub fn compute_spending_review(
 	}
 
 	let mut categories: Vec<ReviewCategorySummary> = cat_map
-		.into_iter()
-		.map(|(category, acc)| {
+		.into_values()
+		.map(|acc| {
 			let unit_totals = build_unit_totals(acc.units);
 			let measurement_kind = classify_measurement_kind(&unit_totals).to_string();
 			ReviewCategorySummary {
-				category,
+				category: acc.label,
 				total_expenses: acc.total_expenses,
 				total_refunds: acc.total_refunds,
 				net_recorded: acc.total_expenses - acc.total_refunds,
@@ -825,5 +828,30 @@ mod tests {
 		assert_eq!(r.unit_totals[0].net_quantity, "300");
 		assert!(r.monthly_series.is_empty());
 		assert_eq!(r.entries[0].monthly_basis, "MULTI_MONTH_EXCLUDED");
+	}
+
+	#[test]
+	fn category_grouping_is_case_insensitive_like_filtering() {
+		let a = tx(1, "EXPENSE", 100_000, "Bills", "2026-12-01");
+		let b = tx(2, "EXPENSE", 50_000, "bills", "2026-12-02");
+		let r = compute_spending_review(vec![a, b], &SpendingReviewQuery::default(), "PHP");
+		assert_eq!(r.categories.len(), 1);
+		assert!(r.categories[0].category.eq_ignore_ascii_case("Bills"));
+		assert_eq!(r.categories[0].net_recorded, 150_000);
+		assert_eq!(r.categories[0].record_count, 2);
+
+		let filtered = compute_spending_review(
+			vec![
+				tx(1, "EXPENSE", 100_000, "Bills", "2026-12-01"),
+				tx(2, "EXPENSE", 50_000, "bills", "2026-12-02"),
+			],
+			&SpendingReviewQuery {
+				category: Some("bills".into()),
+				..Default::default()
+			},
+			"PHP",
+		);
+		assert_eq!(filtered.net_recorded, r.categories[0].net_recorded);
+		assert_eq!(filtered.record_count, r.categories[0].record_count);
 	}
 }
