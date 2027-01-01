@@ -1,12 +1,21 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod features;
+mod format;
 mod icons;
 mod palette_icons;
 mod palettes;
+mod prefs;
+mod state;
 mod theme;
+mod types;
 mod updater;
 mod views;
+
+use format::{format_money, format_short_money, funding_label};
+use state::{HistoryState, ReviewState, SessionState, UpdateStage, UpdaterState};
+use types::{BudgetParticipation, SpendingMode};
 
 use api::WorkspaceSnapshot;
 use rune::{AppSpec, Cx, El, TextEdit, Tx, Waker, row};
@@ -293,15 +302,6 @@ const EXPENSE_CATEGORIES: &[&str] = &[
 const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L"];
 const BUDGET_CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
 
-#[derive(Clone, Debug, PartialEq)]
-enum UpdateStage {
-    Idle,
-    Downloading(Option<f32>),
-    Verifying,
-    ReadyToRestart(std::path::PathBuf),
-    Failed(String),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SecuritySheet {
     Password,
@@ -327,8 +327,7 @@ struct State {
     user_input: TextEdit,
     pass_input: TextEdit,
     show_password: bool,
-    session_origin: Option<String>,
-    session_token: Option<String>,
+    session: SessionState,
 
     // Payday state.
     next_id: i64,
@@ -388,15 +387,8 @@ struct State {
     days_left: i64,
     expenses: Vec<ExpenseRow>,
     spending_by_category: bool,
-    spending_mode: u8, // 0 = Entries, 1 = Categories (budget), 2 = Review (all recorded)
-    spending_review: Option<api::SpendingReview>,
-    review_category: String,
-    review_start: TextEdit,
-    review_end: TextEdit,
-    review_currency: String,
-    review_error: Option<String>,
-    review_loading: bool,
-    review_req_id: u64,
+    spending_mode: SpendingMode,
+    review: ReviewState,
     show_recap: bool,
     recap: Option<api::BudgetRecap>,
     show_budget_form: bool,
@@ -412,23 +404,13 @@ struct State {
     exp_unit_idx: usize,
     exp_period_start: TextEdit,
     exp_period_end: TextEdit,
-    /// 0 = Automatic (omit budgetId), 1 = Excluded (explicit null), 2 = Current budget (explicit ID).
-    exp_budget_mode: u8,
+    exp_budget_mode: BudgetParticipation,
     exp_is_refund: bool,
     editing_expense_id: Option<i64>,
     editing_expense_meta: Option<EditExpenseMeta>,
 
     // History / Insights state.
-    history: Vec<HistoryRow>,
-    history_summary: Option<api::HistorySummary>,
-    history_summary_by_year: std::collections::HashMap<u16, api::HistorySummary>,
-    history_loading_year: Option<u16>,
-    history_year_req_id: u64,
-    history_error: Option<String>,
-    history_tab: HistoryTab,
-    insight_group: InsightGroup,
-    history_year: Option<u16>,
-    selected_history_idx: Option<usize>,
+    history: HistoryState,
 
     // Defaults state.
     defaults: Vec<DefaultTemplateRow>,
@@ -462,7 +444,6 @@ struct State {
     transfer_from_idx: usize,
     transfer_to_idx: usize,
     transfer_amount_input: TextEdit,
-    session_role: String,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
     user_panel: UserPanel,
@@ -496,10 +477,7 @@ struct State {
     admin_new_user: TextEdit,
     admin_new_user_pw: TextEdit,
     admin_user_status: String,
-    update_status: String,
-    update_available_tag: Option<String>,
-    update_stage: UpdateStage,
-    checking_updates: bool,
+    updater: UpdaterState,
     last_sync_at: f64,
 
     // Async worker channel.
@@ -529,8 +507,7 @@ impl Default for State {
             user_input: TextEdit::new(""),
             pass_input: TextEdit::new("").secure(),
             show_password: false,
-            session_origin: None,
-            session_token: None,
+            session: SessionState::default(),
 
             next_id: 100,
             payday_id: Some(1),
@@ -599,15 +576,8 @@ impl Default for State {
                 ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, currency: "PHP".into(), kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
-            spending_mode: 0,
-            spending_review: None,
-            review_category: String::new(),
-            review_start: TextEdit::default(),
-            review_end: TextEdit::default(),
-            review_currency: String::new(),
-            review_error: None,
-            review_loading: false,
-            review_req_id: 0,
+            spending_mode: SpendingMode::Entries,
+            review: ReviewState::default(),
             show_recap: false,
             recap: None,
             show_budget_form: false,
@@ -622,12 +592,12 @@ impl Default for State {
             exp_unit_idx: 0,
             exp_period_start: TextEdit::new(""),
             exp_period_end: TextEdit::new(""),
-            exp_budget_mode: 0,
+            exp_budget_mode: BudgetParticipation::Auto,
             exp_is_refund: false,
             editing_expense_id: None,
             editing_expense_meta: None,
 
-            history: vec![
+            history: HistoryState::new(vec![
                 HistoryRow { id: None, year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
                 HistoryRow { id: None, year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000, is_closed: true },
                 HistoryRow { id: None, year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000, is_closed: true },
@@ -654,16 +624,7 @@ impl Default for State {
                 HistoryRow { id: None, year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000, is_closed: true },
                 HistoryRow { id: None, year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000, is_closed: true },
                 HistoryRow { id: None, year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000, is_closed: true },
-            ],
-            history_summary: None,
-            history_summary_by_year: std::collections::HashMap::new(),
-            history_loading_year: None,
-            history_year_req_id: 0,
-            history_error: None,
-            history_tab: HistoryTab::Overview,
-            insight_group: InsightGroup::Trends,
-            history_year: None,
-            selected_history_idx: None,
+            ]),
 
             defaults: vec![
                 DefaultTemplateRow { id: 1, name: "Rent".into(), destination: "Landlord".into(), amount_cents: 1_200_000, fund_from: "EVERY", due_day: Some(1), installments: None, balance_cents: None, active: true, icon: Some("home".into()) },
@@ -713,7 +674,6 @@ impl Default for State {
             transfer_from_idx: 0,
             transfer_to_idx: 1,
             transfer_amount_input: TextEdit::new(""),
-            session_role: String::new(),
             profile_username: TextEdit::new(""),
             profile_display_name: TextEdit::new(""),
             user_panel: UserPanel::List,
@@ -764,10 +724,7 @@ impl Default for State {
             admin_new_user: TextEdit::new(""),
             admin_new_user_pw: TextEdit::new("").secure(),
             admin_user_status: String::new(),
-            update_status: format!("v{}", env!("CARGO_PKG_VERSION")),
-            update_available_tag: None,
-            update_stage: UpdateStage::Idle,
-            checking_updates: false,
+            updater: UpdaterState::default(),
             last_sync_at: 0.0,
 
             tx,
@@ -841,7 +798,7 @@ impl State {
             self.error = Some("Refresh the payday before making another change.".into());
             return false;
         }
-        if self.mode == Mode::Live && (self.session_origin.is_none() || self.session_token.is_none()) {
+        if self.mode == Mode::Live && (self.session.origin.is_none() || self.session.token.is_none()) {
             self.error = Some("Sign in again before changing the payday.".into());
             return false;
         }
@@ -861,7 +818,7 @@ impl State {
             self.error = Some("Refresh the payday before making another change.".into());
             return false;
         }
-        if self.mode == Mode::Live && (self.session_origin.is_none() || self.session_token.is_none()) {
+        if self.mode == Mode::Live && (self.session.origin.is_none() || self.session.token.is_none()) {
             self.error = Some("Sign in again before changing the payday.".into());
             return false;
         }
@@ -881,7 +838,7 @@ impl State {
             self.error = Some("Wait for the workspace to refresh before making another change.".into());
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.workspace_pending = true;
@@ -903,7 +860,7 @@ impl State {
         payday_id: i64,
         op: impl FnOnce(&str, &str) -> Result<CreatedPaydayRecord, api::CreateError> + Send + 'static,
     ) {
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.workspace_pending = true;
@@ -1098,7 +1055,7 @@ impl State {
 
         {
             if let Some(ref hs) = snap.history_summary {
-                self.history = hs
+                self.history.rows = hs
                     .paydays
                     .iter()
                     .map(|hp| HistoryRow {
@@ -1113,20 +1070,20 @@ impl State {
                     })
                     .collect();
             } else {
-                self.history.clear();
+                self.history.rows.clear();
             }
-            self.history_summary = snap.history_summary;
-            self.history_summary_by_year = snap.history_summary_by_year;
-            self.history_loading_year = None;
-            self.review_req_id = self.review_req_id.wrapping_add(1);
-            self.spending_review = None;
-            if self.spending_mode == 2 {
+            self.history.summary = snap.history_summary;
+            self.history.summary_by_year = snap.history_summary_by_year;
+            self.history.loading_year = None;
+            self.review.req_id = self.review.req_id.wrapping_add(1);
+            self.review.data = None;
+            if self.spending_mode == SpendingMode::Review {
                 self.fetch_spending_review();
             }
-            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-            self.history_error = None;
+            self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+            self.history.error = None;
             let _ = snap.history;
-            if let Some(active_year) = self.history_year {
+            if let Some(active_year) = self.history.year {
                 self.fetch_history_year_summary(active_year);
             }
         }
@@ -1303,286 +1260,45 @@ impl State {
         });
     }
 
-    fn toggle_bill(&mut self, id: i64) {
-        if !self.payday_can_toggle_bill(id) { return; }
-        let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
-        if bill.skipped { return; }
-        // Linked-expense uncheck confirmation applies whether Spending is enabled or disabled.
-        if bill.paid && bill.linked_transaction_id.is_some() {
-            if !self.payday_can_write() { return; }
-            if self.selected_bill_id != Some(id) {
-                self.open_bill_sheet(id);
-            }
-            self.undo_linked_bill_id = Some(id);
-            return;
-        }
-        self.set_bill_checked(id);
-    }
-
-    fn confirm_undo_linked_bill(&mut self, id: i64, remove_transaction: bool) {
-        if !self.payday_can_toggle_bill(id) { return; }
-        let Some(bill) = self.bills.iter().find(|b| b.id == id) else { return; };
-        if !bill.paid || bill.linked_transaction_id.is_none() {
-            self.undo_linked_bill_id = None;
-            return;
-        }
-        let revision = bill.revision;
-        self.undo_linked_bill_id = None;
-        self.selected_bill_id = None;
-        if self.mode == Mode::Demo {
-            if let Some(b) = self.bills.iter_mut().find(|b| b.id == id) {
-                b.paid = false;
-                b.linked_transaction_id = None;
-                b.actual_paid_amount = None;
-            }
-            return;
-        }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
-            return;
-        };
-        self.pending_bill_ids.insert(id);
-        self.workspace_pending = true;
-        self.error = None;
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let result = api::undo_pay_item(&origin, &token, id, revision, remove_transaction);
-            let _ = tx.send(WorkerEvent::BillToggled {
-                token,
-                id,
-                error: result.err(),
-            });
-            if let Some(w) = waker {
-                w();
-            }
-        });
-    }
-
-    fn set_bill_checked(&mut self, id: i64) {
-        if !self.payday_can_toggle_bill(id) { return; }
-        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
-        if bill.skipped { return; }
-        let next_done = !bill.paid;
-        if self.mode == Mode::Demo {
-            bill.paid = next_done;
-            return;
-        }
-        let revision = bill.revision;
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
-            return;
-        };
-        self.pending_bill_ids.insert(id);
-        self.workspace_pending = true;
-        self.error = None;
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            // Never unconditionally delete linked expenses here; linked unchecks go through
-            // confirm_undo_linked_bill via the confirmation side panel.
-            let result = api::set_item_done(&origin, &token, id, next_done, revision);
-            let _ = tx.send(WorkerEvent::BillToggled {
-                token,
-                id,
-                error: result.err(),
-            });
-            if let Some(w) = waker {
-                w();
-            }
-        });
-    }
-
-    fn confirm_bill_payment(&mut self, id: i64) {
-        if !self.payday_can_write() { return; }
-        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else { return; };
-        if bill.skipped || self.selected_bill_id != Some(id)
-            || self.selected_bill_revision != Some(bill.revision) {
-            self.error = Some("Item changed. Reopen its details before confirming.".into());
-            return;
-        }
-        if bill.paid && (!self.record_bill_tx || !self.spending_enabled || bill.linked_transaction_id.is_some()) {
-            self.selected_bill_id = None;
-            return;
-        }
-        if !self.record_bill_tx || !self.spending_enabled {
-            self.set_bill_checked(id);
-            self.selected_bill_id = None;
-            return;
-        }
-        let Some(cents) = api::parse_cents(&self.actual_bill_amount.text) else {
-            self.error = Some("Enter a valid positive actual amount.".into());
-            return;
-        };
-        let expected_revision = bill.revision;
-        let dest_id = bill.destination_id;
-        let pm = self.bill_payment_method.text.trim().to_string();
-        let b_qty = self.bill_quantity.text.trim().to_string();
-        let b_unit = MEASUREMENT_UNITS[self.bill_unit_idx % MEASUREMENT_UNITS.len()].to_string();
-        let b_p_start = self.bill_period_start.text.trim().to_string();
-        let b_p_end = self.bill_period_end.text.trim().to_string();
-        self.selected_bill_id = None;
-        self.bill_payment_method = TextEdit::new("");
-        self.bill_show_details = false;
-        self.bill_quantity = TextEdit::new("");
-        self.bill_unit_idx = 0;
-        self.bill_period_start = TextEdit::new("");
-        self.bill_period_end = TextEdit::new("");
-        self.error = None;
-        if self.mode == Mode::Demo {
-            // Actual payments never alter the plan.
-            bill.paid = true;
-            bill.actual_paid_amount = Some(cents);
-            return;
-        }
-        let date = api::today_iso();
-        self.spawn_live(move |origin, token| {
-            let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
-            let qty_opt = if b_qty.is_empty() { None } else { Some(b_qty.as_str()) };
-            let unit_opt = if b_unit.is_empty() { None } else { Some(b_unit.as_str()) };
-            let ps_opt = if b_p_start.is_empty() { None } else { Some(b_p_start.as_str()) };
-            let pe_opt = if b_p_end.is_empty() { None } else { Some(b_p_end.as_str()) };
-            api::pay_item(origin, token, id, cents, expected_revision, true, dest_id, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, &date)
-        });
-    }
-
-    fn link_expense_to_bill(&mut self, item_id: i64, tx_id: i64) {
-        if !self.payday_can_write() { return; }
-        let Some(expected_revision) = self.bills.iter().find(|b| b.id == item_id).map(|b| b.revision) else { return; };
-        let Some(expected_tx_revision) = self.expenses.iter().find(|e| e.id == tx_id).map(|e| e.revision) else { return; };
-        if self.selected_bill_id != Some(item_id) || self.selected_bill_revision != Some(expected_revision) {
-            self.error = Some("Item changed. Reopen its details before linking.".into());
-            return;
-        }
-        let exclude = self.link_exclude_budget;
-        self.selected_bill_id = None;
-        self.selected_bill_revision = None;
-        self.link_exclude_budget = false;
-        self.error = None;
-        if self.mode == Mode::Demo {
-            let amt = self.expenses.iter().find(|e| e.id == tx_id).map(|e| e.amount_cents.abs());
-            if let Some(exp) = self.expenses.iter_mut().find(|e| e.id == tx_id) {
-                exp.route_item_id = Some(item_id);
-                exp.detached_from_route_item_id = None;
-                if exclude {
-                    exp.budget_id = None;
-                    exp.in_budget = false;
-                }
-            }
-            if let Some(bill) = self.bills.iter_mut().find(|b| b.id == item_id) {
-                bill.linked_transaction_id = Some(tx_id);
-                bill.actual_paid_amount = amt;
-                bill.has_kept_expense = false;
-                bill.kept_expense_amount = None;
-            }
-            return;
-        }
-        self.spawn_live(move |origin, token| {
-            api::link_transaction(origin, token, item_id, tx_id, exclude, expected_revision, expected_tx_revision)
-        });
-    }
-
-    fn toggle_skip_bill(&mut self, id: i64) {
-        if !self.payday_can_write() { return; }
-        let Some(bill) = self.bills.iter_mut().find(|b| b.id == id) else {
-            return;
-        };
-        if bill.paid && !bill.skipped {
-            self.error = Some("Undo the check before skipping this item.".into());
-            return;
-        }
-        let next_skipped = !bill.skipped;
-        if self.mode == Mode::Demo {
-            bill.skipped = next_skipped;
-            if next_skipped {
-                bill.paid = false;
-            } else {
-                bill.amount_cents = bill.full_amount_cents;
-            }
-            return;
-        }
-        let decision = if next_skipped { "SKIPPED" } else { "FULL" };
-        self.spawn_live(move |origin, token| api::decide_item(origin, token, id, decision));
-    }
-
-    fn open_bill_sheet(&mut self, id: i64) {
-        if !self.payday_can_write() { return; }
-        if self.selected_bill_id == Some(id) {
-            self.selected_bill_id = None;
-            return;
-        }
-        if let Some(b) = self.bills.iter().find(|b| b.id == id) {
-            let is_account = b.destination_id.is_some_and(|did| {
-                self.destinations.iter().any(|d| d.id == did && d.kind == "ACCOUNT")
-            });
-            self.edit_bill_amount = TextEdit::new(if b.amount_unknown { String::new() } else { api::format_cents_plain(b.full_amount_cents) });
-            self.actual_bill_amount = TextEdit::new(api::format_cents_plain(b.amount_cents));
-            self.bill_payment_method = TextEdit::new(b.payment_method.clone().unwrap_or_default());
-            self.record_bill_tx = if b.paid { b.linked_transaction_id.is_none() && !b.has_kept_expense } else { !b.has_kept_expense && !is_account };
-            self.link_exclude_budget = false;
-            self.selected_bill_id = Some(id);
-            self.finish_open = false;
-            self.selected_bill_revision = Some(b.revision);
-            self.error = None;
-        }
-    }
-
-    fn open_finish_payday(&mut self) {
-        if self.finish_open {
-            self.finish_open = false;
-            self.finish_step = FinishStep::Confirm;
-            return;
-        }
-        self.selected_bill_id = None;
-        self.finish_step = FinishStep::Confirm;
-        self.finish_open = true;
-        self.error = None;
-    }
-
     fn select_history_year(&mut self, year: Option<u16>) {
-        self.history_year = year;
-        self.history_error = None;
-        self.selected_history_idx = None;
+        self.history.year = year;
+        self.history.error = None;
+        self.history.selected_idx = None;
         let Some(y) = year else {
-            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-            self.history_loading_year = None;
+            self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+            self.history.loading_year = None;
             return;
         };
-        if self.mode == Mode::Demo || self.history_summary_by_year.contains_key(&y) {
-            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-            self.history_loading_year = None;
+        if self.mode == Mode::Demo || self.history.summary_by_year.contains_key(&y) {
+            self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+            self.history.loading_year = None;
             return;
         }
         self.fetch_history_year_summary(y);
     }
 
     fn reset_spending_review(&mut self) {
-        self.review_req_id = self.review_req_id.wrapping_add(1);
-        self.spending_mode = 0;
-        self.spending_review = None;
-        self.review_category.clear();
-        self.review_start = TextEdit::default();
-        self.review_end = TextEdit::default();
-        self.review_currency.clear();
-        self.review_error = None;
-        self.review_loading = false;
+        self.spending_mode = SpendingMode::Entries;
+        self.review.clear();
     }
 
     fn fetch_spending_review(&mut self) {
         if self.mode != Mode::Live {
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
-        self.review_req_id = self.review_req_id.wrapping_add(1);
-        let req_id = self.review_req_id;
+        self.review.req_id = self.review.req_id.wrapping_add(1);
+        let req_id = self.review.req_id;
         // Clear previous review data immediately so stale totals never appear under new filters.
-        self.spending_review = None;
-        self.review_loading = true;
-        self.review_error = None;
-        let category = self.review_category.clone();
-        let start = self.review_start.text.trim().to_string();
-        let end = self.review_end.text.trim().to_string();
-        let currency = self.review_currency.clone();
+        self.review.data = None;
+        self.review.loading = true;
+        self.review.error = None;
+        let category = self.review.category.clone();
+        let start = self.review.start.text.trim().to_string();
+        let end = self.review.end.text.trim().to_string();
+        let currency = self.review.currency.clone();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -1609,13 +1325,13 @@ impl State {
         if self.mode != Mode::Live {
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
-        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-        let req_id = self.history_year_req_id;
-        self.history_loading_year = Some(year);
-        self.history_error = None;
+        self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+        let req_id = self.history.year_req_id;
+        self.history.loading_year = Some(year);
+        self.history.error = None;
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -1639,24 +1355,24 @@ impl State {
         req_id: u64,
         result: Result<api::HistorySummary, String>,
     ) {
-        if self.session_token.as_deref() != Some(token) {
+        if self.session.token.as_deref() != Some(token) {
             return;
         }
-        if req_id != self.history_year_req_id {
+        if req_id != self.history.year_req_id {
             // Stale overlapping response from an earlier year selection.
             return;
         }
-        self.history_loading_year = None;
+        self.history.loading_year = None;
         match result {
             Ok(summary) => {
-                self.history_summary_by_year.insert(year, summary);
-                if self.history_year == Some(year) {
-                    self.history_error = None;
+                self.history.summary_by_year.insert(year, summary);
+                if self.history.year == Some(year) {
+                    self.history.error = None;
                 }
             }
             Err(e) => {
-                if self.history_year == Some(year) {
-                    self.history_error = Some(e);
+                if self.history.year == Some(year) {
+                    self.history.error = Some(e);
                 }
             }
         }
@@ -1705,7 +1421,7 @@ impl State {
 
     fn reopen_payday(&mut self, id: i64) {
         if self.mode != Mode::Live
-            || self.history_summary.as_ref().and_then(api::HistorySummary::latest_closed_id) != Some(id)
+            || self.history.summary.as_ref().and_then(api::HistorySummary::latest_closed_id) != Some(id)
         {
             return;
         }
@@ -1775,7 +1491,7 @@ impl State {
             self.status = "Up to date (offline demo).".into();
             return;
         }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+        let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
         self.workspace_pending = true;
@@ -1883,359 +1599,6 @@ impl State {
         });
     }
 
-    fn toggle_recap(&mut self) {
-        self.show_recap = !self.show_recap;
-        if !self.show_recap {
-            return;
-        }
-        if self.mode == Mode::Demo {
-            let mut totals: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
-            for e in &self.expenses {
-                *totals.entry(e.category.clone()).or_insert(0) += e.amount_cents;
-            }
-            let mut top_categories: Vec<api::CategorySpend> = totals
-                .into_iter()
-                .map(|(category, amount)| api::CategorySpend { category, amount })
-                .collect();
-            top_categories.sort_by_key(|a| std::cmp::Reverse(a.amount));
-            top_categories.truncate(5);
-            let net_spent = self.spent_cents();
-            let remaining = self.budget_cents - net_spent;
-            let percent_used = if self.budget_cents > 0 {
-                (net_spent.max(0) * 100) / self.budget_cents
-            } else {
-                0
-            };
-            self.recap = Some(api::BudgetRecap {
-                currency: self.budget_currency.clone(),
-                net_spent: Some(net_spent),
-                remaining: Some(remaining),
-                budget_amount: self.budget_cents,
-                percent_used: Some(percent_used),
-                is_overspent: Some(net_spent > self.budget_cents),
-                top_categories,
-                payday_variance: None,
-            });
-            return;
-        }
-        let (Some(origin), Some(token), Some(bid)) = (
-            self.session_origin.clone(),
-            self.session_token.clone(),
-            self.budget_id,
-        ) else {
-            return;
-        };
-        self.busy = true;
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let event = match api::fetch_budget_recap(&origin, &token, bid) {
-                Ok(recap) => WorkerEvent::RecapLoaded(recap),
-                Err(msg) => WorkerEvent::Error(msg),
-            };
-            let _ = tx.send(event);
-            if let Some(w) = waker {
-                w();
-            }
-        });
-    }
-
-    fn confirm_budget_currency(&mut self) {
-        let Some(bid) = self.budget_id else { return; };
-        let code = BUDGET_CURRENCIES[self.confirm_currency_idx % BUDGET_CURRENCIES.len()].to_string();
-        if self.mode == Mode::Demo {
-            self.budget_currency = Some(code);
-            return;
-        }
-        self.spawn_live(move |origin, token| api::confirm_budget_currency(origin, token, bid, &code));
-    }
-
-    fn save_budget(&mut self) {
-        let Some(cents) = api::parse_cents(&self.budget_amount_input.text) else {
-            self.error = Some("Enter a valid positive budget.".into());
-            return;
-        };
-        self.budget_amount_input = TextEdit::new("");
-        self.show_budget_form = false;
-        self.error = None;
-        if self.mode == Mode::Demo {
-            self.budget_cents = cents;
-            return;
-        }
-        let bid = self.budget_id;
-        let name = self.budget_name.clone();
-        let start = self.budget_start.clone();
-        let end = self.budget_end.clone();
-        self.spawn_live(move |origin, token| api::save_budget(origin, token, bid, &name, cents, &start, &end));
-    }
-
-    fn start_edit_expense(&mut self, id: i64) {
-        let from_expenses = self.expenses.iter().find(|x| x.id == id).map(|e| {
-            (
-                e.name.clone(),
-                e.amount_cents.abs(),
-                e.payment_method.clone(),
-                e.kind.clone(),
-                e.category.clone(),
-                e.quantity.clone(),
-                e.unit.clone(),
-                e.billing_period_start.clone(),
-                e.billing_period_end.clone(),
-                EditExpenseMeta {
-                    occurred_on: e.occurred_on.clone(),
-                    route_item_id: e.route_item_id,
-                    revision: e.revision,
-                    original_budget_id: e.budget_id,
-                    note: e.note.clone(),
-                    destination_id: e.destination_id,
-                    to_destination_id: e.to_destination_id,
-                },
-            )
-        });
-        let found = from_expenses.or_else(|| {
-            self.spending_review
-                .as_ref()
-                .and_then(|r| r.entries.iter().find(|x| x.id == id))
-                .map(|re| {
-                    let title = if re.merchant.trim().is_empty() {
-                        re.category.clone()
-                    } else {
-                        re.merchant.clone()
-                    };
-                    (
-                        title,
-                        re.amount,
-                        re.payment_method.clone().unwrap_or_default(),
-                        re.tx_type.clone(),
-                        re.category.clone(),
-                        re.quantity.clone(),
-                        re.unit.clone(),
-                        re.billing_period_start.clone(),
-                        re.billing_period_end.clone(),
-                        EditExpenseMeta {
-                            occurred_on: re.occurred_on.clone(),
-                            route_item_id: re.route_item_id,
-                            revision: re.revision,
-                            original_budget_id: re.budget_id,
-                            note: re.note.clone(),
-                            destination_id: re.destination_id,
-                            to_destination_id: re.to_destination_id,
-                        },
-                    )
-                })
-        });
-        let Some((name, abs_cents, pm, kind, category, qty, unit, p_start, p_end, meta)) = found else {
-            return;
-        };
-        self.editing_expense_id = Some(id);
-        self.exp_name_input = TextEdit::new(name);
-        self.exp_amount_input = TextEdit::new(api::format_cents_plain(abs_cents));
-        self.exp_payment_method = TextEdit::new(pm);
-        self.exp_is_refund = kind == "REFUND";
-        if let Some(pos) = EXPENSE_CATEGORIES.iter().position(|c| *c == category) {
-            self.exp_category_idx = pos;
-            self.exp_custom_category = None;
-        } else {
-            self.exp_category_idx = 0;
-            self.exp_custom_category = Some(category);
-        }
-        self.exp_quantity = TextEdit::new(qty.clone().unwrap_or_default());
-        self.exp_unit_idx = unit
-            .as_deref()
-            .and_then(|u| MEASUREMENT_UNITS.iter().position(|p| *p == u))
-            .unwrap_or(0);
-        self.exp_period_start = TextEdit::new(p_start.clone().unwrap_or_default());
-        self.exp_period_end = TextEdit::new(p_end.clone().unwrap_or_default());
-        self.exp_show_details = qty.is_some()
-            || unit.is_some()
-            || p_start.is_some()
-            || p_end.is_some();
-        self.exp_budget_mode = if meta.original_budget_id.is_some() { 2 } else { 1 };
-        self.editing_expense_meta = Some(meta);
-        self.error = None;
-    }
-
-    fn cancel_edit_expense(&mut self) {
-        self.editing_expense_id = None;
-        self.editing_expense_meta = None;
-        self.exp_name_input = TextEdit::new("");
-        self.exp_amount_input = TextEdit::new("");
-        self.exp_payment_method = TextEdit::new("");
-        self.exp_custom_category = None;
-        self.exp_show_details = false;
-        self.exp_quantity = TextEdit::new("");
-        self.exp_unit_idx = 0;
-        self.exp_period_start = TextEdit::new("");
-        self.exp_period_end = TextEdit::new("");
-        self.exp_is_refund = false;
-        self.exp_budget_mode = 0;
-        self.error = None;
-    }
-
-    fn add_expense(&mut self) {
-        let cents = match api::parse_cents(&self.exp_amount_input.text) {
-            Some(c) => c,
-            None => {
-                self.error = Some("Enter a valid positive amount.".into());
-                return;
-            }
-        };
-        let label = self.exp_name_input.text.trim().to_string();
-        let display_name = if label.is_empty() {
-            if self.exp_is_refund { "Refund".to_string() } else { "Expense".to_string() }
-        } else {
-            label
-        };
-        let category = self
-            .exp_custom_category
-            .clone()
-            .unwrap_or_else(|| EXPENSE_CATEGORIES[self.exp_category_idx % EXPENSE_CATEGORIES.len()].to_string());
-        let kind = if self.exp_is_refund { "REFUND" } else { "EXPENSE" };
-        let signed_cents = if self.exp_is_refund { -cents } else { cents };
-        let qty_str = self.exp_quantity.text.trim().to_string();
-        let unit_str = MEASUREMENT_UNITS[self.exp_unit_idx % MEASUREMENT_UNITS.len()].to_string();
-        let p_start = self.exp_period_start.text.trim().to_string();
-        let p_end = self.exp_period_end.text.trim().to_string();
-
-        if self.mode == Mode::Demo {
-            let pm = self.exp_payment_method.text.trim().to_string();
-            let mut meta = format!("{category} · Jul 19");
-            if !pm.is_empty() {
-                meta.push_str(" · ");
-                meta.push_str(&pm);
-            }
-            if !qty_str.is_empty() && !unit_str.is_empty() {
-                meta.push_str(" · ");
-                meta.push_str(&qty_str);
-                meta.push(' ');
-                meta.push_str(&unit_str);
-            }
-            if self.exp_is_refund {
-                meta.push_str(" · Refund");
-            }
-            let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str) };
-            let unit_opt = if unit_str.is_empty() { None } else { Some(unit_str) };
-            let ps_opt = if p_start.is_empty() { None } else { Some(p_start) };
-            let pe_opt = if p_end.is_empty() { None } else { Some(p_end) };
-            if let Some(edit_id) = self.editing_expense_id {
-                let budget_id = match self.exp_budget_mode {
-                    1 => None,
-                    2 => self.budget_id,
-                    _ => if self.exp_is_refund { None } else { self.budget_id },
-                };
-                if let Some(e) = self.expenses.iter_mut().find(|x| x.id == edit_id) {
-                    e.name = display_name;
-                    e.category = category;
-                    e.meta = meta;
-                    e.amount_cents = signed_cents;
-                    e.kind = kind.into();
-                    e.payment_method = pm;
-                    e.quantity = qty_opt;
-                    e.unit = unit_opt;
-                    e.billing_period_start = ps_opt;
-                    e.billing_period_end = pe_opt;
-                    e.budget_id = budget_id;
-                    e.in_budget = self.budget_id.is_none() || budget_id == self.budget_id;
-                }
-            } else {
-                let id = self.alloc_id();
-                let budget_id = match self.exp_budget_mode {
-                    1 => None,
-                    2 => self.budget_id,
-                    _ => if self.exp_is_refund { None } else { self.budget_id },
-                };
-                self.expenses.push(ExpenseRow {
-                    id,
-                    revision: 0,
-                    name: display_name,
-                    category,
-                    meta,
-                    amount_cents: signed_cents,
-                    currency: self.currency.clone(),
-                    kind: kind.into(),
-                    occurred_on: "2026-07-19".into(),
-                    payment_method: pm,
-                    note: String::new(),
-                    destination_id: None,
-                    to_destination_id: None,
-                    quantity: qty_opt,
-                    unit: unit_opt,
-                    billing_period_start: ps_opt,
-                    billing_period_end: pe_opt,
-                    budget_id,
-                    route_item_id: None,
-                    detached_from_route_item_id: None,
-                    in_budget: self.budget_id.is_none() || budget_id == self.budget_id,
-                });
-            }
-            self.cancel_edit_expense();
-            return;
-        }
-
-        if self.workspace_pending || self.workspace_needs_refresh { return; }
-        let pm = self.exp_payment_method.text.trim().to_string();
-        let edit_id = self.editing_expense_id;
-        let saved_meta = self.editing_expense_meta.clone();
-        let existing_meta = saved_meta.or_else(|| {
-            edit_id.and_then(|eid| {
-                self.expenses.iter().find(|x| x.id == eid).map(|x| EditExpenseMeta {
-                    occurred_on: x.occurred_on.clone(),
-                    route_item_id: x.route_item_id,
-                    revision: x.revision,
-                    original_budget_id: x.budget_id,
-                    note: x.note.clone(),
-                    destination_id: x.destination_id,
-                    to_destination_id: x.to_destination_id,
-                })
-            })
-        });
-        let (budget_id, auto_budget) = match self.exp_budget_mode {
-            1 => (Some(None), Some(false)),
-            // Preserve the edited expense's original budget ID so editing a historical-budget
-            // entry from Review never silently reassigns it to the active budget.
-            2 => {
-                let target_bid = existing_meta
-                    .as_ref()
-                    .and_then(|m| m.original_budget_id)
-                    .or(self.budget_id);
-                (target_bid.map(Some), Some(false))
-            }
-            _ if self.exp_is_refund => (Some(None), Some(false)),
-            _ => (None, edit_id.is_some().then_some(true)),
-        };
-        let cat = category;
-        self.cancel_edit_expense();
-        let date = existing_meta
-            .as_ref()
-            .map(|m| m.occurred_on.clone())
-            .unwrap_or_else(api::today_iso);
-        let route_item_id = existing_meta.as_ref().and_then(|m| m.route_item_id);
-        let expected_rev = existing_meta.as_ref().map(|m| m.revision);
-        let note = existing_meta.as_ref().map(|m| m.note.clone()).unwrap_or_default();
-        let dest_id = existing_meta.as_ref().and_then(|m| m.destination_id);
-        let to_dest_id = existing_meta.as_ref().and_then(|m| m.to_destination_id);
-        self.spawn_live(move |origin, token| {
-            let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
-            let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str.as_str()) };
-            let unit_opt = if unit_str.is_empty() { None } else { Some(unit_str.as_str()) };
-            let ps_opt = if p_start.is_empty() { None } else { Some(p_start.as_str()) };
-            let pe_opt = if p_end.is_empty() { None } else { Some(p_end.as_str()) };
-            if let Some(eid) = edit_id {
-                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &note, dest_id, to_dest_id, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
-            } else {
-                api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id)
-            }
-        });
-    }
-
-    fn delete_expense(&mut self, id: i64) {
-        if self.mode == Mode::Demo {
-            self.expenses.retain(|e| e.id != id);
-            return;
-        }
-        self.spawn_live(move |origin, token| api::delete_expense(origin, token, id));
-    }
-
     fn add_default(&mut self) {
         let name = self.def_name_input.text.trim().to_string();
         if name.is_empty() {
@@ -2317,257 +1680,6 @@ impl State {
         }
         self.spawn_live(move |origin, token| {
             api::update_profile(origin, token, &username, &display_name)
-        });
-    }
-
-    fn close_admin_panel(&mut self) {
-        self.user_panel = UserPanel::List;
-        self.new_demo = false;
-        self.admin_new_user = TextEdit::new("");
-        self.admin_new_user_pw = TextEdit::new("").secure();
-        self.admin_rotated_pw = None;
-        self.confirm_revoke = false;
-        self.admin_user_status.clear();
-        self.error = None;
-    }
-
-    fn run_admin(&mut self, message: &'static str, reload: bool, generated: Option<(String, String)>,
-        op: impl FnOnce(&str, &str) -> Result<(), String> + Send + 'static) {
-        if self.admin_pending { return; }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
-        self.admin_pending = true;
-        self.error = None;
-        self.admin_status.clear();
-        self.admin_backup_status.clear();
-        self.admin_pw_status.clear();
-        self.admin_user_status.clear();
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let result = op(&origin, &token).map(|_| AdminResult {
-                users: reload.then(|| api::fetch_users(&origin, &token)), generated, message,
-            });
-            let _ = tx.send(WorkerEvent::AdminResult(token, result));
-            if let Some(w) = waker { w(); }
-        });
-    }
-
-    fn change_user_password(&mut self) {
-        if self.user_pw_busy {
-            return;
-        }
-        let cur = self.user_current_pw.text.clone();
-        let next = self.user_new_pw.text.clone();
-        if cur.is_empty() {
-            self.user_pw_error = "Enter your current password.".into();
-            self.user_pw_status.clear();
-            return;
-        }
-        if next.trim().chars().count() < 8 {
-            self.user_pw_error = "New password must be at least 8 characters.".into();
-            self.user_pw_status.clear();
-            return;
-        }
-        self.user_pw_error.clear();
-        self.user_pw_status.clear();
-        if self.mode == Mode::Demo {
-            self.user_current_pw = TextEdit::new("").secure();
-            self.user_new_pw = TextEdit::new("").secure();
-            self.user_pw_status = "Password updated (demo).".into();
-            return;
-        }
-        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
-            return;
-        };
-        self.user_pw_busy = true;
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let res = api::change_own_password(&origin, &token, &cur, &next);
-            let _ = tx.send(WorkerEvent::PasswordChanged(token, res));
-            if let Some(w) = waker {
-                w();
-            }
-        });
-    }
-
-    fn change_admin_password(&mut self) {
-        let cur = self.admin_current_pw.text.clone();
-        let next = self.admin_new_pw.text.clone();
-        if next.trim().chars().count() < 8 {
-            self.error = Some("New password must be at least 8 characters.".into());
-            return;
-        }
-        self.error = None;
-        if self.mode == Mode::Demo {
-            self.admin_pw_status = "Password updated (demo).".into();
-            self.admin_current_pw = TextEdit::new("").secure();
-            self.admin_new_pw = TextEdit::new("").secure();
-            return;
-        }
-        self.run_admin("Password updated.", false, None, move |origin, token| {
-            api::change_own_password(origin, token, &cur, &next)
-        });
-    }
-
-    fn create_admin_user(&mut self) {
-        let role = if self.new_demo { "demo" } else { "user" };
-        let username = self.admin_new_user.text.trim().to_string();
-        let password = self.admin_new_user_pw.text.clone();
-        if username.is_empty() {
-            self.error = Some("Enter a username.".into());
-            return;
-        }
-        if password.trim().chars().count() < 8 {
-            self.error = Some("User password must be at least 8 characters.".into());
-            return;
-        }
-        self.error = None;
-        if self.mode == Mode::Demo {
-            let next_id = self.admin_users.iter().map(|u| u.id).max().unwrap_or(0) + 1;
-            self.admin_users.push(api::AdminUser {
-                id: next_id,
-                username: username.clone(),
-                role: role.into(),
-                enabled: true,
-                banned: false,
-                ban_reason: String::new(),
-            });
-            self.close_admin_panel();
-            self.admin_user_status = format!("Created {username} (demo).");
-            self.admin_new_user = TextEdit::new("");
-            self.admin_new_user_pw = TextEdit::new("").secure();
-            return;
-        }
-        self.run_admin("User created.", true, None, move |origin, token|
-            api::create_user(origin, token, &username, &password, role));
-    }
-
-    fn toggle_admin_user_enabled(&mut self, id: i64) {
-        let Some(u) = self.admin_users.iter_mut().find(|u| u.id == id) else {
-            return;
-        };
-        let new_enabled = !u.enabled;
-        if self.mode == Mode::Demo {
-            u.enabled = new_enabled;
-            self.close_admin_panel();
-            self.admin_user_status = if new_enabled {
-                "Account enabled (demo).".into()
-            } else {
-                "Account disabled (demo).".into()
-            };
-            return;
-        }
-        self.run_admin("Account updated.", true, None, move |origin, token| {
-            api::set_user_enabled(origin, token, id, new_enabled)
-        });
-    }
-
-    fn toggle_admin_user_banned(&mut self, id: i64) {
-        let Some(u) = self.admin_users.iter_mut().find(|u| u.id == id) else {
-            return;
-        };
-        let new_banned = !u.banned;
-        if self.mode == Mode::Demo {
-            u.banned = new_banned;
-            u.enabled = !new_banned;
-            self.close_admin_panel();
-            self.admin_user_status = if new_banned {
-                "Account banned (demo).".into()
-            } else {
-                "Account unbanned (demo).".into()
-            };
-            return;
-        }
-        self.run_admin(
-            if new_banned { "Account banned." } else { "Account unbanned." },
-            true,
-            None,
-            move |origin, token| api::set_user_banned(origin, token, id, new_banned),
-        );
-    }
-
-    fn rotate_admin_user_password(&mut self, id: i64) {
-        let Some(username) = self
-            .admin_users
-            .iter()
-            .find(|u| u.id == id)
-            .map(|u| u.username.clone())
-        else {
-            return;
-        };
-        let mut bytes = [0u8; 20];
-        if getrandom::fill(&mut bytes).is_err() {
-            self.error = Some("Could not generate a password.".into());
-            return;
-        }
-        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-        let generated: String = bytes.iter().map(|b| ALPHABET[(b & 63) as usize] as char).collect();
-        let result = Some((username, generated.clone()));
-        if self.mode == Mode::Demo {
-            self.close_admin_panel();
-            self.admin_rotated_pw = result;
-            return;
-        }
-        self.run_admin("Password updated.", true, result, move |origin, token|
-            api::reset_user_password(origin, token, id, &generated));
-    }
-
-    fn delete_admin_user(&mut self, id: i64) {
-        if self.mode == Mode::Demo {
-            self.admin_users.retain(|u| u.id != id);
-            self.close_admin_panel();
-            self.admin_user_status = "Deleted user (demo).".into();
-            return;
-        }
-        self.run_admin("User deleted.", true, None, move |origin, token| api::delete_user(origin, token, id));
-    }
-
-    fn reload_backups(&self) {
-        let (Some(o), Some(t)) = (self.session_origin.clone(), self.session_token.clone()) else { return; };
-        let tx = self.tx.clone();
-        let waker = self.waker.clone();
-        thread::spawn(move || {
-            let result = api::fetch_backups(&o, &t);
-            let _ = tx.send(WorkerEvent::Backups(t, result));
-            if let Some(w) = waker { w(); }
-        });
-    }
-
-    fn create_admin_backup(&mut self) {
-        self.error = None;
-        if self.mode == Mode::Demo {
-            self.admin_backup_status = "Backup created (demo).".into();
-            return;
-        }
-        self.run_admin("Backup created.", false, None, api::create_backup);
-    }
-
-    fn revoke_all_user_sessions(&mut self) {
-        self.error = None;
-        if self.mode == Mode::Demo {
-            self.admin_status = "Signed out all users (demo).".into();
-            return;
-        }
-        self.run_admin("Signed out all users.", false, None, api::revoke_all_sessions);
-    }
-
-    fn save_server_settings(&mut self) {
-        let name = self.admin_server_name.text.trim().to_string();
-        if name.is_empty() {
-            self.error = Some("Server name cannot be empty.".into());
-            return;
-        }
-        let demo_enabled = self.admin_demo_enabled;
-        if self.mode == Mode::Live && !self.settings_loaded { return; }
-        let maintenance = self.admin_maintenance_mode;
-        self.error = None;
-        if self.mode == Mode::Demo {
-            self.admin_status = "Saved locally (demo).".into();
-            return;
-        }
-        self.run_admin("Saved.", false, None, move |origin, token| {
-            api::update_server_settings(origin, token, &name, demo_enabled, maintenance)
         });
     }
 
@@ -2671,92 +1783,44 @@ impl State {
         self.save_appearance_prefs();
     }
 
-    fn appearance_prefs_path() -> Option<std::path::PathBuf> {
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
-            && !xdg.trim().is_empty()
-        {
-            return Some(std::path::PathBuf::from(xdg).join("kinsena").join("appearance.json"));
-        }
-        if let Ok(appdata) = std::env::var("APPDATA")
-            && !appdata.trim().is_empty()
-        {
-            return Some(std::path::PathBuf::from(appdata).join("kinsena").join("appearance.json"));
-        }
-        std::env::var("HOME")
-            .ok()
-            .filter(|h| !h.trim().is_empty())
-            .map(|h| std::path::PathBuf::from(h).join(".config").join("kinsena").join("appearance.json"))
-    }
-
+    #[cfg(test)]
     fn encode_appearance_prefs(&self) -> String {
-        let theme = match self.theme_pref {
-            ThemePref::System => "system",
-            ThemePref::Light => "light",
-            ThemePref::Dark => "dark",
-        };
-        serde_json::json!({
-            "theme": theme,
-            "palette": self.palette_id,
-        })
-        .to_string()
+        prefs::encode_appearance_prefs(self.theme_pref, &self.palette_id)
     }
 
     fn apply_appearance_json(&mut self, raw: &str) {
-        let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        let Some((theme, palette)) = prefs::parse_appearance_json(raw) else {
             return;
         };
-        if let Some(t) = val.get("theme").and_then(|v| v.as_str()) {
+        if let Some(t) = theme {
+            self.theme_pref = t;
             match t {
-                "light" => {
-                    self.theme_pref = ThemePref::Light;
-                    self.dark = false;
-                }
-                "dark" => {
-                    self.theme_pref = ThemePref::Dark;
-                    self.dark = true;
-                }
-                "system" => {
-                    self.theme_pref = ThemePref::System;
-                }
-                _ => {}
+                ThemePref::Light => self.dark = false,
+                ThemePref::Dark => self.dark = true,
+                ThemePref::System => {}
             }
         }
-        if let Some(p) = val.get("palette").and_then(|v| v.as_str()) {
-            self.palette_id = palettes::palette_by_id(p).id.to_string();
+        if let Some(p) = palette {
+            self.palette_id = p;
         }
     }
 
     fn save_appearance_prefs(&self) {
-        if cfg!(test) || std::env::args().any(|a| a == "--scene" || a == "--snap") {
-            return;
-        }
-        let Some(path) = Self::appearance_prefs_path() else {
-            return;
-        };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::write(path, self.encode_appearance_prefs());
+        prefs::save_appearance_prefs(self.theme_pref, &self.palette_id);
     }
 
     fn load_appearance_prefs(&mut self) {
-        if cfg!(test) || std::env::args().any(|a| a == "--scene" || a == "--snap") {
-            return;
-        }
-        let Some(path) = Self::appearance_prefs_path() else {
-            return;
-        };
-        if let Ok(raw) = std::fs::read_to_string(path) {
+        if let Some(raw) = prefs::read_appearance_prefs() {
             self.apply_appearance_json(&raw);
         }
     }
 
     fn check_for_updates(&mut self) {
-        if self.checking_updates {
+        if self.updater.checking {
             return;
         }
-        self.checking_updates = true;
-        self.update_status = "Checking...".into();
+        self.updater.checking = true;
+        self.updater.status = "Checking...".into();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -2773,41 +1837,41 @@ impl State {
     }
 
     fn start_self_update(&mut self) {
-        if matches!(self.update_stage, UpdateStage::Downloading(_) | UpdateStage::Verifying) {
+        if matches!(self.updater.stage, UpdateStage::Downloading(_) | UpdateStage::Verifying) {
             return;
         }
-        let Some(tag) = self.update_available_tag.clone() else {
+        let Some(tag) = self.updater.available_tag.clone() else {
             return;
         };
         let (Some(current_ver), Some(next_ver)) = (
             api::parse_desktop_version(&format!("desktop-v{}", env!("CARGO_PKG_VERSION"))),
             api::parse_desktop_version(&tag),
         ) else {
-            self.update_stage = UpdateStage::Failed("Invalid desktop version tag.".into());
+            self.updater.stage = UpdateStage::Failed("Invalid desktop version tag.".into());
             return;
         };
         if !api::is_newer_version(next_ver, current_ver) {
-            self.update_stage = UpdateStage::Failed("Refusing to install non-newer version.".into());
+            self.updater.stage = UpdateStage::Failed("Refusing to install non-newer version.".into());
             return;
         }
         let Some(pub_pem) = updater::configured_public_key() else {
-            self.update_stage = UpdateStage::Failed(
+            self.updater.stage = UpdateStage::Failed(
                 "Self-update disabled: no trusted Ed25519 public key configured.".into(),
             );
             return;
         };
         let Some(platform) = updater::current_platform() else {
-            self.update_stage = UpdateStage::Failed("Unsupported platform for self-update.".into());
+            self.updater.stage = UpdateStage::Failed("Unsupported platform for self-update.".into());
             return;
         };
         let target_exe = match std::env::current_exe() {
             Ok(p) => p,
             Err(e) => {
-                self.update_stage = UpdateStage::Failed(format!("Could not locate current binary: {e}"));
+                self.updater.stage = UpdateStage::Failed(format!("Could not locate current binary: {e}"));
                 return;
             }
         };
-        self.update_stage = UpdateStage::Downloading(None);
+        self.updater.stage = UpdateStage::Downloading(None);
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -2845,10 +1909,10 @@ impl State {
     }
 
     fn restart_updated_app(&mut self) {
-        if let UpdateStage::ReadyToRestart(exe) = &self.update_stage {
+        if let UpdateStage::ReadyToRestart(exe) = &self.updater.stage {
             match updater::restart_app(exe) {
                 Ok(()) => std::process::exit(0),
-                Err(e) => self.update_stage = UpdateStage::Failed(e),
+                Err(e) => self.updater.stage = UpdateStage::Failed(e),
             }
         }
     }
@@ -2862,7 +1926,7 @@ impl State {
         self.user_pw_status.clear();
         self.user_pw_error.clear();
         self.user_pw_busy = false;
-        self.session_role.clear();
+        self.session.role.clear();
         self.profile_username = TextEdit::new("");
         self.profile_display_name = TextEdit::new("");
         self.admin_users.clear();
@@ -2870,9 +1934,10 @@ impl State {
         self.admin_backups.clear();
         self.settings_loaded = false;
         self.admin_tab = AdminTab::Users;
-        if let (Some(origin), Some(token)) = (self.session_origin.take(), self.session_token.take()) {
+        if let (Some(origin), Some(token)) = (self.session.origin.take(), self.session.token.take()) {
             thread::spawn(move || api::logout(&origin, &token));
         }
+        self.session.clear();
         let fresh = Self::default();
         self.next_id = fresh.next_id;
         self.payday_id = fresh.payday_id;
@@ -2888,12 +1953,7 @@ impl State {
         self.days_left = fresh.days_left;
         self.expenses = fresh.expenses;
         self.recap = fresh.recap;
-        self.history = fresh.history;
-        self.history_summary = None;
-        self.history_summary_by_year.clear();
-        self.history_loading_year = None;
-        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-        self.history_error = None;
+        self.history.reset_with_rows(fresh.history.rows);
         self.reset_spending_review();
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
@@ -2912,66 +1972,6 @@ impl State {
         self.status.clear();
         self.error = None;
     }
-}
-
-fn funding_label(fund_from: &str) -> &'static str {
-    // Exact funding label invariants matching web/src/lib/types.ts & AGENTS.md
-    match fund_from {
-        "EVERY" => "Split monthly",
-        "BEFORE_DUE" => "Before due date",
-        "MID_MONTH" => "Mid month",
-        "MONTH_END" => "End of month",
-        _ => "Before due date",
-    }
-}
-
-fn currency_symbol(currency: &str) -> &'static str {
-    match currency {
-        "USD" => "$",
-        "EUR" => "€",
-        "GBP" => "£",
-        "JPY" => "¥",
-        _ => "₱",
-    }
-}
-
-fn group_digits(whole: u64) -> String {
-    let digits = whole.to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, ch) in digits.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    grouped.chars().rev().collect()
-}
-
-fn format_money(cents: i64, currency: &str) -> String {
-    let sym = currency_symbol(currency);
-    let neg = cents < 0;
-    let abs = cents.unsigned_abs();
-    let whole = group_digits(abs / 100);
-    let frac = abs % 100;
-    if neg {
-        format!("-{sym}{whole}.{frac:02}")
-    } else {
-        format!("{sym}{whole}.{frac:02}")
-    }
-}
-
-fn format_short_money(cents: i64, currency: &str) -> String {
-    let sym = currency_symbol(currency);
-    let neg = cents < 0;
-    let abs = cents.unsigned_abs() as f64 / 100.0;
-    let body = if abs >= 1000.0 {
-        let s = format!("{:.1}", abs / 1000.0);
-        let trimmed = s.strip_suffix(".0").unwrap_or(&s);
-        format!("{sym}{trimmed}k")
-    } else {
-        format!("{sym}{}", abs.round() as u64)
-    };
-    if neg { format!("-{body}") } else { body }
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3032,8 +2032,8 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 profile,
                 snapshot,
             } => {
-                s.session_origin = Some(origin);
-                s.session_token = Some(token);
+                s.session.origin = Some(origin);
+                s.session.token = Some(token);
                 s.pass_input = TextEdit::new("").secure();
                 s.mode = Mode::Live;
                 s.last_sync_at = now;
@@ -3043,13 +2043,13 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
                 s.profile_username = TextEdit::new(&profile.username);
                 s.profile_display_name = TextEdit::new(&profile.display_name);
-                s.session_role = profile.role;
-                if s.session_role == "admin" {
+                s.session.role = profile.role;
+                if s.session.role == "admin" {
                     s.tab = Tab::Admin;
                     s.admin_users.clear();
                     s.reload_backups();
                     s.run_admin("", true, None, |_, _| Ok(()));
-                    if let (Some(o), Some(t)) = (s.session_origin.clone(), s.session_token.clone()) {
+                    if let (Some(o), Some(t)) = (s.session.origin.clone(), s.session.token.clone()) {
                         let tx = s.tx.clone();
                         let waker = s.waker.clone();
                         thread::spawn(move || {
@@ -3063,7 +2063,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::BillToggled { token, id, error } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.pending_bill_ids.remove(&id);
                 if let Some(msg) = error {
                     s.error = Some(msg);
@@ -3074,7 +2074,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::Refreshed { token, result, saved, focus_payday } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.workspace_pending = false;
                 s.last_sync_at = now;
                 match result {
@@ -3083,7 +2083,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         s.workspace_needs_refresh = false;
                         s.apply_snapshot(snapshot);
                         if focus_payday.is_some() && s.payday_id == focus_payday && s.tab == Tab::History {
-                            s.selected_history_idx = None;
+                            s.history.selected_idx = None;
                             s.tab = Tab::Payday;
                         }
                     }
@@ -3098,7 +2098,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 }
             }
             WorkerEvent::PaydayCreated { token, payday_id, created, refreshed } => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
+                if s.session.token.as_ref() != Some(&token) { continue; }
                 s.workspace_pending = false;
                 s.last_sync_at = now;
                 if s.payday_id != Some(payday_id) { continue; }
@@ -3148,98 +2148,47 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.apply_history_year_loaded(&token, year, req_id, result);
             }
             WorkerEvent::SpendingReviewLoaded { token, req_id, result } => {
-                if s.session_token.as_deref() == Some(token.as_str())
-                    && req_id == s.review_req_id
-                {
-                    s.review_loading = false;
-                    match result {
-                        Ok(review) => {
-                            s.spending_review = Some(review);
-                            s.review_error = None;
-                        }
-                        Err(err) => {
-                            s.review_error = Some(err);
-                        }
-                    }
-                }
+                s.apply_spending_review_loaded(&token, req_id, result);
             }
             WorkerEvent::Backups(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
-                match result {
-                    Ok(backups) => s.admin_backups = backups,
-                    Err(e) => s.admin_backup_status = e,
-                }
+                s.apply_admin_backups(&token, result);
             }
             WorkerEvent::ServerSettings(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
-                match result {
-                    Ok(settings) => {
-                        s.admin_server_name = TextEdit::new(&settings.server_name);
-                        s.admin_demo_enabled = settings.demo_enabled;
-                        s.admin_maintenance_mode = settings.maintenance_mode;
-                        s.settings_loaded = true;
-                    }
-                    Err(e) => s.error = Some(e),
-                }
+                s.apply_admin_server_settings(&token, result);
             }
             WorkerEvent::AdminResult(token, result) => {
-                if s.session_token.as_ref() != Some(&token) { continue; }
-                s.admin_pending = false;
-                match result {
-                    Ok(done) => {
-                        if let Some(users) = done.users {
-                            s.close_admin_panel();
-                            s.admin_rotated_pw = done.generated;
-                            s.admin_user_status = done.message.into();
-                            match users {
-                                Ok(list) => s.admin_users = list,
-                                Err(e) => { s.admin_users.clear(); s.error = Some(e); }
-                            }
-                        } else {
-                            match s.admin_tab {
-                                AdminTab::Security => {
-                                    s.admin_pw_status = done.message.into();
-                                    s.admin_current_pw = TextEdit::new("").secure();
-                                    s.admin_new_pw = TextEdit::new("").secure();
-                                }
-                                AdminTab::Backups => { s.admin_backup_status = done.message.into(); s.reload_backups(); }
-                                _ => s.admin_status = done.message.into(),
-                            }
-                        }
-                    }
-                    Err(e) => s.error = Some(e),
-                }
+                s.apply_admin_result(&token, result);
             }
             WorkerEvent::RecapLoaded(recap) => {
                 s.recap = Some(recap);
             }
             WorkerEvent::UpdateChecked(msg) => {
-                s.checking_updates = false;
-                if !matches!(s.update_stage, UpdateStage::ReadyToRestart(_)) {
+                s.updater.checking = false;
+                if !matches!(s.updater.stage, UpdateStage::ReadyToRestart(_)) {
                     if let Some(tag) = msg.strip_prefix("Update available: ") {
-                        s.update_available_tag = Some(tag.to_string());
+                        s.updater.available_tag = Some(tag.to_string());
                     } else if msg.starts_with("Current (") {
-                        s.update_available_tag = None;
-                        s.update_stage = UpdateStage::Idle;
+                        s.updater.available_tag = None;
+                        s.updater.stage = UpdateStage::Idle;
                     }
-                    s.update_status = msg;
+                    s.updater.status = msg;
                 }
             }
             WorkerEvent::UpdateProgress(progress) => {
-                s.update_stage = UpdateStage::Downloading(progress);
+                s.updater.stage = UpdateStage::Downloading(progress);
             }
             WorkerEvent::UpdateVerifying => {
-                s.update_stage = UpdateStage::Verifying;
+                s.updater.stage = UpdateStage::Verifying;
             }
             WorkerEvent::UpdateReady(exe) => {
-                s.update_stage = UpdateStage::ReadyToRestart(exe);
-                s.update_status = "Update verified and ready. Restart to finish.".into();
+                s.updater.stage = UpdateStage::ReadyToRestart(exe);
+                s.updater.status = "Update verified and ready. Restart to finish.".into();
             }
             WorkerEvent::UpdateFailed(err) => {
-                s.update_stage = UpdateStage::Failed(err);
+                s.updater.stage = UpdateStage::Failed(err);
             }
             WorkerEvent::PasswordChanged(token, result) => {
-                if s.session_token.as_ref() != Some(&token) {
+                if s.session.token.as_ref() != Some(&token) {
                     continue;
                 }
                 s.user_pw_busy = false;
@@ -3306,7 +2255,7 @@ fn main() {
             ("history", |s| s.tab = Tab::History),
             ("history-insights", |s| {
                 s.tab = Tab::History;
-                s.history_tab = HistoryTab::Insights;
+                s.history.tab = HistoryTab::Insights;
             }),
             ("defaults", |s| s.tab = Tab::Defaults),
             ("calendar", |s| s.tab = Tab::Calendar),
@@ -3343,12 +2292,12 @@ fn main() {
             ("admin", |s| s.tab = Tab::Admin),
             ("admin-update", |s| {
                 s.tab = Tab::Admin;
-                s.update_available_tag = Some("desktop-v0.2.0".into());
+                s.updater.available_tag = Some("desktop-v0.2.0".into());
             }),
             ("admin-settings-update", |s| {
                 s.tab = Tab::Admin;
                 s.admin_tab = AdminTab::Settings;
-                s.update_available_tag = Some("desktop-v0.2.0".into());
+                s.updater.available_tag = Some("desktop-v0.2.0".into());
             }),
             ("admin-user", |s| {
                 s.tab = Tab::Admin;
@@ -3563,8 +2512,11 @@ mod tests {
         let mut s = State {
             mode: Mode::Live,
             spending_enabled: true,
-            session_origin: Some("http://127.0.0.1:1".into()),
-            session_token: Some("synthetic".into()),
+            session: SessionState {
+                origin: Some("http://127.0.0.1:1".into()),
+                token: Some("synthetic".into()),
+                role: String::new(),
+            },
             ..Default::default()
         };
         let id = s.bills.iter().find(|b| !b.paid && !b.skipped && b.amount_cents > 0).unwrap().id;
@@ -3719,15 +2671,15 @@ mod tests {
         s.delete_destination(id);
         assert!(!s.destinations.iter().any(|d| d.id == id));
 
-        s.session_origin = Some("https://kinsena.example.com".into());
-        s.session_token = Some("secret-token".into());
+        s.session.origin = Some("https://kinsena.example.com".into());
+        s.session.token = Some("secret-token".into());
         s.admin_rotated_pw = Some(("sample".into(), "private".into()));
         s.admin_new_user_pw = TextEdit::new("unsaved").secure();
         s.pass_input = TextEdit::new("secret-pass");
         s.mode = Mode::Live;
         s.logout();
-        assert!(s.session_origin.is_none());
-        assert!(s.session_token.is_none());
+        assert!(s.session.origin.is_none());
+        assert!(s.session.token.is_none());
         assert!(s.admin_rotated_pw.is_none());
         assert!(s.admin_new_user_pw.text.is_empty());
         assert!(s.admin_users.is_empty());
@@ -3797,7 +2749,7 @@ mod tests {
             ..Default::default()
         };
         s.expenses.clear();
-        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+        s.review.data = Some(serde_json::from_value(serde_json::json!({
             "currency": "PHP",
             "availableCurrencies": ["PHP"],
             "hasMixedCurrencies": false,
@@ -3848,7 +2800,7 @@ mod tests {
         assert_eq!(s.exp_period_start.text, "2026-09-01");
         assert_eq!(s.exp_period_end.text, "2026-09-30");
         assert!(s.exp_show_details);
-        assert_eq!(s.exp_budget_mode, 2);
+        assert_eq!(s.exp_budget_mode, BudgetParticipation::CurrentBudget);
         let meta = s.editing_expense_meta.as_ref().expect("meta preserved");
         assert_eq!(meta.original_budget_id, Some(12));
         assert_eq!(meta.route_item_id, Some(42));
@@ -3859,16 +2811,21 @@ mod tests {
     #[test]
     fn logout_and_reset_clear_spending_review_and_invalidate_inflight_requests() {
         let mut s = State {
-            session_token: Some("user-a-token".into()),
-            spending_mode: 2,
-            review_category: "Electricity".into(),
-            review_start: TextEdit::new("2026-10-01"),
-            review_end: TextEdit::new("2026-12-31"),
-            review_currency: "USD".into(),
-            review_error: Some("Timeout".into()),
-            review_loading: true,
-            review_req_id: 7,
-            spending_review: Some(serde_json::from_value(serde_json::json!({
+            session: SessionState {
+                origin: None,
+                token: Some("user-a-token".into()),
+                role: String::new(),
+            },
+            spending_mode: SpendingMode::Review,
+            review: ReviewState {
+                category: "Electricity".into(),
+                start: TextEdit::new("2026-10-01"),
+                end: TextEdit::new("2026-12-31"),
+                currency: "USD".into(),
+                error: Some("Timeout".into()),
+                loading: true,
+                req_id: 7,
+                data: Some(serde_json::from_value(serde_json::json!({
             "currency": "USD",
             "availableCurrencies": ["PHP", "USD"],
             "hasMixedCurrencies": true,
@@ -3892,20 +2849,21 @@ mod tests {
             "seriesTruncated": false,
             "measurementKind": "USAGE"
         })).unwrap()),
+            },
             ..Default::default()
         };
 
         s.logout();
 
-        assert_eq!(s.spending_mode, 0);
-        assert!(s.spending_review.is_none());
-        assert!(s.review_category.is_empty());
-        assert!(s.review_start.text.is_empty());
-        assert!(s.review_end.text.is_empty());
-        assert!(s.review_currency.is_empty());
-        assert!(s.review_error.is_none());
-        assert!(!s.review_loading);
-        assert!(s.review_req_id > 7);
+        assert_eq!(s.spending_mode, SpendingMode::Entries);
+        assert!(s.review.data.is_none());
+        assert!(s.review.category.is_empty());
+        assert!(s.review.start.text.is_empty());
+        assert!(s.review.end.text.is_empty());
+        assert!(s.review.currency.is_empty());
+        assert!(s.review.error.is_none());
+        assert!(!s.review.loading);
+        assert!(s.review.req_id > 7);
     }
 
     #[test]
@@ -3914,10 +2872,10 @@ mod tests {
             mode: Mode::Live,
             ..Default::default()
         };
-        s.session_token = Some("tok-1".into());
-        s.history_year = Some(2025);
-        s.history_loading_year = Some(2025);
-        s.history_year_req_id = 2;
+        s.session.token = Some("tok-1".into());
+        s.history.year = Some(2025);
+        s.history.loading_year = Some(2025);
+        s.history.year_req_id = 2;
 
         let make_summary = |year: i32, received: i64| api::HistorySummary {
             selected_year: Some(year),
@@ -3940,19 +2898,19 @@ mod tests {
 
         // Stale response (req_id = 1 for 2026) MUST be ignored and must not clear 2025 loading state.
         s.apply_history_year_loaded("tok-1", 2026, 1, Ok(make_summary(2026, 9_900_000)));
-        assert!(!s.history_summary_by_year.contains_key(&2026));
-        assert_eq!(s.history_loading_year, Some(2025));
+        assert!(!s.history.summary_by_year.contains_key(&2026));
+        assert_eq!(s.history.loading_year, Some(2025));
 
         // Stale error (req_id = 1) MUST NOT show an error for the newer 2025 selection.
         s.apply_history_year_loaded("tok-1", 2025, 1, Err("timeout".into()));
-        assert_eq!(s.history_error, None);
-        assert_eq!(s.history_loading_year, Some(2025));
+        assert_eq!(s.history.error, None);
+        assert_eq!(s.history.loading_year, Some(2025));
 
         // Current response (req_id = 2 for 2025) MUST be applied and clear loading state.
         s.apply_history_year_loaded("tok-1", 2025, 2, Ok(make_summary(2025, 1_500_000)));
-        assert_eq!(s.history_summary_by_year[&2025].received_total, 1_500_000);
-        assert_eq!(s.history_loading_year, None);
-        assert_eq!(s.history_error, None);
+        assert_eq!(s.history.summary_by_year[&2025].received_total, 1_500_000);
+        assert_eq!(s.history.loading_year, None);
+        assert_eq!(s.history.error, None);
     }
 
     #[test]
@@ -4055,11 +3013,11 @@ mod tests {
             mode: Mode::Live,
             ..Default::default()
         };
-        s.session_origin = Some(format!("http://127.0.0.1:{port}"));
-        s.session_token = Some("tok-review-edit".into());
+        s.session.origin = Some(format!("http://127.0.0.1:{port}"));
+        s.session.token = Some("tok-review-edit".into());
         s.budget_id = Some(99);
         s.expenses.clear();
-        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+        s.review.data = Some(serde_json::from_value(serde_json::json!({
             "currency": "USD",
             "availableCurrencies": ["USD"],
             "hasMixedCurrencies": false,

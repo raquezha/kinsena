@@ -167,7 +167,7 @@ pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
 
 pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
     let has_key = crate::updater::configured_public_key().is_some();
-    let status_text = match &s.update_stage {
+    let status_text = match &s.updater.stage {
         crate::UpdateStage::Downloading(Some(p)) => {
             format!("Downloading update ({}%)...", (p * 100.0).round() as u32)
         }
@@ -175,10 +175,10 @@ pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
         crate::UpdateStage::Verifying => "Verifying Ed25519 signature...".into(),
         crate::UpdateStage::ReadyToRestart(_) => "Update verified. Restart to apply.".into(),
         crate::UpdateStage::Failed(err) => err.clone(),
-        crate::UpdateStage::Idle => s.update_status.clone(),
+        crate::UpdateStage::Idle => s.updater.status.clone(),
     };
 
-    let action = match &s.update_stage {
+    let action = match &s.updater.stage {
         crate::UpdateStage::ReadyToRestart(_) => {
             pill_action("restart-update-btn", "Restart to update", true, t, |s| {
                 s.restart_updated_app();
@@ -187,13 +187,13 @@ pub(crate) fn updates_card(s: &State, t: &KinsenaTheme) -> El {
         crate::UpdateStage::Downloading(_) | crate::UpdateStage::Verifying => {
             pill_action("updating-btn", "Updating...", false, t, |_| {})
         }
-        _ if s.update_available_tag.is_some() && has_key => {
+        _ if s.updater.available_tag.is_some() && has_key => {
             pill_action("install-update-btn", "Download & install", true, t, |s| {
                 s.start_self_update();
             })
         }
-        _ if s.update_available_tag.is_some() => {
-            let tag = s.update_available_tag.clone().unwrap_or_default();
+        _ if s.updater.available_tag.is_some() => {
+            let tag = s.updater.available_tag.clone().unwrap_or_default();
             let url = format!("https://github.com/raquezha/kinsena/releases/tag/{tag}");
             pill_action("view-release-btn", "View release", true, t, move |_| {
                 crate::views::open_url(&url);
@@ -708,7 +708,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
             page = page.child(card);
         }
         SettingsTab::Account => {
-            let is_demo = s.mode == Mode::Demo || s.session_role == "demo";
+            let is_demo = s.mode == Mode::Demo || s.session.role == "demo";
             let mut profile_card = col()
                 .w_full()
                 .px(20.0)
@@ -883,7 +883,7 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
 
             let updates_card = updates_card(s, t);
 
-            if s.session_role == "admin" {
+            if s.session.role == "admin" {
                 page = page.child(pill_action("admin-console", "Admin", false, t, |s| {
                     s.tab = Tab::Admin;
                     s.admin_tab = crate::AdminTab::Users;

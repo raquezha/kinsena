@@ -1,6 +1,7 @@
 use crate::{
     EXPENSE_CATEGORIES, MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
 };
+use crate::types::{BudgetParticipation, SpendingMode};
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
 use rune::{El, Tx, col, el, row, text, text_input};
@@ -143,16 +144,16 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .child(
                     row()
                         .gap(6.0)
-                        .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == 0, t, |s| {
-                            s.spending_mode = 0;
+                        .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == SpendingMode::Entries, t, |s| {
+                            s.spending_mode = SpendingMode::Entries;
                             s.spending_by_category = false;
                         }))
-                        .child(pill_action("spending-mode-categories", "Categories", s.spending_mode == 1, t, |s| {
-                            s.spending_mode = 1;
+                        .child(pill_action("spending-mode-categories", "Categories", s.spending_mode == SpendingMode::Categories, t, |s| {
+                            s.spending_mode = SpendingMode::Categories;
                             s.spending_by_category = true;
                         }))
-                        .child(pill_action("spending-mode-review", "Review", s.spending_mode == 2, t, |s| {
-                            s.spending_mode = 2;
+                        .child(pill_action("spending-mode-review", "Review", s.spending_mode == SpendingMode::Review, t, |s| {
+                            s.spending_mode = SpendingMode::Review;
                             s.fetch_spending_review();
                         })),
                 ),
@@ -372,9 +373,9 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .child(pill_action("add-expense-btn", if s.editing_expense_id.is_some() { "Save changes" } else if s.exp_is_refund { "Add refund" } else { "Add expense" }, true, t, |s| s.add_expense()));
 
     let budget_mode_label = match s.exp_budget_mode {
-        1 => "Excluded",
-        2 => "This budget",
-        _ => "Auto budget",
+        BudgetParticipation::Excluded => "Excluded",
+        BudgetParticipation::CurrentBudget => "This budget",
+        BudgetParticipation::Auto => "Auto budget",
     };
     let mut options_bar = row()
         .w_full()
@@ -399,9 +400,8 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .child(pill_action("toggle-exp-kind", if s.exp_is_refund { "Refund" } else { "Expense" }, s.exp_is_refund, t, |s| {
             s.exp_is_refund = !s.exp_is_refund;
         }))
-        .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == 1, t, |s| {
-            let max_mode = if s.budget_id.is_some() { 3 } else { 2 };
-            s.exp_budget_mode = (s.exp_budget_mode + 1) % max_mode;
+        .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == BudgetParticipation::Excluded, t, |s| {
+            s.exp_budget_mode = s.exp_budget_mode.cycle(s.budget_id.is_some());
         }))
         .child(pill_action("toggle-exp-details", if s.exp_show_details { "Hide details" } else { "Additional details" }, s.exp_show_details, t, |s| {
             s.exp_show_details = !s.exp_show_details;
@@ -558,19 +558,19 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         }
     }
 
-    if s.spending_mode == 2 {
+    if s.spending_mode == SpendingMode::Review {
         let mut cat_bar = row().w_full().gap(6.0).items_center().child(
-            pill_action("rev-cat-all", "All", s.review_category.is_empty(), t, |s| {
-                s.review_category.clear();
+            pill_action("rev-cat-all", "All", s.review.category.is_empty(), t, |s| {
+                s.review.category.clear();
                 s.fetch_spending_review();
             }),
         );
-        if let Some(ref rev) = s.spending_review {
+        if let Some(ref rev) = s.review.data {
             for cat in &rev.available_categories {
                 let c_key = format!("rev-cat-{}", cat.to_lowercase().replace(' ', "-"));
                 let c_val = cat.clone();
                 let c_lbl = cat.clone();
-                let active = s.review_category == *cat;
+                let active = s.review.category == *cat;
                 cat_bar = cat_bar.child(
                     row()
                         .key(c_key)
@@ -582,7 +582,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         .border(if active { 0.0 } else { 1.0 }, t.line)
                         .focusable(true)
                         .on_press(move |s: &mut State| {
-                            s.review_category = c_val.clone();
+                            s.review.category = c_val.clone();
                             s.fetch_spending_review();
                         })
                         .child(text(c_lbl).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary })),
@@ -595,7 +595,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             .gap(8.0)
             .items_center()
             .child(
-                text_input(&s.review_start, theme::INPUT_TEXT)
+                text_input(&s.review.start, theme::INPUT_TEXT)
                     .key("rev-start")
                     .label("Start date")
                     .placeholder("From YYYY-MM-DD", t.ink_muted)
@@ -607,10 +607,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     .radius(12.0)
                     .fill(t.surface)
                     .border(1.0, t.line)
-                    .on_edit(|s: &mut State| &mut s.review_start),
+                    .on_edit(|s: &mut State| &mut s.review.start),
             )
             .child(
-                text_input(&s.review_end, theme::INPUT_TEXT)
+                text_input(&s.review.end, theme::INPUT_TEXT)
                     .key("rev-end")
                     .label("End date")
                     .placeholder("To YYYY-MM-DD", t.ink_muted)
@@ -622,7 +622,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     .radius(12.0)
                     .fill(t.surface)
                     .border(1.0, t.line)
-                    .on_edit(|s: &mut State| &mut s.review_end),
+                    .on_edit(|s: &mut State| &mut s.review.end),
             )
             .child(pill_action("rev-apply", "Apply", true, t, |s| {
                 s.fetch_spending_review();
@@ -655,7 +655,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             .child(cat_bar)
             .child(filter_bar);
 
-        if let Some(err) = &s.review_error {
+        if let Some(err) = &s.review.error {
             rev_card = rev_card.child(
                 row()
                     .w_full()
@@ -668,7 +668,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             );
         }
 
-        if let Some(rev) = &s.spending_review {
+        if let Some(rev) = &s.review.data {
             if rev.has_mixed_currencies {
                 let mut cur_bar = row()
                     .w_full()
@@ -691,7 +691,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .border(if active { 0.0 } else { 1.0 }, t.line)
                             .focusable(true)
                             .on_press(move |s: &mut State| {
-                                s.review_currency = c_val.clone();
+                                s.review.currency = c_val.clone();
                                 s.fetch_spending_review();
                             })
                             .child(text(c_lbl).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary })),
@@ -700,11 +700,11 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 rev_card = rev_card.child(cur_bar);
             }
             if s.budget_id.is_some() {
-                let rev_scope = if !s.review_start.text.trim().is_empty() || !s.review_end.text.trim().is_empty() {
+                let rev_scope = if !s.review.start.text.trim().is_empty() || !s.review.end.text.trim().is_empty() {
                     format!(
                         "{} to {}",
-                        if s.review_start.text.trim().is_empty() { "Any" } else { s.review_start.text.trim() },
-                        if s.review_end.text.trim().is_empty() { "Any" } else { s.review_end.text.trim() }
+                        if s.review.start.text.trim().is_empty() { "Any" } else { s.review.start.text.trim() },
+                        if s.review.end.text.trim().is_empty() { "Any" } else { s.review.end.text.trim() }
                     )
                 } else {
                     "All recorded dates".to_string()
@@ -895,7 +895,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     rev_card = rev_card.child(series_col);
             }
 
-            if s.review_category.is_empty() && !rev.categories.is_empty() {
+            if s.review.category.is_empty() && !rev.categories.is_empty() {
                 rev_card = rev_card
                     .child(el().w_full().h(1.0).fill(t.line))
                     .child(text("By category").font(theme::FORM_LABEL).color(t.ink_muted));
@@ -916,7 +916,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .gap(10.0)
                             .focusable(true)
                             .on_press(move |s: &mut State| {
-                                s.review_category = cat_val.clone();
+                                s.review.category = cat_val.clone();
                                 s.fetch_spending_review();
                             })
                             .child(icons::category_badge(&cat.category, t))
@@ -989,7 +989,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     );
                 }
             }
-        } else if s.review_loading {
+        } else if s.review.loading {
             rev_card = rev_card.child(text("Loading review...").font(theme::ENTRY_META).color(t.ink_muted));
         } else {
             rev_card = rev_card.child(

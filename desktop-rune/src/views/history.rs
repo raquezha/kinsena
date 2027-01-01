@@ -16,7 +16,7 @@ fn row_free(row: &HistoryRow, live: Option<&crate::api::HistoryPaydayRow>, is_li
 
 pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     let tab_btn = |key: &'static str, label: &'static str, target: HistoryTab| {
-        let active = s.history_tab == target;
+        let active = s.history.tab == target;
         row()
             .key(key)
             .px(16.0)
@@ -26,7 +26,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             .fill(if active { t.accent } else { theme::transparent() })
             .focusable(true)
             .motion(motion::SNAPPY)
-            .on_press(move |s: &mut State| s.history_tab = target)
+            .on_press(move |s: &mut State| s.history.tab = target)
             .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
     };
 
@@ -41,7 +41,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .child(tab_btn("history-tab-insights", "Insights", HistoryTab::Insights));
 
     let year_pill = |key: String, label: String, year: Option<u16>| {
-        let active = s.history_year == year;
+        let active = s.history.year == year;
         row()
             .key(key)
             .px(12.0)
@@ -56,13 +56,13 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     };
 
     let mut years: Vec<u16> = if s.mode == crate::Mode::Live {
-        s.history_summary
+        s.history.summary
             .as_ref()
             .filter(|hs| !hs.available_years.is_empty())
             .map(|hs| hs.available_years.iter().filter_map(|&y| u16::try_from(y).ok()).collect())
-            .unwrap_or_else(|| s.history.iter().map(|h| h.year).collect())
+            .unwrap_or_else(|| s.history.rows.iter().map(|h| h.year).collect())
     } else {
-        s.history.iter().map(|h| h.year).collect()
+        s.history.rows.iter().map(|h| h.year).collect()
     };
     years.sort_unstable_by(|a, b| b.cmp(a));
     years.dedup();
@@ -74,8 +74,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
 
     let scoped: Vec<&HistoryRow> = s
         .history
+        .rows
         .iter()
-        .filter(|h| s.history_year.is_none_or(|y| h.year == y))
+        .filter(|h| s.history.year.is_none_or(|y| h.year == y))
         .collect();
 
     let count = scoped.len().max(1) as i64;
@@ -89,35 +90,36 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         0
     };
 
-    let active_summary = match s.history_year {
-        Some(y) => s.history_summary_by_year.get(&y),
-        None => s.history_summary.as_ref(),
+    let active_summary = match s.history.year {
+        Some(y) => s.history.summary_by_year.get(&y),
+        None => s.history.summary.as_ref(),
     };
     let is_live = s.mode == crate::Mode::Live;
     let live_by_id: BTreeMap<i64, &crate::api::HistoryPaydayRow> = s
-        .history_summary
+        .history
+        .summary
         .iter()
         .flat_map(|summary| &summary.paydays)
-        .filter(|row| s.history_year.is_none_or(|year| i32::from(year) == row.year))
+        .filter(|row| s.history.year.is_none_or(|year| i32::from(year) == row.year))
         .map(|row| (row.id, row))
         .collect();
     let free_for = |row: &HistoryRow| {
         let live = row.id.and_then(|id| live_by_id.get(&id).copied());
         row_free(row, live, is_live)
     };
-    let latest_closed = s.history_summary.as_ref().and_then(crate::api::HistorySummary::latest_closed_id);
+    let latest_closed = s.history.summary.as_ref().and_then(crate::api::HistorySummary::latest_closed_id);
     let average_free = active_summary.and_then(|summary| summary.average_free)
         .or_else(|| (!is_live).then_some(avg_free));
     let avg_free_label = average_free.map_or_else(|| "Unknown".into(), |free| format_short_money(free, &s.currency));
     let total_received_label = match active_summary {
         Some(hs) => format_money(hs.received_total, &s.currency),
-        None if is_live && s.history_loading_year.is_some() => "Loading...".into(),
+        None if is_live && s.history.loading_year.is_some() => "Loading...".into(),
         None if is_live => "Unavailable".into(),
         None => format_money(total_in, &s.currency),
     };
     let finished_label = match active_summary {
         Some(hs) => format!("{}", hs.finished_count),
-        None if is_live && s.history_loading_year.is_some() => "...".into(),
+        None if is_live && s.history.loading_year.is_some() => "...".into(),
         None if is_live => "N/A".into(),
         None => format!("{}", scoped.iter().filter(|h| h.is_closed).count()),
     };
@@ -126,7 +128,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
             Some(pct) => format!("{}%", pct.round() as i64),
             None => "Unknown".into(),
         },
-        None if is_live && s.history_loading_year.is_some() => "...".into(),
+        None if is_live && s.history.loading_year.is_some() => "...".into(),
         None if is_live => "Unavailable".into(),
         None => format!("{free_rate}%"),
     };
@@ -170,7 +172,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         page = page.child(super::error_banner(err.clone(), t));
     }
 
-    if let (Some(y), Some(err)) = (s.history_year, s.history_error.as_ref()) {
+    if let (Some(y), Some(err)) = (s.history.year, s.history.error.as_ref()) {
         page = page.child(
             row()
                 .w_full()
@@ -198,7 +200,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         );
     }
 
-    match s.history_tab {
+    match s.history.tab {
         HistoryTab::Overview => {
             let mut list = col().w_full().radius(22.0).fill(t.surface).border(1.0, t.line);
             for (idx, h) in scoped.iter().enumerate() {
@@ -209,7 +211,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     || "Free amount unknown".into(),
                     |free| format!("{} free", format_short_money(free, &s.currency)),
                 );
-                let selected = s.selected_history_idx == Some(idx);
+                let selected = s.history.selected_idx == Some(idx);
                 list = list.child(
                     row()
                         .key(format!("hist-row-{idx}"))
@@ -220,7 +222,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .fill(if selected { t.subtle } else { theme::transparent() })
                         .focusable(true)
                         .on_press(move |s: &mut State| {
-                            s.selected_history_idx = if s.selected_history_idx == Some(idx) {
+                            s.history.selected_idx = if s.history.selected_idx == Some(idx) {
                                 None
                             } else {
                                 Some(idx)
@@ -252,7 +254,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 )
                 .child(list);
 
-            if let Some(sel_idx) = s.selected_history_idx
+            if let Some(sel_idx) = s.history.selected_idx
                 && let Some(h) = scoped.get(sel_idx)
             {
                 let free = free_for(h).map_or_else(|| "Unknown".into(), |free| {
@@ -293,7 +295,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                         .fill(t.subtle)
                                         .focusable(true)
                                         .label("Close")
-                                        .on_press(|s: &mut State| s.selected_history_idx = None)
+                                        .on_press(|s: &mut State| s.history.selected_idx = None)
                                         .child(icons::render(&icons::X, 14.0, t.ink_muted)),
                                 ),
                         )
@@ -330,7 +332,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         }
         HistoryTab::Insights => {
             let group_pill = |key: &'static str, label: &'static str, g: InsightGroup| {
-                let active = s.insight_group == g;
+                let active = s.history.insight_group == g;
                 row()
                     .key(key)
                     .px(13.0)
@@ -340,7 +342,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     .fill(if active { t.accent } else { t.surface })
                     .border(if active { 0.0 } else { 1.0 }, t.line)
                     .focusable(true)
-                    .on_press(move |s: &mut State| s.insight_group = g)
+                    .on_press(move |s: &mut State| s.history.insight_group = g)
                     .child(text(label).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary }))
             };
 
@@ -738,7 +740,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 .child(text("Installments & balances").font(theme::ENTRY_NAME).color(t.ink))
                 .child(goal_rows);
 
-            match s.insight_group {
+            match s.history.insight_group {
                 InsightGroup::Trends => {
                     page = page.child(top_pair).child(monthly_card).child(variance_card);
                 }
@@ -810,7 +812,7 @@ mod tests {
     #[test]
     fn live_history_keeps_unknown_zero_and_negative_free() {
         let state = State::default();
-        let demo_row = &state.history[0];
+        let demo_row = &state.history.rows[0];
         let mut live: crate::api::HistoryPaydayRow = serde_json::from_value(serde_json::json!({
             "id": 2, "title": "Synthetic", "cadence": "OTHER", "payDate": "2026-01-15",
             "year": 2026, "isClosed": true, "received": 100, "checkedAllocations": 0,

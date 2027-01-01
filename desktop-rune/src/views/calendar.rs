@@ -650,7 +650,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
                                     el()
                                 }),
                         );
-                    if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
+                    if let Some(hist) = find_history_for_slot(&s.history.rows, &pay_iso, &sched_iso) {
                         item = item.child(
                             text(payday_summary_line(hist, &s.currency))
                                 .font(rune::tok::TextStyle::new(11.0, 500.0))
@@ -736,7 +736,7 @@ pub(crate) fn view_calendar(s: &State, t: &KinsenaTheme) -> El {
             if let Some(sl) = slot {
                 let pay_iso = format!("{:04}-{:02}-{:02}", sl.pay_year, sl.pay_month, sl.pay_day);
                 let sched_iso = format!("{:04}-{:02}-{:02}", s.calendar_year, sl.month_num, sl.sched_day);
-                if let Some(hist) = find_history_for_slot(&s.history, &pay_iso, &sched_iso) {
+                if let Some(hist) = find_history_for_slot(&s.history.rows, &pay_iso, &sched_iso) {
                     body = body.child(
                         text(payday_summary_line(hist, &s.currency))
                             .font(theme::ENTRY_NAME)
