@@ -4,7 +4,10 @@ pub mod dates;
 pub mod history;
 pub mod measurements;
 pub mod money;
+pub mod paydays;
 pub mod spending;
+
+pub use paydays::effective_allocation_amount;
 
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};

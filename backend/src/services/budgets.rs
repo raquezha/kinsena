@@ -16,6 +16,7 @@ use crate::{
 		money::MAX_AMOUNT_CENTS,
 	},
 	error::AppError,
+	services::common::open_payday_available_balance,
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -248,18 +249,7 @@ pub fn create_budget(db: &Db, input: &BudgetInput) -> Result<i64, AppError> {
 
 		if let Some(payday) = input.payday_id {
 			// Pending bills reserve their full amount. Routing a bill never reserves it twice.
-			let available: Option<i64> = tx
-				.query_row(
-					"SELECT COALESCE((SELECT SUM(amount) FROM payday_incomes WHERE payday_id=p.id),0)
-					 - COALESCE((SELECT SUM(CASE decision WHEN 'PENDING' THEN full_amount ELSE chosen_amount END)
-					 FROM route_items WHERE payday_id=p.id AND decision != 'SKIPPED'),0)
-					 FROM paydays p WHERE p.id=?1 AND is_closed=0",
-					[payday],
-					|r| r.get(0),
-				)
-				.optional()
-				.map_err(|e| e.to_string())?;
-			let Some(available) = available else {
+			let Some(available) = open_payday_available_balance(&tx, payday)? else {
 				return Err("PAYDAY".into());
 			};
 			if input.amount <= 0 || input.amount > available {

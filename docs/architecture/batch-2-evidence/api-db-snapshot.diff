@@ -1,0 +1,11 @@
+--- /Users/raquezha/RQZ/personal/kinsena-batch-2/docs/architecture/batch-2-evidence/api-db-snapshot-before.json	2027-01-01 04:25:31
++++ /Users/raquezha/RQZ/personal/kinsena-batch-2/docs/architecture/batch-2-evidence/api-db-snapshot-after.json	2027-01-01 04:25:31
+@@ -428,7 +428,7 @@
+     },
+     {
+       "body": {
+-        "error": "Default item not found"
++        "error": "Template not found"
+       },
+       "label": "template_archive_missing",
+       "method": "DELETE",

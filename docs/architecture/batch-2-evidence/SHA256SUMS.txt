@@ -1,0 +1,5 @@
+c39547b890186053df4a69d50cdb0d920c115c6113e17556163d1f9dfcb2d4fb  api-db-snapshot-before.json
+664cac070e8cdc67e313e52ef2fdc96e89de1c58f45410574a582ddcc82faf82  api-db-snapshot-after.json
+37f9775001a001bd406c9b4e2364785a081a0cc2e5701bcfb5b0264b69b135d0  api-db-snapshot.diff
+e61a92dbf4e8136813b48be38394ef980bedb91b3176fa5d8f6b1f97c6642aba  service-dependency-graph.json
+710346ca0766cabbccfe0eeea232a9945a6c5aa879322f1b8067af433dcec0a6  ../batch-2-service-decomposition.md
