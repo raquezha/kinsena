@@ -1,0 +1,245 @@
+{
+  "mutations": [
+    {
+      "name": "payday_finish_2026",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/finish",
+      "requestPayload": null,
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_reopen_2026",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/reopen",
+      "requestPayload": null,
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_item_create",
+      "method": "POST",
+      "path": "/api/v1/paydays/2/items",
+      "requestPayload": {
+        "name": "Electricity",
+        "fullAmount": "2500.00",
+        "destinationId": 2,
+        "dueDate": "2027-01-20"
+      },
+      "status": 201,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_item_edit",
+      "method": "PATCH",
+      "path": "/api/v1/items/2",
+      "requestPayload": {
+        "name": "Electricity Bill",
+        "fullAmount": "2600.00"
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_item_check_off",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "requestPayload": {
+        "isDone": true,
+        "expectedRevision": 1
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_stale_revision_409",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "requestPayload": {
+        "isDone": false,
+        "expectedRevision": 1
+      },
+      "status": 409,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_item_uncheck",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "requestPayload": {
+        "isDone": false,
+        "expectedRevision": 2
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_pay_explicit_zero_qty",
+      "method": "POST",
+      "path": "/api/v1/items/2/pay",
+      "requestPayload": {
+        "actualAmount": 260000,
+        "expectedRevision": 3,
+        "recordTransaction": true,
+        "destinationId": 2,
+        "category": "Utilities",
+        "quantity": "0",
+        "unit": "kWh",
+        "billingPeriodStart": "2026-12-01",
+        "billingPeriodEnd": "2026-12-31",
+        "occurredOn": "2027-01-16"
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "installment_increment_on_check",
+      "method": "PUT",
+      "path": "/api/v1/items/1/done",
+      "requestPayload": {
+        "isDone": true,
+        "expectedRevision": 0
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "installment_decrement_on_undo",
+      "method": "PUT",
+      "path": "/api/v1/items/1/done",
+      "requestPayload": {
+        "isDone": false,
+        "expectedRevision": 1
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "payday_undo_pay",
+      "method": "POST",
+      "path": "/api/v1/items/2/undo-pay",
+      "requestPayload": {
+        "expectedRevision": 4,
+        "removeTransaction": true
+      },
+      "status": 204,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "spending_expense_create_auto_budget_zero_qty",
+      "method": "POST",
+      "path": "/api/v1/transactions",
+      "requestPayload": {
+        "type": "EXPENSE",
+        "amount": 50000,
+        "currency": "PHP",
+        "destinationId": 1,
+        "category": "Food",
+        "merchant": "Fresh Market",
+        "note": "Produce",
+        "quantity": "0",
+        "unit": "kg",
+        "billingPeriodStart": "2027-01-01",
+        "billingPeriodEnd": "2027-01-07",
+        "occurredOn": "2027-01-02"
+      },
+      "status": 201,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "spending_edit_omitted_preserves_fields",
+      "method": "PUT",
+      "path": "/api/v1/transactions/2",
+      "requestPayload": {
+        "type": "EXPENSE",
+        "amount": 52000,
+        "category": "Food",
+        "merchant": "Fresh Market",
+        "note": "Updated note",
+        "occurredOn": "2027-01-02",
+        "expectedRevision": 0
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "spending_edit_explicit_null_clears",
+      "method": "PUT",
+      "path": "/api/v1/transactions/2",
+      "requestPayload": {
+        "type": "EXPENSE",
+        "amount": 52000,
+        "category": "Food",
+        "merchant": "Fresh Market",
+        "note": "Cleared",
+        "occurredOn": "2027-01-02",
+        "budgetId": null,
+        "autoBudget": false,
+        "quantity": null,
+        "unit": null,
+        "billingPeriodStart": null,
+        "billingPeriodEnd": null,
+        "expectedRevision": 1
+      },
+      "status": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "spending_refund_excluded",
+      "method": "POST",
+      "path": "/api/v1/transactions",
+      "requestPayload": {
+        "type": "REFUND",
+        "amount": 10000,
+        "currency": "PHP",
+        "destinationId": 1,
+        "budgetId": null,
+        "autoBudget": false,
+        "category": "Food",
+        "merchant": "Corner Cafe",
+        "note": "Overcharge refund",
+        "occurredOn": "2027-01-04"
+      },
+      "status": 201,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "history_summary_year_filter",
+      "method": "GET",
+      "path": "/api/v1/history/summary?year=2026",
+      "requestPayload": null,
+      "status": 200,
+      "pass": true,
+      "note": null
+    }
+  ],
+  "checks": {
+    "dragGripVisible": true,
+    "dragGripCount": 2,
+    "paySheetClosedOnEscape": true,
+    "focusRestoredAfterEscape": "Add item"
+  },
+  "screenshots": {
+    "payday-pay-sheet-measurements.png": "44d5bf009afc8e8da770555a6c909511d3c783a7d23559e0f6b67f73008fa8c3",
+    "spending-entry-sheet-measurements.png": "f731377be96a7b13307ae8a242a879f2ff605e6d8015b52dda2413645a7cf170",
+    "spending-recap-sheet.png": "013b2a12468b0341dbbb4bd5bc1e139c3d0203eea4daf2429754df4cf0d1de89",
+    "payday-light-palette.png": "9cc902a0f3fa00a876315ff01443bfd79417d963919883ca70c3fa638e9822f2",
+    "payday-dark-palette.png": "094640d5bf1a1c6e188637f5512548115fee636e7d8c555b8f15257740e2fa6a"
+  },
+  "consoleErrors": []
+}

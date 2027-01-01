@@ -1,0 +1,140 @@
+{
+  "mutationDiffEmpty": true,
+  "mutationDiffBytes": 0,
+  "normalizations": [
+    "createdAt/updatedAt/created_at/updated_at/at/timestamp/serverTime -> <TS>",
+    "token -> <TOKEN>"
+  ],
+  "uiGaps": {
+    "categoryReview": {
+      "desktop": {
+        "opened": true,
+        "hasCategory": true,
+        "hasMerchant": true,
+        "hasAmount": true,
+        "hasQty": true,
+        "closed": true,
+        "focusRestoredToFoodRow": false,
+        "activeElement": {
+          "tag": "BODY",
+          "text": ""
+        }
+      },
+      "tablet": {
+        "opened": true,
+        "hasCategory": true,
+        "hasMerchant": true,
+        "hasAmount": true,
+        "hasQty": true,
+        "closed": true,
+        "focusRestoredToFoodRow": false,
+        "activeElement": {
+          "tag": "BODY",
+          "text": ""
+        }
+      },
+      "mobile": {
+        "opened": true,
+        "hasCategory": true,
+        "hasMerchant": true,
+        "hasAmount": true,
+        "hasQty": true,
+        "closed": true,
+        "focusRestoredToFoodRow": false,
+        "activeElement": {
+          "tag": "BODY",
+          "text": ""
+        }
+      }
+    },
+    "dragAndDrop": {
+      "desktop": {
+        "orderBefore": [
+          "Alpha Bill",
+          "Beta Bill",
+          "Gamma Bill"
+        ],
+        "orderAfterDrag": [
+          "Beta Bill",
+          "Gamma Bill",
+          "Alpha Bill"
+        ],
+        "orderAfterReload": [
+          "Beta Bill",
+          "Gamma Bill",
+          "Alpha Bill"
+        ],
+        "reorderReq": {
+          "status": 204,
+          "path": "/api/v1/paydays/1/reorder",
+          "requestBody": {
+            "itemIds": [
+              2,
+              3,
+              1
+            ]
+          }
+        },
+        "changed": true,
+        "persisted": true
+      },
+      "mobileTouch": {
+        "orderBefore": [
+          "Beta Bill",
+          "Gamma Bill",
+          "Alpha Bill"
+        ],
+        "orderAfterDrag": [
+          "Beta Bill",
+          "Gamma Bill",
+          "Alpha Bill"
+        ],
+        "orderAfterReload": [
+          "Beta Bill",
+          "Gamma Bill",
+          "Alpha Bill"
+        ],
+        "reorderReq": null,
+        "changed": false,
+        "persisted": true
+      },
+      "persistedSqliteOrder": [
+        {
+          "id": 2,
+          "name": "Beta Bill",
+          "sort_order": 1,
+          "full_amount": 20000,
+          "is_done": 0
+        },
+        {
+          "id": 3,
+          "name": "Gamma Bill",
+          "sort_order": 2,
+          "full_amount": 30000,
+          "is_done": 0
+        },
+        {
+          "id": 1,
+          "name": "Alpha Bill",
+          "sort_order": 3,
+          "full_amount": 10000,
+          "is_done": 0
+        }
+      ],
+      "summaryUnchanged": true,
+      "installmentsUnchanged": true,
+      "itemIds": {
+        "Alpha": 1,
+        "Beta": 2,
+        "Gamma": 3
+      }
+    },
+    "consoleErrors": [],
+    "screenshots": {
+      "category-review-sheet-desktop.png": "be052381e78f0705b4988f10875ca8ed2a5a35d93e1d93c5a180d775be42ca4c",
+      "spending-category-review-sheet.png": "be052381e78f0705b4988f10875ca8ed2a5a35d93e1d93c5a180d775be42ca4c",
+      "category-review-sheet-tablet.png": "29816f39dbe650492595e86f41f1a9ad24200a5baad2ceda96d096e87a8bfd20",
+      "category-review-sheet-mobile.png": "247eb5ccccbba0207410d5642d1f9c3378c6b755cbf0b443145d00fbe78f3354"
+    }
+  }
+}

@@ -22,6 +22,7 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { usePalette } from "@/components/palette-provider";
 import { Select } from "@/components/ui-select";
 import { api, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { SETTINGS_CURRENCIES as CURRENCIES } from "@/lib/currency";
 import { cents } from "@/lib/spending";
 import { PALETTES } from "@/lib/palettes";
 import { useSpendingPreference } from "@/lib/spending-pref";
@@ -31,7 +32,6 @@ import { cn } from "@/lib/utils";
 
 type SettingsTab = "appearance" | "pay-rule" | "destinations" | "account";
 
-const CURRENCIES = ["PHP", "USD", "EUR", "GBP", "SGD", "JPY", "AUD", "CAD"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function readInitialTab(): SettingsTab {

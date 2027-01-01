@@ -4,14 +4,10 @@ import { Calendar, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { api, effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
+import { localTodayIso as todayIso } from "@/lib/dates";
 import { buildYearSchedule, formatWeekdayDate, type ScheduleSlot } from "@/lib/pay-calendar";
 import type { Holiday, Payday, PaydayDetail, Settings } from "@/lib/types";
 import { useLiveSync } from "@/lib/use-live-sync";
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 const WEEKDAY_INITIALS = ["S", "M", "T", "W", "T", "F", "S"] as const;
 

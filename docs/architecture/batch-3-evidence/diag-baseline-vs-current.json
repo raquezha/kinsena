@@ -1,0 +1,302 @@
+{
+  "before": {
+    "label": "baseline-763f136",
+    "touchDrag": {
+      "touchActionCss": "none",
+      "orderInitial": [
+        "Alpha Bill",
+        "Beta Bill",
+        "Gamma Bill"
+      ],
+      "orderAfterCdpTouch": [
+        "Alpha Bill",
+        "Beta Bill",
+        "Gamma Bill"
+      ],
+      "evLogCdp": [
+        {
+          "type": "pointerdown",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchstart",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        }
+      ],
+      "orderAfterMobileMouse": [
+        "Beta Bill",
+        "Gamma Bill",
+        "Alpha Bill"
+      ],
+      "evLogMouse": [
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointerdown",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousedown",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        }
+      ],
+      "reorderEvents": [
+        {
+          "status": 204,
+          "body": "{\"itemIds\":[2,3,1]}"
+        }
+      ]
+    },
+    "categoryReviewFocus": {
+      "desktop": {
+        "beforeOpenTag": "BUTTON",
+        "afterClose": {
+          "tag": "BODY",
+          "text": ""
+        }
+      },
+      "tablet": {
+        "beforeOpenTag": "BUTTON",
+        "afterClose": {
+          "tag": "BODY",
+          "text": ""
+        }
+      },
+      "mobile": {
+        "beforeOpenTag": "BUTTON",
+        "afterClose": {
+          "tag": "BODY",
+          "text": ""
+        }
+      }
+    }
+  },
+  "after": {
+    "label": "current-767b050",
+    "touchDrag": {
+      "touchActionCss": "none",
+      "orderInitial": [
+        "Alpha Bill",
+        "Beta Bill",
+        "Gamma Bill"
+      ],
+      "orderAfterCdpTouch": [
+        "Alpha Bill",
+        "Beta Bill",
+        "Gamma Bill"
+      ],
+      "evLogCdp": [
+        {
+          "type": "pointerdown",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchstart",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        },
+        {
+          "type": "touchmove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "touch"
+        }
+      ],
+      "orderAfterMobileMouse": [
+        "Beta Bill",
+        "Gamma Bill",
+        "Alpha Bill"
+      ],
+      "evLogMouse": [
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointerdown",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousedown",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        },
+        {
+          "type": "pointermove",
+          "pointerType": "mouse"
+        },
+        {
+          "type": "mousemove",
+          "pointerType": null
+        }
+      ],
+      "reorderEvents": [
+        {
+          "status": 204,
+          "body": "{\"itemIds\":[2,3,1]}"
+        }
+      ]
+    },
+    "categoryReviewFocus": {
+      "desktop": {
+        "beforeOpenTag": "BUTTON",
+        "afterClose": {
+          "tag": "BODY",
+          "text": ""
+        }
+      },
+      "tablet": {
+        "beforeOpenTag": "BUTTON",
+        "afterClose": {
+          "tag": "BODY",
+          "text": ""
+        }
+      },
+      "mobile": {
+        "beforeOpenTag": "BUTTON",
+        "afterClose": {
+          "tag": "BODY",
+          "text": ""
+        }
+      }
+    }
+  }
+}

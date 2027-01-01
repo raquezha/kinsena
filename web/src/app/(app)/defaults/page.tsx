@@ -9,6 +9,7 @@ import { useTobyEnabled } from "@/lib/toby-pref";
 import { CategoryIcon } from "@/components/category-icon";
 import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
+import { Field } from "@/components/form-field";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { SyncDefaultsButton } from "@/components/sync-defaults-sheet";
 import { api, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
@@ -613,16 +614,5 @@ export default function DefaultsPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
-        {label}
-      </span>
-      {children}
-    </label>
   );
 }

@@ -1,0 +1,944 @@
+{
+  "events": [
+    {
+      "label": "admin_login",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "requestPayload": {
+        "passphrase": "batch3-gap-admin"
+      },
+      "status": 200,
+      "responseBody": {
+        "expires_in_seconds": 604800,
+        "token": "<TOKEN>",
+        "token_type": "Bearer"
+      }
+    },
+    {
+      "label": "user_create",
+      "method": "POST",
+      "path": "/api/v1/users",
+      "requestPayload": {
+        "displayName": "Acc User",
+        "password": "UserPass123456!",
+        "role": "user",
+        "username": "accuser"
+      },
+      "status": 201,
+      "responseBody": {
+        "banReason": "",
+        "banned": false,
+        "enabled": true,
+        "id": 1,
+        "role": "user",
+        "username": "accuser"
+      }
+    },
+    {
+      "label": "user_login",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "requestPayload": {
+        "passphrase": "UserPass123456!",
+        "username": "accuser"
+      },
+      "status": 200,
+      "responseBody": {
+        "expires_in_seconds": 604800,
+        "token": "<TOKEN>",
+        "token_type": "Bearer"
+      }
+    },
+    {
+      "label": "payday_finish_2026",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/finish",
+      "requestPayload": null,
+      "status": 200,
+      "responseBody": {
+        "cadence": "MID_MONTH",
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "expectedAmount": 3000000,
+        "id": 1,
+        "isClosed": true,
+        "note": null,
+        "payDate": "2026-12-15",
+        "receivedAmount": 3000000,
+        "receivedAt": "2026-12-15",
+        "scheduledDate": "2026-12-15",
+        "title": "Dec 15 Payday"
+      }
+    },
+    {
+      "label": "payday_reopen_2026",
+      "method": "POST",
+      "path": "/api/v1/paydays/1/reopen",
+      "requestPayload": null,
+      "status": 200,
+      "responseBody": {
+        "cadence": "MID_MONTH",
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "expectedAmount": 3000000,
+        "id": 1,
+        "isClosed": false,
+        "note": null,
+        "payDate": "2026-12-15",
+        "receivedAmount": 3000000,
+        "receivedAt": "2026-12-15",
+        "scheduledDate": "2026-12-15",
+        "title": "Dec 15 Payday"
+      }
+    },
+    {
+      "label": "payday_item_create",
+      "method": "POST",
+      "path": "/api/v1/paydays/2/items",
+      "requestPayload": {
+        "destinationId": 2,
+        "dueDate": "2027-01-20",
+        "fullAmount": "2500.00",
+        "name": "Electricity"
+      },
+      "status": 201,
+      "responseBody": {
+        "chosenAmount": 0,
+        "decision": "PENDING",
+        "decisionReason": null,
+        "destinationId": 2,
+        "dueDate": "2027-01-20",
+        "fullAmount": 250000,
+        "fullAmountExpr": "2500.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Electricity",
+        "paydayId": 2,
+        "revision": 0,
+        "sortOrder": 2,
+        "templateId": null
+      }
+    },
+    {
+      "label": "payday_item_edit",
+      "method": "PATCH",
+      "path": "/api/v1/items/2",
+      "requestPayload": {
+        "fullAmount": "2600.00",
+        "name": "Electricity Bill"
+      },
+      "status": 200,
+      "responseBody": {
+        "chosenAmount": 0,
+        "decision": "PENDING",
+        "decisionReason": null,
+        "destinationId": 2,
+        "dueDate": "2027-01-20",
+        "fullAmount": 260000,
+        "fullAmountExpr": "2600.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Electricity Bill",
+        "paydayId": 2,
+        "revision": 1,
+        "sortOrder": 2,
+        "templateId": null
+      }
+    },
+    {
+      "label": "payday_item_check_off",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "requestPayload": {
+        "expectedRevision": 1,
+        "isDone": true
+      },
+      "status": 200,
+      "responseBody": {
+        "chosenAmount": 260000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 2,
+        "dueDate": "2027-01-20",
+        "fullAmount": 260000,
+        "fullAmountExpr": "2600.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": true,
+        "minimumAmount": null,
+        "name": "Electricity Bill",
+        "paydayId": 2,
+        "revision": 2,
+        "sortOrder": 2,
+        "templateId": null
+      }
+    },
+    {
+      "label": "payday_stale_revision_409",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "requestPayload": {
+        "expectedRevision": 1,
+        "isDone": false
+      },
+      "status": 409,
+      "responseBody": {
+        "error": "Item changed. Refresh before confirming again."
+      }
+    },
+    {
+      "label": "payday_item_uncheck",
+      "method": "PUT",
+      "path": "/api/v1/items/2/done",
+      "requestPayload": {
+        "expectedRevision": 2,
+        "isDone": false
+      },
+      "status": 200,
+      "responseBody": {
+        "chosenAmount": 260000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 2,
+        "dueDate": "2027-01-20",
+        "fullAmount": 260000,
+        "fullAmountExpr": "2600.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 2,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Electricity Bill",
+        "paydayId": 2,
+        "revision": 3,
+        "sortOrder": 2,
+        "templateId": null
+      }
+    },
+    {
+      "label": "payday_pay_explicit_zero_qty",
+      "method": "POST",
+      "path": "/api/v1/items/2/pay",
+      "requestPayload": {
+        "actualAmount": 260000,
+        "billingPeriodEnd": "2026-12-31",
+        "billingPeriodStart": "2026-12-01",
+        "category": "Utilities",
+        "destinationId": 2,
+        "expectedRevision": 3,
+        "occurredOn": "2027-01-16",
+        "quantity": "0",
+        "recordTransaction": true,
+        "unit": "kWh"
+      },
+      "status": 200,
+      "responseBody": {
+        "amount": 260000,
+        "billingPeriodEnd": "2026-12-31",
+        "billingPeriodStart": "2026-12-01",
+        "budgetId": null,
+        "category": "Utilities",
+        "clientTxId": null,
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "destinationId": 2,
+        "detachedFromRouteItemId": null,
+        "id": 1,
+        "merchant": "Electricity Bill",
+        "note": "",
+        "occurredOn": "2027-01-16",
+        "paymentMethod": null,
+        "quantity": "0",
+        "revision": 0,
+        "routeItemId": 2,
+        "source": "PAYDAY",
+        "toDestinationId": null,
+        "type": "EXPENSE",
+        "unit": "kWh",
+        "updatedAt": "<TS>"
+      }
+    },
+    {
+      "label": "installment_increment_on_check",
+      "method": "PUT",
+      "path": "/api/v1/items/1/done",
+      "requestPayload": {
+        "expectedRevision": 0,
+        "isDone": true
+      },
+      "status": 200,
+      "responseBody": {
+        "chosenAmount": 200000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 2,
+        "dueDate": null,
+        "fullAmount": 200000,
+        "fullAmountExpr": "2000.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 1,
+        "isDone": true,
+        "minimumAmount": null,
+        "name": "Appliance Plan",
+        "paydayId": 2,
+        "revision": 1,
+        "sortOrder": 1,
+        "templateId": 1
+      }
+    },
+    {
+      "label": "installment_decrement_on_undo",
+      "method": "PUT",
+      "path": "/api/v1/items/1/done",
+      "requestPayload": {
+        "expectedRevision": 1,
+        "isDone": false
+      },
+      "status": 200,
+      "responseBody": {
+        "chosenAmount": 200000,
+        "decision": "FULL",
+        "decisionReason": null,
+        "destinationId": 2,
+        "dueDate": null,
+        "fullAmount": 200000,
+        "fullAmountExpr": "2000.00",
+        "hasKeptExpense": false,
+        "icon": null,
+        "id": 1,
+        "isDone": false,
+        "minimumAmount": null,
+        "name": "Appliance Plan",
+        "paydayId": 2,
+        "revision": 2,
+        "sortOrder": 1,
+        "templateId": 1
+      }
+    },
+    {
+      "label": "payday_undo_pay",
+      "method": "POST",
+      "path": "/api/v1/items/2/undo-pay",
+      "requestPayload": {
+        "expectedRevision": 4,
+        "removeTransaction": true
+      },
+      "status": 204,
+      "responseBody": null
+    },
+    {
+      "label": "spending_expense_create_auto_budget_zero_qty",
+      "method": "POST",
+      "path": "/api/v1/transactions",
+      "requestPayload": {
+        "amount": 50000,
+        "billingPeriodEnd": "2027-01-07",
+        "billingPeriodStart": "2027-01-01",
+        "category": "Food",
+        "currency": "PHP",
+        "destinationId": 1,
+        "merchant": "Fresh Market",
+        "note": "Produce",
+        "occurredOn": "2027-01-02",
+        "quantity": "0",
+        "type": "EXPENSE",
+        "unit": "kg"
+      },
+      "status": 201,
+      "responseBody": {
+        "amount": 50000,
+        "billingPeriodEnd": "2027-01-07",
+        "billingPeriodStart": "2027-01-01",
+        "budgetId": 1,
+        "category": "Food",
+        "clientTxId": null,
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "destinationId": 1,
+        "detachedFromRouteItemId": null,
+        "id": 2,
+        "merchant": "Fresh Market",
+        "note": "Produce",
+        "occurredOn": "2027-01-02",
+        "paymentMethod": null,
+        "quantity": "0",
+        "revision": 0,
+        "routeItemId": null,
+        "source": "MANUAL",
+        "toDestinationId": null,
+        "type": "EXPENSE",
+        "unit": "kg",
+        "updatedAt": "<TS>"
+      }
+    },
+    {
+      "label": "spending_edit_omitted_preserves_fields",
+      "method": "PUT",
+      "path": "/api/v1/transactions/2",
+      "requestPayload": {
+        "amount": 52000,
+        "category": "Food",
+        "expectedRevision": 0,
+        "merchant": "Fresh Market",
+        "note": "Updated note",
+        "occurredOn": "2027-01-02",
+        "type": "EXPENSE"
+      },
+      "status": 200,
+      "responseBody": {
+        "amount": 52000,
+        "billingPeriodEnd": "2027-01-07",
+        "billingPeriodStart": "2027-01-01",
+        "budgetId": 1,
+        "category": "Food",
+        "clientTxId": null,
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "destinationId": null,
+        "detachedFromRouteItemId": null,
+        "id": 2,
+        "merchant": "Fresh Market",
+        "note": "Updated note",
+        "occurredOn": "2027-01-02",
+        "paymentMethod": null,
+        "quantity": "0",
+        "revision": 1,
+        "routeItemId": null,
+        "source": "MANUAL",
+        "toDestinationId": null,
+        "type": "EXPENSE",
+        "unit": "kg",
+        "updatedAt": "<TS>"
+      }
+    },
+    {
+      "label": "spending_edit_explicit_null_clears",
+      "method": "PUT",
+      "path": "/api/v1/transactions/2",
+      "requestPayload": {
+        "amount": 52000,
+        "autoBudget": false,
+        "billingPeriodEnd": null,
+        "billingPeriodStart": null,
+        "budgetId": null,
+        "category": "Food",
+        "expectedRevision": 1,
+        "merchant": "Fresh Market",
+        "note": "Cleared",
+        "occurredOn": "2027-01-02",
+        "quantity": null,
+        "type": "EXPENSE",
+        "unit": null
+      },
+      "status": 200,
+      "responseBody": {
+        "amount": 52000,
+        "billingPeriodEnd": null,
+        "billingPeriodStart": null,
+        "budgetId": null,
+        "category": "Food",
+        "clientTxId": null,
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "destinationId": null,
+        "detachedFromRouteItemId": null,
+        "id": 2,
+        "merchant": "Fresh Market",
+        "note": "Cleared",
+        "occurredOn": "2027-01-02",
+        "paymentMethod": null,
+        "quantity": null,
+        "revision": 2,
+        "routeItemId": null,
+        "source": "MANUAL",
+        "toDestinationId": null,
+        "type": "EXPENSE",
+        "unit": null,
+        "updatedAt": "<TS>"
+      }
+    },
+    {
+      "label": "spending_refund_excluded",
+      "method": "POST",
+      "path": "/api/v1/transactions",
+      "requestPayload": {
+        "amount": 10000,
+        "autoBudget": false,
+        "budgetId": null,
+        "category": "Food",
+        "currency": "PHP",
+        "destinationId": 1,
+        "merchant": "Corner Cafe",
+        "note": "Overcharge refund",
+        "occurredOn": "2027-01-04",
+        "type": "REFUND"
+      },
+      "status": 201,
+      "responseBody": {
+        "amount": 10000,
+        "billingPeriodEnd": null,
+        "billingPeriodStart": null,
+        "budgetId": null,
+        "category": "Food",
+        "clientTxId": null,
+        "createdAt": "<TS>",
+        "currency": "PHP",
+        "destinationId": 1,
+        "detachedFromRouteItemId": null,
+        "id": 3,
+        "merchant": "Corner Cafe",
+        "note": "Overcharge refund",
+        "occurredOn": "2027-01-04",
+        "paymentMethod": null,
+        "quantity": null,
+        "revision": 0,
+        "routeItemId": null,
+        "source": "MANUAL",
+        "toDestinationId": null,
+        "type": "REFUND",
+        "unit": null,
+        "updatedAt": "<TS>"
+      }
+    },
+    {
+      "label": "history_summary_year_filter",
+      "method": "GET",
+      "path": "/api/v1/history/summary?year=2026",
+      "requestPayload": null,
+      "status": 200,
+      "responseBody": {
+        "actualPaidTotal": 0,
+        "availableYears": [
+          2027,
+          2026
+        ],
+        "averageFree": 3000000,
+        "averageReceived": 3000000,
+        "checkedAllocationTotal": 0,
+        "coverage": {
+          "finishedCount": 1,
+          "includedPaydayCount": 1,
+          "incomeOnlyCount": 1,
+          "missingRoutingCount": 0,
+          "openWithActivityCount": 0
+        },
+        "cutoffComparison": [
+          {
+            "averageChecked": 0,
+            "averageReceived": 3000000,
+            "cadence": "MID_MONTH",
+            "checkedTotal": 0,
+            "label": "Mid-month",
+            "paydayCount": 1,
+            "receivedTotal": 3000000
+          }
+        ],
+        "destinationRanking": [],
+        "finishedCount": 1,
+        "freeRatePct": null,
+        "freeTotal": 3000000,
+        "isOverAllocated": false,
+        "monthlyTotals": [
+          {
+            "actualPaid": 0,
+            "checkedAllocations": 0,
+            "free": 3000000,
+            "incomeOnlyCount": 1,
+            "isOverAllocated": false,
+            "key": "2026-12",
+            "label": "Dec",
+            "missingRoutingCount": 0,
+            "paydayCount": 1,
+            "received": 3000000,
+            "routedCount": 0,
+            "year": 2026
+          }
+        ],
+        "openWithActivityCount": 0,
+        "paydays": [
+          {
+            "actualPaid": 0,
+            "cadence": "MID_MONTH",
+            "checkedAllocations": 0,
+            "expectedAmount": 3000000,
+            "free": 3000000,
+            "hasMissingDetails": false,
+            "hasRouting": false,
+            "id": 1,
+            "isClosed": true,
+            "isOverAllocated": false,
+            "payDate": "2026-12-15",
+            "received": 3000000,
+            "routingStatus": "INCOME_ONLY",
+            "scheduledDate": "2026-12-15",
+            "title": "Dec 15 Payday",
+            "year": 2026
+          }
+        ],
+        "receivedTotal": 3000000,
+        "selectedYear": 2026,
+        "yearlyTotals": [
+          {
+            "actualPaid": 0,
+            "checkedAllocations": 0,
+            "finishedCount": 1,
+            "free": 3000000,
+            "missingRoutingCount": 0,
+            "paydayCount": 1,
+            "received": 3000000,
+            "year": 2026
+          }
+        ]
+      }
+    }
+  ],
+  "db": {
+    "activity_events": [
+      {
+        "action": "finish",
+        "created_at": "<TS>",
+        "entity_id": 1,
+        "entity_type": "payday",
+        "id": 1,
+        "payday_id": 1,
+        "summary": "Finished Dec 15 Payday"
+      },
+      {
+        "action": "finish",
+        "created_at": "<TS>",
+        "entity_id": 1,
+        "entity_type": "payday",
+        "id": 2,
+        "payday_id": 1,
+        "summary": "Finished Dec 15 Payday"
+      },
+      {
+        "action": "add item",
+        "created_at": "<TS>",
+        "entity_id": 2,
+        "entity_type": "route_item",
+        "id": 3,
+        "payday_id": 2,
+        "summary": "Added Electricity"
+      },
+      {
+        "action": "decide",
+        "created_at": "<TS>",
+        "entity_id": 2,
+        "entity_type": "route_item",
+        "id": 4,
+        "payday_id": 2,
+        "summary": "Chose full for Electricity Bill"
+      },
+      {
+        "action": "toggle done",
+        "created_at": "<TS>",
+        "entity_id": 2,
+        "entity_type": "route_item",
+        "id": 5,
+        "payday_id": 2,
+        "summary": "Marked Electricity Bill routed"
+      },
+      {
+        "action": "toggle done",
+        "created_at": "<TS>",
+        "entity_id": 2,
+        "entity_type": "route_item",
+        "id": 6,
+        "payday_id": 2,
+        "summary": "Unmarked Electricity Bill"
+      },
+      {
+        "action": "toggle done",
+        "created_at": "<TS>",
+        "entity_id": 2,
+        "entity_type": "route_item",
+        "id": 7,
+        "payday_id": 2,
+        "summary": "Marked Electricity Bill routed"
+      },
+      {
+        "action": "decide",
+        "created_at": "<TS>",
+        "entity_id": 1,
+        "entity_type": "route_item",
+        "id": 8,
+        "payday_id": 2,
+        "summary": "Chose full for Appliance Plan"
+      },
+      {
+        "action": "toggle done",
+        "created_at": "<TS>",
+        "entity_id": 1,
+        "entity_type": "route_item",
+        "id": 9,
+        "payday_id": 2,
+        "summary": "Marked Appliance Plan routed"
+      },
+      {
+        "action": "toggle done",
+        "created_at": "<TS>",
+        "entity_id": 1,
+        "entity_type": "route_item",
+        "id": 10,
+        "payday_id": 2,
+        "summary": "Unmarked Appliance Plan"
+      },
+      {
+        "action": "toggle done",
+        "created_at": "<TS>",
+        "entity_id": 2,
+        "entity_type": "route_item",
+        "id": 11,
+        "payday_id": 2,
+        "summary": "Unmarked Electricity Bill"
+      }
+    ],
+    "destinations": [
+      {
+        "created_at": "<TS>",
+        "id": 1,
+        "is_archived": 0,
+        "kind": "ACCOUNT",
+        "name": "Main Bank",
+        "opening_balance": 1000000
+      },
+      {
+        "created_at": "<TS>",
+        "id": 2,
+        "is_archived": 0,
+        "kind": "BILLER",
+        "name": "Grid Electric",
+        "opening_balance": 0
+      }
+    ],
+    "payday_incomes": [
+      {
+        "amount": 3000000,
+        "breakdown_json": null,
+        "created_at": "<TS>",
+        "gross_amount": null,
+        "id": 1,
+        "note": null,
+        "payday_id": 1,
+        "received_at": "2026-12-15",
+        "source": "SALARY"
+      },
+      {
+        "amount": 3000000,
+        "breakdown_json": null,
+        "created_at": "<TS>",
+        "gross_amount": null,
+        "id": 2,
+        "note": null,
+        "payday_id": 2,
+        "received_at": "2027-01-15",
+        "source": "SALARY"
+      }
+    ],
+    "paydays": [
+      {
+        "cadence": "MID_MONTH",
+        "created_at": "<TS>",
+        "currency": "PHP",
+        "expected_amount": 3000000,
+        "id": 1,
+        "is_closed": 1,
+        "note": null,
+        "pay_date": "2026-12-15",
+        "received_amount": 3000000,
+        "received_at": "2026-12-15",
+        "scheduled_date": "2026-12-15",
+        "title": "Dec 15 Payday"
+      },
+      {
+        "cadence": "MID_MONTH",
+        "created_at": "<TS>",
+        "currency": "PHP",
+        "expected_amount": 3000000,
+        "id": 2,
+        "is_closed": 0,
+        "note": null,
+        "pay_date": "2027-01-15",
+        "received_amount": 3000000,
+        "received_at": "2027-01-15",
+        "scheduled_date": "2027-01-15",
+        "title": "Jan 15 Payday"
+      }
+    ],
+    "route_items": [
+      {
+        "chosen_amount": 200000,
+        "decision": "FULL",
+        "decision_reason": null,
+        "destination_id": 2,
+        "due_date": null,
+        "full_amount": 200000,
+        "full_amount_expr": "2000.00",
+        "icon": null,
+        "id": 1,
+        "installment_step": null,
+        "is_done": 0,
+        "minimum_amount": null,
+        "name": "Appliance Plan",
+        "payday_id": 2,
+        "revision": 2,
+        "sort_order": 1,
+        "template_id": 1
+      },
+      {
+        "chosen_amount": 260000,
+        "decision": "FULL",
+        "decision_reason": null,
+        "destination_id": 2,
+        "due_date": "2027-01-20",
+        "full_amount": 260000,
+        "full_amount_expr": "2600.00",
+        "icon": null,
+        "id": 2,
+        "installment_step": null,
+        "is_done": 0,
+        "minimum_amount": null,
+        "name": "Electricity Bill",
+        "payday_id": 2,
+        "revision": 5,
+        "sort_order": 2,
+        "template_id": null
+      }
+    ],
+    "settings": [
+      {
+        "currency": "PHP",
+        "id": 1,
+        "mid_month_salary": 3000000,
+        "month_end_salary": 3000000,
+        "pay_rule": "{\"daysOfMonth\":[15,30],\"shortMonthPolicy\":\"LAST_DAY\",\"shiftOnNonWorking\":true,\"shift\":\"PREVIOUS\",\"weekendDays\":[0,6],\"includeNationalHolidays\":true,\"includeLocalHolidays\":true}",
+        "spending_enabled": 1
+      }
+    ],
+    "spending_budgets": [
+      {
+        "amount": 1000000,
+        "created_at": "<TS>",
+        "currency": "PHP",
+        "end_date": "2027-01-31",
+        "id": 1,
+        "name": "Jan Spending",
+        "payday_id": 2,
+        "start_date": "2027-01-01"
+      }
+    ],
+    "template_items": [
+      {
+        "balance_snapshot": null,
+        "balance_updated_at": null,
+        "cadence": "ANY",
+        "created_at": "<TS>",
+        "default_amount": 200000,
+        "destination_id": 2,
+        "due_day": null,
+        "fund_from": "MID_MONTH",
+        "icon": null,
+        "id": 1,
+        "installment_count": 4,
+        "installment_per_payday": 0,
+        "installments_completed": 0,
+        "is_active": 1,
+        "is_archived": 0,
+        "minimum_amount": null,
+        "name": "Appliance Plan"
+      }
+    ],
+    "transactions": [
+      {
+        "amount": 260000,
+        "billing_period_end": "2026-12-31",
+        "billing_period_start": "2026-12-01",
+        "budget_id": null,
+        "category": "Utilities",
+        "client_tx_id": null,
+        "created_at": "<TS>",
+        "currency": "PHP",
+        "deleted_at": "<TS>",
+        "destination_id": 2,
+        "detached_from_route_item_id": null,
+        "id": 1,
+        "legacy_spending_entry_id": null,
+        "merchant": "Electricity Bill",
+        "note": "",
+        "occurred_on": "2027-01-16",
+        "payment_method": null,
+        "quantity_scaled": 0,
+        "revision": 1,
+        "route_item_id": 2,
+        "source": "PAYDAY",
+        "to_destination_id": null,
+        "type": "EXPENSE",
+        "unit": "kWh",
+        "updated_at": "<TS>"
+      },
+      {
+        "amount": 52000,
+        "billing_period_end": null,
+        "billing_period_start": null,
+        "budget_id": null,
+        "category": "Food",
+        "client_tx_id": null,
+        "created_at": "<TS>",
+        "currency": "PHP",
+        "deleted_at": "<TS>",
+        "destination_id": null,
+        "detached_from_route_item_id": null,
+        "id": 2,
+        "legacy_spending_entry_id": null,
+        "merchant": "Fresh Market",
+        "note": "Cleared",
+        "occurred_on": "2027-01-02",
+        "payment_method": null,
+        "quantity_scaled": null,
+        "revision": 2,
+        "route_item_id": null,
+        "source": "MANUAL",
+        "to_destination_id": null,
+        "type": "EXPENSE",
+        "unit": null,
+        "updated_at": "<TS>"
+      },
+      {
+        "amount": 10000,
+        "billing_period_end": null,
+        "billing_period_start": null,
+        "budget_id": null,
+        "category": "Food",
+        "client_tx_id": null,
+        "created_at": "<TS>",
+        "currency": "PHP",
+        "deleted_at": "<TS>",
+        "destination_id": 1,
+        "detached_from_route_item_id": null,
+        "id": 3,
+        "legacy_spending_entry_id": null,
+        "merchant": "Corner Cafe",
+        "note": "Overcharge refund",
+        "occurred_on": "2027-01-04",
+        "payment_method": null,
+        "quantity_scaled": null,
+        "revision": 0,
+        "route_item_id": null,
+        "source": "MANUAL",
+        "to_destination_id": null,
+        "type": "REFUND",
+        "unit": null,
+        "updated_at": "<TS>"
+      }
+    ]
+  }
+}

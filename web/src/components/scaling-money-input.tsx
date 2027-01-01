@@ -2,18 +2,8 @@
 
 import { motion } from "motion/react";
 import { useMemo } from "react";
+import { currencySymbol } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  PHP: "₱",
-  USD: "$",
-  EUR: "€",
-  GBP: "£",
-  JPY: "¥",
-  SGD: "S$",
-  AUD: "A$",
-  CAD: "C$",
-};
 
 function fontSizeClassForLength(len: number): string {
   if (len <= 6) return "text-[36px] leading-[1.1]";
@@ -44,10 +34,7 @@ export function ScalingMoneyInput({
   id?: string;
   className?: string;
 }) {
-  const symbol = useMemo(
-    () => CURRENCY_SYMBOLS[currency] ?? `${currency} `,
-    [currency],
-  );
+  const symbol = useMemo(() => currencySymbol(currency), [currency]);
   const displayLen = Math.max(value.trim().length, placeholder.length);
   const sizeClass = fontSizeClassForLength(displayLen);
 
