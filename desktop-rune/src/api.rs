@@ -977,64 +977,66 @@ struct UndoPayItemBody {
     remove_transaction: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn pay_item(
-    origin: &str,
-    token: &str,
-    item_id: i64,
-    actual_amount: i64,
-    expected_revision: i64,
-    record_transaction: bool,
-    destination_id: Option<i64>,
-    payment_method: Option<&str>,
-    quantity: Option<&str>,
-    unit: Option<&str>,
-    billing_period_start: Option<&str>,
-    billing_period_end: Option<&str>,
-    occurred_on: &str,
-) -> Result<(), String> {
-    let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
-    let qty = quantity.map(str::trim).filter(|s| !s.is_empty());
-    let unit_val = unit.map(str::trim).filter(|s| !s.is_empty());
-    let p_start = billing_period_start.map(str::trim).filter(|s| !s.is_empty());
-    let p_end = billing_period_end.map(str::trim).filter(|s| !s.is_empty());
+pub struct PayItemRequest<'a> {
+    pub item_id: i64,
+    pub actual_amount: i64,
+    pub expected_revision: i64,
+    pub record_transaction: bool,
+    pub destination_id: Option<i64>,
+    pub payment_method: Option<&'a str>,
+    pub quantity: Option<&'a str>,
+    pub unit: Option<&'a str>,
+    pub billing_period_start: Option<&'a str>,
+    pub billing_period_end: Option<&'a str>,
+    pub occurred_on: &'a str,
+}
+
+pub struct LinkTransactionRequest {
+    pub item_id: i64,
+    pub transaction_id: i64,
+    pub exclude_from_budget: bool,
+    pub expected_revision: i64,
+    pub expected_tx_revision: i64,
+}
+
+fn trim_non_empty(raw: Option<&str>) -> Option<&str> {
+    raw.map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn pay_item_body<'a>(req: &PayItemRequest<'a>) -> PayItemBody<'a> {
+    PayItemBody {
+        actual_amount: req.actual_amount,
+        expected_revision: req.expected_revision,
+        record_transaction: req.record_transaction,
+        tx_type: if req.record_transaction { Some("EXPENSE") } else { None },
+        destination_id: req.destination_id,
+        payment_method: trim_non_empty(req.payment_method),
+        quantity: trim_non_empty(req.quantity),
+        unit: trim_non_empty(req.unit),
+        billing_period_start: trim_non_empty(req.billing_period_start),
+        billing_period_end: trim_non_empty(req.billing_period_end),
+        occurred_on: req.occurred_on,
+    }
+}
+
+pub fn pay_item(origin: &str, token: &str, req: PayItemRequest<'_>) -> Result<(), String> {
     agent()
-        .post(&format!("{origin}/api/v1/items/{item_id}/pay"))
+        .post(&format!("{origin}/api/v1/items/{}/pay", req.item_id))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&PayItemBody {
-            actual_amount,
-            expected_revision,
-            record_transaction,
-            tx_type: if record_transaction { Some("EXPENSE") } else { None },
-            destination_id,
-            payment_method: pm,
-            quantity: qty,
-            unit: unit_val,
-            billing_period_start: p_start,
-            billing_period_end: p_end,
-            occurred_on,
-        })
+        .send_json(pay_item_body(&req))
         .map_err(|e| format!("Could not record bill payment: {e}"))?;
     Ok(())
 }
 
-pub fn link_transaction(
-    origin: &str,
-    token: &str,
-    item_id: i64,
-    transaction_id: i64,
-    exclude_from_budget: bool,
-    expected_revision: i64,
-    expected_tx_revision: i64,
-) -> Result<(), String> {
+pub fn link_transaction(origin: &str, token: &str, req: LinkTransactionRequest) -> Result<(), String> {
     agent()
-        .post(&format!("{origin}/api/v1/items/{item_id}/link-transaction"))
+        .post(&format!("{origin}/api/v1/items/{}/link-transaction", req.item_id))
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(&LinkTransactionBody {
-            transaction_id,
-            exclude_from_budget,
-            expected_revision,
-            expected_tx_revision,
+            transaction_id: req.transaction_id,
+            exclude_from_budget: req.exclude_from_budget,
+            expected_revision: req.expected_revision,
+            expected_tx_revision: req.expected_tx_revision,
         })
         .map_err(|e| format!("Could not link existing expense: {e}"))?;
     Ok(())
@@ -1678,98 +1680,102 @@ struct UpdateEntryBody<'a> {
     occurred_on: &'a str,
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct CreateExpenseRequest<'a> {
+    pub kind: &'a str,
+    pub amount_cents: i64,
+    pub category: &'a str,
+    pub merchant: &'a str,
+    pub occurred_on: &'a str,
+    pub payment_method: Option<&'a str>,
+    pub quantity: Option<&'a str>,
+    pub unit: Option<&'a str>,
+    pub billing_period_start: Option<&'a str>,
+    pub billing_period_end: Option<&'a str>,
+    pub budget_id: Option<Option<i64>>,
+}
+
+pub struct UpdateExpenseRequest<'a> {
+    pub entry_id: i64,
+    pub kind: &'a str,
+    pub amount_cents: i64,
+    pub category: &'a str,
+    pub merchant: &'a str,
+    pub note: &'a str,
+    pub destination_id: Option<i64>,
+    pub to_destination_id: Option<i64>,
+    pub occurred_on: &'a str,
+    pub payment_method: Option<&'a str>,
+    pub quantity: Option<&'a str>,
+    pub unit: Option<&'a str>,
+    pub billing_period_start: Option<&'a str>,
+    pub billing_period_end: Option<&'a str>,
+    pub budget_id: Option<Option<i64>>,
+    pub auto_budget: Option<bool>,
+    pub route_item_id: Option<i64>,
+    pub expected_revision: Option<i64>,
+}
+
+fn create_expense_body<'a>(req: &CreateExpenseRequest<'a>) -> CreateEntryBody<'a> {
+    CreateEntryBody {
+        kind: req.kind,
+        amount: req.amount_cents,
+        category: req.category,
+        merchant: req.merchant,
+        note: "",
+        payment_method: trim_non_empty(req.payment_method),
+        quantity: trim_non_empty(req.quantity).map(Some),
+        unit: trim_non_empty(req.unit).map(Some),
+        billing_period_start: trim_non_empty(req.billing_period_start).map(Some),
+        billing_period_end: trim_non_empty(req.billing_period_end).map(Some),
+        budget_id: req.budget_id,
+        occurred_on: req.occurred_on,
+    }
+}
+
+fn update_expense_body<'a>(req: &UpdateExpenseRequest<'a>) -> UpdateEntryBody<'a> {
+    UpdateEntryBody {
+        kind: req.kind,
+        amount: req.amount_cents,
+        category: req.category,
+        merchant: req.merchant,
+        note: req.note,
+        destination_id: req.destination_id,
+        to_destination_id: req.to_destination_id,
+        payment_method: Some(trim_non_empty(req.payment_method)),
+        quantity: Some(trim_non_empty(req.quantity)),
+        unit: Some(trim_non_empty(req.unit)),
+        billing_period_start: Some(trim_non_empty(req.billing_period_start)),
+        billing_period_end: Some(trim_non_empty(req.billing_period_end)),
+        budget_id: req.budget_id,
+        auto_budget: req.auto_budget,
+        route_item_id: req.route_item_id,
+        expected_revision: req.expected_revision,
+        occurred_on: req.occurred_on,
+    }
+}
+
 pub fn create_expense(
     origin: &str,
     token: &str,
-    kind: &str,
-    amount_cents: i64,
-    category: &str,
-    merchant: &str,
-    occurred_on: &str,
-    payment_method: Option<&str>,
-    quantity: Option<&str>,
-    unit: Option<&str>,
-    billing_period_start: Option<&str>,
-    billing_period_end: Option<&str>,
-    budget_id: Option<Option<i64>>,
+    req: CreateExpenseRequest<'_>,
 ) -> Result<(), String> {
-    let pm = payment_method.map(str::trim).filter(|s| !s.is_empty());
-    let qty = quantity.map(str::trim).filter(|s| !s.is_empty());
-    let unit_val = unit.map(str::trim).filter(|s| !s.is_empty());
-    let p_start = billing_period_start.map(str::trim).filter(|s| !s.is_empty());
-    let p_end = billing_period_end.map(str::trim).filter(|s| !s.is_empty());
     agent()
         .post(&format!("{origin}/api/v1/transactions"))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&CreateEntryBody {
-            kind,
-            amount: amount_cents,
-            category,
-            merchant,
-            note: "",
-            payment_method: pm,
-            quantity: qty.map(Some),
-            unit: unit_val.map(Some),
-            billing_period_start: p_start.map(Some),
-            billing_period_end: p_end.map(Some),
-            budget_id,
-            occurred_on,
-        })
+        .send_json(create_expense_body(&req))
         .map_err(|e| format!("Could not save expense: {e}"))?;
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn update_expense(
     origin: &str,
     token: &str,
-    entry_id: i64,
-    kind: &str,
-    amount_cents: i64,
-    category: &str,
-    merchant: &str,
-    note: &str,
-    destination_id: Option<i64>,
-    to_destination_id: Option<i64>,
-    occurred_on: &str,
-    payment_method: Option<&str>,
-    quantity: Option<&str>,
-    unit: Option<&str>,
-    billing_period_start: Option<&str>,
-    billing_period_end: Option<&str>,
-    budget_id: Option<Option<i64>>,
-    auto_budget: Option<bool>,
-    route_item_id: Option<i64>,
-    expected_revision: Option<i64>,
+    req: UpdateExpenseRequest<'_>,
 ) -> Result<(), String> {
-    let pm = Some(payment_method.map(str::trim).filter(|s| !s.is_empty()));
-    let qty = Some(quantity.map(str::trim).filter(|s| !s.is_empty()));
-    let unit_val = Some(unit.map(str::trim).filter(|s| !s.is_empty()));
-    let p_start = Some(billing_period_start.map(str::trim).filter(|s| !s.is_empty()));
-    let p_end = Some(billing_period_end.map(str::trim).filter(|s| !s.is_empty()));
     agent()
-        .put(&format!("{origin}/api/v1/transactions/{entry_id}"))
+        .put(&format!("{origin}/api/v1/transactions/{}", req.entry_id))
         .header("Authorization", &format!("Bearer {token}"))
-        .send_json(&UpdateEntryBody {
-            kind,
-            amount: amount_cents,
-            category,
-            merchant,
-            note,
-            destination_id,
-            to_destination_id,
-            payment_method: pm,
-            quantity: qty,
-            unit: unit_val,
-            billing_period_start: p_start,
-            billing_period_end: p_end,
-            budget_id,
-            auto_budget,
-            route_item_id,
-            expected_revision,
-            occurred_on,
-        })
+        .send_json(update_expense_body(&req))
         .map_err(|e| format!("Could not update expense: {e}"))?;
     Ok(())
 }
@@ -2210,4 +2216,74 @@ fn deserializes_legacy_null_budget_and_entry_currency() {
     )
     .unwrap();
     assert_eq!(entry.currency, "USD");
+}
+
+#[test]
+fn typed_request_structs_preserve_omitted_null_zero_and_revisions() {
+    let pay_json = serde_json::to_value(pay_item_body(&PayItemRequest {
+        item_id: 9,
+        actual_amount: 260_000,
+        expected_revision: 4,
+        record_transaction: true,
+        destination_id: Some(2),
+        payment_method: Some("  GCash "),
+        quantity: Some("0"),
+        unit: Some("kWh"),
+        billing_period_start: Some("2026-12-01"),
+        billing_period_end: Some("2026-12-31"),
+        occurred_on: "2027-01-16",
+    }))
+    .unwrap();
+    assert_eq!(pay_json["actualAmount"], 260_000);
+    assert_eq!(pay_json["expectedRevision"], 4);
+    assert_eq!(pay_json["txType"], "EXPENSE");
+    assert_eq!(pay_json["paymentMethod"], "GCash");
+    assert_eq!(pay_json["quantity"], "0");
+    assert_eq!(pay_json["unit"], "kWh");
+
+    let create_json = serde_json::to_value(create_expense_body(&CreateExpenseRequest {
+        kind: "EXPENSE",
+        amount_cents: 50_000,
+        category: "Food",
+        merchant: "Market",
+        occurred_on: "2027-01-02",
+        payment_method: Some("   "),
+        quantity: Some("0"),
+        unit: Some("kg"),
+        billing_period_start: None,
+        billing_period_end: None,
+        budget_id: None,
+    }))
+    .unwrap();
+    assert_eq!(create_json["quantity"], "0");
+    assert_eq!(create_json["unit"], "kg");
+    assert!(create_json.get("budgetId").is_none());
+    assert!(create_json.get("paymentMethod").is_none());
+
+    let clear_json = serde_json::to_value(update_expense_body(&UpdateExpenseRequest {
+        entry_id: 12,
+        kind: "EXPENSE",
+        amount_cents: 52_000,
+        category: "Food",
+        merchant: "Market",
+        note: "Cleared",
+        destination_id: Some(1),
+        to_destination_id: None,
+        occurred_on: "2027-01-02",
+        payment_method: None,
+        quantity: None,
+        unit: None,
+        billing_period_start: None,
+        billing_period_end: None,
+        budget_id: Some(None),
+        auto_budget: Some(false),
+        route_item_id: None,
+        expected_revision: Some(5),
+    }))
+    .unwrap();
+    assert_eq!(clear_json["budgetId"], serde_json::Value::Null);
+    assert_eq!(clear_json["autoBudget"], false);
+    assert_eq!(clear_json["quantity"], serde_json::Value::Null);
+    assert_eq!(clear_json["unit"], serde_json::Value::Null);
+    assert_eq!(clear_json["expectedRevision"], 5);
 }

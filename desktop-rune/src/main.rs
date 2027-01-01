@@ -1445,7 +1445,23 @@ impl State {
             let unit_opt = if b_unit.is_empty() { None } else { Some(b_unit.as_str()) };
             let ps_opt = if b_p_start.is_empty() { None } else { Some(b_p_start.as_str()) };
             let pe_opt = if b_p_end.is_empty() { None } else { Some(b_p_end.as_str()) };
-            api::pay_item(origin, token, id, cents, expected_revision, true, dest_id, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, &date)
+            api::pay_item(
+                origin,
+                token,
+                api::PayItemRequest {
+                    item_id: id,
+                    actual_amount: cents,
+                    expected_revision,
+                    record_transaction: true,
+                    destination_id: dest_id,
+                    payment_method: pm_opt,
+                    quantity: qty_opt,
+                    unit: unit_opt,
+                    billing_period_start: ps_opt,
+                    billing_period_end: pe_opt,
+                    occurred_on: &date,
+                },
+            )
         });
     }
 
@@ -1481,7 +1497,17 @@ impl State {
             return;
         }
         self.spawn_live(move |origin, token| {
-            api::link_transaction(origin, token, item_id, tx_id, exclude, expected_revision, expected_tx_revision)
+            api::link_transaction(
+                origin,
+                token,
+                api::LinkTransactionRequest {
+                    item_id,
+                    transaction_id: tx_id,
+                    exclude_from_budget: exclude,
+                    expected_revision,
+                    expected_tx_revision,
+                },
+            )
         });
     }
 
@@ -2230,9 +2256,48 @@ impl State {
             let ps_opt = if p_start.is_empty() { None } else { Some(p_start.as_str()) };
             let pe_opt = if p_end.is_empty() { None } else { Some(p_end.as_str()) };
             if let Some(eid) = edit_id {
-                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &note, dest_id, to_dest_id, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
+                api::update_expense(
+                    origin,
+                    token,
+                    api::UpdateExpenseRequest {
+                        entry_id: eid,
+                        kind,
+                        amount_cents: cents,
+                        category: &cat,
+                        merchant: &display_name,
+                        note: &note,
+                        destination_id: dest_id,
+                        to_destination_id: to_dest_id,
+                        occurred_on: &date,
+                        payment_method: pm_opt,
+                        quantity: qty_opt,
+                        unit: unit_opt,
+                        billing_period_start: ps_opt,
+                        billing_period_end: pe_opt,
+                        budget_id,
+                        auto_budget,
+                        route_item_id,
+                        expected_revision: expected_rev,
+                    },
+                )
             } else {
-                api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id)
+                api::create_expense(
+                    origin,
+                    token,
+                    api::CreateExpenseRequest {
+                        kind,
+                        amount_cents: cents,
+                        category: &cat,
+                        merchant: &display_name,
+                        occurred_on: &date,
+                        payment_method: pm_opt,
+                        quantity: qty_opt,
+                        unit: unit_opt,
+                        billing_period_start: ps_opt,
+                        billing_period_end: pe_opt,
+                        budget_id,
+                    },
+                )
             }
         });
     }
