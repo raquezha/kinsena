@@ -985,7 +985,11 @@ export default function ActivePage() {
                     transition={timing.selection}
                   />
                 )}
-                <span className="relative z-10">{p.title.replace(/\s+payday$/i, "")}</span>
+                <span className="relative z-10">
+                  {/^\d{4}-\d{2}-\d{2}/.test(p.title)
+                    ? formatShortDate(p.scheduledDate)
+                    : p.title.replace(/\s+payday$/i, "")}
+                </span>
               </button>
             );
           })}

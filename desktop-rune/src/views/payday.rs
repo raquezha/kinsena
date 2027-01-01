@@ -131,7 +131,21 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                     .border(1.0, t.line)
                     .focusable(true)
                     .on_press(move |s: &mut State| s.select_payday(id))
-                    .child(text(payday.title.replace(" Payday", "")).font(theme::CHIP_LABEL).color(if selected { t.ink } else { t.ink_muted })),
+                    .child(text({
+                        let raw = payday.title.replace(" Payday", "");
+                        if raw.len() == 10 && raw.as_bytes().get(4) == Some(&b'-') && raw.as_bytes().get(7) == Some(&b'-') {
+                            let month = match &raw[5..7] {
+                                "01" => "Jan", "02" => "Feb", "03" => "Mar", "04" => "Apr",
+                                "05" => "May", "06" => "Jun", "07" => "Jul", "08" => "Aug",
+                                "09" => "Sep", "10" => "Oct", "11" => "Nov", "12" => "Dec",
+                                _ => &raw[5..7],
+                            };
+                            let day = raw[8..10].trim_start_matches('0');
+                            format!("{month} {day}")
+                        } else {
+                            raw
+                        }
+                    }).font(theme::CHIP_LABEL).color(if selected { t.ink } else { t.ink_muted })),
             );
         }
     }
