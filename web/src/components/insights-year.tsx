@@ -156,7 +156,7 @@ export function YearInReview({
           neutral
         />
         <Stat
-          label="Kept free"
+          label="Unallocated"
           value={summary.freeRate === null ? "\u2014" : `${summary.freeRate}%`}
           delta={deltas.freeRate}
         />

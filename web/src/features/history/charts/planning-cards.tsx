@@ -494,7 +494,7 @@ export function RecurringVsOneOffCard({
           Recurring vs one-off
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
-          <span className="tabular font-semibold text-[var(--ink)]">{split.recPct}%</span> of routed money is predictable.
+          <span className="tabular font-semibold text-[var(--ink)]">{split.recPct}%</span> classified as recurring.
         </p>
       </div>
 

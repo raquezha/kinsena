@@ -72,6 +72,7 @@ import {
   UpcomingReliefCard,
 } from "@/features/history/charts/planning-cards";
 import { is13thNote } from "@/lib/thirteenth";
+import { EmptyState } from "@/components/empty-state";
 import { Select } from "@/components/ui-select";
 import { RightNowHeader, YearInReview } from "@/components/insights-year";
 import {
@@ -770,13 +771,29 @@ export default function HistoryPage() {
                           </>
                         )}
 
-                        {(insightGroup === "all" || insightGroup === "spending") && (
+                        {insightGroup === "spending" && routedDetails.length === 0 && (
+                          <EmptyState
+                            icon={<Activity className="h-5 w-5" strokeWidth={1.9} />}
+                            title={
+                              insightYear
+                                ? `No routing records for ${insightYear}`
+                                : "No routing records yet"
+                            }
+                            description={
+                              yearClosed.length > 0
+                                ? `${yearClosed.length} finished ${yearClosed.length === 1 ? "payday contains" : "paydays contain"} recorded income, but no routing details are available for this period.`
+                                : "No routing allocations have been recorded for this period."
+                            }
+                          />
+                        )}
+
+                        {(insightGroup === "all" || insightGroup === "spending") && routedDetails.length > 0 && (
                           <>
                             <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                               <AllocationChart
                                 segments={allocationSegments}
                                 currency={currency}
-                                title="Where money went"
+                                title="Income allocation"
                                 subtitle={`${insightYear ?? "Latest"} · ${routedPoints.length} routed ${routedPoints.length === 1 ? "payday" : "paydays"}`}
                               />
                               <DestinationRankingChart

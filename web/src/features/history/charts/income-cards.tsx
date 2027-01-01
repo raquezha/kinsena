@@ -146,10 +146,10 @@ export function DecisionHabitsCard({ details }: { details: PaydayDetail[] }) {
     >
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-          Decision habits
+          Payment decisions
         </p>
         <p className="mt-1 text-[13px] font-medium text-[var(--ink-secondary)]">
-          <span className="tabular font-semibold text-[var(--ink)]">{habits.fullPct}%</span> of bills were paid in full.
+          Full payment selected for <span className="tabular font-semibold text-[var(--ink)]">{habits.fullPct}%</span> of decisions.
         </p>
       </div>
 

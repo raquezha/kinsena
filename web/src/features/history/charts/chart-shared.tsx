@@ -159,7 +159,7 @@ export function buildAllocationSegments(
   const free = Math.max(0, totalReceived - routedSum);
   if (free > 0) {
     segments.push({
-      name: "Kept free",
+      name: "Unallocated",
       amount: free,
       pct: Math.round((free / base) * 1000) / 10,
       color: "var(--bg-hover)",

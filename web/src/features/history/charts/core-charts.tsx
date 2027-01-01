@@ -326,7 +326,7 @@ export function FreeRateChart({
           viewBox={`0 0 ${w} ${h}`}
           className="h-[128px] w-full touch-none select-none overflow-visible"
           role="img"
-          aria-label="Kept free percentage over recent paydays"
+          aria-label="Unallocated percentage over recent paydays"
           onPointerMove={(e) => {
             if (ordered.length <= 1) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -466,7 +466,7 @@ export function FreeRateChart({
 export function AllocationChart({
   segments,
   currency,
-  title = "Where money went",
+  title = "Income allocation",
   subtitle,
   compact = false,
 }: {
@@ -674,7 +674,7 @@ export function DestinationRankingChart({
           <div className="flex items-baseline justify-between gap-2">
             <div className="flex items-center gap-2">
               <p className="text-[15px] font-semibold text-[var(--ink)]">
-                Top destinations
+                Routing destinations
               </p>
               {canExpand && (
                 <button
