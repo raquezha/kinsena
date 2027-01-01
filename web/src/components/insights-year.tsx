@@ -142,9 +142,6 @@ export function YearInReview({
     <section className="space-y-3" data-year-review={year}>
       <div className="flex min-h-7 items-center justify-between gap-x-3 px-1">
         <h2 className="text-[15px] font-semibold text-[var(--ink)]">{year} in review</h2>
-        {years.length > 1 && (
-          <YearFilter years={years} year={year} onSelect={onSelect} />
-        )}
       </div>
       <div className="surface-card grid grid-cols-1 gap-x-6 gap-y-5 p-5 sm:grid-cols-2 sm:p-6">
         <Stat label="Gross" value={formatMoney(summary.gross, currency)} delta={deltas.gross} />
