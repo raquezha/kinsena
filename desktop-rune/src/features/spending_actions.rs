@@ -9,6 +9,27 @@ use rune::TextEdit;
 use std::thread;
 
 impl State {
+    pub(crate) fn apply_spending_review_loaded(
+        &mut self,
+        token: &str,
+        req_id: u64,
+        result: Result<api::SpendingReview, String>,
+    ) {
+        if self.session.token.as_deref() != Some(token) || req_id != self.review.req_id {
+            return;
+        }
+        self.review.loading = false;
+        match result {
+            Ok(review) => {
+                self.review.data = Some(review);
+                self.review.error = None;
+            }
+            Err(err) => {
+                self.review.error = Some(err);
+            }
+        }
+    }
+
     pub(crate) fn toggle_recap(&mut self) {
         self.show_recap = !self.show_recap;
         if !self.show_recap {
@@ -119,7 +140,7 @@ impl State {
             )
         });
         let found = from_expenses.or_else(|| {
-            self.spending_review
+            self.review.data
                 .as_ref()
                 .and_then(|r| r.entries.iter().find(|x| x.id == id))
                 .map(|re| {

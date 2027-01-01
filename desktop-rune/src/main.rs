@@ -14,7 +14,7 @@ mod updater;
 mod views;
 
 use format::{format_money, format_short_money, funding_label};
-use state::{SessionState, UpdateStage, UpdaterState};
+use state::{ReviewState, SessionState, UpdateStage, UpdaterState};
 use types::{BudgetParticipation, SpendingMode};
 
 use api::WorkspaceSnapshot;
@@ -388,14 +388,7 @@ struct State {
     expenses: Vec<ExpenseRow>,
     spending_by_category: bool,
     spending_mode: SpendingMode,
-    spending_review: Option<api::SpendingReview>,
-    review_category: String,
-    review_start: TextEdit,
-    review_end: TextEdit,
-    review_currency: String,
-    review_error: Option<String>,
-    review_loading: bool,
-    review_req_id: u64,
+    review: ReviewState,
     show_recap: bool,
     recap: Option<api::BudgetRecap>,
     show_budget_form: bool,
@@ -593,14 +586,7 @@ impl Default for State {
             ],
             spending_by_category: false,
             spending_mode: SpendingMode::Entries,
-            spending_review: None,
-            review_category: String::new(),
-            review_start: TextEdit::default(),
-            review_end: TextEdit::default(),
-            review_currency: String::new(),
-            review_error: None,
-            review_loading: false,
-            review_req_id: 0,
+            review: ReviewState::default(),
             show_recap: false,
             recap: None,
             show_budget_form: false,
@@ -1107,8 +1093,8 @@ impl State {
             self.history_summary = snap.history_summary;
             self.history_summary_by_year = snap.history_summary_by_year;
             self.history_loading_year = None;
-            self.review_req_id = self.review_req_id.wrapping_add(1);
-            self.spending_review = None;
+            self.review.req_id = self.review.req_id.wrapping_add(1);
+            self.review.data = None;
             if self.spending_mode == SpendingMode::Review {
                 self.fetch_spending_review();
             }
@@ -1310,15 +1296,8 @@ impl State {
     }
 
     fn reset_spending_review(&mut self) {
-        self.review_req_id = self.review_req_id.wrapping_add(1);
         self.spending_mode = SpendingMode::Entries;
-        self.spending_review = None;
-        self.review_category.clear();
-        self.review_start = TextEdit::default();
-        self.review_end = TextEdit::default();
-        self.review_currency.clear();
-        self.review_error = None;
-        self.review_loading = false;
+        self.review.clear();
     }
 
     fn fetch_spending_review(&mut self) {
@@ -1328,16 +1307,16 @@ impl State {
         let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
-        self.review_req_id = self.review_req_id.wrapping_add(1);
-        let req_id = self.review_req_id;
+        self.review.req_id = self.review.req_id.wrapping_add(1);
+        let req_id = self.review.req_id;
         // Clear previous review data immediately so stale totals never appear under new filters.
-        self.spending_review = None;
-        self.review_loading = true;
-        self.review_error = None;
-        let category = self.review_category.clone();
-        let start = self.review_start.text.trim().to_string();
-        let end = self.review_end.text.trim().to_string();
-        let currency = self.review_currency.clone();
+        self.review.data = None;
+        self.review.loading = true;
+        self.review.error = None;
+        let category = self.review.category.clone();
+        let start = self.review.start.text.trim().to_string();
+        let end = self.review.end.text.trim().to_string();
+        let currency = self.review.currency.clone();
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -2192,67 +2171,16 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 s.apply_history_year_loaded(&token, year, req_id, result);
             }
             WorkerEvent::SpendingReviewLoaded { token, req_id, result } => {
-                if s.session.token.as_deref() == Some(token.as_str())
-                    && req_id == s.review_req_id
-                {
-                    s.review_loading = false;
-                    match result {
-                        Ok(review) => {
-                            s.spending_review = Some(review);
-                            s.review_error = None;
-                        }
-                        Err(err) => {
-                            s.review_error = Some(err);
-                        }
-                    }
-                }
+                s.apply_spending_review_loaded(&token, req_id, result);
             }
             WorkerEvent::Backups(token, result) => {
-                if s.session.token.as_ref() != Some(&token) { continue; }
-                match result {
-                    Ok(backups) => s.admin_backups = backups,
-                    Err(e) => s.admin_backup_status = e,
-                }
+                s.apply_admin_backups(&token, result);
             }
             WorkerEvent::ServerSettings(token, result) => {
-                if s.session.token.as_ref() != Some(&token) { continue; }
-                match result {
-                    Ok(settings) => {
-                        s.admin_server_name = TextEdit::new(&settings.server_name);
-                        s.admin_demo_enabled = settings.demo_enabled;
-                        s.admin_maintenance_mode = settings.maintenance_mode;
-                        s.settings_loaded = true;
-                    }
-                    Err(e) => s.error = Some(e),
-                }
+                s.apply_admin_server_settings(&token, result);
             }
             WorkerEvent::AdminResult(token, result) => {
-                if s.session.token.as_ref() != Some(&token) { continue; }
-                s.admin_pending = false;
-                match result {
-                    Ok(done) => {
-                        if let Some(users) = done.users {
-                            s.close_admin_panel();
-                            s.admin_rotated_pw = done.generated;
-                            s.admin_user_status = done.message.into();
-                            match users {
-                                Ok(list) => s.admin_users = list,
-                                Err(e) => { s.admin_users.clear(); s.error = Some(e); }
-                            }
-                        } else {
-                            match s.admin_tab {
-                                AdminTab::Security => {
-                                    s.admin_pw_status = done.message.into();
-                                    s.admin_current_pw = TextEdit::new("").secure();
-                                    s.admin_new_pw = TextEdit::new("").secure();
-                                }
-                                AdminTab::Backups => { s.admin_backup_status = done.message.into(); s.reload_backups(); }
-                                _ => s.admin_status = done.message.into(),
-                            }
-                        }
-                    }
-                    Err(e) => s.error = Some(e),
-                }
+                s.apply_admin_result(&token, result);
             }
             WorkerEvent::RecapLoaded(recap) => {
                 s.recap = Some(recap);
@@ -2844,7 +2772,7 @@ mod tests {
             ..Default::default()
         };
         s.expenses.clear();
-        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+        s.review.data = Some(serde_json::from_value(serde_json::json!({
             "currency": "PHP",
             "availableCurrencies": ["PHP"],
             "hasMixedCurrencies": false,
@@ -2912,14 +2840,15 @@ mod tests {
                 role: String::new(),
             },
             spending_mode: SpendingMode::Review,
-            review_category: "Electricity".into(),
-            review_start: TextEdit::new("2026-10-01"),
-            review_end: TextEdit::new("2026-12-31"),
-            review_currency: "USD".into(),
-            review_error: Some("Timeout".into()),
-            review_loading: true,
-            review_req_id: 7,
-            spending_review: Some(serde_json::from_value(serde_json::json!({
+            review: ReviewState {
+                category: "Electricity".into(),
+                start: TextEdit::new("2026-10-01"),
+                end: TextEdit::new("2026-12-31"),
+                currency: "USD".into(),
+                error: Some("Timeout".into()),
+                loading: true,
+                req_id: 7,
+                data: Some(serde_json::from_value(serde_json::json!({
             "currency": "USD",
             "availableCurrencies": ["PHP", "USD"],
             "hasMixedCurrencies": true,
@@ -2943,20 +2872,21 @@ mod tests {
             "seriesTruncated": false,
             "measurementKind": "USAGE"
         })).unwrap()),
+            },
             ..Default::default()
         };
 
         s.logout();
 
         assert_eq!(s.spending_mode, SpendingMode::Entries);
-        assert!(s.spending_review.is_none());
-        assert!(s.review_category.is_empty());
-        assert!(s.review_start.text.is_empty());
-        assert!(s.review_end.text.is_empty());
-        assert!(s.review_currency.is_empty());
-        assert!(s.review_error.is_none());
-        assert!(!s.review_loading);
-        assert!(s.review_req_id > 7);
+        assert!(s.review.data.is_none());
+        assert!(s.review.category.is_empty());
+        assert!(s.review.start.text.is_empty());
+        assert!(s.review.end.text.is_empty());
+        assert!(s.review.currency.is_empty());
+        assert!(s.review.error.is_none());
+        assert!(!s.review.loading);
+        assert!(s.review.req_id > 7);
     }
 
     #[test]
@@ -3110,7 +3040,7 @@ mod tests {
         s.session.token = Some("tok-review-edit".into());
         s.budget_id = Some(99);
         s.expenses.clear();
-        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+        s.review.data = Some(serde_json::from_value(serde_json::json!({
             "currency": "USD",
             "availableCurrencies": ["USD"],
             "hasMixedCurrencies": false,

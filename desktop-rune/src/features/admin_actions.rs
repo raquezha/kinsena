@@ -5,6 +5,80 @@ use rune::TextEdit;
 use std::thread;
 
 impl State {
+    pub(crate) fn apply_admin_backups(
+        &mut self,
+        token: &str,
+        result: Result<Vec<api::Backup>, String>,
+    ) {
+        if self.session.token.as_deref() != Some(token) {
+            return;
+        }
+        match result {
+            Ok(backups) => self.admin_backups = backups,
+            Err(e) => self.admin_backup_status = e,
+        }
+    }
+
+    pub(crate) fn apply_admin_server_settings(
+        &mut self,
+        token: &str,
+        result: Result<api::AdminSettings, String>,
+    ) {
+        if self.session.token.as_deref() != Some(token) {
+            return;
+        }
+        match result {
+            Ok(settings) => {
+                self.admin_server_name = TextEdit::new(&settings.server_name);
+                self.admin_demo_enabled = settings.demo_enabled;
+                self.admin_maintenance_mode = settings.maintenance_mode;
+                self.settings_loaded = true;
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    pub(crate) fn apply_admin_result(
+        &mut self,
+        token: &str,
+        result: Result<AdminResult, String>,
+    ) {
+        if self.session.token.as_deref() != Some(token) {
+            return;
+        }
+        self.admin_pending = false;
+        match result {
+            Ok(done) => {
+                if let Some(users) = done.users {
+                    self.close_admin_panel();
+                    self.admin_rotated_pw = done.generated;
+                    self.admin_user_status = done.message.into();
+                    match users {
+                        Ok(list) => self.admin_users = list,
+                        Err(e) => {
+                            self.admin_users.clear();
+                            self.error = Some(e);
+                        }
+                    }
+                } else {
+                    match self.admin_tab {
+                        crate::AdminTab::Security => {
+                            self.admin_pw_status = done.message.into();
+                            self.admin_current_pw = TextEdit::new("").secure();
+                            self.admin_new_pw = TextEdit::new("").secure();
+                        }
+                        crate::AdminTab::Backups => {
+                            self.admin_backup_status = done.message.into();
+                            self.reload_backups();
+                        }
+                        _ => self.admin_status = done.message.into(),
+                    }
+                }
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
     pub(crate) fn close_admin_panel(&mut self) {
         self.user_panel = UserPanel::List;
         self.new_demo = false;

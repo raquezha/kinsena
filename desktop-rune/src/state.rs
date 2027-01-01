@@ -1,5 +1,7 @@
 //! Cohesive feature state structures composed inside the root `State`.
 
+use crate::api;
+use rune::TextEdit;
 use std::path::PathBuf;
 
 /// Current desktop self-update lifecycle state.
@@ -45,5 +47,46 @@ impl Default for UpdaterState {
             stage: UpdateStage::Idle,
             checking: false,
         }
+    }
+}
+
+/// Spending Review tab state, filters, error banner, and stale-response guard.
+pub(crate) struct ReviewState {
+    pub(crate) data: Option<api::SpendingReview>,
+    pub(crate) category: String,
+    pub(crate) start: TextEdit,
+    pub(crate) end: TextEdit,
+    pub(crate) currency: String,
+    pub(crate) error: Option<String>,
+    pub(crate) loading: bool,
+    pub(crate) req_id: u64,
+}
+
+impl Default for ReviewState {
+    fn default() -> Self {
+        Self {
+            data: None,
+            category: String::new(),
+            start: TextEdit::new(""),
+            end: TextEdit::new(""),
+            currency: String::new(),
+            error: None,
+            loading: false,
+            req_id: 0,
+        }
+    }
+}
+
+impl ReviewState {
+    /// Invalidates any in-flight review request and clears cached data and filters.
+    pub(crate) fn clear(&mut self) {
+        self.req_id = self.req_id.wrapping_add(1);
+        self.data = None;
+        self.category.clear();
+        self.start = TextEdit::new("");
+        self.end = TextEdit::new("");
+        self.currency.clear();
+        self.error = None;
+        self.loading = false;
     }
 }
