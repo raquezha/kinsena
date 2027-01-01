@@ -23,12 +23,12 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/showcase.gif" alt="Kinsena on desktop, tablet, and mobile" width="100%" />
+  <img src="docs/screenshots/showcase.gif" alt="Kinsena Payday, Spending, History, Defaults, and Settings" width="100%" />
 </div>
 
 Kinsena answers one question every payday: *where does this paycheck go?*
 
-Instead of connecting bank accounts or categorizing every receipt after the fact, you keep a reusable checklist of bills and transfers, record money in, decide how much to send to each destination, and check items off as you pay them.
+Instead of connecting bank accounts or categorizing every receipt after the fact, you keep a reusable checklist of bills and transfers, record money in, decide how much to send to each destination, and check items off as you pay them. When you want more detail, optional Spending tracking lets you record expenses, refunds, payment methods, quantities, and billing periods without turning the payday checklist into a ledger.
 
 ## Quick start
 
@@ -55,31 +55,40 @@ There is no public signup. On a fresh server:
 1. Sign in with username `admin` and password `admin`.
 2. Go to **Admin > Security** and change the default password right away (minimum 8 characters, stored as an Argon2 hash).
 3. Go to **Admin > Users** to create private user accounts (minimum 16 characters) or demo accounts.
-4. Sign in as a regular user to use Payday, Spending, History, Calendar, and Defaults. The `admin` account only manages server settings and cannot access any financial data.
+4. Sign in as a regular user to use Payday, Spending, History, Calendar, and Defaults. The `admin` account only manages server settings and cannot access any financial data (`403 Forbidden`).
 
 ## Features
 
 - Plan upcoming paydays ahead of time with recurring Defaults, **Split monthly** (`EVERY`), and **Before due date** (`BEFORE_DUE`) rules.
-- Route each bill as Full, Min, Custom, or Skip, and drag open items into the order you pay them.
+- Route each bill as Full, Min, Custom, or Skip, and drag open items (or use keyboard `ArrowUp` and `ArrowDown`) into the order you pay them.
 - Track installments by month or per payday, and preview diffs before updating open paydays from Defaults.
-- Review your routing habits in **History (Insights tab)** with calm, animated charts: payday trend (received, routed, and kept free), kept free rate curve, tonal allocation breakdown, top destinations ranking, and installment payoff progress.
-- View pay dates, a clickable year timeline strip, and one line payday summaries on the Calendar, with weekend shifts, built in Philippine national holidays, and custom local holidays.
-- Store money as integer centavos and enter inline sums like `10,538.91 + 3403`.
+- Review your routing habits in **History (Insights tab)** using backend calculated summaries (`/api/v1/history/summary`): discrete stacked payday trend bars, unallocated rate curve, monthly totals, expected versus actual variance, allocation breakdown, top destinations ranking, and installment payoff progress.
+- Keep currencies honest and isolated: each payday, budget, and transaction carries its own authoritative currency. Legacy records with unknown (`NULL`) currency stay marked unconfirmed until explicitly confirmed and are never silently mixed across currencies.
+- View pay dates and one line payday summaries on the Calendar, with **Pay schedule** weekend shifts, built in Philippine national holidays, and custom local holidays.
+- Store money as exact integer centavos and enter inline sums like `10,538.91 + 3403`.
 - Switch between 42 light and dark color palettes, with theme matched icon tiles and server resolved brand marks (`POST /api/v1/icons/resolve`).
 - Sync open tabs and devices in real time over Server Sent Events (`/api/v1/sync/events`), pull to refresh on mobile, and install as a PWA on iOS, Android, and desktop.
-- Run everything from a single Rust binary backed by SQLite, owner passphrase and user logins, HTTP only sessions, and idempotent migrations that repair missing columns on startup.
+- Run everything from a single Rust binary backed by SQLite, with additive idempotent migrations (currently schema v23), HTTP only sessions, and rate limited logins.
 
-## Spending
+## Spending and optional expense tracking
 
-Use **Settings → Appearance → Spending** to switch the tracker off for your account. This hides its navigation and payday actions, disables its API, and keeps your budgets and entries for when you turn it back on. Demo preferences last for the session.
+Use **Settings > Appearance > Spending** to turn the tracker off for your account. This hides its navigation and payday actions, disables its API, and keeps your budgets and entries for when you turn it back on. Demo preferences last for the session.
 
-On an open payday with money left after bills, choose **Set budget** to turn part of that amount into a budget. The form shows the buffer you leave unassigned. It suggests the payday through the day before the next open pay date, or 15 days if no later date is available. You can adjust both dates before saving.
+On an open payday with money left after bills, choose **Set budget** to turn part of that amount into a budget. Even during an overage, **Spending** stays accessible so you can review existing budgets and entries. Creating a budget makes no transfer or expense, and later payday edits leave the budget unchanged.
 
-Each payday can start one budget. Choose **Spending** on the payday to open its budget. Creating a budget makes no transfer or expense. The server checks the available amount when you create it. Later edits, bill confirmations, closing and reopening the payday leave the budget unchanged. Adjust it separately in Spending if plans change.
+Open Spending to record expenses and refunds, with optional:
 
-Open Spending to record expenses and refunds, with an optional merchant, payment method and note. Create an optional spending budget for a date range to see how much remains, category totals and a suggested daily amount. Budget periods cannot overlap. Select a row to edit or delete an entry. Entries can be recorded without a budget or payday, and deleting a budget keeps its entries.
+- merchant, payment method (persisted in SQLite since migration `0018_transaction_payment_method`), and note
+- quantity (exact integer thousandths, including explicit `0`), unit, and billing period start and end dates (`0021_expense_quantity_details`)
+- optional budget membership (with explicit three state `autoBudget` handling)
 
-Totals use entries dated within the period. A refund reduces spending for its entered date. These amounts describe the recorded spending budget, not an account balance. Payday allocations and bill checkmarks do not automatically create expenses. The demo account includes fictional spending and a budget.
+Reusing Spending from Payday keeps routing and spending separate:
+
+- Checking off a bill creates a linked expense only when you choose to record payment details.
+- Unchecking an item with a linked expense lets you keep the expense (`detached_from_route_item_id` prevents silent duplication on recheck), remove the mistaken expense, or cancel.
+- Linking an existing budgeted standalone expense to a Payday item preserves its budget membership (`0020_allow_linked_budget_membership`) as long as its currency matches the parent payday.
+- Recorded expenses can be reviewed and edited under **Spending > Review** and **Categories** (including category drill down drawers).
+- Budget periods cannot overlap. Totals describe the recorded spending budget, not an account balance.
 
 ## User accounts and demo
 
@@ -89,23 +98,21 @@ The `admin` account manages users, security limits, server settings, backups, ap
 
 `KINSENA_PASSWORD_FILE` is deprecated and optional. It still overrides the default `admin` / `admin` login on first boot if set, but once you change the password in **Admin > Security**, the saved Argon2 hash takes precedence.
 
-See the [audit](AUDIT.md), [roadmap](ROADMAP.md) and [unreleased changes](CHANGELOG.md).
+Private users have independent SQLite databases in `kinsena.workspaces/` next to the main `kinsena.db`. Include `kinsena.workspaces/` whenever you back up or move your installation. Each demo sign in starts a separate temporary session seeded with 3 years of fictional data and discards changes on logout or restart.
 
-Private users have independent financial data. Each demo sign-in starts a separate temporary session seeded with 3 years of fictional data: semi-monthly paydays, salary progression, payslip breakdowns, lateness deductions, 13th month pay, routed bills, and everyday spending. Demo changes are discarded when the session ends or the server restarts. Demo users cannot manage accounts.
-
-Private user databases live next to the main database in `kinsena.workspaces/`. Include this directory when backing up or moving your installation. See [Deployment](docs/deployment.md) for backup and restore details.
+See the [roadmap](ROADMAP.md), [changelog](CHANGELOG.md), and [deployment guide](docs/deployment.md).
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `KINSENA_PASSWORD_FILE` | deprecated (optional) | Legacy bootstrap passphrase file (16 or more characters). Overrides default `admin` / `admin` until a password is saved in Admin. |
-| `HOST` | `0.0.0.0` | Interface the server binds to. |
+| `HOST` | `0.0.0.0` (container) / `127.0.0.1` (binary) | Interface the server binds to. |
 | `PORT` | `8080` | HTTP port. |
-| `DB_PATH` | `/app/data/kinsena.db` | SQLite database file path. |
-| `STATIC_DIR` | `/app/static` | Directory containing the exported frontend bundle. |
+| `DB_PATH` | `/app/data/kinsena.db` (container) / `data/kinsena.db` (binary) | SQLite database file path. |
+| `STATIC_DIR` | `/app/static` (container) / `build` (binary) | Directory containing the exported frontend bundle. |
 
-See [Getting Started](docs/getting-started.md) and [Deployment](docs/deployment.md) for backups, Docker Compose, and reverse proxy setup.
+See [Getting Started](docs/getting-started.md) and [Deployment](docs/deployment.md) for backups, Docker Compose, and standalone binary deployments.
 
 ## Project structure
 
@@ -113,8 +120,8 @@ See [Getting Started](docs/getting-started.md) and [Deployment](docs/deployment.
 web/           Next.js 16 static frontend (React, TypeScript, Tailwind CSS)
 backend/       Rust server (axum, rusqlite, utoipa OpenAPI 3.1, Scalar UI)
 desktop-rune/  Native Rust desktop client (Rune, offline demo, live HTTPS API)
-docs/          Zensical documentation site and API reference
-deploy/        Release and deployment scripts
+docs/          Zensical documentation site, architecture records, and evidence
+deploy/        Release, backup, restore, and deployment scripts
 ```
 
 ## Development
@@ -123,20 +130,21 @@ Prerequisites: Node.js 24 or newer and Rust stable.
 
 ```bash
 # Frontend (web/)
-cd web && npm install
-KINSENA_API_URL=http://127.0.0.1:8080 npm run dev
+npm --prefix web ci
+KINSENA_API_URL=http://127.0.0.1:8080 npm --prefix web run dev
 
 # Backend (backend/)
 cd backend && cargo test
 ```
 
-Root helper scripts:
+Checks matching CI (`.github/workflows/publish.yml`):
 
 ```bash
-npm run check     # TypeScript strict check for web/
-npm run lint      # ESLint for web/
-npm run build     # Static export to web/out
-npm run deploy    # Version bump, tag, push, and deploy
+cd web && npx tsc --noEmit
+npm --prefix web run test:unit
+npm --prefix web run lint
+npm --prefix web run build:export
+cd backend && cargo clippy --all-targets -- -D warnings && cargo test && cargo build
 ```
 
 ## Documentation
@@ -147,6 +155,7 @@ Full guides live at [raquezha.github.io/kinsena](https://raquezha.github.io/kins
 - [User Guide](docs/guide.md)
 - [Deployment](docs/deployment.md)
 - [API and Architecture](docs/api.md)
+- [Desktop (Rune)](docs/desktop.md)
 - [AI ready docs (`llms.txt`)](docs/llms.txt)
 
 ## About
@@ -164,21 +173,8 @@ MIT. See [LICENSE](LICENSE).
 
 ### Checking for updates
 
-In a static export, Settings → Updates compares the open app with the server's
-`/build.json`. Reloading requires confirmation and discards unsaved edits.
-For the owner, Check for updates also queries GitHub's public latest release
-API without credentials or a referrer. Server installation stays with the host
-administrator. A failed check leaves the current app running.
+In a static export, **Settings > Updates** compares the open app with the server's `/build.json`. Reloading requires confirmation and discards unsaved edits. For the owner, **Check for updates** also queries GitHub's public latest release API without credentials or a referrer. Server installation stays with the host administrator. A failed check leaves the current app running.
 
 ### Offline recovery
 
-Use a trusted snapshot from deploy/backup.sh and keep its matching
-`.db.workspaces` directory beside it. Pause writes during a planned backup
-because SQLite snapshots are consistent per database, taken in sequence.
-Run `python3 deploy/restore.py backups/kinsena-TIMESTAMP.db recovered` with a
-new destination. This requires the multi-user schema. It checks database
-integrity and foreign keys, restores initialized private workspaces and
-discards sessions. Demo sessions are temporary. Keep the owner passphrase
-file separately. Test the matching server version against the recovered
-directory offline before switching. Stop the server and retain the previous
-data directory and binary together for rollback. Never mix snapshots.
+Use a trusted snapshot from `deploy/backup.sh` and keep its matching `.db.workspaces` directory beside it. Pause writes during a planned backup because SQLite snapshots are consistent per database, taken in sequence. Run `python3 deploy/restore.py backups/kinsena-TIMESTAMP.db recovered` with a new destination. This checks database integrity and foreign keys, restores initialized private workspaces, and discards sessions. Demo sessions are temporary. Test the matching server version against the recovered directory offline before switching. Stop the server and retain the previous data directory and binary together for rollback. Never mix snapshots.

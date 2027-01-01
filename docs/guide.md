@@ -21,16 +21,35 @@ Kinsena automatically prepares the next mid-month and month-end paydays. You can
 When salary, a bonus, or side income arrives, tap **Add money in**. Recording your first entry switches the payday into routing mode:
 
 - Pick **Full**, **Min**, **Custom**, or **Skip** (with an option to move skipped items to the next payday).
-- Drag the grip handle on open cards to set your priority order.
+- Drag the grip handle on open cards (or press `ArrowUp` / `ArrowDown` when focused) to set your priority order.
 - Check off routed items as you pay them (with an **Undo** toast and `Ctrl+Z` / `Cmd+Z`).
 - On mobile, swipe left on an item to delete it with undo.
 
 !!! tip "Built-in math"
-You can type quick sums like `10,538.91 + 3403` directly into amount fields. All money values are stored as exact integer centavos and rounded half-up.
+    You can type quick sums like `10,538.91 + 3403` directly into amount fields. All money values are stored as exact integer centavos and rounded half-up.
 
-## 4. Finish into History
+## 4. Optional Spending and measurements
 
-Once you're done, finish the payday to archive a read-only snapshot in **History**. The **Activity** feed logs key actions (decide, skip, add, remove, finish, toggle done). Finished one too early? You can reopen the most recent finished payday.
+Enable or disable **Spending** under **Settings > Appearance**. When enabled:
+
+- Record expenses and refunds with an optional merchant, **payment method** (persisted in SQLite), and note.
+- Add optional measurement details: **quantity** (supports decimals and explicit `0`), **unit**, and **billing period start and end**.
+- Assign entries to a non overlapping budget period or leave them standalone. Budget participation supports explicit opt in and opt out (`autoBudget`).
+- Review recorded expenses under **Spending > Categories** and **Review**, with drill down sheets that restore keyboard focus on close.
+- When unchecking a Payday item that has a linked expense, choose **Uncheck only (keep expense)**, **Uncheck and remove expense**, or **Cancel**. Kept expenses remember their provenance so rechecking never duplicates them.
+
+## 5. Currency isolation and legacy records
+
+Each payday, budget, and transaction stores its own authoritative currency:
+
+- Changing your display currency in **Settings > Pay schedule** does not rewrite historical records.
+- Legacy paydays or budgets created before schema v22/v23 have unknown (`NULL`) currency until you explicitly confirm them using the one time confirmation prompt.
+- History separates currencies cleanly instead of summing mismatched amounts. When a year contains mixed or unconfirmed currencies, scalar totals show as unavailable and per currency totals are listed instead.
+- Destination opening balances without a confirmed currency stay separated from transaction totals.
+
+## 6. Finish into History
+
+Once you are done, finish the payday to archive a snapshot in **History**. The **Activity** feed logs key actions (decide, skip, add item, remove item, finish, toggle done). Finished one too early? Reopen the most recent finished payday without reversing payments or recorded expenses.
 
 ## Keyboard Shortcuts
 
@@ -38,15 +57,17 @@ Works anywhere outside text fields:
 
 | Key                | Action                                                 |
 | ------------------ | ------------------------------------------------------ |
-| `1` to `4`         | Switch main tabs (Active, History, Defaults, Settings) |
+| `1` to `4`         | Switch main tabs (Payday, History, Defaults, Settings) |
 | `n`                | Add a new item                                         |
 | `i`                | Open **Add money in**                                  |
 | `c`                | Open salary, note, and finish sheet                    |
 | `Esc`              | Close the open sheet                                   |
+| `ArrowUp` / `ArrowDown` | Reorder focused open checklist item               |
 | `Ctrl+Z` / `Cmd+Z` | Undo the last action                                   |
 | `F`, `M`, `U`, `S` | Inside an item sheet: Full, Min, Custom, Skip          |
 
-## Phone Install & Privacy
+## Phone Install, Multi-User Accounts & Security
 
 - **Installable PWA:** Use **Add to Home Screen** on iOS or Android (requires HTTPS for remote hosts). Kinsena never caches stale payment state offline.
-- **Single-user auth:** Passphrases are checked in constant time and never stored in SQLite or Git. Sessions last 7 days in SQLite using HTTP-only, SameSite Strict cookies, with automatic rate limiting after 10 failed attempts in a minute.
+- **Multi-user workspaces:** Each private user gets an independent SQLite database under `kinsena.workspaces/`. The `admin` account manages users, security limits, server settings, and backups, and receives `403 Forbidden` on all financial endpoints.
+- **Sessions & rate limits:** Passwords are verified with Argon2 (constant time). Sessions are stored in SQLite using HTTP only, SameSite Strict cookies (and Bearer tokens for Rune), with configurable expiry and automatic rate limiting after repeated failed attempts.

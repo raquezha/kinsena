@@ -1,6 +1,6 @@
 # Kinsena Documentation (Full Context)
 
-> Self-hosted payday routing checklist for bills, statements, and transfers. Single Rust binary (`axum`, `rusqlite`, `utoipa` OpenAPI 3.1, Scalar `/docs`) serving a Next.js 16 static export (`web/out`), plus a native Rust Rune desktop client (`desktop-rune/`).
+> Self hosted payday routing checklist for bills, statements, and transfers. Single Rust binary (`axum`, `rusqlite`, `utoipa` OpenAPI 3.1, Scalar `/docs`) serving a Next.js 16 static export (`web/out`), plus a native Rust Rune desktop client (`desktop-rune/`). Schema v23.
 
 ## Quickstart (Docker)
 
@@ -12,35 +12,55 @@ docker run -d -p 127.0.0.1:8080:8080 \
 
 First login: sign in with `admin` / `admin`, change the password under **Admin > Security**, and create private or demo accounts under **Admin > Users**. Public signup is closed, and `admin` cannot access financial routes (`403 Forbidden`).
 
-## Build from Source
+## Build from Source and CI Checks
 
 ```bash
-npm --prefix web ci && npm --prefix web run build:export
-cd backend && STATIC_DIR=../web/out cargo run --release
+npm --prefix web ci
+cd web && npx tsc --noEmit && npm run test:unit && npm run lint && npm run build:export
+cd ../backend && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release
 ```
 
 ## Environment Variables
 
-- `DB_PATH` (default `data/kinsena.db`): SQLite database path.
-- `HOST` (default `127.0.0.1`, falls back to `IP`): Bind IPv4 or IPv6 address.
+- `DB_PATH` (default `data/kinsena.db` binary, `/app/data/kinsena.db` container): SQLite database path. Private user databases live in `kinsena.workspaces/`.
+- `HOST` (default `127.0.0.1` binary, `0.0.0.0` container, falls back to `IP`): Bind IPv4 or IPv6 address.
 - `PORT` (default `8080`): Bind port.
-- `STATIC_DIR` (default `build`): Path to static frontend export (`web/out`).
+- `STATIC_DIR` (default `build` binary, `/app/static` container): Path to static frontend export (`web/out`).
 - `KINSENA_PASSWORD_FILE` (deprecated, optional): Legacy passphrase file override until an admin password is saved in the database.
 
-## Desktop Client (`desktop-rune/`)
+## Selective Spending (Phases 1 to 4)
 
-- Built in Rust with Rune using an immediate mode Elm / MVU architecture (`(&State, &KinsenaTheme) -> El`).
-- Shares `backend/assets/brands.json` and `backend/assets/lucide-icons.json` (generated from `web/node_modules/lucide-react` via `scripts/sync-lucide-icons.mjs`).
-- Generates `desktop-rune/src/palettes.rs` from `web/src/lib/palettes.ts` via `scripts/gen-rune-palettes.mjs`.
-- Bundles `GoogleSansFlex.ttf` and `toby-rest.rgba` (`96x104`).
-- Enforces HTTPS for remote servers (HTTP allowed on loopback only) and keeps session tokens in memory only.
-- Verified with `cargo test --locked`, `--snap` screenshots, and `--tree` layout bounds assertions.
+- **Phase 1:** Backend centralized `/api/v1/history/summary`, persisted `payment_method` (`0018_transaction_payment_method`), linked expense uncheck options (keep, remove, or cancel), and one tap payday checks.
+- **Phase 2:** Detached expense provenance (`0019_detached_expense_provenance`), linking existing budgeted standalone expenses to Payday items while preserving budget membership (`0020_allow_linked_budget_membership`), and link concurrency revisions.
+- **Phase 3:** Optional nullable `quantity_scaled` (exact integer thousandths, supports explicit `0`), `unit`, `billing_period_start`, and `billing_period_end` (`0021_expense_quantity_details`).
+- **Phase 4:** Recorded expense review tabs and category drill down sheets (`CategoryReviewSheet` with focus restoration), preserving note/destination on edit.
+
+## Shared Financial Architecture and Currency Isolation (Batches 0 to 6)
+
+- Pure backend domain modules (`backend/src/domain/`): `paydays.rs`, `budgets.rs`, `history.rs`, `spending.rs`, `currency.rs`, `money.rs`, `dates.rs`, `measurements.rs`.
+- Acyclic service modules (`backend/src/services/`): `paydays`, `route_items`, `defaults`, `destinations`, `budgets`, `transactions`, `history`, `settings`, `activity`, `common`.
+- Nullable legacy `spending_budgets.currency` (`0022_budget_currency`) and `paydays.currency` (`0023_payday_currency`). Pre-migration rows stay `NULL` until explicitly confirmed via `POST /api/v1/spending/budgets/{id}/confirm-currency` or `POST /api/v1/paydays/{id}/confirm-currency`.
+- Parent `paydays.currency` is authoritative for linked payments; cross currency linking is rejected with HTTP 400.
+- `PaydaySummary.actualPaidTotal`, `Destination.currentBalance`, and mixed/unknown currency `HistorySummary` totals are nullable instead of blending currencies. Nonzero legacy destination opening balances remain separated without false currency symbols.
+- `backend/tests/batch6_contracts.rs` validates live HTTP responses and error bodies against `/openapi.json`.
+
+## Web and Desktop Clients
+
+- **Web (`web/`):** Next.js 16 static export with `features/{payday,spending,history}/`, shared `currency.ts`, `dates.ts`, `FormField`, `MeasurementFields`, `EmptyState`, `PaydayCurrencyConfirm`, discrete stacked History trend bars, compact Defaults list, Settings `Pay schedule`, and keyboard reorder (`ArrowUp` / `ArrowDown`).
+- **Desktop (`desktop-rune/`):** Rust + Rune MVU client with composed state structs (`state.rs`), feature action modules (`features/*_actions.rs`), typed request structs (`api.rs`), `format.rs`, `prefs.rs`, `types.rs`, shared `brands.json` and `lucide-icons.json`, generated 42 palettes (`palettes.rs`), HTTPS enforcement for remote servers, and in memory session tokens.
+
+## Deployment and Releases
+
+- Always back up both `kinsena.db` and `kinsena.workspaces/*.db` with SQLite's online `.backup` and verify `PRAGMA quick_check;` and `PRAGMA foreign_key_check;`.
+- `.github/workflows/publish.yml` verifies Web and Rust, pushes GHCR images (`stable`, `latest`, semver, `main`, `sha-*`), builds static `kinsena-server-linux-x86_64`, and publishes GitHub Releases on `v*` tags.
+- `.github/workflows/desktop-release.yml` builds Linux x64, macOS arm64, macOS x64, and Windows x64, signs archives with Ed25519 via `desktop-rune/updates/cli.mjs`, creates `SHA256SUMS.txt`, and publishes GitHub Releases on `desktop-v*` tags.
+- `.github/workflows/docs.yml` builds and publishes Zensical docs to GitHub Pages.
 
 ## Domain & Product Rules
 
 - Integer centavos only; math expressions (`10,538.91 + 3403`) round half-up.
-- Funding cadence: `EVERY` displays as **Split monthly** (monthly total split evenly across mid-month and month-end); `BEFORE_DUE` displays as **Before due date**.
+- Funding cadence: `EVERY` displays as **Split monthly**; `BEFORE_DUE` displays as **Before due date**.
 - Open checklist order: skip, then open before done, then manual `sortOrder`, then `id`.
 - Activity feed records only: decide, skip, add item, remove item, finish, toggle done.
-- Auth: constant-time passphrase check, HTTP-only SameSite Strict session cookie stored in SQLite, 7-day expiry, rate limit after 10 failures/min.
+- Auth: default `admin` / `admin` on fresh boot until changed in Admin (Argon2 hash); private user passwords require 16+ characters; HTTP only SameSite Strict cookies for Web and Bearer tokens for Rune; rate limited logins.
 - API docs: `/docs` (Scalar UI) and `/openapi.json` (OpenAPI 3.1 JSON).

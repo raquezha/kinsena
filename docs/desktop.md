@@ -6,23 +6,11 @@ Kinsena ships a native desktop client in `desktop-rune/` built with [Rune](https
 
 Rune uses an immediate mode Elm / MVU architecture in Rust:
 
-- **One state struct**: all app state lives in `struct State`. Views are pure functions `(&State, &KinsenaTheme) -> El`.
-- **Direct updates**: button and input callbacks mutate `&mut State` directly and Rune repaints only the changed regions.
-- **Explicit concurrency**: network requests run on `thread::spawn`, send `WorkerEvent` values over an `mpsc` channel, call `waker()`, and apply updates in `poll()`.
-- **Explicit theming**: every view receives `t: &KinsenaTheme` instead of implicit global context.
-
-If you come from Android, Jetpack Compose, or KMP:
-
-| KMP / Jetpack Compose | Rune (`desktop-rune`) |
-| --- | --- |
-| `@Composable` screen function | `fn view_*(s: &State, t: &KinsenaTheme) -> El` |
-| `ViewModel` + `StateFlow` | `struct State` |
-| `Modifier` chain | Builder methods on `El` |
-| `MaterialTheme.colorScheme` | `KinsenaTheme` resolved from `palettes.rs` |
-| `isSystemInDarkTheme()` | `cx.system_dark()` |
-| `res/font/*.ttf` | `include_bytes!` in `AppSpec::fonts` |
-| `remember { ... }` | `OnceLock` static caches |
-| Paparazzi / Roborazzi + Semantics tree | `--snap out.png` + `--tree out.json` |
+- **Composed state structs (`src/state.rs`):** `SessionState`, `UpdaterState`, `ReviewState`, and `HistoryState` live inside root `State`. Views are pure functions `(&State, &KinsenaTheme) -> El`.
+- **Feature action modules (`src/features/`):** Payday, Spending, and Admin mutations and delegated `WorkerEvent` handlers live in `payday_actions.rs`, `spending_actions.rs`, and `admin_actions.rs`.
+- **Typed API requests (`src/api.rs`):** Request structs (`PayItemRequest`, `LinkTransactionRequest`, `CreateExpenseRequest`, `UpdateExpenseRequest`) preserve omitted vs `null` vs explicit `0` quantities and concurrency revisions.
+- **Shared helpers:** `format.rs` (currency and funding labels), `prefs.rs` (local appearance persistence), and `types.rs` (`SpendingMode`, `BudgetParticipation`).
+- **Explicit concurrency:** network requests run on `thread::spawn`, send `WorkerEvent` values over an `mpsc` channel, call `waker()`, and apply updates in `poll()`.
 
 ## Shared tokens and bundled assets
 
@@ -35,6 +23,7 @@ If you come from Android, Jetpack Compose, or KMP:
 
 ```bash
 cd desktop-rune
+cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --features tooling --locked
 ./target/debug/kinsena-rune --scene payday-sheet --tree /tmp/payday-sheet.json --snap /tmp/payday-sheet.png
@@ -42,8 +31,8 @@ cargo build --features tooling --locked
 
 Use `--tree` to inspect exact element bounds, text families, tracking values, and margins without opening a window. Release builds omit the `tooling` feature to stay small (`cargo build --release --locked`).
 
-## Security and release signing
+## Security and signed releases
 
 - Remote server URLs require `https://`; plain `http://` is limited to loopback (`localhost`, `127.0.0.1`, `[::1]`).
 - Session tokens stay in memory only and clear on logout.
-- Release archives for Linux x64, macOS arm64, and macOS x64 are signed and verified with Ed25519 via `desktop-rune/updates/cli.mjs` (zero external dependencies). Publishing signed releases is manual and requires `DESKTOP_SIGNING_PRIVATE_KEY` in repository secrets before pushing a `desktop-v*` tag.
+- Pushing a `desktop-v*` tag triggers `.github/workflows/desktop-release.yml`, which builds and tests Linux x64, macOS arm64, macOS x64, and Windows x64, signs archives with Ed25519 via `desktop-rune/updates/cli.mjs` (`DESKTOP_SIGNING_PRIVATE_KEY` verified against `KINSENA_UPDATE_PUBLIC_KEY`), generates `SHA256SUMS.txt`, and publishes the GitHub Release.
