@@ -2,7 +2,37 @@
 
 import { useMotionTiming } from "@/lib/use-motion-timing";
 
-import { Activity, ChevronDown, ChevronRight, Clock, Plus, RotateCcw } from "lucide-react";
+import {
+  Activity,
+  CalendarCheck,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  MinusCircle,
+  Plus,
+  PlusCircle,
+  RotateCcw,
+  SlidersHorizontal,
+} from "lucide-react";
+
+function renderActivityIcon(action: string) {
+  switch (action) {
+    case "toggle_done":
+      return <CheckCircle2 className="h-4 w-4" strokeWidth={1.9} />;
+    case "finish":
+      return <CalendarCheck className="h-4 w-4" strokeWidth={1.9} />;
+    case "add_item":
+      return <PlusCircle className="h-4 w-4" strokeWidth={1.9} />;
+    case "remove_item":
+      return <MinusCircle className="h-4 w-4" strokeWidth={1.9} />;
+    case "decide":
+    case "skip":
+      return <SlidersHorizontal className="h-4 w-4" strokeWidth={1.9} />;
+    default:
+      return <Activity className="h-4 w-4" strokeWidth={1.9} />;
+  }
+}
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TobySprite } from "@/components/toby-sprite";
@@ -104,14 +134,7 @@ function decisionLabel(decision: string): string {
   }
 }
 
-function cnYear(active: boolean): string {
-  return (
-    "tabular rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] " +
-    (active
-      ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-      : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]")
-  );
-}
+
 
 export default function HistoryPage() {
   const timing = useMotionTiming();
@@ -142,10 +165,6 @@ export default function HistoryPage() {
   const historyWindow = useMemo(
     () => windowPaydays(historyFiltered, showAllPaydays),
     [historyFiltered, showAllPaydays],
-  );
-  const latestClosedId = useMemo(
-    () => filterPaydaysByYear(closed, "all")[0]?.id ?? null,
-    [closed],
   );
   const selectHistoryYear = (y: string | "all") => {
     setHistoryYear(y);
@@ -605,7 +624,7 @@ export default function HistoryPage() {
             </div>
             <div className="px-5 py-3.5 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Total activity
+                Total activity · All time
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                 {activityTotal}
@@ -804,7 +823,7 @@ export default function HistoryPage() {
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Finished paydays
                 </h2>
-                {historyYears.length > 4 ? (
+                {historyYears.length > 1 && (
                   <Select
                     aria-label="Filter finished paydays by year"
                     value={selectedHistoryYear}
@@ -818,28 +837,7 @@ export default function HistoryPage() {
                     ))}
                     <option value="all">All years</option>
                   </Select>
-                ) : historyYears.length > 1 ? (
-                  <div
-                    role="group"
-                    aria-label="Filter finished paydays by year"
-                    className="flex max-w-full flex-wrap items-center gap-1"
-                  >
-                    {[...historyYears, "all"].map((y) => {
-                      const active = selectedHistoryYear === y;
-                      return (
-                        <button
-                          key={y}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => selectHistoryYear(y)}
-                          className={cnYear(active)}
-                        >
-                          {y === "all" ? "All" : y}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                )}
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {closed.length === 0 ? (
@@ -865,23 +863,18 @@ export default function HistoryPage() {
                         key={p.id}
                         type="button"
                         onClick={() => void openDetail(p)}
-                        className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[var(--bg-hover)]"
+                        className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[var(--bg-hover)]"
                       >
                         <div className="min-w-0">
-                          <p className="flex items-center gap-2 truncate text-[14px] font-semibold text-[var(--ink)]">
-                            <span className="truncate">{p.title}</span>
-                            {p.id === latestClosedId && (
-                              <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
-                                Latest
-                              </span>
-                            )}
+                          <p className="flex items-center gap-2 truncate text-[14px] font-medium text-[var(--ink)]">
+                            <span className="truncate">{p.title.replace(/\s+payday$/i, "")}</span>
                             {closedDetails[p.id] && closedDetails[p.id].items.length === 0 && (
-                              <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+                              <span className="shrink-0 text-[11px] font-normal text-[var(--ink-muted)]">
                                 Income only
                               </span>
                             )}
                           </p>
-                          <p className="text-[12px] text-[var(--ink-muted)]">
+                          <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">
                             Paid {formatShortDate(p.payDate)}
                           </p>
                         </div>
@@ -927,15 +920,10 @@ export default function HistoryPage() {
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Recent activity
                 </h2>
-                {activity.length > 8 && (
-                  <button
-                    type="button"
-                    onClick={() => setActivityExpanded((v) => !v)}
-                    aria-expanded={activityExpanded}
-                    className="tabular rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-                  >
-                    {activityExpanded ? `All ${activity.length}` : `8 of ${activity.length}`}
-                  </button>
+                {activity.length > 0 && (
+                  <span className="tabular text-[12px] text-[var(--ink-muted)]">
+                    {activity.length} {activity.length === 1 ? "event" : "events"}
+                  </span>
                 )}
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
@@ -957,30 +945,41 @@ export default function HistoryPage() {
                   </div>
                 ) : (
                   <>
-                    {(activityExpanded ? activity : activity.slice(0, 8)).map((ev) => (
-                      <div key={ev.id} className="px-4 py-3">
-                        <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
-                          {ev.summary}
-                        </p>
-                        <div className="mt-1 flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold capitalize text-[var(--ink-secondary)]">
-                            {ev.action}
-                          </span>
-                          <span className="tabular text-[11px] text-[var(--ink-muted)]">
+                    {(activityExpanded ? activity : activity.slice(0, 6)).map((ev) => (
+                      <div key={ev.id} className="flex items-start gap-3 px-4 py-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                        >
+                          {renderActivityIcon(ev.action)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
+                            {ev.summary}
+                          </p>
+                          <p className="tabular mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
                             {formatEventTime(ev.createdAt)}
-                          </span>
+                          </p>
                         </div>
                       </div>
                     ))}
-                    {activity.length > 8 && (
+                    {activity.length > 6 && (
                       <button
                         type="button"
                         onClick={() => setActivityExpanded((v) => !v)}
-                        className="flex w-full items-center justify-center py-3 text-[12.5px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                        aria-expanded={activityExpanded}
+                        className="flex w-full items-center justify-center gap-1.5 bg-[var(--bg-subtle)]/50 px-4 py-3 text-[12.5px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
                       >
                         {activityExpanded
-                          ? "Show latest 8"
+                          ? "Show less"
                           : `Show all ${activity.length} events`}
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={
+                            "h-3.5 w-3.5 transition-transform duration-200 " +
+                            (activityExpanded ? "rotate-180" : "")
+                          }
+                        />
                       </button>
                     )}
                   </>
