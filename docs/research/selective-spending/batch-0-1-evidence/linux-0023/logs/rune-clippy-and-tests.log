@@ -1,0 +1,54 @@
+    Checking kinsena-rune v0.1.3 (/home/raquezha/RQZ/personal/kinsena/desktop-rune)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.14s
+   Compiling kinsena-rune v0.1.3 (/home/raquezha/RQZ/personal/kinsena/desktop-rune)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.79s
+     Running unittests src/main.rs (desktop-rune/target/debug/deps/kinsena_rune-0ce0a706e157975e)
+
+running 44 tests
+test api::daily_entries_exclude_transfers_income_bills_and_other_budgets ... ok
+test api::deserializes_legacy_null_budget_and_entry_currency ... ok
+test api::link_transaction_body_serializes_expected_revisions ... ok
+test api::tests::compares_desktop_release_tags_numerically ... ok
+test api::tests::parses_money_into_integer_centavos ... ok
+test api::tests::template_item_handles_null_default_amount ... ok
+test api::tests::formats_cents_plain_for_backend_decimal_inputs ... ok
+test api::tests::phase1_deserializes_history_summary_route_item_and_payment_method ... ok
+test api::tests::enforces_https_except_loopback ... ok
+test tests::ambiguous_create_only_matches_new_ids_on_the_correct_payday ... ok
+test tests::appearance_prefs_round_trip_and_fallback_unknown_palette ... ok
+test tests::destinations_and_logout_clear_sensitive_state ... ok
+test tests::due_warnings_require_valid_date_and_today_or_earlier ... ok
+test tests::leap_years_and_all_four_funding_labels_hold ... ok
+test tests::full_amount_edit_uses_full_even_for_minimum_or_skipped ... ok
+test tests::history_year_req_id_ignores_stale_overlapping_responses ... ok
+test tests::linked_uncheck_keeps_an_already_open_item_panel ... ok
+test tests::editing_legacy_custom_category_preserves_category_and_measurement ... ok
+test tests::live_account_changes_wait_for_server_confirmation ... ok
+test tests::money_formatting_handles_zero_and_negatives ... ok
+test tests::logout_and_reset_clear_spending_review_and_invalidate_inflight_requests ... ok
+test tests::checklist_keeps_manual_order_and_searches_checked_items ... ok
+test icons::tests::all_icons_match_bundled_lucide_source ... ok
+test tests::pending_legacy_rows_keep_effective_amount_and_blanks_stay_unknown ... ok
+test tests::other_income_preserves_draft_when_note_missing ... ok
+test tests::payday_income_and_item_management_updates_totals ... ok
+test tests::ordinary_live_check_is_one_tap_with_spending_enabled ... ok
+test tests::all_42_palettes_resolve_in_light_and_dark ... ok
+test updater::tests::enforces_https_and_trusted_github_hosts ... ok
+test tests::rapid_bill_toggles_allow_distinct_items_only ... ok
+test tests::skip_excludes_bill_from_totals_and_prevents_toggle_paid ... ok
+test tests::stale_bill_sheet_cannot_confirm_with_a_newer_revision ... ok
+test tests::start_edit_expense_loads_review_entry_not_in_active_budget_and_preserves_meta ... ok
+test tests::zero_is_known_and_blank_is_unknown ... ok
+test views::history::tests::live_history_keeps_unknown_zero_and_negative_free ... ok
+test tests::payday_overage_is_scoped_to_the_plan_not_checklist_progress ... ok
+test updater::tests::extracts_and_swaps_binary_atomically ... ok
+test updater::tests::rejects_duplicate_binary_in_archive_and_cleans_staged_file ... ok
+test tests::editing_review_expense_saves_untouched_note_destination_and_meta ... ok
+test updater::tests::verifies_valid_ed25519_manifest_and_rejects_tampering ... ok
+test tests::demo_resets_completely_on_relaunch_and_starts_on_login ... ok
+test tests::paying_a_reserved_bill_does_not_reduce_spending_budget ... ok
+test tests::adding_expense_reduces_spending_and_floors_daily_allowance ... ok
+test tests::can_navigate_all_primary_tabs ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.59s
+

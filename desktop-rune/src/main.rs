@@ -110,6 +110,7 @@ struct ExpenseRow {
     category: String,
     meta: String,
     amount_cents: i64,
+    currency: String,
     kind: String,
     occurred_on: String,
     payment_method: String,
@@ -290,6 +291,7 @@ const EXPENSE_CATEGORIES: &[&str] = &[
     "Home", "Pet", "Shopping", "Entertainment", "Health", "Other",
 ];
 const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L"];
+const BUDGET_CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
 
 #[derive(Clone, Debug, PartialEq)]
 enum UpdateStage {
@@ -374,6 +376,12 @@ struct State {
     // Spending state.
     budget_id: Option<i64>,
     budget_name: String,
+    budget_currency: Option<String>,
+    budget_net_spent: Option<i64>,
+    budget_remaining: Option<i64>,
+    budget_mismatched_count: usize,
+    budget_recorded_by_currency: Vec<api::CurrencyTotal>,
+    confirm_currency_idx: usize,
     budget_start: String,
     budget_end: String,
     budget_cents: i64,
@@ -575,14 +583,20 @@ impl Default for State {
 
             budget_id: Some(1),
             budget_name: "Everyday spending".into(),
+            budget_currency: Some("PHP".into()),
+            budget_net_spent: Some(484_900),
+            budget_remaining: Some(715_100),
+            budget_mismatched_count: 0,
+            budget_recorded_by_currency: Vec::new(),
+            confirm_currency_idx: 0,
             budget_start: "2026-07-15".into(),
             budget_end: "2026-07-30".into(),
             budget_cents: 1_200_000, // ₱12,000.00
             days_left: 12,
             expenses: vec![
-                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, currency: "PHP".into(), kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, currency: "PHP".into(), kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, currency: "PHP".into(), kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
             spending_mode: 0,
@@ -1153,12 +1167,25 @@ impl State {
         if let Some(b) = snap.budgets.first() {
             self.budget_id = Some(b.id);
             self.budget_name = b.name.clone();
+            self.budget_currency = b.currency.clone();
+            self.budget_net_spent = b.net_spent;
+            self.budget_remaining = b.remaining;
+            self.budget_mismatched_count = b.mismatched_currency_count;
+            self.budget_recorded_by_currency = b.recorded_by_currency.clone();
+            if let Some(pos) = BUDGET_CURRENCIES.iter().position(|c| c.eq_ignore_ascii_case(&self.currency)) {
+                self.confirm_currency_idx = pos;
+            }
             self.budget_cents = b.amount;
             self.budget_start = b.start_date.clone();
             self.budget_end = b.end_date.clone();
         } else {
             self.budget_id = None;
             self.budget_name = "Everyday spending".into();
+            self.budget_currency = Some(self.currency.clone());
+            self.budget_net_spent = Some(0);
+            self.budget_remaining = Some(0);
+            self.budget_mismatched_count = 0;
+            self.budget_recorded_by_currency.clear();
             self.budget_cents = 0;
             self.budget_start = api::today_iso();
             self.budget_end = api::today_iso();
@@ -1208,6 +1235,7 @@ impl State {
                     category: e.category.clone(),
                     meta,
                     amount_cents: if e.kind == "REFUND" { -e.amount } else { e.amount },
+                    currency: if e.currency.trim().is_empty() { self.currency.clone() } else { e.currency.trim().to_ascii_uppercase() },
                     kind: e.kind,
                     occurred_on: e.occurred_on,
                     payment_method: pm,
@@ -1879,11 +1907,12 @@ impl State {
                 0
             };
             self.recap = Some(api::BudgetRecap {
-                net_spent,
-                remaining,
+                currency: self.budget_currency.clone(),
+                net_spent: Some(net_spent),
+                remaining: Some(remaining),
                 budget_amount: self.budget_cents,
-                percent_used,
-                is_overspent: net_spent > self.budget_cents,
+                percent_used: Some(percent_used),
+                is_overspent: Some(net_spent > self.budget_cents),
                 top_categories,
                 payday_variance: None,
             });
@@ -1909,6 +1938,16 @@ impl State {
                 w();
             }
         });
+    }
+
+    fn confirm_budget_currency(&mut self) {
+        let Some(bid) = self.budget_id else { return; };
+        let code = BUDGET_CURRENCIES[self.confirm_currency_idx % BUDGET_CURRENCIES.len()].to_string();
+        if self.mode == Mode::Demo {
+            self.budget_currency = Some(code);
+            return;
+        }
+        self.spawn_live(move |origin, token| api::confirm_budget_currency(origin, token, bid, &code));
     }
 
     fn save_budget(&mut self) {
@@ -2112,6 +2151,7 @@ impl State {
                     category,
                     meta,
                     amount_cents: signed_cents,
+                    currency: self.currency.clone(),
                     kind: kind.into(),
                     occurred_on: "2026-07-19".into(),
                     payment_method: pm,
@@ -2150,7 +2190,7 @@ impl State {
             })
         });
         let (budget_id, auto_budget) = match self.exp_budget_mode {
-            1 => (Some(None), false),
+            1 => (Some(None), Some(false)),
             // Preserve the edited expense's original budget ID so editing a historical-budget
             // entry from Review never silently reassigns it to the active budget.
             2 => {
@@ -2158,10 +2198,10 @@ impl State {
                     .as_ref()
                     .and_then(|m| m.original_budget_id)
                     .or(self.budget_id);
-                (target_bid.map(Some), false)
+                (target_bid.map(Some), Some(false))
             }
-            _ if self.exp_is_refund => (Some(None), false),
-            _ => (None, edit_id.is_some()),
+            _ if self.exp_is_refund => (Some(None), Some(false)),
+            _ => (None, edit_id.is_some().then_some(true)),
         };
         let cat = category;
         self.cancel_edit_expense();
@@ -3933,6 +3973,7 @@ mod tests {
             category: "Custom Legacy Cat".into(),
             meta: "Custom Legacy Cat · Jul 19 · 0 kWh".into(),
             amount_cents: 120_000,
+            currency: "PHP".into(),
             kind: "EXPENSE".into(),
             occurred_on: "2026-07-19".into(),
             payment_method: "GCash".into(),

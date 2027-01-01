@@ -7,10 +7,12 @@ use rune::{El, Tx, col, el, row, text, text_input};
 use std::collections::BTreeMap;
 
 pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
-    let spent = s.spent_cents();
-    let left = s.spending_left_cents();
-    let daily = s.daily_allowance_cents();
-    let ratio = if s.budget_cents > 0 {
+    let budget_cur_known = s.budget_currency.is_some() && s.budget_net_spent.is_some() && s.budget_remaining.is_some();
+    let budget_cur = s.budget_currency.as_deref().unwrap_or(&s.currency);
+    let spent = s.budget_net_spent.unwrap_or_else(|| if s.mode == crate::Mode::Demo { s.spent_cents() } else { 0 });
+    let left = s.budget_remaining.unwrap_or_else(|| if s.mode == crate::Mode::Demo { s.spending_left_cents() } else { 0 });
+    let daily = if s.days_left > 0 { left.max(0) / s.days_left } else { s.daily_allowance_cents() };
+    let ratio = if budget_cur_known && s.budget_cents > 0 {
         (spent as f32 / s.budget_cents as f32).clamp(0.0, 1.0)
     } else {
         0.0
@@ -25,11 +27,48 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         if masked {
             "••••".to_string()
         } else {
-            format_money(v, &s.currency)
+            format_money(v, budget_cur)
         }
     };
 
-    let hero = col()
+    let hero = if s.budget_id.is_some() && !budget_cur_known {
+        let pick_code = crate::BUDGET_CURRENCIES[s.confirm_currency_idx % crate::BUDGET_CURRENCIES.len()];
+        let mut h = col()
+            .w_full()
+            .px(24.0)
+            .py(20.0)
+            .gap(10.0)
+            .radius(22.0)
+            .fill(t.surface)
+            .border(1.0, t.line)
+            .child(text("BUDGET LEFT").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+            .child(text("Unavailable").font(theme::PAGE_TITLE).color(t.ink))
+            .child(
+                text(format!("Confirm your existing budget's currency to continue. Your current setting is {}.", s.currency))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+            );
+        if !s.budget_recorded_by_currency.is_empty() {
+            let parts: Vec<String> = s
+                .budget_recorded_by_currency
+                .iter()
+                .map(|c| if masked { "••••".into() } else { format_money(c.net_spent, &c.currency) })
+                .collect();
+            h = h.child(text(format!("Recorded separately: {}", parts.join(" · "))).font(theme::ENTRY_META).color(t.ink_muted));
+        }
+        h.child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(pill_action("cycle-confirm-currency", pick_code, false, t, |s| {
+                    s.confirm_currency_idx = (s.confirm_currency_idx + 1) % crate::BUDGET_CURRENCIES.len();
+                }))
+                .child(pill_action("confirm-budget-currency-btn", "Confirm currency", true, t, |s| {
+                    s.confirm_budget_currency();
+                })),
+        )
+    } else {
+        let mut h = col()
         .w_full()
         .px(24.0)
         .py(20.0)
@@ -55,9 +94,16 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         })),
                 ),
         )
-        .child(summary_amount(left.abs(), &s.currency, masked, t))
-        .child(text(format!("{} spent of {}", money_str(spent), money_str(s.budget_cents))).font(theme::ENTRY_META).color(t.ink_muted))
-        .child(
+        .child(summary_amount(left.abs(), budget_cur, masked, t))
+        .child(text(format!("{} spent of {}", money_str(spent), money_str(s.budget_cents))).font(theme::ENTRY_META).color(t.ink_muted));
+        if s.budget_mismatched_count > 0 {
+            h = h.child(
+                text(format!("{} entries in another currency excluded from this budget total.", s.budget_mismatched_count))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+            );
+        }
+        h.child(
             row()
                 .w_full()
                 .h(8.0)
@@ -79,7 +125,8 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .child(text(format!("{} / day", money_str(daily))).font(theme::LEGEND_VALUE).color(t.ink))
                 .child(el().grow(1.0))
                 .child(text(if s.days_left == 1 { "1 day left".to_string() } else { format!("{} days left", s.days_left) }).font(theme::ENTRY_META).color(t.ink_muted)),
-        );
+        )
+    };
 
     let mut page = col()
         .grow(1.0)
@@ -115,6 +162,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     if s.show_recap
         && let Some(recap) = &s.recap
     {
+        let recap_cur = recap.currency.as_deref().unwrap_or(budget_cur);
+        let recap_money = |v: i64| {
+            if masked { "••••".to_string() } else { format_money(v, recap_cur) }
+        };
         let mut recap_card = col()
                 .w_full()
                 .px(20.0)
@@ -122,7 +173,9 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .gap(10.0)
                 .radius(20.0)
                 .fill(t.surface)
-                .border(1.0, t.line)
+                .border(1.0, t.line);
+        if let (Some(rem), Some(net), Some(pct), Some(overspent)) = (recap.remaining, recap.net_spent, recap.percent_used, recap.is_overspent) {
+            recap_card = recap_card
                 .child(
                     row()
                         .w_full()
@@ -130,25 +183,30 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         .child(text("Spending recap").font(theme::ENTRY_NAME).color(t.ink))
                         .child(el().grow(1.0))
                         .child(
-                            text(if recap.is_overspent {
-                                format!("Over by {}", money_str(-recap.remaining))
+                            text(if overspent {
+                                format!("Over by {}", recap_money(-rem))
                             } else {
-                                format!("{} remaining", money_str(recap.remaining))
+                                format!("{} remaining", recap_money(rem))
                             })
                             .font(theme::ENTRY_META)
-                            .color(if recap.is_overspent { t.danger } else { t.accent }),
+                            .color(if overspent { t.danger } else { t.accent }),
                         ),
                 )
                 .child(
                     text(format!(
                         "{} spent of {} ({}%)",
-                        money_str(recap.net_spent),
-                        money_str(recap.budget_amount),
-                        recap.percent_used
+                        recap_money(net),
+                        recap_money(recap.budget_amount),
+                        pct
                     ))
                     .font(theme::ENTRY_META)
                     .color(t.ink_muted),
                 );
+        } else {
+            recap_card = recap_card
+                .child(text("Spending recap").font(theme::ENTRY_NAME).color(t.ink))
+                .child(text("Confirm this budget's currency before viewing remaining balance.").font(theme::ENTRY_META).color(t.ink_muted));
+        }
             if !recap.top_categories.is_empty() {
                 recap_card = recap_card
                     .child(el().w_full().h(1.0).fill(t.line))
@@ -167,34 +225,66 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             if let Some(pv) = &recap.payday_variance
                 && !pv.bills.is_empty()
             {
-                let var_label = if pv.variance == 0 {
-                        "On plan".to_string()
-                    } else if pv.variance < 0 {
-                        format!("{} saved", money_str(-pv.variance))
+                let (var_label, var_color) = match pv.variance {
+                    Some(0) => ("On plan".to_string(), t.ink_muted),
+                    Some(v) if v < 0 => (format!("{} saved", recap_money(-v)), t.ink_muted),
+                    Some(v) => (format!("{} over", recap_money(v)), t.danger),
+                    None if pv.mismatched_currency_count > 0 => (
+                        "Currency mismatch".to_string(),
+                        t.ink_muted,
+                    ),
+                    None => ("Variance unavailable".to_string(), t.ink_muted),
+                };
+                recap_card = recap_card
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(
+                        row()
+                            .w_full()
+                            .child(text(format!("Bills ({})", pv.payday_title)).font(theme::FORM_LABEL).color(t.ink_muted))
+                            .child(el().grow(1.0))
+                            .child(text(var_label).font(theme::ENTRY_META).color(var_color)),
+                    );
+                for bill in &pv.bills {
+                    let bill_actual_cur = if bill.actual_currency.trim().is_empty() {
+                        recap_cur
                     } else {
-                        format!("{} over", money_str(pv.variance))
+                        bill.actual_currency.as_str()
                     };
-                    recap_card = recap_card
-                        .child(el().w_full().h(1.0).fill(t.line))
-                        .child(
-                            row()
-                                .w_full()
-                                .child(text(format!("Bills ({})", pv.payday_title)).font(theme::FORM_LABEL).color(t.ink_muted))
-                                .child(el().grow(1.0))
-                                .child(text(var_label).font(theme::ENTRY_META).color(if pv.variance > 0 { t.danger } else { t.ink_muted })),
-                        );
-                    for bill in &pv.bills {
-                        recap_card = recap_card.child(
-                            row()
-                                .w_full()
-                                .items_center()
-                                .gap(8.0)
-                                .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(el().grow(1.0))
-                                .child(text(format!("plan {}", money_str(bill.planned_amount))).font(theme::ENTRY_META).color(t.ink_muted))
-                                .child(text(money_str(bill.actual_amount)).font(theme::ENTRY_AMOUNT).color(t.ink)),
-                        );
-                    }
+                    let actual_str = if masked {
+                        "••••".to_string()
+                    } else {
+                        format_money(bill.actual_amount, bill_actual_cur)
+                    };
+                    let plan_str = if bill.is_currency_mismatch {
+                        if let Some(pc) = pv.payday_currency.as_deref() {
+                            if masked {
+                                "different currency".to_string()
+                            } else {
+                                format!("plan {} (different currency)", format_money(bill.planned_amount, pc))
+                            }
+                        } else {
+                            "different currency".to_string()
+                        }
+                    } else if let Some(pc) = pv.payday_currency.as_deref() {
+                        if masked {
+                            "plan ••••".to_string()
+                        } else {
+                            format!("plan {}", format_money(bill.planned_amount, pc))
+                        }
+                    } else {
+                        "plan unavailable".to_string()
+                    };
+                    recap_card = recap_card.child(
+                        row()
+                            .w_full()
+                            .items_center()
+                            .gap(8.0)
+                            .child(text(bill.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                            .child(el().grow(1.0))
+                            .child(text(plan_str).font(theme::ENTRY_META).color(t.ink_muted))
+                            .child(text(actual_str).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                    );
+                }
             }
             page = page.child(recap_card);
     }
@@ -452,7 +542,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .child(text(exp.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
                             .child(text(exp.meta.clone()).font(theme::ENTRY_META).color(t.ink_muted)),
                     )
-                    .child(text(if masked { "••••".to_string() } else { format!("{sign}{}", format_money(exp.amount_cents.abs(), &s.currency)) }).font(theme::ENTRY_AMOUNT).color(t.ink))
+                    .child(text(if masked { "••••".to_string() } else { format!("{sign}{}", format_money(exp.amount_cents.abs(), &exp.currency)) }).font(theme::ENTRY_AMOUNT).color(t.ink))
                     .child(
                         row()
                             .key(format!("del-exp-{id}"))

@@ -321,14 +321,12 @@ pub async fn update_server_settings(
 			"Server name must be between 1 and 64 characters.",
 		));
 	}
-	if let Some(ref cur) = input.default_currency {
-		let c = cur.trim();
-		if c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()) {
-			return Err(AppError::bad_request(
-				"Default currency must be a 3-letter ISO code.",
-			));
-		}
-	}
+	let validated_currency = match input.default_currency.as_deref() {
+		Some(cur) => Some(
+			crate::domain::currency::parse_currency(cur).map_err(AppError::bad_request)?,
+		),
+		None => None,
+	};
 	if let Some(days) = input.session_ttl_days
 		&& !(1..=365).contains(&days)
 	{
@@ -381,10 +379,7 @@ pub async fn update_server_settings(
 				.unwrap_or(cur.0);
 			let demo_enabled = input.demo_enabled.unwrap_or(cur.1 != 0);
 			let registration_open = input.registration_open.unwrap_or(cur.2 != 0);
-			let default_currency = input
-				.default_currency
-				.map(|s| s.trim().to_uppercase())
-				.unwrap_or(cur.3);
+			let default_currency = validated_currency.unwrap_or(cur.3);
 			let session_ttl_days = input.session_ttl_days.unwrap_or(cur.4);
 			let max_failed_logins = input.max_failed_logins.unwrap_or(cur.5);
 			let max_demo_sessions = input.max_demo_sessions.unwrap_or(cur.6);

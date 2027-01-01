@@ -995,8 +995,8 @@ fn seed_demo(db: &Db) -> Result<(), String> {
 					.unwrap_or(now);
 
 				conn.execute(
-					"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, is_closed, created_at)
-					 VALUES (?1, ?2, ?3, ?3, ?4, ?4, ?3, 1, ?5)",
+					"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, is_closed, currency, created_at)
+					 VALUES (?1, ?2, ?3, ?3, ?4, ?4, ?3, 1, 'PHP', ?5)",
 					rusqlite::params![title, cadence, iso, received, closed_ms],
 				)
 				.map_err(|e| e.to_string())?;
@@ -1069,8 +1069,8 @@ fn seed_demo(db: &Db) -> Result<(), String> {
 		.to_string();
 
 		conn.execute(
-			"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, created_at)
-			 VALUES ('Sample payday', 'OTHER', ?1, ?1, 5000000, 5000000, ?2)",
+			"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, received_amount, currency, created_at)
+			 VALUES ('Sample payday', 'OTHER', ?1, ?1, 5000000, 5000000, 'PHP', ?2)",
 			rusqlite::params![day, now],
 		)
 		.map_err(|e| e.to_string())?;
@@ -1086,8 +1086,8 @@ fn seed_demo(db: &Db) -> Result<(), String> {
 			.format("%Y-%m-%d")
 			.to_string();
 		conn.execute(
-			"INSERT INTO spending_budgets (name, amount, start_date, end_date, created_at, payday_id)
-			 VALUES ('Everyday spending', 1200000, ?1, ?2, ?3, ?4)",
+			"INSERT INTO spending_budgets (name, amount, currency, start_date, end_date, created_at, payday_id)
+			 VALUES ('Everyday spending', 1200000, 'PHP', ?1, ?2, ?3, ?4)",
 			rusqlite::params![day, end, now, id],
 		)
 		.map_err(|e| e.to_string())?;

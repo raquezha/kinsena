@@ -2,8 +2,8 @@ use crate::auth::AuthSession;
 use crate::error::AppError;
 use crate::services;
 use crate::services::models::{
-	AddIncomeInput, CreatePaydayInput, CreateRouteItemInput, Payday, PaydayDetail,
-	ReorderItemsInput, RouteItem, UpdateIncomeBreakdownInput, UpdatePaydayInput,
+	AddIncomeInput, ConfirmPaydayCurrencyInput, CreatePaydayInput, CreateRouteItemInput, Payday,
+	PaydayDetail, ReorderItemsInput, RouteItem, UpdateIncomeBreakdownInput, UpdatePaydayInput,
 };
 use crate::state::AppState;
 use axum::extract::{Path, Query};
@@ -281,6 +281,27 @@ pub async fn remove_income(
 	Ok(Json(services::remove_income(&auth.db, id, income_id)?))
 }
 
+#[utoipa::path(
+	post,
+	path = "/paydays/{id}/confirm-currency",
+	tag = "paydays",
+	security(("bearer_auth" = [])),
+	params(("id" = i64, Path, description = "Payday ID")),
+	request_body = ConfirmPaydayCurrencyInput,
+	responses((status = 200, description = "Confirmed payday currency", body = Payday))
+)]
+pub async fn confirm_payday_currency(
+	auth: AuthSession,
+	Path(id): Path<i64>,
+	Json(input): Json<ConfirmPaydayCurrencyInput>,
+) -> Result<Json<Payday>, AppError> {
+	Ok(Json(services::confirm_payday_currency(
+		&auth.db,
+		id,
+		&input.currency,
+	)?))
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(list_paydays, create_payday))
@@ -294,4 +315,5 @@ pub fn router() -> OpenApiRouter<AppState> {
 		.routes(routes!(sync_defaults))
 		.routes(routes!(finish_payday))
 		.routes(routes!(reopen_payday))
+		.routes(routes!(confirm_payday_currency))
 }

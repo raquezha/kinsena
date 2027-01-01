@@ -1,0 +1,98 @@
+{
+  "results": [
+    {
+      "check": "payday-visible-before-budget-confirm",
+      "ok": true
+    },
+    {
+      "check": "desktop-confirm-currency-php",
+      "ok": true
+    }
+  ],
+  "httpTrace": [
+    {
+      "label": "phase1-mobile",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase1-mobile",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase1-tablet",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase1-tablet",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "POST",
+      "url": "/api/v1/paydays/ensure-upcoming",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "POST",
+      "url": "/api/v1/spending/budgets/1/confirm-currency",
+      "status": 204
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "label": "phase1-desktop",
+      "method": "GET",
+      "url": "/api/v1/transactions",
+      "status": 200
+    }
+  ]
+}

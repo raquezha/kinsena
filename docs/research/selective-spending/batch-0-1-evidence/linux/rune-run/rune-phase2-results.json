@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "check": "rune-persisted-after-restart",
+      "ok": true
+    },
+    {
+      "check": "rune-recap-panel",
+      "ok": true
+    }
+  ],
+  "httpTrace": [
+    {
+      "method": "GET",
+      "path": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/spending/budgets/1/recap",
+      "status": 200
+    }
+  ]
+}

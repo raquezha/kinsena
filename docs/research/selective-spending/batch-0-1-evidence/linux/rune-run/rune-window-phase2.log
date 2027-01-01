@@ -1,0 +1,12 @@
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+rune: first frame took 837 ms (setup 9 ms, init 0 ms, first view 153 ms, window and GPU 675 ms); the slowest is the first `view`: start slow work from `on_ready`. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: unkeyed sibling shift under "#0/#1/#1/#0" (6 -> 7 unkeyed children; reused "#0/#1/#1/#0/#3"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+rune: unkeyed sibling shift under "#0/#0" (1 -> 2 unkeyed children; reused "#0/#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+rune: unkeyed sibling shift under "#0/#1" (2 -> 1 unkeyed children; reused "#0/#1/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+rune: unkeyed sibling shift under "#0/#1/#0" (3 -> 1 unkeyed children; reused "#0/#1/#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+rune: unkeyed sibling shift under "#0/#1/#0/#0" (2 -> 5 unkeyed children; reused "#0/#1/#0/#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+rune: unkeyed sibling shift under "#0/#1/#0/#0/#0" (2 -> 3 unkeyed children; reused "#0/#1/#0/#0/#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+rune: unkeyed sibling shift under "#0/#1/#0/#0/#1" (3 -> 6 unkeyed children; reused "#0/#1/#0/#0/#1/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)

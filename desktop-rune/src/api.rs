@@ -307,13 +307,35 @@ pub struct TemplateItem {
 #[derive(Debug, Clone, Deserialize)]
 #[allow(dead_code)]
 #[serde(rename_all = "camelCase")]
+pub struct CurrencyTotal {
+    pub currency: String,
+    #[serde(default)]
+    pub total_expenses: i64,
+    #[serde(default)]
+    pub total_refunds: i64,
+    pub net_spent: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+#[serde(rename_all = "camelCase")]
 pub struct Budget {
     pub id: i64,
     pub name: String,
     pub amount: i64,
+    #[serde(default)]
+    pub currency: Option<String>,
+    #[serde(default)]
+    pub currency_status: String,
     pub start_date: String,
     pub end_date: String,
-    pub net_spent: i64,
+    pub net_spent: Option<i64>,
+    #[serde(default)]
+    pub remaining: Option<i64>,
+    #[serde(default)]
+    pub mismatched_currency_count: usize,
+    #[serde(default)]
+    pub recorded_by_currency: Vec<CurrencyTotal>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -330,6 +352,8 @@ pub struct SpendingEntry {
     #[serde(rename = "type", alias = "kind")]
     pub kind: String,
     pub amount: i64,
+    #[serde(default)]
+    pub currency: String,
     pub category: String,
     pub merchant: String,
     #[serde(default)]
@@ -1077,26 +1101,52 @@ pub struct BillVariance {
     pub name: String,
     pub planned_amount: i64,
     pub actual_amount: i64,
+    #[serde(default)]
+    pub actual_currency: String,
+    #[serde(default)]
+    pub is_currency_mismatch: bool,
+    #[allow(dead_code)]
+    pub variance: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaydayVariance {
     pub payday_title: String,
-    pub variance: i64,
+    #[serde(default)]
+    pub payday_currency: Option<String>,
+    pub variance: Option<i64>,
+    #[serde(default)]
+    pub mismatched_currency_count: usize,
     pub bills: Vec<BillVariance>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BudgetRecap {
-    pub net_spent: i64,
-    pub remaining: i64,
+    #[serde(default)]
+    pub currency: Option<String>,
+    pub net_spent: Option<i64>,
+    pub remaining: Option<i64>,
     pub budget_amount: i64,
-    pub percent_used: i64,
-    pub is_overspent: bool,
+    pub percent_used: Option<i64>,
+    pub is_overspent: Option<bool>,
     pub top_categories: Vec<CategorySpend>,
     pub payday_variance: Option<PaydayVariance>,
+}
+
+pub fn confirm_budget_currency(
+    origin: &str,
+    token: &str,
+    budget_id: i64,
+    currency: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/spending/budgets/{budget_id}/confirm-currency"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(serde_json::json!({ "currency": currency }))
+        .map_err(|e| format!("Could not confirm budget currency: {e}"))?;
+    Ok(())
 }
 
 pub fn fetch_budget_recap(
@@ -1619,7 +1669,8 @@ struct UpdateEntryBody<'a> {
     billing_period_end: Option<Option<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     budget_id: Option<Option<i64>>,
-    auto_budget: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auto_budget: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     route_item_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1688,7 +1739,7 @@ pub fn update_expense(
     billing_period_start: Option<&str>,
     billing_period_end: Option<&str>,
     budget_id: Option<Option<i64>>,
-    auto_budget: bool,
+    auto_budget: Option<bool>,
     route_item_id: Option<i64>,
     expected_revision: Option<i64>,
 ) -> Result<(), String> {
@@ -2141,4 +2192,22 @@ fn link_transaction_body_serializes_expected_revisions() {
     assert_eq!(json["excludeFromBudget"], true);
     assert_eq!(json["expectedRevision"], 7);
     assert_eq!(json["expectedTxRevision"], 3);
+}
+
+#[test]
+fn deserializes_legacy_null_budget_and_entry_currency() {
+    let legacy: Budget = serde_json::from_str(
+        r#"{"id":1,"name":"Old","amount":1200000,"currency":null,"currencyStatus":"LEGACY_UNKNOWN","startDate":"2026-07-01","endDate":"2026-07-31","netSpent":null,"remaining":null,"mismatchedCurrencyCount":0,"recordedByCurrency":[{"currency":"PHP","totalExpenses":484900,"totalRefunds":0,"netSpent":484900}]}"#,
+    )
+    .unwrap();
+    assert_eq!(legacy.currency, None);
+    assert_eq!(legacy.net_spent, None);
+    assert_eq!(legacy.remaining, None);
+    assert_eq!(legacy.recorded_by_currency[0].currency, "PHP");
+
+    let entry: SpendingEntry = serde_json::from_str(
+        r#"{"id":2,"type":"EXPENSE","amount":1999,"currency":"USD","category":"Bills","merchant":"Cloud","occurredOn":"2027-01-02","budgetId":null,"routeItemId":null}"#,
+    )
+    .unwrap();
+    assert_eq!(entry.currency, "USD");
 }

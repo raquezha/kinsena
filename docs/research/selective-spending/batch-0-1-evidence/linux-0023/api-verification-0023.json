@@ -1,0 +1,23 @@
+{
+  "paydayVariance": {
+    "paydayId": 2,
+    "paydayTitle": "PHP Planned Payday",
+    "paydayCurrency": "PHP",
+    "plannedTotal": null,
+    "actualTotal": null,
+    "variance": null,
+    "mismatchedCurrencyCount": 1,
+    "bills": [
+      {
+        "routeItemId": 1,
+        "name": "PHP Planned Bill",
+        "plannedAmount": 300000,
+        "actualAmount": 5000,
+        "actualCurrency": "USD",
+        "isCurrencyMismatch": true,
+        "variance": null
+      }
+    ]
+  },
+  "budgetCurrencyConfirmedPersisted": true
+}

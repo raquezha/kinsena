@@ -1,0 +1,39 @@
+{
+  "results": [
+    {
+      "check": "rune-legacy-before-confirm",
+      "ok": true
+    },
+    {
+      "check": "rune-confirm-currency",
+      "ok": true
+    }
+  ],
+  "httpTrace": [
+    {
+      "method": "GET",
+      "path": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transactions",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/spending/budgets/1/confirm-currency",
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/spending/budgets",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transactions",
+      "status": 200
+    }
+  ]
+}

@@ -1,12 +1,7 @@
-use chrono::NaiveDate;
+use crate::domain::dates::is_valid_iso_date as date_valid;
 
 pub const PRESET_UNITS: &[&str] = &["kWh", "m³", "kg", "L"];
 pub const MAX_QUANTITY_SCALED: i64 = 1_000_000_000; // 1,000,000.000
-
-fn date_valid(value: &str) -> bool {
-	NaiveDate::parse_from_str(value, "%Y-%m-%d")
-		.is_ok_and(|d| d.format("%Y-%m-%d").to_string() == value)
-}
 
 /// Parses a non-negative decimal quantity string with up to 3 decimal places into integer
 /// thousandths (`quantity_scaled`). Preserves explicit `"0"` as `Ok(0)`.

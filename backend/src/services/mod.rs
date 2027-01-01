@@ -1,3 +1,4 @@
+pub mod budgets;
 pub mod history;
 pub mod models;
 pub mod spending;
@@ -47,7 +48,8 @@ fn row_to_payday(row: &Row<'_>) -> Result<Payday, rusqlite::Error> {
         received_at: row.get(7)?,
         note: row.get(8)?,
         is_closed: row.get::<_, i64>(9)? != 0,
-        created_at: row.get(10)?,
+        currency: row.get(10)?,
+        created_at: row.get(11)?,
     })
 }
 
@@ -157,9 +159,9 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
 pub fn list_paydays(db: &Db, closed: Option<bool>) -> Result<Vec<Payday>, AppError> {
     db.with_conn(|conn| {
 		let sql = match closed {
-			Some(true) => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE is_closed = 1 ORDER BY pay_date DESC, id DESC",
-			Some(false) => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE is_closed = 0 ORDER BY pay_date ASC, id ASC",
-			None => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays ORDER BY pay_date DESC, id DESC",
+			Some(true) => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, currency, created_at FROM paydays WHERE is_closed = 1 ORDER BY pay_date DESC, id DESC",
+			Some(false) => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, currency, created_at FROM paydays WHERE is_closed = 0 ORDER BY pay_date ASC, id ASC",
+			None => "SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, currency, created_at FROM paydays ORDER BY pay_date DESC, id DESC",
 		};
 		let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
 		let rows = stmt
@@ -176,7 +178,7 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
     db.with_conn(|conn| {
 		let payday = conn
 			.query_row(
-				"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE id = ?1",
+				"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, currency, created_at FROM paydays WHERE id = ?1",
 				[payday_id],
 				row_to_payday,
 			)
@@ -284,12 +286,17 @@ pub fn create_payday(db: &Db, input: CreatePaydayInput) -> Result<Payday, AppErr
         .note
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    let settings = get_settings(db)?;
+    let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => crate::domain::currency::parse_currency(raw).map_err(AppError::bad_request)?,
+        None => crate::domain::currency::parse_currency(&settings.currency).map_err(AppError::bad_request)?,
+    };
     let now = now_ms();
 
     let id = db
 		.with_conn(|conn| {
 			conn.execute(
-				"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, note, is_closed, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+				"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, expected_amount, note, is_closed, currency, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8)",
 				params![
 					title,
 					input.cadence.as_str(),
@@ -297,6 +304,7 @@ pub fn create_payday(db: &Db, input: CreatePaydayInput) -> Result<Payday, AppErr
 					pay_date.format("%Y-%m-%d").to_string(),
 					expected,
 					note,
+					currency,
 					now
 				],
 			)
@@ -632,7 +640,7 @@ pub fn decide_route_item(
 			let pid = item.payday_id.ok_or_else(|| "NO_PAYDAY".to_string())?;
 			let cur_payday = tx
 				.query_row(
-					"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE id = ?1",
+					"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, currency, created_at FROM paydays WHERE id = ?1",
 					[pid],
 					row_to_payday,
 				)
@@ -650,17 +658,20 @@ pub fn decide_route_item(
 				Some(id) => id,
 				None => {
 					let rule = &settings.as_ref().unwrap().pay_rule;
+					let cur_currency = crate::domain::currency::parse_currency(&settings.as_ref().unwrap().currency)
+						.map_err(|e| e.to_string())?;
 					let cur_sched = parse_iso_date(&cur_payday.scheduled_date)?;
 					let (next_sched, next_cadence, next_title) =
 						next_scheduled_slot(cur_sched, rule);
 					let next_pay = shift_pay_date(next_sched, rule, &holidays_map, &overrides_map);
 					tx.execute(
-						"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, is_closed, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5)",
+						"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, is_closed, currency, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)",
 						params![
 							next_title,
 							next_cadence.as_str(),
 							next_sched.format("%Y-%m-%d").to_string(),
 							next_pay.format("%Y-%m-%d").to_string(),
+							cur_currency,
 							now_ms()
 						],
 					)
@@ -1067,7 +1078,7 @@ pub fn sync_defaults_to_payday(db: &Db, payday_id: i64) -> Result<PaydayDetail, 
 		let tx = conn.transaction().map_err(|e| e.to_string())?;
 		let payday = tx
 			.query_row(
-				"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, created_at FROM paydays WHERE id = ?1",
+				"SELECT id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, received_at, note, is_closed, currency, created_at FROM paydays WHERE id = ?1",
 				[payday_id],
 				row_to_payday,
 			)
@@ -1390,11 +1401,10 @@ pub fn get_settings(db: &Db) -> Result<Settings, AppError> {
 
 pub fn update_settings(db: &Db, input: UpdateSettingsInput) -> Result<Settings, AppError> {
     let cur = get_settings(db)?;
-    let currency = input
-        .currency
-        .map(|s| s.trim().to_uppercase())
-        .filter(|s| s.len() == 3)
-        .unwrap_or(cur.currency);
+    let currency = match input.currency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => crate::domain::currency::parse_currency(raw).map_err(AppError::bad_request)?,
+        None => cur.currency,
+    };
     let mid = match input.mid_month_salary {
         Some(v) => parse_optional_amount(Some(&v)).map_err(AppError::bad_request)?,
         None => cur.mid_month_salary,
@@ -1630,6 +1640,58 @@ pub fn reopen_payday(db: &Db, payday_id: i64) -> Result<Payday, AppError> {
     Ok(get_payday_detail(db, payday_id)?.payday)
 }
 
+/// One-time confirmation of a legacy (`currency: NULL`) payday's currency.
+/// Confirmed payday currencies are immutable.
+pub fn confirm_payday_currency(
+    db: &Db,
+    payday_id: i64,
+    raw_currency: &str,
+) -> Result<Payday, AppError> {
+    let confirmed = crate::domain::currency::parse_currency(raw_currency)
+        .map_err(AppError::bad_request)?;
+    let updated = db
+        .with_conn(|conn| {
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|e| e.to_string())?;
+            let existing: Option<Option<String>> = tx
+                .query_row(
+                    "SELECT currency FROM paydays WHERE id = ?1",
+                    [payday_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            let Some(current_opt) = existing else {
+                return Ok(0usize);
+            };
+            if let Some(current) = current_opt {
+                if crate::domain::currency::currencies_match(&current, &confirmed) {
+                    return Ok(1usize);
+                }
+                return Err("IMMUTABLE_CURRENCY".to_string());
+            }
+            let n = tx
+                .execute(
+                    "UPDATE paydays SET currency = ?1 WHERE id = ?2",
+                    params![confirmed, payday_id],
+                )
+                .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(n)
+        })
+        .map_err(|e| match e.as_str() {
+            "IMMUTABLE_CURRENCY" => AppError::bad_request(
+                "This payday's currency is already confirmed and cannot be changed.",
+            ),
+            _ => AppError::internal(e),
+        })?;
+    if updated == 0 {
+        return Err(AppError::not_found("Payday not found"));
+    }
+    Ok(get_payday_detail(db, payday_id)?.payday)
+}
+
 fn clamp_day(year: i32, month: u32, day: u8) -> NaiveDate {
     let mut d = day as u32;
     loop {
@@ -1736,13 +1798,16 @@ pub fn ensure_upcoming_paydays(db: &Db, today_iso: &str) -> Result<Vec<Payday>, 
 								"{} Payday",
 								sched.format("%B %e").to_string().replace("  ", " ")
 							);
+							let cur_currency = crate::domain::currency::parse_currency(&settings.currency)
+								.map_err(|e| e.to_string())?;
 							tx.execute(
-								"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, is_closed, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5)",
+								"INSERT INTO paydays (title, cadence, scheduled_date, pay_date, is_closed, currency, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)",
 								params![
 									title,
 									cadence.as_str(),
 									sched_str,
 									pay_date.format("%Y-%m-%d").to_string(),
+									cur_currency,
 									now_ms()
 								],
 							)

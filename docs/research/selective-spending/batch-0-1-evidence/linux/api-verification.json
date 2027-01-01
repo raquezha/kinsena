@@ -1,0 +1,38 @@
+{
+  "preConfirmation": {
+    "ordinary_payday_before_confirm": true,
+    "independent_expense_auto_budget_false": true,
+    "independent_expense_when_only_legacy_budget": true,
+    "reject_attach_to_unconfirmed_legacy_budget": true
+  },
+  "postConfirmation": {
+    "confirmed_persisted_after_restart": true,
+    "mixed_currency_isolation": true,
+    "auto_budget_opt_out": true,
+    "expense_edit_preserves_budget_and_blocks_currency_change": true,
+    "refund_isolation_and_net_spent": true,
+    "historical_transactions_preserved": true
+  },
+  "targetedFinancial": {
+    "scenario": "Payday planned in PHP (300000 centavos) linked to USD budget (currency='USD') with USD actual expense (5000 cents)",
+    "paydayVariance": {
+      "paydayId": 4,
+      "paydayTitle": "PHP Planned Payday",
+      "plannedTotal": 300000,
+      "actualTotal": 5000,
+      "variance": -295000,
+      "mismatchedCurrencyCount": 0,
+      "bills": [
+        {
+          "routeItemId": 2,
+          "name": "PHP Planned Bill",
+          "plannedAmount": 300000,
+          "actualAmount": 5000,
+          "actualCurrency": "USD",
+          "isCurrencyMismatch": false,
+          "variance": -295000
+        }
+      ]
+    }
+  }
+}

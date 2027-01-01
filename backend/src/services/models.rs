@@ -48,6 +48,7 @@ pub struct Payday {
 	pub received_at: Option<String>,
 	pub note: Option<String>,
 	pub is_closed: bool,
+	pub currency: Option<String>,
 	pub created_at: i64,
 }
 
@@ -190,6 +191,14 @@ pub struct CreatePaydayInput {
 	pub pay_date: Option<String>,
 	pub expected_amount: Option<String>,
 	pub note: Option<String>,
+	#[serde(default)]
+	pub currency: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmPaydayCurrencyInput {
+	pub currency: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
