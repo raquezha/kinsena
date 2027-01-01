@@ -118,14 +118,14 @@ fn linked_non_expense_writes_are_rejected_and_history_stays_accurate() {
     }
 
     // History actual_paid reflects the linked EXPENSE.
-    let hs = services::history::get_history_summary(&db, Some(2026)).unwrap();
+    let hs = services::history::get_history_summary(&db, Some(2026), None).unwrap();
     let row = hs.paydays.iter().find(|p| p.id == payday_id).unwrap();
     assert_eq!(row.actual_paid, 245_000);
 
     // Close and reopen payday: linked expense and actual_paid remain intact.
     services::finish_payday(&db, payday_id).unwrap();
     services::reopen_payday(&db, payday_id).unwrap();
-    let hs_reopen = services::history::get_history_summary(&db, Some(2026)).unwrap();
+    let hs_reopen = services::history::get_history_summary(&db, Some(2026), None).unwrap();
     let row_reopen = hs_reopen.paydays.iter().find(|p| p.id == payday_id).unwrap();
     assert_eq!(row_reopen.actual_paid, 245_000);
 
@@ -145,7 +145,7 @@ fn linked_non_expense_writes_are_rejected_and_history_stays_accurate() {
         },
     )
     .unwrap();
-    let hs_after = services::history::get_history_summary(&db, Some(2026)).unwrap();
+    let hs_after = services::history::get_history_summary(&db, Some(2026), None).unwrap();
     assert_eq!(hs_after.paydays.iter().find(|p| p.id == payday_id).map(|p| p.actual_paid).unwrap_or(0), 0);
 }
 
@@ -267,7 +267,7 @@ fn legacy_invalid_linked_non_expense_is_ignored_by_all_readers_without_deletion(
     assert_eq!(item.actual_paid_amount, None);
 
     // History actual_paid must ignore the invalid REFUND.
-    let hs = services::history::get_history_summary(&db, Some(2026)).unwrap();
+    let hs = services::history::get_history_summary(&db, Some(2026), None).unwrap();
     assert_eq!(
         hs.paydays.iter().find(|p| p.id == payday_id).map(|p| p.actual_paid).unwrap_or(0),
         0

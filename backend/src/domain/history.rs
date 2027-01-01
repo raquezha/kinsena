@@ -3,9 +3,10 @@
 //! No SQLite, HTTP, or UI dependencies. Both Web and Rune consume the typed
 //! results computed here via `GET /api/v1/history/summary`.
 
+use crate::domain::currency::{currencies_match, normalize_currency};
 use crate::domain::{Decision, PaydayCadence};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use utoipa::ToSchema;
 
 #[derive(Debug, Clone)]
@@ -18,6 +19,7 @@ pub struct HistoryItemInput {
 	pub chosen_amount: i64,
 	pub is_done: bool,
 	pub actual_paid: Option<i64>,
+	pub actual_paid_currency: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -29,6 +31,7 @@ pub struct HistoryPaydayInput {
 	pub pay_date: String,
 	pub expected_amount: Option<i64>,
 	pub is_closed: bool,
+	pub currency: Option<String>,
 	pub received: i64,
 	/// True only when routing items could not be loaded or verified.
 	/// A zero-item payday with recorded income is `INCOME_ONLY`, regardless of open/closed state.
@@ -45,6 +48,7 @@ pub struct HistoryPaydayRow {
 	pub scheduled_date: String,
 	pub pay_date: String,
 	pub expected_amount: Option<i64>,
+	pub currency: Option<String>,
 	pub year: i32,
 	pub is_closed: bool,
 	pub received: i64,
@@ -57,6 +61,19 @@ pub struct HistoryPaydayRow {
 	pub has_missing_details: bool,
 	/// One of: "ROUTED", "INCOME_ONLY", "MISSING_DETAILS".
 	pub routing_status: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryCurrencyTotal {
+	pub currency: String,
+	pub received_total: i64,
+	pub checked_allocation_total: i64,
+	pub actual_paid_total: Option<i64>,
+	pub free_total: Option<i64>,
+	pub payday_count: usize,
+	pub finished_count: usize,
+	pub free_rate_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -128,16 +145,21 @@ pub struct HistoryCoverage {
 #[serde(rename_all = "camelCase")]
 pub struct HistorySummary {
 	pub selected_year: Option<i32>,
+	pub selected_currency: Option<String>,
 	pub available_years: Vec<i32>,
-	pub received_total: i64,
-	pub checked_allocation_total: i64,
-	pub actual_paid_total: i64,
+	pub available_currencies: Vec<String>,
+	pub has_mixed_currencies: bool,
+	pub unknown_currency_count: usize,
+	pub currency_totals: Vec<HistoryCurrencyTotal>,
+	pub received_total: Option<i64>,
+	pub checked_allocation_total: Option<i64>,
+	pub actual_paid_total: Option<i64>,
 	pub average_received: Option<i64>,
-	/// None when any included payday has missing routing details.
+	/// None when any included payday has missing routing details or currencies are mixed/unknown.
 	pub free_total: Option<i64>,
 	pub average_free: Option<i64>,
 	pub is_over_allocated: Option<bool>,
-	/// Average kept-free percentage (0..100, 1 decimal). None when no routed payday with income exists.
+	/// Average kept-free percentage (0..100, 1 decimal). None when no routed payday with income exists or currencies are mixed/unknown.
 	pub free_rate_pct: Option<f64>,
 	pub finished_count: usize,
 	pub open_with_activity_count: usize,
@@ -187,7 +209,12 @@ pub fn classify_routing_status(has_routing: bool, routing_unavailable: bool) -> 
 pub fn compute_history_summary(
 	raw_paydays: Vec<HistoryPaydayInput>,
 	year: Option<i32>,
+	currency: Option<&str>,
 ) -> HistorySummary {
+	let selected_currency = currency
+		.map(normalize_currency)
+		.filter(|s| !s.is_empty());
+
 	let mut available_years: Vec<i32> = raw_paydays
 		.iter()
 		.filter_map(|p| p.pay_date.get(0..4).and_then(|s| s.parse::<i32>().ok()))
@@ -196,6 +223,24 @@ pub fn compute_history_summary(
 	available_years.sort_unstable_by(|a, b| b.cmp(a));
 	available_years.dedup();
 
+	let mut available_currency_set: BTreeSet<String> = BTreeSet::new();
+	for p in &raw_paydays {
+		let p_year = p
+			.pay_date
+			.get(0..4)
+			.and_then(|s| s.parse::<i32>().ok())
+			.unwrap_or(0);
+		if let Some(target_year) = year
+			&& p_year != target_year
+		{
+			continue;
+		}
+		if let Some(c) = p.currency.as_deref().map(normalize_currency).filter(|s| !s.is_empty()) {
+			available_currency_set.insert(c);
+		}
+	}
+	let available_currencies: Vec<String> = available_currency_set.into_iter().collect();
+
 	let mut received_total: i64 = 0;
 	let mut checked_allocation_total: i64 = 0;
 	let mut actual_paid_total: i64 = 0;
@@ -203,7 +248,21 @@ pub fn compute_history_summary(
 	let mut open_with_activity_count = 0usize;
 	let mut income_only_count = 0usize;
 	let mut missing_routing_count = 0usize;
+	let mut unknown_currency_count = 0usize;
 
+	#[derive(Default)]
+	struct CurrencyAccum {
+		received: i64,
+		checked: i64,
+		actual_paid: i64,
+		has_mismatch: bool,
+		has_missing: bool,
+		payday_count: usize,
+		finished_count: usize,
+		routed_received: i64,
+		routed_checked: i64,
+	}
+	let mut per_currency_map: BTreeMap<String, CurrencyAccum> = BTreeMap::new();
 	let mut monthly_map: BTreeMap<String, HistoryMonthlyTotal> = BTreeMap::new();
 	let mut yearly_map: BTreeMap<i32, HistoryYearlyTotal> = BTreeMap::new();
 	let mut dest_map: HashMap<String, HistoryDestinationRank> = HashMap::new();
@@ -222,15 +281,40 @@ pub fn compute_history_summary(
 		{
 			continue;
 		}
+		let normalized_cur = p
+			.currency
+			.as_deref()
+			.map(normalize_currency)
+			.filter(|s| !s.is_empty());
+		if let Some(ref filter_cur) = selected_currency {
+			match normalized_cur.as_deref() {
+				Some(pc) if currencies_match(pc, filter_cur) => {}
+				_ => continue,
+			}
+		}
 
 		let mut checked_alloc: i64 = 0;
 		let mut actual_paid: i64 = 0;
+		let mut has_mismatched_tx = false;
 		let mut has_routing = false;
 
 		if !p.routing_unavailable {
 			for item in &p.items {
 				if let Some(actual) = item.actual_paid {
-					actual_paid += actual;
+					match (
+						normalized_cur.as_deref(),
+						item.actual_paid_currency
+							.as_deref()
+							.map(normalize_currency)
+							.filter(|s| !s.is_empty()),
+					) {
+						(Some(pc), Some(tc)) if currencies_match(pc, &tc) => {
+							actual_paid += actual;
+						}
+						_ => {
+							has_mismatched_tx = true;
+						}
+					}
 				}
 				if item.is_done && item.decision != Decision::Skipped {
 					has_routing = true;
@@ -277,6 +361,29 @@ pub fn compute_history_summary(
 		received_total += p.received;
 		checked_allocation_total += checked_alloc;
 		actual_paid_total += actual_paid;
+
+		if let Some(ref cur) = normalized_cur {
+			let c_entry = per_currency_map.entry(cur.clone()).or_default();
+			c_entry.received += p.received;
+			c_entry.checked += checked_alloc;
+			c_entry.actual_paid += actual_paid;
+			if has_mismatched_tx {
+				c_entry.has_mismatch = true;
+			}
+			if has_missing_details {
+				c_entry.has_missing = true;
+			}
+			c_entry.payday_count += 1;
+			if p.is_closed {
+				c_entry.finished_count += 1;
+			}
+			if has_routing && p.received > 0 {
+				c_entry.routed_received += p.received;
+				c_entry.routed_checked += checked_alloc;
+			}
+		} else {
+			unknown_currency_count += 1;
+		}
 
 		if p.is_closed {
 			finished_count += 1;
@@ -373,6 +480,7 @@ pub fn compute_history_summary(
 			scheduled_date: p.scheduled_date,
 			pay_date: p.pay_date,
 			expected_amount: p.expected_amount,
+			currency: normalized_cur,
 			year: p_year,
 			is_closed: p.is_closed,
 			received: p.received,
@@ -386,18 +494,59 @@ pub fn compute_history_summary(
 		});
 	}
 
-	let included_payday_count = payday_rows.len();
-	let average_received = (included_payday_count > 0)
-		.then(|| received_total / included_payday_count as i64);
-	let (free_total, average_free, is_over_allocated) = if missing_routing_count > 0 {
-		(None, None, None)
-	} else {
-		let f = received_total - checked_allocation_total;
-		let avg_f = (included_payday_count > 0).then(|| f / included_payday_count as i64);
-		(Some(f), avg_f, Some(f < 0))
-	};
+	let currency_totals: Vec<HistoryCurrencyTotal> = per_currency_map
+		.into_iter()
+		.map(|(cur, acc)| {
+			let free_rate_pct = if acc.routed_received > 0 {
+				let pct = ((acc.routed_received - acc.routed_checked) as f64
+					/ acc.routed_received as f64)
+					* 100.0;
+				Some((pct * 10.0).round() / 10.0)
+			} else {
+				None
+			};
+			HistoryCurrencyTotal {
+				currency: cur,
+				received_total: acc.received,
+				checked_allocation_total: acc.checked,
+				actual_paid_total: if acc.has_mismatch {
+					None
+				} else {
+					Some(acc.actual_paid)
+				},
+				free_total: if acc.has_missing {
+					None
+				} else {
+					Some(acc.received - acc.checked)
+				},
+				payday_count: acc.payday_count,
+				finished_count: acc.finished_count,
+				free_rate_pct,
+			}
+		})
+		.collect();
 
-	let free_rate_pct = {
+	let has_mixed_currencies = currency_totals.len() > 1;
+	let currency_totals_has_mismatch = currency_totals
+		.iter()
+		.any(|c| c.actual_paid_total.is_none());
+	let single_currency_safe = !has_mixed_currencies && unknown_currency_count == 0;
+
+	let included_payday_count = payday_rows.len();
+	let average_received = (single_currency_safe && included_payday_count > 0)
+		.then(|| received_total / included_payday_count as i64);
+	let (free_total, average_free, is_over_allocated) =
+		if !single_currency_safe || missing_routing_count > 0 {
+			(None, None, None)
+		} else {
+			let f = received_total - checked_allocation_total;
+			let avg_f = (included_payday_count > 0).then(|| f / included_payday_count as i64);
+			(Some(f), avg_f, Some(f < 0))
+		};
+
+	let free_rate_pct = if !single_currency_safe {
+		None
+	} else {
 		let routed_received: i64 = payday_rows
 			.iter()
 			.filter(|r| r.has_routing && r.received > 0)
@@ -416,39 +565,51 @@ pub fn compute_history_summary(
 		}
 	};
 
-	let mut destination_ranking: Vec<HistoryDestinationRank> = dest_map.into_values().collect();
-	destination_ranking.sort_by(|a, b| b.amount.cmp(&a.amount).then_with(|| a.name.cmp(&b.name)));
+	let destination_ranking = if !single_currency_safe {
+		Vec::new()
+	} else {
+		let mut ranking: Vec<HistoryDestinationRank> = dest_map.into_values().collect();
+		ranking.sort_by(|a, b| b.amount.cmp(&a.amount).then_with(|| a.name.cmp(&b.name)));
+		ranking
+	};
 
 	let mut cutoff_comparison = Vec::new();
-	if mid_bucket.0 > 0 {
-		cutoff_comparison.push(HistoryCutoffBucket {
-			cadence: PaydayCadence::MidMonth,
-			label: "Mid-month".into(),
-			payday_count: mid_bucket.0,
-			received_total: mid_bucket.1,
-			checked_total: mid_bucket.2,
-			average_received: mid_bucket.1 / mid_bucket.0 as i64,
-			average_checked: mid_bucket.2 / mid_bucket.0 as i64,
-		});
-	}
-	if end_bucket.0 > 0 {
-		cutoff_comparison.push(HistoryCutoffBucket {
-			cadence: PaydayCadence::MonthEnd,
-			label: "Month-end".into(),
-			payday_count: end_bucket.0,
-			received_total: end_bucket.1,
-			checked_total: end_bucket.2,
-			average_received: end_bucket.1 / end_bucket.0 as i64,
-			average_checked: end_bucket.2 / end_bucket.0 as i64,
-		});
+	if single_currency_safe {
+		if mid_bucket.0 > 0 {
+			cutoff_comparison.push(HistoryCutoffBucket {
+				cadence: PaydayCadence::MidMonth,
+				label: "Mid-month".into(),
+				payday_count: mid_bucket.0,
+				received_total: mid_bucket.1,
+				checked_total: mid_bucket.2,
+				average_received: mid_bucket.1 / mid_bucket.0 as i64,
+				average_checked: mid_bucket.2 / mid_bucket.0 as i64,
+			});
+		}
+		if end_bucket.0 > 0 {
+			cutoff_comparison.push(HistoryCutoffBucket {
+				cadence: PaydayCadence::MonthEnd,
+				label: "Month-end".into(),
+				payday_count: end_bucket.0,
+				received_total: end_bucket.1,
+				checked_total: end_bucket.2,
+				average_received: end_bucket.1 / end_bucket.0 as i64,
+				average_checked: end_bucket.2 / end_bucket.0 as i64,
+			});
+		}
 	}
 
 	HistorySummary {
 		selected_year: year,
+		selected_currency,
 		available_years,
-		received_total,
-		checked_allocation_total,
-		actual_paid_total,
+		available_currencies,
+		has_mixed_currencies,
+		unknown_currency_count,
+		currency_totals,
+		received_total: single_currency_safe.then_some(received_total),
+		checked_allocation_total: single_currency_safe.then_some(checked_allocation_total),
+		actual_paid_total: (single_currency_safe && !currency_totals_has_mismatch).then_some(actual_paid_total),
 		average_received,
 		free_total,
 		average_free,
@@ -463,8 +624,16 @@ pub fn compute_history_summary(
 			income_only_count,
 			missing_routing_count,
 		},
-		monthly_totals: monthly_map.into_values().collect(),
-		yearly_totals: yearly_map.into_values().collect(),
+		monthly_totals: if single_currency_safe {
+			monthly_map.into_values().collect()
+		} else {
+			Vec::new()
+		},
+		yearly_totals: if single_currency_safe {
+			yearly_map.into_values().collect()
+		} else {
+			Vec::new()
+		},
 		destination_ranking,
 		cutoff_comparison,
 		paydays: payday_rows,
@@ -485,6 +654,7 @@ mod tests {
 			pay_date: "2026-12-15".into(),
 			expected_amount: Some(1_500_000),
 			is_closed: true,
+			currency: Some("PHP".into()),
 			received: 1_500_000,
 			routing_unavailable: false,
 			items: vec![],
@@ -492,8 +662,8 @@ mod tests {
 		let mut reopened = closed.clone();
 		reopened.is_closed = false;
 
-		let s_closed = compute_history_summary(vec![closed], None);
-		let s_open = compute_history_summary(vec![reopened], None);
+		let s_closed = compute_history_summary(vec![closed], None, None);
+		let s_open = compute_history_summary(vec![reopened], None, None);
 
 		assert_eq!(s_closed.paydays[0].routing_status, "INCOME_ONLY");
 		assert_eq!(s_open.paydays[0].routing_status, "INCOME_ONLY");
@@ -513,11 +683,12 @@ mod tests {
 			pay_date: "2026-01-15".into(),
 			expected_amount: Some(3_000_000),
 			is_closed: false,
+			currency: Some("PHP".into()),
 			received: 3_000_000,
 			routing_unavailable: true,
 			items: vec![],
 		};
-		let s = compute_history_summary(vec![p], None);
+		let s = compute_history_summary(vec![p], None, None);
 		assert_eq!(s.paydays[0].routing_status, "MISSING_DETAILS");
 		assert_eq!(s.paydays[0].free, None);
 		assert_eq!(s.free_total, None);

@@ -45,7 +45,7 @@ export const api = {
   del: <T>(path: string) => request<T>("DELETE", path),
 };
 
-export { currencySymbol, formatCentsInput, formatMoney } from "./currency";
+export { currencySymbol, formatCentsInput, formatMoney, formatMoneyOrUnconfirmed } from "./currency";
 export { formatShortDate } from "./dates";
 export { effectiveItemAmount } from "./item-amount";
 

@@ -24,7 +24,11 @@ use crate::services::settings::{get_settings, load_holiday_map, load_override_ma
 use chrono::Datelike;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
-fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySummary {
+fn compute_summary(
+    payday_currency: Option<&str>,
+    incomes: &[PaydayIncome],
+    items: &[RouteItem],
+) -> PaydaySummary {
     let inputs: Vec<PaydayItemSummaryInput<'_>> = items
         .iter()
         .map(|item| PaydayItemSummaryInput {
@@ -34,9 +38,10 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
             chosen_amount: item.chosen_amount,
             is_done: item.is_done,
             actual_paid_amount: item.actual_paid_amount,
+            actual_paid_currency: item.actual_paid_currency.as_deref(),
         })
         .collect();
-    let totals = compute_payday_summary(incomes.iter().map(|i| i.amount), &inputs);
+    let totals = compute_payday_summary(payday_currency, incomes.iter().map(|i| i.amount), &inputs);
     PaydaySummary {
         money_in: totals.money_in,
         planned: totals.planned,
@@ -47,6 +52,7 @@ fn compute_summary(incomes: &[PaydayIncome], items: &[RouteItem]) -> PaydaySumma
         open_amount: totals.open_amount,
         actual_paid_total: totals.actual_paid_total,
         linked_payment_count: totals.linked_payment_count,
+        mismatched_payment_count: totals.mismatched_payment_count,
         done_count: totals.done_count,
         open_count: totals.open_count,
         blank_count: totals.blank_count,
@@ -149,7 +155,7 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 				"SELECT ri.id, ri.payday_id, ri.destination_id, ri.name, ri.full_amount, ri.full_amount_expr,
 				        ri.minimum_amount, ri.chosen_amount, ri.decision, ri.decision_reason, ri.due_date,
 				        ri.is_done, ri.sort_order, ri.template_id, ri.icon, ri.revision,
-				        t.id, t.amount, t.occurred_on, t.payment_method,
+				        t.id, t.amount, t.occurred_on, t.payment_method, t.currency,
 				        (SELECT kt.amount FROM transactions kt
 				         WHERE kt.detached_from_route_item_id = ri.id AND kt.deleted_at IS NULL AND kt.type = 'EXPENSE'
 				         ORDER BY kt.id DESC LIMIT 1)
@@ -167,7 +173,8 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 				item.actual_paid_amount = row.get(17)?;
 				item.paid_on = row.get(18)?;
 				item.payment_method = row.get(19)?;
-				let kept_amount: Option<i64> = row.get(20)?;
+				item.actual_paid_currency = row.get(20)?;
+				let kept_amount: Option<i64> = row.get(21)?;
 				item.has_kept_expense = kept_amount.is_some();
 				item.kept_expense_amount = kept_amount;
 				Ok(item)
@@ -176,7 +183,7 @@ pub fn get_payday_detail(db: &Db, payday_id: i64) -> Result<PaydayDetail, AppErr
 			.collect::<Result<Vec<_>, _>>()
 			.map_err(|e| e.to_string())?;
 
-		let summary = compute_summary(&incomes, &items);
+		let summary = compute_summary(payday.currency.as_deref(), &incomes, &items);
 		let spending_budget_id = conn
 			.query_row(
 				"SELECT id FROM spending_budgets WHERE payday_id = ?1 AND (SELECT spending_enabled FROM settings WHERE id = 1)",

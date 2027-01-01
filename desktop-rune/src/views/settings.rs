@@ -559,9 +559,38 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                     .child(text(if d.kind == "ACCOUNT" { "Account" } else { "Biller" }).font(theme::ENTRY_META).color(t.ink_muted)),
                             )
                             .child(if d.kind == "ACCOUNT" {
-                                text(crate::format_money(d.current_balance, &s.currency))
-                                    .font(theme::ENTRY_AMOUNT)
-                                    .color(t.ink)
+                                match d.current_balance {
+                                    Some(bal) => {
+                                        let cur = d.current_balance_currency.as_deref().unwrap_or(&s.currency);
+                                        col().items_end().child(
+                                            text(crate::format_money(bal, cur))
+                                                .font(theme::ENTRY_AMOUNT)
+                                                .color(t.ink),
+                                        )
+                                    }
+                                    None => {
+                                        let mut bal_col = col().items_end().gap(1.0);
+                                        for b in &d.balances_by_currency {
+                                            bal_col = bal_col.child(
+                                                text(format!("{} {}", b.currency, crate::format_money(b.balance, &b.currency)))
+                                                    .font(theme::ENTRY_META)
+                                                    .color(t.ink),
+                                            );
+                                        }
+                                        if d.opening_balance != 0 {
+                                            bal_col = bal_col.child(
+                                                text(format!("Opening {:.2} · unconfirmed", d.opening_balance as f64 / 100.0))
+                                                    .font(theme::ENTRY_META)
+                                                    .color(t.ink_muted),
+                                            );
+                                        } else if d.balances_by_currency.is_empty() {
+                                            bal_col = bal_col.child(
+                                                text("0.00").font(theme::ENTRY_AMOUNT).color(t.ink_muted),
+                                            );
+                                        }
+                                        bal_col
+                                    }
+                                }
                             } else {
                                 text("").font(theme::ENTRY_META).color(t.ink_muted)
                             })

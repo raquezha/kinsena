@@ -66,9 +66,10 @@ struct DestinationRow {
     id: i64,
     name: String,
     kind: &'static str, // "ACCOUNT" or "BILLER"
-    #[allow(dead_code)]
     opening_balance: i64,
-    current_balance: i64,
+    current_balance: Option<i64>,
+    current_balance_currency: Option<String>,
+    balances_by_currency: Vec<api::DestinationCurrencyBalance>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -332,6 +333,8 @@ struct State {
     // Payday state.
     next_id: i64,
     payday_id: Option<i64>,
+    payday_currency: Option<String>,
+    confirm_payday_currency_idx: Option<usize>,
     payday_title: String,
     payday_date: String,
     payday_scheduled_date: String,
@@ -511,6 +514,8 @@ impl Default for State {
 
             next_id: 100,
             payday_id: Some(1),
+            payday_currency: Some("PHP".into()),
+            confirm_payday_currency_idx: None,
             payday_title: "July 15 Payday".into(),
             payday_date: "2026-07-15".into(),
             payday_scheduled_date: "2026-07-15".into(),
@@ -660,11 +665,11 @@ impl Default for State {
             first_payday_day: 15,
             second_payday_day: 30,
             destinations: vec![
-                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: 8_500_000 },
-                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: 1_500_000 },
-                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
-                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
-                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
+                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: Some(8_500_000), current_balance_currency: Some("PHP".into()), balances_by_currency: vec![] },
+                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: Some(1_500_000), current_balance_currency: Some("PHP".into()), balances_by_currency: vec![] },
+                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0), current_balance_currency: None, balances_by_currency: vec![] },
+                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0), current_balance_currency: None, balances_by_currency: vec![] },
+                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0), current_balance_currency: None, balances_by_currency: vec![] },
             ],
             dest_filter: "ALL",
             dest_name_input: TextEdit::new(""),
@@ -916,6 +921,10 @@ impl State {
             self.close_payday_forms();
         }
         self.payday_id = Some(detail.payday.id);
+        self.payday_currency = detail.payday.currency;
+        if self.payday_currency.is_some() {
+            self.confirm_payday_currency_idx = None;
+        }
         self.payday_title = detail.payday.title;
         self.payday_date = detail.payday.pay_date;
         self.payday_scheduled_date = detail.payday.scheduled_date;
@@ -1033,6 +1042,8 @@ impl State {
                 kind: if d.kind == "BILLER" { "BILLER" } else { "ACCOUNT" },
                 opening_balance: d.opening_balance,
                 current_balance: d.current_balance,
+                current_balance_currency: d.current_balance_currency,
+                balances_by_currency: d.balances_by_currency,
             })
             .collect();
 
@@ -1659,7 +1670,9 @@ impl State {
                 name,
                 kind,
                 opening_balance: 0,
-                current_balance: 0,
+                current_balance: Some(0),
+                current_balance_currency: None,
+                balances_by_currency: vec![],
             });
             return;
         }
@@ -1709,9 +1722,13 @@ impl State {
         if self.mode == Mode::Demo {
             for d in &mut self.destinations {
                 if d.id == from_id {
-                    d.current_balance -= cents;
-                } else if d.id == to_id {
-                    d.current_balance += cents;
+                    if let Some(bal) = d.current_balance.as_mut() {
+                        *bal -= cents;
+                    }
+                } else if d.id == to_id
+                    && let Some(bal) = d.current_balance.as_mut()
+                {
+                    *bal += cents;
                 }
             }
             return;
@@ -1719,6 +1736,22 @@ impl State {
         let date = api::today_iso();
         self.spawn_live(move |origin, token| {
             api::create_transfer(origin, token, from_id, to_id, cents, &date)
+        });
+    }
+
+    fn confirm_payday_currency(&mut self) {
+        let (Some(payday_id), Some(idx)) = (self.payday_id, self.confirm_payday_currency_idx) else {
+            return;
+        };
+        let code = BUDGET_CURRENCIES[idx % BUDGET_CURRENCIES.len()].to_string();
+        self.error = None;
+        if self.mode == Mode::Demo {
+            self.payday_currency = Some(code);
+            self.confirm_payday_currency_idx = None;
+            return;
+        }
+        self.spawn_live(move |origin, token| {
+            api::confirm_payday_currency(origin, token, payday_id, &code)
         });
     }
 
@@ -2880,9 +2913,13 @@ mod tests {
         let make_summary = |year: i32, received: i64| api::HistorySummary {
             selected_year: Some(year),
             available_years: vec![2026, 2025],
-            received_total: received,
-            checked_allocation_total: 0,
-            actual_paid_total: 0,
+            available_currencies: vec!["PHP".into()],
+            has_mixed_currencies: false,
+            unknown_currency_count: 0,
+            currency_totals: vec![],
+            received_total: Some(received),
+            checked_allocation_total: Some(0),
+            actual_paid_total: Some(0),
             average_received: Some(received),
             free_total: Some(received),
             average_free: Some(received),
@@ -2908,7 +2945,7 @@ mod tests {
 
         // Current response (req_id = 2 for 2025) MUST be applied and clear loading state.
         s.apply_history_year_loaded("tok-1", 2025, 2, Ok(make_summary(2025, 1_500_000)));
-        assert_eq!(s.history.summary_by_year[&2025].received_total, 1_500_000);
+        assert_eq!(s.history.summary_by_year[&2025].received_total, Some(1_500_000));
         assert_eq!(s.history.loading_year, None);
         assert_eq!(s.history.error, None);
     }

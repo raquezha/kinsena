@@ -84,6 +84,8 @@ pub struct Payday {
     pub received_amount: Option<i64>,
     #[serde(default)]
     pub is_closed: bool,
+    #[serde(default)]
+    pub currency: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -201,14 +203,30 @@ pub struct HistoryPaydayRow {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HistoryCurrencyTotal {
+    pub currency: String,
+    pub received_total: i64,
+    pub payday_count: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
 pub struct HistorySummary {
     pub selected_year: Option<i32>,
     #[serde(default)]
     pub available_years: Vec<i32>,
-    pub received_total: i64,
-    pub checked_allocation_total: i64,
-    pub actual_paid_total: i64,
+    #[serde(default)]
+    pub available_currencies: Vec<String>,
+    #[serde(default)]
+    pub has_mixed_currencies: bool,
+    #[serde(default)]
+    pub unknown_currency_count: usize,
+    #[serde(default)]
+    pub currency_totals: Vec<HistoryCurrencyTotal>,
+    pub received_total: Option<i64>,
+    pub checked_allocation_total: Option<i64>,
+    pub actual_paid_total: Option<i64>,
     #[serde(default)]
     pub average_received: Option<i64>,
     pub free_total: Option<i64>,
@@ -263,6 +281,13 @@ pub struct PaydayDetail {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DestinationCurrencyBalance {
+    pub currency: String,
+    pub balance: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Destination {
     pub id: i64,
     pub name: String,
@@ -270,7 +295,11 @@ pub struct Destination {
     #[serde(default)]
     pub opening_balance: i64,
     #[serde(default)]
-    pub current_balance: i64,
+    pub current_balance: Option<i64>,
+    #[serde(default)]
+    pub current_balance_currency: Option<String>,
+    #[serde(default)]
+    pub balances_by_currency: Vec<DestinationCurrencyBalance>,
 }
 
 fn null_as_zero<'de, D>(deserializer: D) -> Result<i64, D::Error>
@@ -1149,6 +1178,20 @@ pub fn confirm_budget_currency(
         .header("Authorization", &format!("Bearer {token}"))
         .send_json(serde_json::json!({ "currency": currency }))
         .map_err(|e| format!("Could not confirm budget currency: {e}"))?;
+    Ok(())
+}
+
+pub fn confirm_payday_currency(
+    origin: &str,
+    token: &str,
+    payday_id: i64,
+    currency: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/paydays/{payday_id}/confirm-currency"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(serde_json::json!({ "currency": currency }))
+        .map_err(|e| format!("Could not confirm payday currency: {e}"))?;
     Ok(())
 }
 

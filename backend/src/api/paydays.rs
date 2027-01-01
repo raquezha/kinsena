@@ -22,6 +22,7 @@ pub struct ListPaydaysQuery {
 #[derive(Deserialize, IntoParams)]
 pub struct HistorySummaryQuery {
 	pub year: Option<i32>,
+	pub currency: Option<String>,
 }
 
 #[utoipa::path(
@@ -39,6 +40,7 @@ pub async fn history_summary(
 	Ok(Json(services::history::get_history_summary(
 		&auth.db,
 		query.year,
+		query.currency.as_deref(),
 	)?))
 }
 

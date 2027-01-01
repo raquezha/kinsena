@@ -33,7 +33,8 @@ import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
 import { DraggableItemRow, ItemRow } from "@/features/payday/item-row";
-import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
+import { PaydayCurrencyConfirm } from "@/components/payday-currency-confirm";
+import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoneyOrUnconfirmed, formatShortDate } from "@/lib/api";
 import { canStartItemToggle, createPaydayLoadGate, findNewMatchingIncomes, findNewMatchingItems, needsItemAmount, sameOpenItemIds, summarizeChecklist } from "@/lib/payday-checklist";
 import { shouldDefaultRecordTransaction } from "@/lib/phase1-rules";
 import { localDay } from "@/lib/due-attention";
@@ -948,7 +949,10 @@ export default function ActivePage() {
     }
   }
 
-  const masked = (value: number) => (hideMoney ? "••••••" : formatMoney(value, currency));
+  const masked = (value: number) =>
+    hideMoney
+      ? "••••••"
+      : formatMoneyOrUnconfirmed(value, detail ? detail.payday.currency : currency);
 
   if (loading) return dashboardSkeleton;
 
@@ -1089,6 +1093,14 @@ export default function ActivePage() {
       )}
       {detail && (
         <>
+          {detail.payday.currency === null && (
+            <PaydayCurrencyConfirm
+              paydayId={detail.payday.id}
+              onConfirmed={async () => {
+                await loadAll();
+              }}
+            />
+          )}
           {/* Payday plan and checklist progress */}
           <section className={summaryClass} aria-label="Payday summary">
             <div className="flex items-start justify-between gap-3">

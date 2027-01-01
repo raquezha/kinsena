@@ -3,7 +3,8 @@
 import { Calendar, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { api, effectiveItemAmount, formatMoney, formatShortDate } from "@/lib/api";
+import { PaydayCurrencyConfirm } from "@/components/payday-currency-confirm";
+import { api, effectiveItemAmount, formatMoneyOrUnconfirmed, formatShortDate } from "@/lib/api";
 import { localTodayIso as todayIso } from "@/lib/dates";
 import { buildYearSchedule, formatWeekdayDate, type ScheduleSlot } from "@/lib/pay-calendar";
 import type { Holiday, Payday, PaydayDetail, Settings } from "@/lib/types";
@@ -33,17 +34,18 @@ function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
     .reduce((acc, i) => acc + effectiveItemAmount(i), 0);
   const done = detail.items.filter((i) => i.isDone && i.decision !== "SKIPPED").length;
   const total = done + detail.items.filter((i) => !i.isDone && i.decision !== "SKIPPED").length;
+  const fmt = (v: number) => formatMoneyOrUnconfirmed(v, detail.payday.currency ?? currency);
 
   if (detail.payday.isClosed) {
     const parts: string[] = [];
     if (routed > 0) {
-      parts.push(`Routed ${formatMoney(routed, currency)}`);
+      parts.push(`Routed ${fmt(routed)}`);
       if (done > 0) parts.push(`${done} ${done === 1 ? "bill" : "bills"}`);
       if (moneyIn > routed) {
-        parts.push(`${formatMoney(moneyIn - routed, currency)} left`);
+        parts.push(`${fmt(moneyIn - routed)} left`);
       }
     } else if (moneyIn > 0) {
-      parts.push(`${formatMoney(moneyIn, currency)} in`);
+      parts.push(`${fmt(moneyIn)} in`);
     }
     if (note) parts.unshift(note);
     return parts.length > 0 ? parts.join(" · ") : "Finished payday";
@@ -52,8 +54,8 @@ function oneLineSummary(detail: PaydayDetail, currency: string): string | null {
   const parts: string[] = [];
   if (note) parts.push(note);
   if (total > 0) parts.push(`${done}/${total} routed`);
-  if (moneyIn > 0) parts.push(`${formatMoney(moneyIn, currency)} in`);
-  else if (routed > 0) parts.push(`${formatMoney(routed, currency)} routed`);
+  if (moneyIn > 0) parts.push(`${fmt(moneyIn)} in`);
+  else if (routed > 0) parts.push(`${fmt(routed)} routed`);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
@@ -752,6 +754,17 @@ export default function CalendarPage() {
       >
         {selectedDetail && (
           <div className="space-y-4">
+            {selectedDetail.payday.currency === null && (
+              <PaydayCurrencyConfirm
+                paydayId={selectedDetail.payday.id}
+                onConfirmed={async (updated) => {
+                  setSelectedDetail((prev) =>
+                    prev ? { ...prev, payday: updated } : prev,
+                  );
+                  await load(year);
+                }}
+              />
+            )}
             {selectedDetail.payday.note && (
               <p className="rounded-[12px] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--ink-secondary)]">
                 {selectedDetail.payday.note}
@@ -763,10 +776,10 @@ export default function CalendarPage() {
                   Money in
                 </p>
                 <p className="font-display tabular mt-1 text-[20px] font-bold text-[var(--ink)]">
-                  {formatMoney(
+                  {formatMoneyOrUnconfirmed(
                     selectedDetail.summary?.moneyIn ??
                       selectedDetail.incomes.reduce((s, i) => s + i.amount, 0),
-                    currency,
+                    selectedDetail.payday.currency,
                   )}
                 </p>
               </div>
@@ -775,11 +788,11 @@ export default function CalendarPage() {
                   Routed
                 </p>
                 <p className="font-display tabular mt-1 text-[20px] font-bold">
-                  {formatMoney(
+                  {formatMoneyOrUnconfirmed(
                     selectedDetail.items
                         .filter((i) => i.isDone && i.decision !== "SKIPPED")
                         .reduce((s, i) => s + effectiveItemAmount(i), 0),
-                    currency,
+                    selectedDetail.payday.currency,
                   )}
                 </p>
               </div>
@@ -802,7 +815,10 @@ export default function CalendarPage() {
                   <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
                     {item.decision === "SKIPPED"
                       ? "Skipped"
-                      : formatMoney(effectiveItemAmount(item), currency)}
+                      : formatMoneyOrUnconfirmed(
+                          effectiveItemAmount(item),
+                          selectedDetail.payday.currency,
+                        )}
                   </span>
                 </div>
               ))}
