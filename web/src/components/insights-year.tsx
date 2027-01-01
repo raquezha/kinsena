@@ -45,11 +45,14 @@ function Stat({
   neutral?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-start" data-year-stat={label}>
+    <div className="flex min-w-0 flex-col items-start overflow-hidden" data-year-stat={label}>
       <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
         {label}
       </p>
-      <p className="font-display tabular mt-1 max-w-full text-[18px] font-bold leading-none text-[var(--ink)] sm:text-[20px]">
+      <p
+        title={value}
+        className="font-display tabular mt-1.5 max-w-full truncate text-[18px] font-bold leading-tight text-[var(--ink)] sm:text-[21px]"
+      >
         {value}
       </p>
       <DeltaBadge delta={delta} neutral={neutral} />
@@ -124,7 +127,7 @@ export function YearInReview({
           </div>
         )}
       </div>
-      <div className="surface-card grid grid-cols-2 gap-x-5 gap-y-4 p-5 sm:grid-cols-4">
+      <div className="surface-card grid grid-cols-1 gap-x-6 gap-y-5 p-5 sm:grid-cols-2 sm:p-6">
         <Stat label="Gross" value={formatMoney(summary.gross, currency)} delta={deltas.gross} />
         <Stat label="Net pay" value={formatMoney(summary.net, currency)} delta={deltas.net} />
         <Stat
