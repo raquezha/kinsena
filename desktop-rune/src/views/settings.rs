@@ -559,9 +559,13 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                     .child(text(if d.kind == "ACCOUNT" { "Account" } else { "Biller" }).font(theme::ENTRY_META).color(t.ink_muted)),
                             )
                             .child(if d.kind == "ACCOUNT" {
-                                text(crate::format_money(d.current_balance, &s.currency))
+                                let bal_label = match d.current_balance {
+                                    Some(bal) => crate::format_money(bal, &s.currency),
+                                    None => "Unconfirmed".into(),
+                                };
+                                text(bal_label)
                                     .font(theme::ENTRY_AMOUNT)
-                                    .color(t.ink)
+                                    .color(if d.current_balance.is_some() { t.ink } else { t.ink_muted })
                             } else {
                                 text("").font(theme::ENTRY_META).color(t.ink_muted)
                             })

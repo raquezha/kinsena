@@ -250,8 +250,19 @@ pub fn compute_history_summary(
 	let mut missing_routing_count = 0usize;
 	let mut unknown_currency_count = 0usize;
 
-	let mut per_currency_map: BTreeMap<String, (i64, i64, i64, bool, bool, usize, usize, i64, i64)> =
-		BTreeMap::new();
+	#[derive(Default)]
+	struct CurrencyAccum {
+		received: i64,
+		checked: i64,
+		actual_paid: i64,
+		has_mismatch: bool,
+		has_missing: bool,
+		payday_count: usize,
+		finished_count: usize,
+		routed_received: i64,
+		routed_checked: i64,
+	}
+	let mut per_currency_map: BTreeMap<String, CurrencyAccum> = BTreeMap::new();
 	let mut monthly_map: BTreeMap<String, HistoryMonthlyTotal> = BTreeMap::new();
 	let mut yearly_map: BTreeMap<i32, HistoryYearlyTotal> = BTreeMap::new();
 	let mut dest_map: HashMap<String, HistoryDestinationRank> = HashMap::new();
@@ -352,25 +363,23 @@ pub fn compute_history_summary(
 		actual_paid_total += actual_paid;
 
 		if let Some(ref cur) = normalized_cur {
-			let c_entry = per_currency_map
-				.entry(cur.clone())
-				.or_insert((0, 0, 0, false, false, 0, 0, 0, 0));
-			c_entry.0 += p.received;
-			c_entry.1 += checked_alloc;
-			c_entry.2 += actual_paid;
+			let c_entry = per_currency_map.entry(cur.clone()).or_default();
+			c_entry.received += p.received;
+			c_entry.checked += checked_alloc;
+			c_entry.actual_paid += actual_paid;
 			if has_mismatched_tx {
-				c_entry.3 = true;
+				c_entry.has_mismatch = true;
 			}
 			if has_missing_details {
-				c_entry.4 = true;
+				c_entry.has_missing = true;
 			}
-			c_entry.5 += 1;
+			c_entry.payday_count += 1;
 			if p.is_closed {
-				c_entry.6 += 1;
+				c_entry.finished_count += 1;
 			}
 			if has_routing && p.received > 0 {
-				c_entry.7 += p.received;
-				c_entry.8 += checked_alloc;
+				c_entry.routed_received += p.received;
+				c_entry.routed_checked += checked_alloc;
 			}
 		} else {
 			unknown_currency_count += 1;
@@ -487,29 +496,34 @@ pub fn compute_history_summary(
 
 	let currency_totals: Vec<HistoryCurrencyTotal> = per_currency_map
 		.into_iter()
-		.map(
-			|(
-				cur,
-				(rec, chk, act, has_mismatch, has_missing, cnt, fin_cnt, routed_rec, routed_chk),
-			)| {
-				let free_rate_pct = if routed_rec > 0 {
-					let pct = ((routed_rec - routed_chk) as f64 / routed_rec as f64) * 100.0;
-					Some((pct * 10.0).round() / 10.0)
-				} else {
+		.map(|(cur, acc)| {
+			let free_rate_pct = if acc.routed_received > 0 {
+				let pct = ((acc.routed_received - acc.routed_checked) as f64
+					/ acc.routed_received as f64)
+					* 100.0;
+				Some((pct * 10.0).round() / 10.0)
+			} else {
+				None
+			};
+			HistoryCurrencyTotal {
+				currency: cur,
+				received_total: acc.received,
+				checked_allocation_total: acc.checked,
+				actual_paid_total: if acc.has_mismatch {
 					None
-				};
-				HistoryCurrencyTotal {
-					currency: cur,
-					received_total: rec,
-					checked_allocation_total: chk,
-					actual_paid_total: if has_mismatch { None } else { Some(act) },
-					free_total: if has_missing { None } else { Some(rec - chk) },
-					payday_count: cnt,
-					finished_count: fin_cnt,
-					free_rate_pct,
-				}
-			},
-		)
+				} else {
+					Some(acc.actual_paid)
+				},
+				free_total: if acc.has_missing {
+					None
+				} else {
+					Some(acc.received - acc.checked)
+				},
+				payday_count: acc.payday_count,
+				finished_count: acc.finished_count,
+				free_rate_pct,
+			}
+		})
 		.collect();
 
 	let has_mixed_currencies = currency_totals.len() > 1;

@@ -112,7 +112,11 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         .or_else(|| (!is_live).then_some(avg_free));
     let avg_free_label = average_free.map_or_else(|| "Unknown".into(), |free| format_short_money(free, &s.currency));
     let total_received_label = match active_summary {
-        Some(hs) => format_money(hs.received_total, &s.currency),
+        Some(hs) => match hs.received_total {
+            Some(total) => format_money(total, &s.currency),
+            None if hs.has_mixed_currencies => "Mixed".into(),
+            None => "Unconfirmed".into(),
+        },
         None if is_live && s.history.loading_year.is_some() => "Loading...".into(),
         None if is_live => "Unavailable".into(),
         None => format_money(total_in, &s.currency),

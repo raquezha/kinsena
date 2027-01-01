@@ -68,7 +68,7 @@ struct DestinationRow {
     kind: &'static str, // "ACCOUNT" or "BILLER"
     #[allow(dead_code)]
     opening_balance: i64,
-    current_balance: i64,
+    current_balance: Option<i64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -660,11 +660,11 @@ impl Default for State {
             first_payday_day: 15,
             second_payday_day: 30,
             destinations: vec![
-                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: 8_500_000 },
-                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: 1_500_000 },
-                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
-                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
-                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: 0 },
+                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: Some(8_500_000) },
+                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: Some(1_500_000) },
+                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0) },
+                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0) },
+                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0) },
             ],
             dest_filter: "ALL",
             dest_name_input: TextEdit::new(""),
@@ -1659,7 +1659,7 @@ impl State {
                 name,
                 kind,
                 opening_balance: 0,
-                current_balance: 0,
+                current_balance: None,
             });
             return;
         }
@@ -1709,9 +1709,13 @@ impl State {
         if self.mode == Mode::Demo {
             for d in &mut self.destinations {
                 if d.id == from_id {
-                    d.current_balance -= cents;
-                } else if d.id == to_id {
-                    d.current_balance += cents;
+                    if let Some(bal) = d.current_balance.as_mut() {
+                        *bal -= cents;
+                    }
+                } else if d.id == to_id
+                    && let Some(bal) = d.current_balance.as_mut()
+                {
+                    *bal += cents;
                 }
             }
             return;
@@ -2880,9 +2884,13 @@ mod tests {
         let make_summary = |year: i32, received: i64| api::HistorySummary {
             selected_year: Some(year),
             available_years: vec![2026, 2025],
-            received_total: received,
-            checked_allocation_total: 0,
-            actual_paid_total: 0,
+            available_currencies: vec!["PHP".into()],
+            has_mixed_currencies: false,
+            unknown_currency_count: 0,
+            currency_totals: vec![],
+            received_total: Some(received),
+            checked_allocation_total: Some(0),
+            actual_paid_total: Some(0),
             average_received: Some(received),
             free_total: Some(received),
             average_free: Some(received),
@@ -2908,7 +2916,7 @@ mod tests {
 
         // Current response (req_id = 2 for 2025) MUST be applied and clear loading state.
         s.apply_history_year_loaded("tok-1", 2025, 2, Ok(make_summary(2025, 1_500_000)));
-        assert_eq!(s.history.summary_by_year[&2025].received_total, 1_500_000);
+        assert_eq!(s.history.summary_by_year[&2025].received_total, Some(1_500_000));
         assert_eq!(s.history.loading_year, None);
         assert_eq!(s.history.error, None);
     }

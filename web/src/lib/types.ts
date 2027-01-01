@@ -22,12 +22,20 @@ export interface Settings {
   payRule: PayRule;
 }
 
+export interface DestinationCurrencyBalance {
+  currency: string;
+  balance: number;
+  transactionCount: number;
+}
+
 export interface Destination {
   id: number;
   name: string;
   kind: DestinationKind;
   openingBalance?: number;
-  currentBalance?: number;
+  openingBalanceCurrencyKnown?: boolean;
+  currentBalance?: number | null;
+  balancesByCurrency?: DestinationCurrencyBalance[];
   isArchived: boolean;
   createdAt: number;
 }
@@ -62,6 +70,7 @@ export interface Payday {
   receivedAt: string | null;
   note: string | null;
   isClosed: boolean;
+  currency: string | null;
   createdAt: number;
 }
 
@@ -105,6 +114,7 @@ export interface RouteItem {
   icon: string | null;
   linkedTransactionId?: number | null;
   actualPaidAmount?: number | null;
+  actualPaidCurrency?: string | null;
   paidOn?: string | null;
   paymentMethod?: string | null;
   hasKeptExpense?: boolean;
@@ -119,8 +129,9 @@ export interface PaydaySummary {
   effectivePlanned?: number;
   checkedAmount?: number;
   openAmount?: number;
-  actualPaidTotal?: number;
+  actualPaidTotal?: number | null;
   linkedPaymentCount?: number;
+  mismatchedPaymentCount?: number;
   doneCount: number;
   openCount: number;
   blankCount: number;
@@ -133,6 +144,7 @@ export interface HistoryPaydayRow {
   scheduledDate: string;
   payDate: string;
   expectedAmount: number | null;
+  currency: string | null;
   year: number;
   isClosed: boolean;
   received: number;
@@ -197,12 +209,28 @@ export interface HistoryYearlyTotal {
   missingRoutingCount: number;
 }
 
-export interface HistorySummary {
-  selectedYear: number | null;
-  availableYears: number[];
+export interface HistoryCurrencyTotal {
+  currency: string;
   receivedTotal: number;
   checkedAllocationTotal: number;
-  actualPaidTotal: number;
+  actualPaidTotal: number | null;
+  freeTotal: number | null;
+  paydayCount: number;
+  finishedCount: number;
+  freeRatePct: number | null;
+}
+
+export interface HistorySummary {
+  selectedYear: number | null;
+  selectedCurrency: string | null;
+  availableYears: number[];
+  availableCurrencies: string[];
+  hasMixedCurrencies: boolean;
+  unknownCurrencyCount: number;
+  currencyTotals: HistoryCurrencyTotal[];
+  receivedTotal: number | null;
+  checkedAllocationTotal: number | null;
+  actualPaidTotal: number | null;
   averageReceived: number | null;
   freeTotal: number | null;
   averageFree: number | null;

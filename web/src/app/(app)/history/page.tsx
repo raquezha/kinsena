@@ -285,6 +285,7 @@ export default function HistoryPage() {
         receivedAt: hp.payDate,
         note: null,
         isClosed: hp.isClosed,
+        currency: hp.currency,
         createdAt: 0,
       }));
     if (targets.length === 0) {
@@ -612,8 +613,24 @@ export default function HistoryPage() {
                 Total received · {kpiPaydays.scopeLabel}
               </p>
               <p className="font-display tabular mt-1 text-[28px] font-bold leading-tight text-[var(--ink)] sm:text-[24px]">
-                {formatMoney(totalReceived, currency)}
+                {historySummary && historySummary.receivedTotal === null
+                  ? historySummary.hasMixedCurrencies
+                    ? "Mixed currencies"
+                    : "Unconfirmed currency"
+                  : formatMoney(totalReceived, currency)}
               </p>
+              {historySummary &&
+                historySummary.receivedTotal === null &&
+                historySummary.currencyTotals.length > 0 && (
+                  <p className="tabular mt-1 text-[11px] text-[var(--ink-muted)]">
+                    {historySummary.currencyTotals
+                      .map((c) => `${c.currency} ${formatMoney(c.receivedTotal, c.currency)}`)
+                      .join(" · ")}
+                    {historySummary.unknownCurrencyCount > 0
+                      ? ` · ${historySummary.unknownCurrencyCount} unconfirmed`
+                      : ""}
+                  </p>
+                )}
             </div>
             <div className="border-r border-[var(--line)] px-5 py-3.5 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
