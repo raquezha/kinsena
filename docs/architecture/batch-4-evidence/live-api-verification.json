@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "results": {
+    "pay_explicit_zero": {
+      "status": 200,
+      "revision": 1,
+      "isPaid": null,
+      "txId": null
+    },
+    "stale_revision_409": {
+      "status": 409,
+      "error": {
+        "error": "Item changed on another device. Refresh and try again."
+      }
+    },
+    "undo_pay": {
+      "status": 204,
+      "isPaid": null,
+      "revision": 2
+    },
+    "expense_zero_then_null": {
+      "created_quantity": "0",
+      "updated_quantity": null
+    },
+    "refund_create": {
+      "status": 201,
+      "type": "REFUND",
+      "amount": 25000
+    },
+    "history_year_2026": {
+      "status": 200,
+      "selectedYear": 2026,
+      "availableYears": [
+        2027
+      ]
+    },
+    "logout_isolation": {
+      "logout_status": 204,
+      "paydays_after_logout": 401
+    },
+    "sqlite_transactions": []
+  }
+}
