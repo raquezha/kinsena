@@ -1,0 +1,32 @@
+{
+  "admin.png": {
+    "after": "081aa0348ea6da2a50bc8d2822066a912a883cd13226b36314349eea4b8c87b1",
+    "before": "081aa0348ea6da2a50bc8d2822066a912a883cd13226b36314349eea4b8c87b1",
+    "exactMatch": true
+  },
+  "history.png": {
+    "after": "1189bc520aafdb43f9b845efffb588e136d1359404c2d5e8d56bf65e3de39cef",
+    "before": "1189bc520aafdb43f9b845efffb588e136d1359404c2d5e8d56bf65e3de39cef",
+    "exactMatch": true
+  },
+  "payday-light.png": {
+    "after": "99480c193786a98d905f9b869c25db4b63b88112305c76c8679789f08373ac46",
+    "before": "99480c193786a98d905f9b869c25db4b63b88112305c76c8679789f08373ac46",
+    "exactMatch": true
+  },
+  "payday.png": {
+    "after": "ba75abf177c80158691659a9cd5fd39c09b4e700fa2dbf4feb69ae1b7ddfd5ca",
+    "before": "ba75abf177c80158691659a9cd5fd39c09b4e700fa2dbf4feb69ae1b7ddfd5ca",
+    "exactMatch": true
+  },
+  "settings.png": {
+    "after": "d57e6b100e7a481760b117bb867187c96a7a6f941d93d463cbe7e8cde60a0b5a",
+    "before": "d57e6b100e7a481760b117bb867187c96a7a6f941d93d463cbe7e8cde60a0b5a",
+    "exactMatch": true
+  },
+  "spending.png": {
+    "after": "da1658e9a1b0bbabc140680c7ef26952ef172800dc832ba344320f31b522e925",
+    "before": "da1658e9a1b0bbabc140680c7ef26952ef172800dc832ba344320f31b522e925",
+    "exactMatch": true
+  }
+}
