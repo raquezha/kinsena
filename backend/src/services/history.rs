@@ -4,15 +4,19 @@
 
 use crate::db::Db;
 pub use crate::domain::history::{
-	HistoryCoverage, HistoryCutoffBucket, HistoryDestinationRank, HistoryMonthlyTotal,
-	HistoryPaydayRow, HistorySummary, HistoryYearlyTotal,
+	HistoryCoverage, HistoryCurrencyTotal, HistoryCutoffBucket, HistoryDestinationRank,
+	HistoryMonthlyTotal, HistoryPaydayRow, HistorySummary, HistoryYearlyTotal,
 };
 use crate::domain::history::{HistoryItemInput, HistoryPaydayInput, compute_history_summary};
 use crate::domain::{Decision, PaydayCadence};
 use crate::error::AppError;
 use std::collections::HashMap;
 
-pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary, AppError> {
+pub fn get_history_summary(
+	db: &Db,
+	year: Option<i32>,
+	currency: Option<&str>,
+) -> Result<HistorySummary, AppError> {
 	db.with_conn(|conn| {
 		let mut dest_names: HashMap<i64, String> = HashMap::new();
 		{
@@ -53,7 +57,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 			let mut stmt = conn
 				.prepare(
 					"SELECT ri.payday_id, ri.destination_id, ri.name, ri.decision,
-					        ri.full_amount, ri.chosen_amount, ri.is_done, t.amount
+					        ri.full_amount, ri.chosen_amount, ri.is_done, t.amount, t.currency
 					 FROM route_items ri
 					 LEFT JOIN transactions t
 					   ON t.route_item_id = ri.id AND t.deleted_at IS NULL AND t.type = 'EXPENSE'
@@ -75,6 +79,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 							chosen_amount: r.get(5)?,
 							is_done: r.get::<_, i64>(6)? != 0,
 							actual_paid: r.get(7)?,
+							actual_paid_currency: r.get(8)?,
 						},
 					))
 				})
@@ -90,7 +95,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 			let mut stmt = conn
 				.prepare(
 					"SELECT p.id, p.title, p.cadence, p.scheduled_date, p.pay_date, p.expected_amount,
-					        p.is_closed, COALESCE(p.received_amount, 0)
+					        p.is_closed, COALESCE(p.received_amount, 0), p.currency
 					 FROM paydays p
 					 WHERE p.is_closed = 1
 					    OR COALESCE(p.received_amount, 0) > 0
@@ -118,6 +123,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 						pay_date: r.get(4)?,
 						expected_amount: r.get(5)?,
 						is_closed: r.get::<_, i64>(6)? != 0,
+						currency: r.get(8)?,
 						received,
 						routing_unavailable: false,
 						items: items_by_payday.remove(&id).unwrap_or_default(),
@@ -129,7 +135,7 @@ pub fn get_history_summary(db: &Db, year: Option<i32>) -> Result<HistorySummary,
 			}
 		}
 
-		Ok(compute_history_summary(raw_paydays, year))
+		Ok(compute_history_summary(raw_paydays, year, currency))
 	})
 	.map_err(AppError::internal)
 }

@@ -1019,7 +1019,23 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
     .unwrap_err();
     assert_eq!(bad_transfer.status, StatusCode::BAD_REQUEST);
 
-    // Linking the existing budgeted expense now succeeds while preserving budget_id = 1.
+    // Legacy upgraded payday has currency = NULL, so linking must be blocked until confirmed.
+    let unconfirmed = transactions::link_transaction_to_item(
+        &upgraded,
+        1,
+        &LinkTransactionInput {
+            transaction_id: 10,
+            exclude_from_budget: false,
+            expected_revision: None,
+            expected_tx_revision: None,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(unconfirmed.status, StatusCode::BAD_REQUEST);
+    assert!(unconfirmed.message.contains("Confirm this payday's currency"));
+
+    // Confirm the legacy payday's currency explicitly, then linking succeeds with budget_id = 1.
+    services::confirm_payday_currency(&upgraded, 1, "PHP").unwrap();
     let linked = transactions::link_transaction_to_item(
         &upgraded,
         1,

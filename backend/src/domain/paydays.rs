@@ -2,6 +2,7 @@
 //!
 //! No SQLite, HTTP, or UI dependencies.
 
+use crate::domain::currency::currencies_match;
 use crate::domain::{Decision, PayRule, PaydayCadence};
 use chrono::{Datelike, NaiveDate};
 
@@ -31,6 +32,7 @@ pub struct PaydayItemSummaryInput<'a> {
     pub chosen_amount: i64,
     pub is_done: bool,
     pub actual_paid_amount: Option<i64>,
+    pub actual_paid_currency: Option<&'a str>,
 }
 
 /// Pure summary totals computed from a payday's incomes and route items.
@@ -43,8 +45,11 @@ pub struct PaydaySummaryTotals {
     pub effective_planned: i64,
     pub checked_amount: i64,
     pub open_amount: i64,
-    pub actual_paid_total: i64,
+    /// `None` when linked payments exist and either the parent payday currency is
+    /// unknown or any linked payment currency differs from it.
+    pub actual_paid_total: Option<i64>,
     pub linked_payment_count: usize,
+    pub mismatched_payment_count: usize,
     pub done_count: usize,
     pub open_count: usize,
     pub blank_count: usize,
@@ -52,24 +57,39 @@ pub struct PaydaySummaryTotals {
 
 /// Computes all Payday summary aggregates from income amounts and route items.
 pub fn compute_payday_summary(
+    payday_currency: Option<&str>,
     income_amounts: impl IntoIterator<Item = i64>,
     items: &[PaydayItemSummaryInput<'_>],
 ) -> PaydaySummaryTotals {
     let money_in: i64 = income_amounts.into_iter().sum();
+    let confirmed_currency = payday_currency.map(str::trim).filter(|s| !s.is_empty());
     let mut planned: i64 = 0;
     let mut routed: i64 = 0;
     let mut checked_amount: i64 = 0;
     let mut open_amount: i64 = 0;
-    let mut actual_paid_total: i64 = 0;
+    let mut actual_paid_sum: i64 = 0;
     let mut linked_payment_count = 0usize;
+    let mut mismatched_payment_count = 0usize;
+    let mut has_unverified_payment = false;
     let mut done_count = 0usize;
     let mut open_count = 0usize;
     let mut blank_count = 0usize;
 
     for item in items {
         if let Some(actual) = item.actual_paid_amount {
-            actual_paid_total += actual;
             linked_payment_count += 1;
+            match (confirmed_currency, item.actual_paid_currency.map(str::trim).filter(|s| !s.is_empty())) {
+                (Some(pc), Some(tc)) if currencies_match(pc, tc) => {
+                    actual_paid_sum += actual;
+                }
+                (Some(_), _) => {
+                    mismatched_payment_count += 1;
+                    has_unverified_payment = true;
+                }
+                (None, _) => {
+                    has_unverified_payment = true;
+                }
+            }
         }
         if item.decision != Decision::Skipped {
             if item.full_amount == 0 && item.full_amount_expr.unwrap_or("").is_empty() {
@@ -89,6 +109,12 @@ pub fn compute_payday_summary(
         }
     }
 
+    let actual_paid_total = if has_unverified_payment {
+        None
+    } else {
+        Some(actual_paid_sum)
+    };
+
     PaydaySummaryTotals {
         money_in,
         planned,
@@ -99,6 +125,7 @@ pub fn compute_payday_summary(
         open_amount,
         actual_paid_total,
         linked_payment_count,
+        mismatched_payment_count,
         done_count,
         open_count,
         blank_count,
@@ -108,10 +135,11 @@ pub fn compute_payday_summary(
 /// Computes the balance remaining after all non-skipped effective reservations.
 /// Matches `money_in - effective_planned` from `compute_payday_summary`.
 pub fn compute_available_balance(
+    payday_currency: Option<&str>,
     income_amounts: impl IntoIterator<Item = i64>,
     items: &[PaydayItemSummaryInput<'_>],
 ) -> i64 {
-    let summary = compute_payday_summary(income_amounts, items);
+    let summary = compute_payday_summary(payday_currency, income_amounts, items);
     summary.money_in - summary.effective_planned
 }
 
@@ -199,6 +227,7 @@ mod tests {
                 chosen_amount: 0,
                 is_done: false,
                 actual_paid_amount: None,
+                actual_paid_currency: None,
             },
             // Done custom item reserves chosen_amount (180_000) with different actual payment (195_000)
             PaydayItemSummaryInput {
@@ -208,6 +237,7 @@ mod tests {
                 chosen_amount: 180_000,
                 is_done: true,
                 actual_paid_amount: Some(195_000),
+                actual_paid_currency: Some("PHP"),
             },
             // Skipped item reserves 0 and does not count as open/done/blank
             PaydayItemSummaryInput {
@@ -217,6 +247,7 @@ mod tests {
                 chosen_amount: 100_000,
                 is_done: false,
                 actual_paid_amount: None,
+                actual_paid_currency: None,
             },
             // Blank pending item counts toward blank_count and open_count
             PaydayItemSummaryInput {
@@ -226,10 +257,11 @@ mod tests {
                 chosen_amount: 0,
                 is_done: false,
                 actual_paid_amount: None,
+                actual_paid_currency: None,
             },
         ];
 
-        let summary = compute_payday_summary(incomes, &items);
+        let summary = compute_payday_summary(Some("PHP"), incomes, &items);
         assert_eq!(summary.money_in, 2_550_000);
         assert_eq!(summary.planned, 700_000);
         assert_eq!(summary.routed, 180_000);
@@ -237,15 +269,36 @@ mod tests {
         assert_eq!(summary.checked_amount, 180_000);
         assert_eq!(summary.open_amount, 500_000);
         assert_eq!(summary.effective_planned, 680_000);
-        assert_eq!(summary.actual_paid_total, 195_000);
+        assert_eq!(summary.actual_paid_total, Some(195_000));
         assert_eq!(summary.linked_payment_count, 1);
+        assert_eq!(summary.mismatched_payment_count, 0);
         assert_eq!(summary.done_count, 1);
         assert_eq!(summary.open_count, 2);
         assert_eq!(summary.blank_count, 1);
 
-        let available = compute_available_balance(incomes, &items);
+        let available = compute_available_balance(Some("PHP"), incomes, &items);
         assert_eq!(available, 2_550_000 - 680_000);
         assert_eq!(available, summary.money_in - summary.effective_planned);
+
+        // Mixed currency linked payment makes actual_paid_total unavailable (None).
+        let mixed = [PaydayItemSummaryInput {
+            decision: Decision::Full,
+            full_amount: 100_000,
+            full_amount_expr: None,
+            chosen_amount: 100_000,
+            is_done: true,
+            actual_paid_amount: Some(50_000),
+            actual_paid_currency: Some("USD"),
+        }];
+        let mixed_summary = compute_payday_summary(Some("PHP"), incomes, &mixed);
+        assert_eq!(mixed_summary.actual_paid_total, None);
+        assert_eq!(mixed_summary.mismatched_payment_count, 1);
+        assert_eq!(mixed_summary.linked_payment_count, 1);
+
+        // Unknown parent payday currency also makes actual_paid_total unavailable.
+        let unknown_summary = compute_payday_summary(None, incomes, &items);
+        assert_eq!(unknown_summary.actual_paid_total, None);
+        assert_eq!(unknown_summary.linked_payment_count, 1);
     }
 
     #[test]

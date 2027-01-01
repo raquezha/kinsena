@@ -174,10 +174,10 @@ currency: None,
     services::finish_payday(&db, pb.id).unwrap();
 
     // Stage 1: Initially closed -> 60,000 / 53,000 / 2 finished
-    let s1 = get_history_summary(&db, None).unwrap();
-    assert_eq!(s1.received_total, 6_000_000);
-    assert_eq!(s1.checked_allocation_total, 5_300_000);
-    assert_eq!(s1.actual_paid_total, 320_000);
+    let s1 = get_history_summary(&db, None, None).unwrap();
+    assert_eq!(s1.received_total, Some(6_000_000));
+    assert_eq!(s1.checked_allocation_total, Some(5_300_000));
+    assert_eq!(s1.actual_paid_total, Some(320_000));
     assert_eq!(s1.finished_count, 2);
     assert_eq!(s1.open_with_activity_count, 0);
 
@@ -188,13 +188,13 @@ currency: None,
     assert_eq!(elec_detail.actual_paid_amount, Some(320_000));
     assert_eq!(elec_detail.payment_method.as_deref(), Some("BANK"));
     assert_eq!(detail_b.summary.checked_amount, 2_800_000);
-    assert_eq!(detail_b.summary.actual_paid_total, 320_000);
+    assert_eq!(detail_b.summary.actual_paid_total, Some(320_000));
 
     // Stage 2: Reopen Payday B -> totals STAY 60,000 / 53,000; only finished drops to 1
     services::reopen_payday(&db, pb.id).unwrap();
-    let s2 = get_history_summary(&db, None).unwrap();
-    assert_eq!(s2.received_total, 6_000_000);
-    assert_eq!(s2.checked_allocation_total, 5_300_000);
+    let s2 = get_history_summary(&db, None, None).unwrap();
+    assert_eq!(s2.received_total, Some(6_000_000));
+    assert_eq!(s2.checked_allocation_total, Some(5_300_000));
     assert_eq!(s2.finished_count, 1);
     assert_eq!(s2.open_with_activity_count, 1);
 
@@ -221,28 +221,28 @@ currency: None,
         },
     )
     .unwrap();
-    let s3 = get_history_summary(&db, None).unwrap();
-    assert_eq!(s3.received_total, 6_000_000);
-    assert_eq!(s3.checked_allocation_total, 5_350_000);
+    let s3 = get_history_summary(&db, None, None).unwrap();
+    assert_eq!(s3.received_total, Some(6_000_000));
+    assert_eq!(s3.checked_allocation_total, Some(5_350_000));
     assert_eq!(s3.finished_count, 1);
 
     // Stage 4: Close again -> 60,000 / 53,500 / 2 finished
     services::finish_payday(&db, pb.id).unwrap();
-    let s4 = get_history_summary(&db, None).unwrap();
-    assert_eq!(s4.received_total, 6_000_000);
-    assert_eq!(s4.checked_allocation_total, 5_350_000);
+    let s4 = get_history_summary(&db, None, None).unwrap();
+    assert_eq!(s4.received_total, Some(6_000_000));
+    assert_eq!(s4.checked_allocation_total, Some(5_350_000));
     assert_eq!(s4.finished_count, 2);
 
     // Repeat reopen + close without changes -> still 60,000 / 53,500
     services::reopen_payday(&db, pb.id).unwrap();
-    let s5 = get_history_summary(&db, None).unwrap();
-    assert_eq!(s5.received_total, 6_000_000);
-    assert_eq!(s5.checked_allocation_total, 5_350_000);
+    let s5 = get_history_summary(&db, None, None).unwrap();
+    assert_eq!(s5.received_total, Some(6_000_000));
+    assert_eq!(s5.checked_allocation_total, Some(5_350_000));
     assert_eq!(s5.finished_count, 1);
     services::finish_payday(&db, pb.id).unwrap();
-    let s6 = get_history_summary(&db, None).unwrap();
-    assert_eq!(s6.received_total, 6_000_000);
-    assert_eq!(s6.checked_allocation_total, 5_350_000);
+    let s6 = get_history_summary(&db, None, None).unwrap();
+    assert_eq!(s6.received_total, Some(6_000_000));
+    assert_eq!(s6.checked_allocation_total, Some(5_350_000));
     assert_eq!(s6.finished_count, 2);
 }
 
@@ -626,7 +626,7 @@ currency: None,
         services::finish_payday(&db, p.id).unwrap();
     }
 
-    let all = get_history_summary(&db, None).unwrap();
+    let all = get_history_summary(&db, None, None).unwrap();
     assert_eq!(all.available_years, vec![2026, 2025]);
     // Chronological ascending keys (NOT alphabetical Apr, Dec, Feb!)
     let keys: Vec<&str> = all.monthly_totals.iter().map(|m| m.key.as_str()).collect();
@@ -645,9 +645,9 @@ currency: None,
     assert_eq!(all.cutoff_comparison.len(), 2);
 
     // Year filter scopes Finished count as well as totals
-    let y2025 = get_history_summary(&db, Some(2025)).unwrap();
+    let y2025 = get_history_summary(&db, Some(2025), None).unwrap();
     assert_eq!(y2025.finished_count, 1);
-    assert_eq!(y2025.received_total, 1_500_000);
+    assert_eq!(y2025.received_total, Some(1_500_000));
     assert_eq!(y2025.free_rate_pct, None); // No routed payday in 2025
 
     // Verify invalid negative decision amount isn't silently introduced
@@ -831,7 +831,7 @@ currency: None,
     .unwrap();
     services::finish_payday(&db, closed_p.id).unwrap();
 
-    let summary = get_history_summary(&db, None).unwrap();
+    let summary = get_history_summary(&db, None, None).unwrap();
     let open_row = summary.paydays.iter().find(|r| r.id == open_p.id).unwrap();
     // Reopening or being open with zero items does NOT turn an income-only payday into MISSING_DETAILS.
     assert_eq!(open_row.routing_status, "INCOME_ONLY");

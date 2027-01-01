@@ -80,6 +80,7 @@ pub(crate) fn row_to_item(row: &Row<'_>) -> Result<RouteItem, rusqlite::Error> {
         revision: row.get(15)?,
         linked_transaction_id: None,
         actual_paid_amount: None,
+        actual_paid_currency: None,
         paid_on: None,
         payment_method: None,
         has_kept_expense: false,
@@ -191,10 +192,11 @@ pub(crate) fn open_payday_available_balance(
             chosen_amount,
             is_done: false,
             actual_paid_amount: None,
+            actual_paid_currency: None,
         })
         .collect();
 
-    Ok(Some(compute_available_balance(incomes, &items)))
+    Ok(Some(compute_available_balance(None, incomes, &items)))
 }
 
 #[cfg(test)]

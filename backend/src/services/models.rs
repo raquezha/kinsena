@@ -4,12 +4,27 @@ use utoipa::ToSchema;
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct DestinationCurrencyBalance {
+	pub currency: String,
+	pub balance: i64,
+	pub transaction_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Destination {
 	pub id: i64,
 	pub name: String,
 	pub kind: DestinationKind,
+	/// Legacy opening balance without an established currency in the schema.
 	pub opening_balance: i64,
-	pub current_balance: i64,
+	/// False because `destinations` does not store an opening balance currency column.
+	pub opening_balance_currency_known: bool,
+	/// None whenever opening balance currency is unknown so confirmed and unknown amounts are never blended.
+	pub current_balance: Option<i64>,
+	/// Confirmed per-currency net balances derived strictly from non-deleted transactions.
+	#[serde(default)]
+	pub balances_by_currency: Vec<DestinationCurrencyBalance>,
 	pub is_archived: bool,
 	pub created_at: i64,
 }
@@ -108,6 +123,8 @@ pub struct RouteItem {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub actual_paid_amount: Option<i64>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub actual_paid_currency: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub paid_on: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub payment_method: Option<String>,
@@ -133,8 +150,10 @@ pub struct PaydaySummary {
 	/// Effective plan for open items.
 	pub open_amount: i64,
 	/// Sum of actual recorded linked payment transactions for items in this payday.
-	pub actual_paid_total: i64,
+	/// None when payday currency is unknown or any linked payment uses a different currency.
+	pub actual_paid_total: Option<i64>,
 	pub linked_payment_count: usize,
+	pub mismatched_payment_count: usize,
 	pub done_count: usize,
 	pub open_count: usize,
 	pub blank_count: usize,

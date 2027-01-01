@@ -855,11 +855,30 @@ pub fn record_bill_payment(
 		}
 
 		let saved_tx = if input.record_transaction {
-			let currency: String = tx
-				.query_row("SELECT currency FROM settings LIMIT 1", [], |r| r.get(0))
-				.optional()
-				.map_err(|e| e.to_string())?
-				.unwrap_or_else(|| "PHP".into());
+			let currency: String = match item.payday_id {
+				Some(pid) => {
+					let raw: Option<String> = tx
+						.query_row("SELECT currency FROM paydays WHERE id = ?1", [pid], |r| r.get(0))
+						.optional()
+						.map_err(|e| e.to_string())?
+						.flatten();
+					match raw.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+						Some(c) => parse_currency(c).map_err(|m| format!("VALIDATION:{m}"))?,
+						None => {
+							return Err(
+								"VALIDATION:Confirm this payday's currency before recording payments."
+									.to_string(),
+							);
+						}
+					}
+				}
+				None => {
+					return Err(
+						"VALIDATION:Item has no parent payday with a confirmed currency."
+							.to_string(),
+					);
+				}
+			};
 			let dest_id = input.destination_id.or(item.destination_id);
 			let category = input.category.as_deref().unwrap_or("Bills").trim();
 
@@ -923,6 +942,7 @@ pub fn record_bill_payment(
 		s if s.starts_with("BAD_REF:") => {
 			AppError::bad_request("Invalid destination reference")
 		}
+		s if s.starts_with("VALIDATION:") => AppError::bad_request(&s["VALIDATION:".len()..]),
 		_ => AppError::internal(e),
 	})
 }
@@ -1018,6 +1038,7 @@ pub fn link_transaction_to_item(
 
 		struct LinkTarget {
 			tx_type: String,
+			currency: String,
 			route_item_id: Option<i64>,
 			budget_id: Option<i64>,
 			revision: i64,
@@ -1026,16 +1047,17 @@ pub fn link_transaction_to_item(
 
 		let target: Option<LinkTarget> = tx
 			.query_row(
-				"SELECT type, route_item_id, budget_id, revision, detached_from_route_item_id
+				"SELECT type, currency, route_item_id, budget_id, revision, detached_from_route_item_id
 				 FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
 				params![input.transaction_id],
 				|r| {
 					Ok(LinkTarget {
 						tx_type: r.get(0)?,
-						route_item_id: r.get(1)?,
-						budget_id: r.get(2)?,
-						revision: r.get(3)?,
-						detached_from_route_item_id: r.get(4)?,
+						currency: r.get(1)?,
+						route_item_id: r.get(2)?,
+						budget_id: r.get(3)?,
+						revision: r.get(4)?,
+						detached_from_route_item_id: r.get(5)?,
 					})
 				},
 			)
@@ -1043,6 +1065,7 @@ pub fn link_transaction_to_item(
 			.map_err(|e| e.to_string())?;
 		let Some(LinkTarget {
 			tx_type,
+			currency: tx_currency,
 			route_item_id: current_route_item_id,
 			budget_id: current_budget_id,
 			revision: current_tx_rev,
@@ -1053,6 +1076,37 @@ pub fn link_transaction_to_item(
 		};
 		if tx_type != "EXPENSE" {
 			return Err("NOT_EXPENSE".to_string());
+		}
+		match item.payday_id {
+			Some(pid) => {
+				let raw: Option<String> = tx
+					.query_row("SELECT currency FROM paydays WHERE id = ?1", [pid], |r| r.get(0))
+					.optional()
+					.map_err(|e| e.to_string())?
+					.flatten();
+				match raw.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+					Some(payday_cur) => {
+						if !currencies_match(&tx_currency, payday_cur) {
+							return Err(
+								"VALIDATION:Expense currency does not match this payday's currency."
+									.to_string(),
+							);
+						}
+					}
+					None => {
+						return Err(
+							"VALIDATION:Confirm this payday's currency before linking expenses."
+								.to_string(),
+						);
+					}
+				}
+			}
+			None => {
+				return Err(
+					"VALIDATION:Item has no parent payday with a confirmed currency."
+						.to_string(),
+				);
+			}
 		}
 		if let Some(other_id) = current_route_item_id
 			&& other_id != item_id
@@ -1142,6 +1196,12 @@ pub fn link_transaction_to_item(
 			status: axum::http::StatusCode::CONFLICT,
 			message: "Expense changed on another device. Refresh and try again.".into(),
 		},
-		_ => AppError::internal(e),
+		other => {
+			if let Some(msg) = other.strip_prefix("VALIDATION:") {
+				AppError::bad_request(msg)
+			} else {
+				AppError::internal(e)
+			}
+		}
 	})
 }

@@ -153,8 +153,8 @@ fn atomic_bill_payment_and_undo_keep_budget_and_revision_consistent() {
     let db = db::Db::open(&dir.path().join("test.db")).unwrap();
     db.with_conn(|conn| {
         conn.execute(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, is_closed, created_at)
-             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 0, 1)",
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, is_closed, currency, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 0, 'PHP', 1)",
             [],
         )
         .unwrap();
@@ -565,8 +565,16 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
     )
     .unwrap();
 
-    assert_eq!(bpi.current_balance, 1_000_000);
-    assert_eq!(gcash.current_balance, 200_000);
+    // Opening balance currency is unknown in the schema, so current_balance stays None
+    // and confirmed transactions are tracked separately per currency.
+    assert_eq!(bpi.opening_balance, 1_000_000);
+    assert!(!bpi.opening_balance_currency_known);
+    assert_eq!(bpi.current_balance, None);
+    assert!(bpi.balances_by_currency.is_empty());
+    assert_eq!(gcash.opening_balance, 200_000);
+    assert!(!gcash.opening_balance_currency_known);
+    assert_eq!(gcash.current_balance, None);
+    assert!(gcash.balances_by_currency.is_empty());
 
     let base = |tx_type: &str, amount: i64, dest: Option<i64>, to: Option<i64>| TransactionInput {
         tx_type: tx_type.into(),
@@ -590,26 +598,32 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         expected_revision: None,
     };
 
-    // +5,000 income to BPI, -1,000 expense from BPI, +300 refund to BPI -> 14,300
+    // Confirmed PHP net: +5,000 income - 1,000 expense + 300 refund - 2,000 transfer = +2,300
     create_transaction(&db, &base("INCOME", 500_000, Some(bpi.id), None)).unwrap();
     create_transaction(&db, &base("EXPENSE", 100_000, Some(bpi.id), None)).unwrap();
     create_transaction(&db, &base("REFUND", 30_000, Some(bpi.id), None)).unwrap();
-    // Transfer 2,000 BPI -> GCash => BPI 12,300, GCash 4,000
+    // Transfer 2,000 BPI -> GCash => BPI +2,300 PHP, GCash +2,000 PHP
     let tr = create_transaction(&db, &base("TRANSFER", 200_000, Some(bpi.id), Some(gcash.id))).unwrap();
 
     let list = list_destinations(&db).unwrap();
     let bpi_now = list.iter().find(|d| d.id == bpi.id).unwrap();
     let gcash_now = list.iter().find(|d| d.id == gcash.id).unwrap();
-    assert_eq!(bpi_now.current_balance, 1_230_000);
-    assert_eq!(gcash_now.current_balance, 400_000);
+    assert_eq!(bpi_now.current_balance, None);
+    assert_eq!(gcash_now.current_balance, None);
+    assert_eq!(bpi_now.balances_by_currency[0].currency, "PHP");
+    assert_eq!(bpi_now.balances_by_currency[0].balance, 230_000);
+    assert_eq!(gcash_now.balances_by_currency[0].currency, "PHP");
+    assert_eq!(gcash_now.balances_by_currency[0].balance, 200_000);
 
-    // Soft-deleting the transfer immediately restores both balances.
+    // Soft-deleting the transfer immediately restores confirmed per-currency balances.
     delete_transaction(&db, tr.id).unwrap();
     let list = list_destinations(&db).unwrap();
-    assert_eq!(list.iter().find(|d| d.id == bpi.id).unwrap().current_balance, 1_430_000);
-    assert_eq!(list.iter().find(|d| d.id == gcash.id).unwrap().current_balance, 200_000);
+    let bpi_after_del = list.iter().find(|d| d.id == bpi.id).unwrap();
+    let gcash_after_del = list.iter().find(|d| d.id == gcash.id).unwrap();
+    assert_eq!(bpi_after_del.balances_by_currency[0].balance, 430_000);
+    assert!(gcash_after_del.balances_by_currency.is_empty());
 
-    // Updating opening balance recomputes current balance cleanly.
+    // Updating opening balance keeps it separate from confirmed PHP transactions.
     let updated = update_destination(
         &db,
         bpi.id,
@@ -620,7 +634,9 @@ fn v3_account_balances_track_opening_income_expense_refund_and_transfers() {
         },
     )
     .unwrap();
-    assert_eq!(updated.current_balance, 1_930_000);
+    assert_eq!(updated.opening_balance, 1_500_000);
+    assert_eq!(updated.current_balance, None);
+    assert_eq!(updated.balances_by_currency[0].balance, 430_000);
 }
 
 #[test]
@@ -630,9 +646,9 @@ fn payday_effective_amounts_keep_plan_checklist_and_actual_payment_separate() {
     let db = db::Db::in_memory().unwrap();
     db.with_conn(|conn| {
         conn.execute_batch(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
-             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1),
-                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, currency, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 'PHP', 1),
+                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 'PHP', 1);
              INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order)
              VALUES (10, 1, 'Pending', 250000, 'PENDING', 0, 0, 0),
                     (11, 1, 'Minimum', 250000, 'MINIMUM', 100000, 0, 1),
@@ -693,9 +709,9 @@ fn installment_progress_is_shared_across_check_pay_undo_and_retry() {
     let db = db::Db::in_memory().unwrap();
     db.with_conn(|conn| {
         conn.execute_batch(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
-             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1),
-                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, currency, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 'PHP', 1),
+                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 'PHP', 1);
              INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installment_per_payday, created_at)
              VALUES (1, 'Split monthly', 500000, 'EVERY', 6, 0, 1),
                     (2, 'Per payday', 250000, 'EVERY', 6, 1, 1);
@@ -778,8 +794,8 @@ fn legacy_payment_undo_does_not_decrement_unrelated_installments() {
     let db = db::Db::in_memory().unwrap();
     db.with_conn(|conn| {
         conn.execute_batch(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
-             VALUES (1, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, currency, created_at)
+             VALUES (1, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 'PHP', 1);
              INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installments_completed, created_at)
              VALUES (1, 'Installment', 250000, 'EVERY', 10, 3, 1);
              INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
@@ -831,8 +847,8 @@ fn installment_undo_reverses_original_step_when_template_rules_change() {
     let db = db::Db::in_memory().unwrap();
     db.with_conn(|conn| {
         conn.execute_batch(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
-             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1);
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, currency, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 'PHP', 1);
              INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installments_completed, created_at)
              VALUES (1, 'Installment', 250000, 'EVERY', 10, 3, 1),
                     (2, 'Recurring bill', 250000, 'BEFORE_DUE', NULL, 0, 1);
@@ -888,9 +904,9 @@ fn custom_payday_delete_reverses_only_counted_installments_and_keeps_payment_evi
     let db = db::Db::in_memory().unwrap();
     db.with_conn(|conn| {
         conn.execute_batch(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
-             VALUES (1, 'Extra 1', 'OTHER', '2026-07-10', '2026-07-10', 1),
-                    (2, 'Extra 2', 'OTHER', '2026-07-12', '2026-07-12', 1);
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, currency, created_at)
+             VALUES (1, 'Extra 1', 'OTHER', '2026-07-10', '2026-07-10', 'PHP', 1),
+                    (2, 'Extra 2', 'OTHER', '2026-07-12', '2026-07-12', 'PHP', 1);
              INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, installments_completed, created_at)
              VALUES (1, 'Installment', 250000, 'BEFORE_DUE', 10, 3, 1);
              INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
@@ -936,9 +952,9 @@ fn checked_item_must_be_unmarked_before_it_can_be_skipped_or_moved() {
     let db = db::Db::in_memory().unwrap();
     db.with_conn(|conn| {
         conn.execute_batch(
-            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, created_at)
-             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 1),
-                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 1);
+            "INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, currency, created_at)
+             VALUES (1, 'July 15', 'MID_MONTH', '2026-07-15', '2026-07-15', 'PHP', 1),
+                    (2, 'July 31', 'MONTH_END', '2026-07-31', '2026-07-31', 'PHP', 1);
              INSERT INTO template_items (id, name, default_amount, fund_from, installment_count, created_at)
              VALUES (1, 'Installment', 250000, 'BEFORE_DUE', 10, 1);
              INSERT INTO route_items (id, payday_id, name, full_amount, decision, chosen_amount, is_done, sort_order, template_id)
