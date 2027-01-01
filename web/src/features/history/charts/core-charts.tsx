@@ -491,7 +491,7 @@ export function AllocationChart({
 
   return (
     <Wrapper {...wrapperProps}>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="space-y-0.5">
         <p
           className={
             compact
@@ -502,7 +502,7 @@ export function AllocationChart({
           {title}
         </p>
         {subtitle && (
-          <p className="text-[12px] text-[var(--ink-muted)]">{subtitle}</p>
+          <p className="tabular text-[12px] text-[var(--ink-muted)]">{subtitle}</p>
         )}
       </div>
 
@@ -671,23 +671,14 @@ export function DestinationRankingChart({
         className="surface-card flex min-w-0 flex-col justify-between space-y-5 overflow-hidden p-6"
       >
         <div className="space-y-5">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <p className="text-[15px] font-semibold text-[var(--ink)]">
-                Routing destinations
-              </p>
-              {canExpand && (
-                <button
-                  type="button"
-                  onClick={() => setExpanded(true)}
-                  className="tabular rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-                >
-                  4 of {allRows.length}
-                </button>
-              )}
-            </div>
-            <p className="text-[12px] text-[var(--ink-muted)]">
-              Across {details.length} {details.length === 1 ? "payday" : "paydays"}
+          <div className="space-y-0.5">
+            <p className="text-[15px] font-semibold text-[var(--ink)]">
+              Routing destinations
+            </p>
+            <p className="tabular text-[12px] text-[var(--ink-muted)]">
+              {canExpand
+                ? `Showing 4 of ${allRows.length} · ${details.length} ${details.length === 1 ? "payday" : "paydays"}`
+                : `Across ${details.length} ${details.length === 1 ? "payday" : "paydays"}`}
             </p>
           </div>
 
