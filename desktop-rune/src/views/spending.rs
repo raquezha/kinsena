@@ -57,16 +57,43 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .collect();
             h = h.child(text(format!("Recorded separately: {}", parts.join(" · "))).font(theme::ENTRY_META).color(t.ink_muted));
         }
+        let confirm_lbl = format!("Confirm {pick_code}");
+        let change_lbl = format!(
+            "Change ({}/{})",
+            (s.confirm_currency_idx % crate::BUDGET_CURRENCIES.len()) + 1,
+            crate::BUDGET_CURRENCIES.len()
+        );
         h.child(
             row()
                 .gap(8.0)
                 .items_center()
-                .child(pill_action("cycle-confirm-currency", pick_code, false, t, |s| {
-                    s.confirm_currency_idx = (s.confirm_currency_idx + 1) % crate::BUDGET_CURRENCIES.len();
-                }))
-                .child(pill_action("confirm-budget-currency-btn", "Confirm currency", true, t, |s| {
-                    s.confirm_budget_currency();
-                })),
+                .child(
+                    row()
+                        .key("confirm-budget-currency-btn")
+                        .px(14.0)
+                        .h(34.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.accent)
+                        .focusable(true)
+                        .on_press(|s: &mut State| s.confirm_budget_currency())
+                        .child(text(confirm_lbl).font(theme::CHIP_LABEL).color(t.accent_ink)),
+                )
+                .child(
+                    row()
+                        .key("cycle-confirm-currency")
+                        .px(14.0)
+                        .h(34.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(t.subtle)
+                        .border(1.0, t.line)
+                        .focusable(true)
+                        .on_press(|s: &mut State| {
+                            s.confirm_currency_idx = (s.confirm_currency_idx + 1) % crate::BUDGET_CURRENCIES.len();
+                        })
+                        .child(text(change_lbl).font(theme::CHIP_LABEL).color(t.ink_secondary)),
+                ),
         )
     } else {
         let mut h = col()
@@ -175,7 +202,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .radius(20.0)
                 .fill(t.surface)
                 .border(1.0, t.line);
-        if let (Some(rem), Some(net), Some(pct), Some(overspent)) = (recap.remaining, recap.net_spent, recap.percent_used, recap.is_overspent) {
+        if let (Some(_rem), Some(_net), Some(pct), Some(overspent)) = (recap.remaining, recap.net_spent, recap.percent_used, recap.is_overspent) {
             recap_card = recap_card
                 .child(
                     row()
@@ -185,23 +212,13 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                         .child(el().grow(1.0))
                         .child(
                             text(if overspent {
-                                format!("Over by {}", recap_money(-rem))
+                                format!("{pct}% used · Over budget")
                             } else {
-                                format!("{} remaining", recap_money(rem))
+                                format!("{pct}% used")
                             })
                             .font(theme::ENTRY_META)
-                            .color(if overspent { t.danger } else { t.accent }),
+                            .color(if overspent { t.danger } else { t.ink_muted }),
                         ),
-                )
-                .child(
-                    text(format!(
-                        "{} spent of {} ({}%)",
-                        recap_money(net),
-                        recap_money(recap.budget_amount),
-                        pct
-                    ))
-                    .font(theme::ENTRY_META)
-                    .color(t.ink_muted),
                 );
         } else {
             recap_card = recap_card
@@ -412,7 +429,15 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         }));
     }
 
-    page = page.child(add_bar).child(options_bar);
+    let budget_mode_helper = match s.exp_budget_mode {
+        BudgetParticipation::Excluded => "Tracked separately in Review; does not affect any budget.",
+        BudgetParticipation::CurrentBudget => "Counts toward the currently selected budget.",
+        BudgetParticipation::Auto => "Automatically matches the budget covering the entry date.",
+    };
+    page = page
+        .child(add_bar)
+        .child(options_bar)
+        .child(text(budget_mode_helper).font(theme::SMALL_LABEL).color(t.ink_muted));
     if s.exp_show_details {
         let unit_label = match MEASUREMENT_UNITS[s.exp_unit_idx % MEASUREMENT_UNITS.len()] {
             "" => "No unit",

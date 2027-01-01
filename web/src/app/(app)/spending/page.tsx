@@ -116,6 +116,7 @@ export default function SpendingPage() {
   const [reviewCurrency, setReviewCurrency] = useState<string>("");
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const reviewSheetFromRowRef = useRef<string | null>(null);
   const reviewReqSeq = useRef(0);
   const reviewQueryKey = `${reviewCategory}|${reviewStart}|${reviewEnd}|${reviewCurrency}|${reviewRefreshKey}`;
   const review = reviewLoadedKey === reviewQueryKey ? reviewRaw : null;
@@ -402,17 +403,27 @@ export default function SpendingPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save budget."); }
     finally { setSaving(false); }
   }
+  const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<number | null>(null);
+  const [confirmDeleteBudgetId, setConfirmDeleteBudgetId] = useState<number | null>(null);
+
   async function removeEntry(id: number) {
-    if (!window.confirm("Delete this entry?")) return;
+    if (confirmDeleteEntryId !== id) {
+      setConfirmDeleteEntryId(id);
+      return;
+    }
     setSaving(true); setError("");
-    try { await api.del(`/api/v1/transactions/${id}`); setEntryOpen(false); await load(); }
+    try { await api.del(`/api/v1/transactions/${id}`); setConfirmDeleteEntryId(null); setEntryOpen(false); await load(); }
     catch { setError("Could not delete entry."); }
     finally { setSaving(false); }
   }
   async function removeBudget(b: Budget) {
-    if (saving || !window.confirm("Delete this budget? Your spending entries will be kept.")) return;
+    if (saving) return;
+    if (confirmDeleteBudgetId !== b.id) {
+      setConfirmDeleteBudgetId(b.id);
+      return;
+    }
     setSaving(true); setError("");
-    try { await api.del(`/api/v1/spending/budgets/${b.id}`); setBudgetOpen(false); await load(); }
+    try { await api.del(`/api/v1/spending/budgets/${b.id}`); setConfirmDeleteBudgetId(null); setBudgetOpen(false); await load(); }
     catch { setError("Could not delete budget."); }
     finally { setSaving(false); }
   }
@@ -423,7 +434,7 @@ export default function SpendingPage() {
     <div className={dashboardClass}>
       <div className="flex items-center justify-between gap-2">
         <h1 className="page-title">Spending</h1>
-        <button className={primary + " inline-flex shrink-0 items-center gap-1 max-[360px]:px-3"} onClick={addEntry}>
+        <button className={primary + " hidden shrink-0 items-center gap-1 md:inline-flex"} onClick={addEntry}>
           <Plus className="size-4" />Add expense
         </button>
       </div>
@@ -654,7 +665,8 @@ export default function SpendingPage() {
               disabled={saving}
               onClick={() => void removeBudget(current)}
             >
-              <Trash2 aria-hidden className="size-4" />Delete budget
+              <Trash2 aria-hidden className="size-4" />
+              {confirmDeleteBudgetId === current.id ? "Confirm delete budget (entries kept)" : "Delete budget"}
             </button>
           )}
         </form>
@@ -827,7 +839,10 @@ export default function SpendingPage() {
               )}
               {entryId !== null && (
                 <button type="button" className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--danger)]" disabled={saving}
-                  onClick={() => void removeEntry(entryId)}><Trash2 aria-hidden className="size-4" />Delete entry</button>
+                  onClick={() => void removeEntry(entryId)}>
+                  <Trash2 aria-hidden className="size-4" />
+                  {confirmDeleteEntryId === entryId ? "Confirm delete entry" : "Delete entry"}
+                </button>
               )}
             </>
           )}
@@ -856,34 +871,11 @@ export default function SpendingPage() {
         {viewMode === "review" ? (
           <div className="space-y-3">
             {current && review && (
-              <div className="surface-card grid grid-cols-2 gap-3 p-4 sm:p-5">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[var(--ink-muted)]">Budget spending</p>
-                  <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
-                    {current.currency !== null && current.netSpent !== null
-                      ? formatMoney(current.netSpent, current.currency)
-                      : "Unavailable"}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
-                    {current.name} · {formatShortDate(current.startDate)} to {formatShortDate(current.endDate)}
-                  </p>
-                </div>
-                <div className="min-w-0 border-l border-[var(--line)] pl-3">
-                  <p className="text-xs font-medium text-[var(--ink-muted)]">Recorded expenses</p>
-                  <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
-                    {formatMoney(review.netRecorded, review.currency)}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
-                    {reviewStart || reviewEnd
-                      ? `${reviewStart || "Any"} to ${reviewEnd || "Any"}`
-                      : "All recorded dates"}
-                    {reviewCategory ? ` · ${reviewCategory}` : ""}
-                  </p>
-                </div>
-                <p className="col-span-2 text-xs text-[var(--ink-muted)]">
-                  These totals answer different questions and can cover different date ranges. Budget spending counts only items in this budget. Recorded review includes excluded and Payday-linked expenses.
-                </p>
-              </div>
+              <p className="px-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                Recorded review includes excluded and Payday-linked entries across{" "}
+                {reviewStart || reviewEnd ? `${reviewStart || "any"} to ${reviewEnd || "any"}` : "all recorded dates"}.
+                {" "}Budget spending ({current.currency !== null && current.netSpent !== null ? formatMoney(current.netSpent, current.currency) : "Unavailable"}) counts only items inside {current.name}.
+              </p>
             )}
 
             <div className="surface-card space-y-4 p-5 sm:p-6">
@@ -1126,12 +1118,14 @@ export default function SpendingPage() {
                           <li key={cat.category}>
                             <button
                               type="button"
+                              data-review-category={cat.category}
                               onClick={() => {
                                 setReviewError("");
+                                reviewSheetFromRowRef.current = cat.category;
                                 setReviewCategory(cat.category);
                                 setReviewSheetOpen(true);
                               }}
-                              className="flex min-h-14 w-full items-center gap-3 py-3 text-left"
+                              className="flex min-h-14 w-full items-center gap-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:rounded-xl"
                             >
                               <CategoryIcon name={cat.category} size={36} fallback="tag" />
                               <span className="min-w-0 flex-1">
@@ -1248,7 +1242,20 @@ export default function SpendingPage() {
         open={reviewSheetOpen}
         category={reviewCategory}
         review={review}
-        onClose={() => setReviewSheetOpen(false)}
+        onClose={() => {
+          const returnCat = reviewSheetFromRowRef.current;
+          reviewSheetFromRowRef.current = null;
+          setReviewSheetOpen(false);
+          if (returnCat) {
+            setReviewCategory("");
+            setTimeout(() => {
+              const target = document.querySelector<HTMLButtonElement>(
+                `[data-review-category="${returnCat.replace(/"/g, '\\"')}"]`,
+              );
+              target?.focus({ preventScroll: true });
+            }, 60);
+          }
+        }}
         onSelectEntryId={(id) => {
           const match = entries.find((e) => e.id === id);
           if (match) {

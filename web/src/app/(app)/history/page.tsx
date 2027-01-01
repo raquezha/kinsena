@@ -305,11 +305,6 @@ export default function HistoryPage() {
   );
   const brandIcons = useBrandIcons(brandNames);
 
-  const totalReceived = historySummary
-    ? historySummary.receivedTotal
-    : closed.reduce((sum, p) => sum + effectivePaydayReceived(p, closedDetails[p.id]?.incomes), 0);
-  const finishedCount = historySummary ? historySummary.finishedCount : closed.length;
-
   const summaryRowById = useMemo(
     () => new Map((historySummary?.paydays ?? []).map((hp) => [hp.id, hp])),
     [historySummary],
@@ -377,6 +372,26 @@ export default function HistoryPage() {
   );
   const insightYears = useMemo(() => deriveInsightYears(insightPaydays), [insightPaydays]);
   const insightYear = resolveInsightYear(insightYears, insightYearPick);
+  const kpiPaydays = useMemo(() => {
+    const scopeYear = tab === "insights" ? insightYear : (selectedHistoryYear === "all" ? null : selectedHistoryYear);
+    const closedSource = historySummary
+      ? historySummary.paydays.filter((p) => p.isClosed)
+      : closed.map((p) => ({
+          id: p.id,
+          payDate: p.payDate,
+          received: effectivePaydayReceived(p, closedDetails[p.id]?.incomes),
+        }));
+    const filtered = scopeYear === null
+      ? closedSource
+      : closedSource.filter((p) => p.payDate.startsWith(`${scopeYear}-`));
+    return {
+      scopeLabel: scopeYear === null ? "All time" : scopeYear,
+      received: filtered.reduce((sum, p) => sum + p.received, 0),
+      finished: filtered.length,
+    };
+  }, [tab, insightYear, selectedHistoryYear, historySummary, closed, closedDetails]);
+  const totalReceived = kpiPaydays.received;
+  const finishedCount = kpiPaydays.finished;
   const prevInsightYear = previousInsightYear(insightYears, insightYear);
   const yearClosed = useMemo(() => scopePaydaysToYear(insightPaydays, insightYear), [insightPaydays, insightYear]);
   const chartPoints = useMemo(() => buildPoints(yearClosed), [buildPoints, yearClosed]);
@@ -573,7 +588,7 @@ export default function HistoryPage() {
           <div className="surface-card grid grid-cols-2 divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="col-span-2 px-5 py-4 sm:col-span-1">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Total received
+                Total received · {kpiPaydays.scopeLabel}
               </p>
               <p className="font-display tabular mt-1 text-[28px] font-bold leading-tight text-[var(--ink)] sm:text-[24px]">
                 {formatMoney(totalReceived, currency)}
@@ -581,7 +596,7 @@ export default function HistoryPage() {
             </div>
             <div className="border-r border-[var(--line)] px-5 py-3.5 sm:border-r-0 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Finished
+                Finished · {kpiPaydays.scopeLabel}
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                 {finishedCount}
@@ -589,7 +604,7 @@ export default function HistoryPage() {
             </div>
             <div className="px-5 py-3.5 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                Activity
+                Total activity
               </p>
               <p className="font-display tabular mt-1 text-[24px] font-bold leading-none text-[var(--ink)] sm:text-[28px]">
                 {activityTotal}

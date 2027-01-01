@@ -212,12 +212,16 @@ export function ExpectedVarianceCard({
   const isPositive = variance.diff > 0;
   const isZero = variance.diff === 0;
 
+  const ratio = variance.totalExpected > 0
+    ? Math.min(100, Math.round((variance.totalReceived / variance.totalExpected) * 100))
+    : 0;
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.42, delay: 0.24, ease: CALM_EASE }}
-      className="surface-card flex flex-col justify-between space-y-4 p-5"
+      transition={{ duration: 0.35, delay: 0.16, ease: CALM_EASE }}
+      className="surface-card flex flex-col justify-between gap-3 self-start p-5 sm:self-stretch"
     >
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
@@ -243,6 +247,18 @@ export function ExpectedVarianceCard({
               ? "matches expected salary exactly."
               : "below expected across tracked paydays."}
         </p>
+        <div className="mt-3 space-y-1.5">
+          <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+            <div
+              className={`h-full rounded-full ${isPositive || isZero ? "bg-[var(--positive-bar)]" : "bg-[var(--warning)]"}`}
+              style={{ width: `${ratio}%` }}
+            />
+          </div>
+          <div className="tabular flex justify-between text-[11px] text-[var(--ink-muted)]">
+            <span>{ratio}% of expected</span>
+            <span>Plan {compactMoney(variance.totalExpected, currency)}</span>
+          </div>
+        </div>
       </div>
 
       <div className="flex items-center justify-between border-t border-[var(--line)] pt-3 text-[11.5px] text-[var(--ink-muted)]">

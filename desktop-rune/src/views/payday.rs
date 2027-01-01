@@ -32,9 +32,9 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
 
     let label = if complete { "CHECKLIST COMPLETE" }
         else if all_skipped { "ALL ITEMS SKIPPED" }
-        else if unknown_count > 0 { "KNOWN PLANNED BILLS" }
-        else if !s.has_money_in || free < 0 { "PLANNED BILLS" }
-        else { "LEFT AFTER BILLS" };
+        else if unknown_count > 0 { "KNOWN PLANNED ALLOCATIONS" }
+        else if !s.has_money_in || free < 0 { "PLANNED ALLOCATIONS" }
+        else { "LEFT AFTER ALLOCATIONS" };
     let comparison = if !s.has_money_in {
         if complete { format!("{} planned · No money in recorded yet.", money_str(planned)) }
         else { "No money in recorded yet.".to_string() }
@@ -100,21 +100,22 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .child(text(format!("{open_count} open · {}", money_str(unpaid))).font(theme::ENTRY_META).color(t.ink_muted)),
         ).child(seg_bar);
     }
-    if s.spending_enabled && free > 0 && s.has_money_in && unknown_count == 0 && !masked {
-        let spending_label = if s.budget_id.is_some() { "Spending" } else { "Set budget" };
+    if s.spending_enabled {
+        let can_set_budget = s.budget_id.is_none() && free > 0 && s.has_money_in && unknown_count == 0 && !masked;
+        let spending_label = if can_set_budget { "Set budget" } else { "Spending" };
         hero = hero.child(
             row()
                 .key("hero-set-budget")
                 .w_full()
-                .h(42.0)
+                .h(40.0)
                 .gap(6.0)
                 .center()
                 .radius(999.0)
-                .fill(t.chip_bg)
+                .fill(if can_set_budget { t.chip_bg } else { t.subtle })
                 .focusable(true)
                 .on_press(|s: &mut State| s.tab = crate::Tab::Spending)
-                .child(text(spending_label).font(theme::BUTTON_LABEL).color(t.chip_ink))
-                .child(icons::render(&icons::ARROW_RIGHT, 14.0, t.chip_ink)),
+                .child(text(spending_label).font(theme::BUTTON_LABEL).color(if can_set_budget { t.chip_ink } else { t.ink }))
+                .child(icons::render(&icons::ARROW_RIGHT, 14.0, if can_set_budget { t.chip_ink } else { t.ink_secondary })),
         );
     }
     let mut payday_tabs = row().items_center().gap(4.0);
@@ -168,7 +169,9 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .child(
                     row()
                         .key("open-finish-payday")
-                        .size(34.0, 34.0)
+                        .px(12.0)
+                        .h(34.0)
+                        .gap(5.0)
                         .center()
                         .radius(17.0)
                         .fill(if s.finish_open { t.subtle } else { t.surface })
@@ -176,7 +179,8 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .focusable(true)
                         .label("Finish payday")
                         .on_press(|s: &mut State| s.open_finish_payday())
-                        .child(icons::render(&icons::CHECK, 15.0, t.ink_secondary)),
+                        .child(icons::render(&icons::CHECK, 14.0, t.ink_secondary))
+                        .child(text("Finish").font(theme::CHIP_LABEL).color(t.ink_secondary)),
                 )
                 .child(
                     row()
@@ -969,9 +973,10 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                             .child(
                                 col()
                                     .grow(1.0)
+                                    .min_w(0.0)
                                     .gap(1.0)
                                     .child(text("Additional details").font(theme::ENTRY_META).color(t.ink))
-                                    .child(text("Optional quantity and billing period").font(theme::SMALL_LABEL).color(t.ink_muted)),
+                                    .child(text("Quantity and billing period").font(theme::SMALL_LABEL).color(t.ink_muted)),
                             )
                             .child(icons::render(if s.bill_show_details { &icons::X } else { &icons::PLUS }, 14.0, t.ink_muted)),
                     );
