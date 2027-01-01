@@ -42,6 +42,7 @@ import {
   UpcomingReliefCard,
 } from "@/features/history/charts/planning-cards";
 import { is13thNote } from "@/lib/thirteenth";
+import { Select } from "@/components/ui-select";
 import { RightNowHeader, YearInReview } from "@/components/insights-year";
 import {
   deriveInsightYears,
@@ -803,7 +804,21 @@ export default function HistoryPage() {
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Finished paydays
                 </h2>
-                {historyYears.length > 1 && (
+                {historyYears.length > 4 ? (
+                  <Select
+                    aria-label="Filter finished paydays by year"
+                    value={selectedHistoryYear}
+                    onChange={(e) => selectHistoryYear(e.target.value)}
+                    className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  >
+                    {historyYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                    <option value="all">All years</option>
+                  </Select>
+                ) : historyYears.length > 1 ? (
                   <div
                     role="group"
                     aria-label="Filter finished paydays by year"
@@ -824,7 +839,7 @@ export default function HistoryPage() {
                       );
                     })}
                   </div>
-                )}
+                ) : null}
               </div>
               <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
                 {closed.length === 0 ? (
