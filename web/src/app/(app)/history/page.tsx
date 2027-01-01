@@ -615,7 +615,7 @@ export default function HistoryPage() {
                 {formatMoney(totalReceived, currency)}
               </p>
             </div>
-            <div className="border-r border-[var(--line)] px-5 py-3.5 sm:border-r-0 sm:py-4">
+            <div className="border-r border-[var(--line)] px-5 py-3.5 sm:py-4">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
                 Finished · {kpiPaydays.scopeLabel}
               </p>
@@ -865,9 +865,9 @@ export default function HistoryPage() {
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                 className="space-y-6"
               >
-                <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+                <div className="grid items-start gap-6 lg:grid-cols-2">
             <section className="space-y-3">
-              <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
+              <div className="flex h-8 items-center justify-between gap-x-3 px-1">
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Finished paydays
                 </h2>
@@ -911,7 +911,7 @@ export default function HistoryPage() {
                         key={p.id}
                         type="button"
                         onClick={() => void openDetail(p)}
-                        className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[var(--bg-hover)]"
+                        className="flex min-h-[58px] w-full min-w-0 items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-[var(--bg-hover)]"
                       >
                         <div className="min-w-0">
                           <p className="flex items-center gap-2 truncate text-[14px] font-medium text-[var(--ink)]">
@@ -922,9 +922,11 @@ export default function HistoryPage() {
                               </span>
                             )}
                           </p>
-                          <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">
-                            Paid {formatShortDate(p.payDate)}
-                          </p>
+                          {p.payDate !== p.scheduledDate && (
+                            <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">
+                              Paid {formatShortDate(p.payDate)}
+                            </p>
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
@@ -964,7 +966,7 @@ export default function HistoryPage() {
             </section>
 
             <section className="space-y-3">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex h-8 items-center justify-between px-1">
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
                   Recent activity
                 </h2>
@@ -994,7 +996,7 @@ export default function HistoryPage() {
                 ) : (
                   <>
                     {(activityExpanded ? activity : activity.slice(0, 6)).map((ev) => (
-                      <div key={ev.id} className="flex items-start gap-3 px-4 py-2.5">
+                      <div key={ev.id} className="flex min-h-[58px] items-center gap-3 px-4 py-2.5">
                         <span
                           aria-hidden="true"
                           className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
