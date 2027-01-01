@@ -113,6 +113,9 @@ struct ExpenseRow {
     kind: String,
     occurred_on: String,
     payment_method: String,
+    note: String,
+    destination_id: Option<i64>,
+    to_destination_id: Option<i64>,
     quantity: Option<String>,
     unit: Option<String>,
     billing_period_start: Option<String>,
@@ -124,7 +127,19 @@ struct ExpenseRow {
 }
 
 #[derive(Clone)]
+struct EditExpenseMeta {
+    occurred_on: String,
+    route_item_id: Option<i64>,
+    revision: i64,
+    original_budget_id: Option<i64>,
+    note: String,
+    destination_id: Option<i64>,
+    to_destination_id: Option<i64>,
+}
+
+#[derive(Clone)]
 struct HistoryRow {
+    id: Option<i64>,
     year: u16,
     pay_date: String,
     title: String,
@@ -246,6 +261,11 @@ enum WorkerEvent {
         req_id: u64,
         result: Result<api::HistorySummary, String>,
     },
+    SpendingReviewLoaded {
+        token: String,
+        req_id: u64,
+        result: Result<api::SpendingReview, String>,
+    },
     PaydayCreated {
         token: String,
         payday_id: i64,
@@ -360,6 +380,15 @@ struct State {
     days_left: i64,
     expenses: Vec<ExpenseRow>,
     spending_by_category: bool,
+    spending_mode: u8, // 0 = Entries, 1 = Categories (budget), 2 = Review (all recorded)
+    spending_review: Option<api::SpendingReview>,
+    review_category: String,
+    review_start: TextEdit,
+    review_end: TextEdit,
+    review_currency: String,
+    review_error: Option<String>,
+    review_loading: bool,
+    review_req_id: u64,
     show_recap: bool,
     recap: Option<api::BudgetRecap>,
     show_budget_form: bool,
@@ -379,6 +408,7 @@ struct State {
     exp_budget_mode: u8,
     exp_is_refund: bool,
     editing_expense_id: Option<i64>,
+    editing_expense_meta: Option<EditExpenseMeta>,
 
     // History / Insights state.
     history: Vec<HistoryRow>,
@@ -550,11 +580,20 @@ impl Default for State {
             budget_cents: 1_200_000, // ₱12,000.00
             days_left: 12,
             expenses: vec![
-                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
-                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 1, revision: 0, name: "Groceries".into(), category: "Groceries".into(), meta: "Groceries · Jul 16".into(), amount_cents: 284_900, kind: "EXPENSE".into(), occurred_on: "2026-07-16".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 2, revision: 0, name: "Grab ride".into(), category: "Transport".into(), meta: "Transport · Jul 17".into(), amount_cents: 45_000, kind: "EXPENSE".into(), occurred_on: "2026-07-17".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
+                ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
+            spending_mode: 0,
+            spending_review: None,
+            review_category: String::new(),
+            review_start: TextEdit::default(),
+            review_end: TextEdit::default(),
+            review_currency: String::new(),
+            review_error: None,
+            review_loading: false,
+            review_req_id: 0,
             show_recap: false,
             recap: None,
             show_budget_form: false,
@@ -572,34 +611,35 @@ impl Default for State {
             exp_budget_mode: 0,
             exp_is_refund: false,
             editing_expense_id: None,
+            editing_expense_meta: None,
 
             history: vec![
-                HistoryRow { year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000, is_closed: true },
-                HistoryRow { year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000, is_closed: true },
-                HistoryRow { year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000, is_closed: true },
-                HistoryRow { year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-11-13".into(), title: "November 15 Payday".into(), date_label: "Pay date Nov 13".into(), money_in_cents: 4_900_000, routed_cents: 3_420_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-10-30".into(), title: "October 30 Payday".into(), date_label: "Pay date Oct 30".into(), money_in_cents: 4_880_000, routed_cents: 3_410_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-10-15".into(), title: "October 15 Payday".into(), date_label: "Pay date Oct 15".into(), money_in_cents: 4_880_000, routed_cents: 3_390_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-09-30".into(), title: "September 30 Payday".into(), date_label: "Pay date Sep 30".into(), money_in_cents: 4_870_000, routed_cents: 3_400_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-09-15".into(), title: "September 15 Payday".into(), date_label: "Pay date Sep 15".into(), money_in_cents: 4_870_000, routed_cents: 3_380_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-08-28".into(), title: "August 30 Payday".into(), date_label: "Pay date Aug 28".into(), money_in_cents: 4_860_000, routed_cents: 3_360_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-08-14".into(), title: "August 15 Payday".into(), date_label: "Pay date Aug 14".into(), money_in_cents: 4_860_000, routed_cents: 3_340_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-07-30".into(), title: "July 30 Payday".into(), date_label: "Pay date Jul 30".into(), money_in_cents: 4_850_000, routed_cents: 3_380_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-07-15".into(), title: "July 15 Payday".into(), date_label: "Pay date Jul 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-06-30".into(), title: "June 30 Payday".into(), date_label: "Pay date Jun 30".into(), money_in_cents: 4_850_000, routed_cents: 3_400_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-06-15".into(), title: "June 15 Payday".into(), date_label: "Pay date Jun 15".into(), money_in_cents: 4_850_000, routed_cents: 3_350_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-05-29".into(), title: "May 30 Payday".into(), date_label: "Pay date May 29".into(), money_in_cents: 4_790_000, routed_cents: 3_200_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-05-15".into(), title: "May 15 Payday".into(), date_label: "Pay date May 15".into(), money_in_cents: 4_790_000, routed_cents: 3_150_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-04-30".into(), title: "April 30 Payday".into(), date_label: "Pay date Apr 30".into(), money_in_cents: 4_780_000, routed_cents: 3_180_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-04-15".into(), title: "April 15 Payday".into(), date_label: "Pay date Apr 15".into(), money_in_cents: 4_780_000, routed_cents: 3_160_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-03-30".into(), title: "March 30 Payday".into(), date_label: "Pay date Mar 30".into(), money_in_cents: 4_760_000, routed_cents: 3_140_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-03-13".into(), title: "March 15 Payday".into(), date_label: "Pay date Mar 13".into(), money_in_cents: 4_760_000, routed_cents: 3_120_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-02-27".into(), title: "February 28 Payday".into(), date_label: "Pay date Feb 27".into(), money_in_cents: 4_740_000, routed_cents: 3_100_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-02-13".into(), title: "February 15 Payday".into(), date_label: "Pay date Feb 13".into(), money_in_cents: 4_740_000, routed_cents: 3_080_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-01-30".into(), title: "January 30 Payday".into(), date_label: "Pay date Jan 30".into(), money_in_cents: 4_720_000, routed_cents: 3_090_000, is_closed: true },
+                HistoryRow { id: None, year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000, is_closed: true },
+                HistoryRow { id: None, year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000, is_closed: true },
+                HistoryRow { id: None, year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000, is_closed: true },
             ],
             history_summary: None,
             history_summary_by_year: std::collections::HashMap::new(),
@@ -925,12 +965,12 @@ impl State {
             detail.payday.received_amount.unwrap_or(0)
         };
         self.bills = detail.items.into_iter().map(Self::bill_from_item).collect();
-        if let Some(id) = self.selected_bill_id {
-            if !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision) {
-                self.selected_bill_id = None;
-                self.selected_bill_revision = None;
-                self.payday_notice = Some("Item changed. Open it again to review its current details.".into());
-            }
+        if let Some(id) = self.selected_bill_id
+            && !self.bills.iter().any(|b| b.id == id && Some(b.revision) == self.selected_bill_revision)
+        {
+            self.selected_bill_id = None;
+            self.selected_bill_revision = None;
+            self.payday_notice = Some("Item changed. Open it again to review its current details.".into());
         }
     }
 
@@ -1048,6 +1088,7 @@ impl State {
                     .paydays
                     .iter()
                     .map(|hp| HistoryRow {
+                        id: Some(hp.id),
                         year: hp.year.max(0) as u16,
                         pay_date: hp.pay_date.clone(),
                         title: hp.title.clone(),
@@ -1063,6 +1104,11 @@ impl State {
             self.history_summary = snap.history_summary;
             self.history_summary_by_year = snap.history_summary_by_year;
             self.history_loading_year = None;
+            self.review_req_id = self.review_req_id.wrapping_add(1);
+            self.spending_review = None;
+            if self.spending_mode == 2 {
+                self.fetch_spending_review();
+            }
             self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
             self.history_error = None;
             let _ = snap.history;
@@ -1138,13 +1184,14 @@ impl State {
                     meta.push_str(" · ");
                     meta.push_str(&pm);
                 }
-                if let (Some(q), Some(u)) = (e.quantity.as_deref(), e.unit.as_deref()) {
-                    if !q.trim().is_empty() && !u.trim().is_empty() {
-                        meta.push_str(" · ");
-                        meta.push_str(q);
-                        meta.push(' ');
-                        meta.push_str(u);
-                    }
+                if let (Some(q), Some(u)) = (e.quantity.as_deref(), e.unit.as_deref())
+                    && !q.trim().is_empty()
+                    && !u.trim().is_empty()
+                {
+                    meta.push_str(" · ");
+                    meta.push_str(q);
+                    meta.push(' ');
+                    meta.push_str(u);
                 }
                 if let Some(label) = prov {
                     meta.push_str(" · ");
@@ -1164,6 +1211,9 @@ impl State {
                     kind: e.kind,
                     occurred_on: e.occurred_on,
                     payment_method: pm,
+                    note: e.note,
+                    destination_id: e.destination_id,
+                    to_destination_id: e.to_destination_id,
                     quantity: e.quantity,
                     unit: e.unit,
                     billing_period_start: e.billing_period_start,
@@ -1476,6 +1526,57 @@ impl State {
         self.fetch_history_year_summary(y);
     }
 
+    fn reset_spending_review(&mut self) {
+        self.review_req_id = self.review_req_id.wrapping_add(1);
+        self.spending_mode = 0;
+        self.spending_review = None;
+        self.review_category.clear();
+        self.review_start = TextEdit::default();
+        self.review_end = TextEdit::default();
+        self.review_currency.clear();
+        self.review_error = None;
+        self.review_loading = false;
+    }
+
+    fn fetch_spending_review(&mut self) {
+        if self.mode != Mode::Live {
+            return;
+        }
+        let (Some(origin), Some(token)) = (self.session_origin.clone(), self.session_token.clone()) else {
+            return;
+        };
+        self.review_req_id = self.review_req_id.wrapping_add(1);
+        let req_id = self.review_req_id;
+        // Clear previous review data immediately so stale totals never appear under new filters.
+        self.spending_review = None;
+        self.review_loading = true;
+        self.review_error = None;
+        let category = self.review_category.clone();
+        let start = self.review_start.text.trim().to_string();
+        let end = self.review_end.text.trim().to_string();
+        let currency = self.review_currency.clone();
+        let tx = self.tx.clone();
+        let waker = self.waker.clone();
+        thread::spawn(move || {
+            let result = api::fetch_spending_review(
+                &origin,
+                &token,
+                (!category.is_empty()).then_some(category.as_str()),
+                (!start.is_empty()).then_some(start.as_str()),
+                (!end.is_empty()).then_some(end.as_str()),
+                (!currency.is_empty()).then_some(currency.as_str()),
+            );
+            let _ = tx.send(WorkerEvent::SpendingReviewLoaded {
+                token,
+                req_id,
+                result,
+            });
+            if let Some(w) = waker {
+                w();
+            }
+        });
+    }
+
     fn fetch_history_year_summary(&mut self, year: u16) {
         if self.mode != Mode::Live {
             return;
@@ -1768,7 +1869,7 @@ impl State {
                 .into_iter()
                 .map(|(category, amount)| api::CategorySpend { category, amount })
                 .collect();
-            top_categories.sort_by(|a, b| b.amount.cmp(&a.amount));
+            top_categories.sort_by_key(|a| std::cmp::Reverse(a.amount));
             top_categories.truncate(5);
             let net_spent = self.spent_cents();
             let remaining = self.budget_cents - net_spent;
@@ -1830,37 +1931,94 @@ impl State {
     }
 
     fn start_edit_expense(&mut self, id: i64) {
-        let Some(e) = self.expenses.iter().find(|x| x.id == id).cloned() else { return; };
+        let from_expenses = self.expenses.iter().find(|x| x.id == id).map(|e| {
+            (
+                e.name.clone(),
+                e.amount_cents.abs(),
+                e.payment_method.clone(),
+                e.kind.clone(),
+                e.category.clone(),
+                e.quantity.clone(),
+                e.unit.clone(),
+                e.billing_period_start.clone(),
+                e.billing_period_end.clone(),
+                EditExpenseMeta {
+                    occurred_on: e.occurred_on.clone(),
+                    route_item_id: e.route_item_id,
+                    revision: e.revision,
+                    original_budget_id: e.budget_id,
+                    note: e.note.clone(),
+                    destination_id: e.destination_id,
+                    to_destination_id: e.to_destination_id,
+                },
+            )
+        });
+        let found = from_expenses.or_else(|| {
+            self.spending_review
+                .as_ref()
+                .and_then(|r| r.entries.iter().find(|x| x.id == id))
+                .map(|re| {
+                    let title = if re.merchant.trim().is_empty() {
+                        re.category.clone()
+                    } else {
+                        re.merchant.clone()
+                    };
+                    (
+                        title,
+                        re.amount,
+                        re.payment_method.clone().unwrap_or_default(),
+                        re.tx_type.clone(),
+                        re.category.clone(),
+                        re.quantity.clone(),
+                        re.unit.clone(),
+                        re.billing_period_start.clone(),
+                        re.billing_period_end.clone(),
+                        EditExpenseMeta {
+                            occurred_on: re.occurred_on.clone(),
+                            route_item_id: re.route_item_id,
+                            revision: re.revision,
+                            original_budget_id: re.budget_id,
+                            note: re.note.clone(),
+                            destination_id: re.destination_id,
+                            to_destination_id: re.to_destination_id,
+                        },
+                    )
+                })
+        });
+        let Some((name, abs_cents, pm, kind, category, qty, unit, p_start, p_end, meta)) = found else {
+            return;
+        };
         self.editing_expense_id = Some(id);
-        self.exp_name_input = TextEdit::new(e.name);
-        self.exp_amount_input = TextEdit::new(api::format_cents_plain(e.amount_cents.abs()));
-        self.exp_payment_method = TextEdit::new(e.payment_method);
-        self.exp_is_refund = e.kind == "REFUND";
-        if let Some(pos) = EXPENSE_CATEGORIES.iter().position(|c| *c == e.category) {
+        self.exp_name_input = TextEdit::new(name);
+        self.exp_amount_input = TextEdit::new(api::format_cents_plain(abs_cents));
+        self.exp_payment_method = TextEdit::new(pm);
+        self.exp_is_refund = kind == "REFUND";
+        if let Some(pos) = EXPENSE_CATEGORIES.iter().position(|c| *c == category) {
             self.exp_category_idx = pos;
             self.exp_custom_category = None;
         } else {
             self.exp_category_idx = 0;
-            self.exp_custom_category = Some(e.category);
+            self.exp_custom_category = Some(category);
         }
-        self.exp_quantity = TextEdit::new(e.quantity.clone().unwrap_or_default());
-        self.exp_unit_idx = e
-            .unit
+        self.exp_quantity = TextEdit::new(qty.clone().unwrap_or_default());
+        self.exp_unit_idx = unit
             .as_deref()
             .and_then(|u| MEASUREMENT_UNITS.iter().position(|p| *p == u))
             .unwrap_or(0);
-        self.exp_period_start = TextEdit::new(e.billing_period_start.clone().unwrap_or_default());
-        self.exp_period_end = TextEdit::new(e.billing_period_end.clone().unwrap_or_default());
-        self.exp_show_details = e.quantity.is_some()
-            || e.unit.is_some()
-            || e.billing_period_start.is_some()
-            || e.billing_period_end.is_some();
-        self.exp_budget_mode = if e.budget_id.is_some() { 2 } else { 1 };
+        self.exp_period_start = TextEdit::new(p_start.clone().unwrap_or_default());
+        self.exp_period_end = TextEdit::new(p_end.clone().unwrap_or_default());
+        self.exp_show_details = qty.is_some()
+            || unit.is_some()
+            || p_start.is_some()
+            || p_end.is_some();
+        self.exp_budget_mode = if meta.original_budget_id.is_some() { 2 } else { 1 };
+        self.editing_expense_meta = Some(meta);
         self.error = None;
     }
 
     fn cancel_edit_expense(&mut self) {
         self.editing_expense_id = None;
+        self.editing_expense_meta = None;
         self.exp_name_input = TextEdit::new("");
         self.exp_amount_input = TextEdit::new("");
         self.exp_payment_method = TextEdit::new("");
@@ -1957,6 +2115,9 @@ impl State {
                     kind: kind.into(),
                     occurred_on: "2026-07-19".into(),
                     payment_method: pm,
+                    note: String::new(),
+                    destination_id: None,
+                    to_destination_id: None,
                     quantity: qty_opt,
                     unit: unit_opt,
                     billing_period_start: ps_opt,
@@ -1974,15 +2135,31 @@ impl State {
         if self.workspace_pending || self.workspace_needs_refresh { return; }
         let pm = self.exp_payment_method.text.trim().to_string();
         let edit_id = self.editing_expense_id;
-        let existing_meta = edit_id.and_then(|eid| {
-            self.expenses
-                .iter()
-                .find(|x| x.id == eid)
-                .map(|x| (x.occurred_on.clone(), x.route_item_id, x.revision))
+        let saved_meta = self.editing_expense_meta.clone();
+        let existing_meta = saved_meta.or_else(|| {
+            edit_id.and_then(|eid| {
+                self.expenses.iter().find(|x| x.id == eid).map(|x| EditExpenseMeta {
+                    occurred_on: x.occurred_on.clone(),
+                    route_item_id: x.route_item_id,
+                    revision: x.revision,
+                    original_budget_id: x.budget_id,
+                    note: x.note.clone(),
+                    destination_id: x.destination_id,
+                    to_destination_id: x.to_destination_id,
+                })
+            })
         });
         let (budget_id, auto_budget) = match self.exp_budget_mode {
             1 => (Some(None), false),
-            2 => (self.budget_id.map(Some), false),
+            // Preserve the edited expense's original budget ID so editing a historical-budget
+            // entry from Review never silently reassigns it to the active budget.
+            2 => {
+                let target_bid = existing_meta
+                    .as_ref()
+                    .and_then(|m| m.original_budget_id)
+                    .or(self.budget_id);
+                (target_bid.map(Some), false)
+            }
             _ if self.exp_is_refund => (Some(None), false),
             _ => (None, edit_id.is_some()),
         };
@@ -1990,10 +2167,13 @@ impl State {
         self.cancel_edit_expense();
         let date = existing_meta
             .as_ref()
-            .map(|(d, _, _)| d.clone())
+            .map(|m| m.occurred_on.clone())
             .unwrap_or_else(api::today_iso);
-        let route_item_id = existing_meta.as_ref().and_then(|(_, rid, _)| *rid);
-        let expected_rev = existing_meta.as_ref().map(|(_, _, rev)| *rev);
+        let route_item_id = existing_meta.as_ref().and_then(|m| m.route_item_id);
+        let expected_rev = existing_meta.as_ref().map(|m| m.revision);
+        let note = existing_meta.as_ref().map(|m| m.note.clone()).unwrap_or_default();
+        let dest_id = existing_meta.as_ref().and_then(|m| m.destination_id);
+        let to_dest_id = existing_meta.as_ref().and_then(|m| m.to_destination_id);
         self.spawn_live(move |origin, token| {
             let pm_opt = if pm.is_empty() { None } else { Some(pm.as_str()) };
             let qty_opt = if qty_str.is_empty() { None } else { Some(qty_str.as_str()) };
@@ -2001,7 +2181,7 @@ impl State {
             let ps_opt = if p_start.is_empty() { None } else { Some(p_start.as_str()) };
             let pe_opt = if p_end.is_empty() { None } else { Some(p_end.as_str()) };
             if let Some(eid) = edit_id {
-                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
+                api::update_expense(origin, token, eid, kind, cents, &cat, &display_name, &note, dest_id, to_dest_id, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id, auto_budget, route_item_id, expected_rev)
             } else {
                 api::create_expense(origin, token, kind, cents, &cat, &display_name, &date, pm_opt, qty_opt, unit_opt, ps_opt, pe_opt, budget_id)
             }
@@ -2320,7 +2500,7 @@ impl State {
             self.admin_backup_status = "Backup created (demo).".into();
             return;
         }
-        self.run_admin("Backup created.", false, None, |origin, token| api::create_backup(origin, token));
+        self.run_admin("Backup created.", false, None, api::create_backup);
     }
 
     fn revoke_all_user_sessions(&mut self) {
@@ -2329,7 +2509,7 @@ impl State {
             self.admin_status = "Signed out all users (demo).".into();
             return;
         }
-        self.run_admin("Signed out all users.", false, None, |origin, token| api::revoke_all_sessions(origin, token));
+        self.run_admin("Signed out all users.", false, None, api::revoke_all_sessions);
     }
 
     fn save_server_settings(&mut self) {
@@ -2674,6 +2854,7 @@ impl State {
         self.history_loading_year = None;
         self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
         self.history_error = None;
+        self.reset_spending_review();
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
         self.holidays = fresh.holidays;
@@ -2926,6 +3107,22 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
             WorkerEvent::HistoryYearLoaded { token, year, req_id, result } => {
                 s.apply_history_year_loaded(&token, year, req_id, result);
             }
+            WorkerEvent::SpendingReviewLoaded { token, req_id, result } => {
+                if s.session_token.as_deref() == Some(token.as_str())
+                    && req_id == s.review_req_id
+                {
+                    s.review_loading = false;
+                    match result {
+                        Ok(review) => {
+                            s.spending_review = Some(review);
+                            s.review_error = None;
+                        }
+                        Err(err) => {
+                            s.review_error = Some(err);
+                        }
+                    }
+                }
+            }
             WorkerEvent::Backups(token, result) => {
                 if s.session_token.as_ref() != Some(&token) { continue; }
                 match result {
@@ -3137,10 +3334,12 @@ mod tests {
 
     #[test]
     fn appearance_prefs_round_trip_and_fallback_unknown_palette() {
-        let mut s = State::default();
-        s.theme_pref = ThemePref::Light;
-        s.dark = false;
-        s.palette_id = "mercury".into();
+        let s = State {
+            theme_pref: ThemePref::Light,
+            dark: false,
+            palette_id: "mercury".into(),
+            ..Default::default()
+        };
         let encoded = s.encode_appearance_prefs();
 
         let mut restored = State::default();
@@ -3321,11 +3520,13 @@ mod tests {
 
     #[test]
     fn ordinary_live_check_is_one_tap_with_spending_enabled() {
-        let mut s = State::default();
-        s.mode = Mode::Live;
-        s.spending_enabled = true;
-        s.session_origin = Some("http://127.0.0.1:1".into());
-        s.session_token = Some("synthetic".into());
+        let mut s = State {
+            mode: Mode::Live,
+            spending_enabled: true,
+            session_origin: Some("http://127.0.0.1:1".into()),
+            session_token: Some("synthetic".into()),
+            ..Default::default()
+        };
         let id = s.bills.iter().find(|b| !b.paid && !b.skipped && b.amount_cents > 0).unwrap().id;
         s.toggle_bill(id);
         assert!(s.pending_bill_ids.contains(&id));
@@ -3450,8 +3651,10 @@ mod tests {
 
     #[test]
     fn live_account_changes_wait_for_server_confirmation() {
-        let mut s = State::default();
-        s.mode = Mode::Live;
+        let mut s = State {
+            mode: Mode::Live,
+            ..Default::default()
+        };
         let id = s.admin_users[0].id;
         let count = s.admin_users.len();
         // A disconnected client has no token and cannot commit the request.
@@ -3465,9 +3668,11 @@ mod tests {
 
     #[test]
     fn destinations_and_logout_clear_sensitive_state() {
-        let mut s = State::default();
-        s.dest_name_input = TextEdit::new("BDO Savings");
-        s.dest_new_kind = "ACCOUNT";
+        let mut s = State {
+            dest_name_input: TextEdit::new("BDO Savings"),
+            dest_new_kind: "ACCOUNT",
+            ..Default::default()
+        };
         s.add_destination();
         let id = s.destinations.last().unwrap().id;
         assert_eq!(s.destinations.last().unwrap().name, "BDO Savings");
@@ -3532,8 +3737,10 @@ mod tests {
 
     #[test]
     fn rapid_bill_toggles_allow_distinct_items_only() {
-        let mut s = State::default();
-        s.workspace_pending = true;
+        let mut s = State {
+            workspace_pending: true,
+            ..Default::default()
+        };
         s.pending_bill_ids.insert(1);
         assert!(!s.payday_can_toggle_bill(1));
         assert!(s.payday_can_toggle_bill(2));
@@ -3544,9 +3751,129 @@ mod tests {
     }
 
     #[test]
+    fn start_edit_expense_loads_review_entry_not_in_active_budget_and_preserves_meta() {
+        let mut s = State {
+            budget_id: Some(99),
+            ..Default::default()
+        };
+        s.expenses.clear();
+        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+            "currency": "PHP",
+            "availableCurrencies": ["PHP"],
+            "hasMixedCurrencies": false,
+            "selectedCategory": "Electricity",
+            "availableCategories": ["Electricity"],
+            "totalExpenses": 245000,
+            "totalRefunds": 0,
+            "netRecorded": 245000,
+            "budgetIncludedNet": 245000,
+            "excludedNet": 0,
+            "recordCount": 1,
+            "measuredCount": 1,
+            "costOnlyCount": 0,
+            "multiMonthExcludedCount": 0,
+            "unitTotals": [],
+            "categories": [],
+            "entries": [{
+                "id": 777,
+                "type": "EXPENSE",
+                "amount": 245000,
+                "currency": "PHP",
+                "category": "Electricity",
+                "merchant": "Old Utility",
+                "note": "Prior budget",
+                "paymentMethod": "GCash",
+                "quantity": "185.5",
+                "unit": "kWh",
+                "billingPeriodStart": "2026-09-01",
+                "billingPeriodEnd": "2026-09-30",
+                "budgetId": 12,
+                "routeItemId": 42,
+                "occurredOn": "2026-09-15",
+                "revision": 3
+            }],
+            "monthlySeries": [],
+            "trendEligible": false,
+            "trendUnit": null,
+            "seriesTruncated": false,
+            "measurementKind": "USAGE"
+        })).unwrap());
+
+        s.start_edit_expense(777);
+        assert_eq!(s.editing_expense_id, Some(777));
+        assert_eq!(s.exp_name_input.text, "Old Utility");
+        assert_eq!(s.exp_amount_input.text, "2450.00");
+        assert_eq!(s.exp_payment_method.text, "GCash");
+        assert_eq!(s.exp_quantity.text, "185.5");
+        assert_eq!(s.exp_period_start.text, "2026-09-01");
+        assert_eq!(s.exp_period_end.text, "2026-09-30");
+        assert!(s.exp_show_details);
+        assert_eq!(s.exp_budget_mode, 2);
+        let meta = s.editing_expense_meta.as_ref().expect("meta preserved");
+        assert_eq!(meta.original_budget_id, Some(12));
+        assert_eq!(meta.route_item_id, Some(42));
+        assert_eq!(meta.occurred_on, "2026-09-15");
+        assert_eq!(meta.revision, 3);
+    }
+
+    #[test]
+    fn logout_and_reset_clear_spending_review_and_invalidate_inflight_requests() {
+        let mut s = State {
+            session_token: Some("user-a-token".into()),
+            spending_mode: 2,
+            review_category: "Electricity".into(),
+            review_start: TextEdit::new("2026-10-01"),
+            review_end: TextEdit::new("2026-12-31"),
+            review_currency: "USD".into(),
+            review_error: Some("Timeout".into()),
+            review_loading: true,
+            review_req_id: 7,
+            spending_review: Some(serde_json::from_value(serde_json::json!({
+            "currency": "USD",
+            "availableCurrencies": ["PHP", "USD"],
+            "hasMixedCurrencies": true,
+            "selectedCategory": "Electricity",
+            "availableCategories": ["Electricity"],
+            "totalExpenses": 245000,
+            "totalRefunds": 0,
+            "netRecorded": 245000,
+            "budgetIncludedNet": 0,
+            "excludedNet": 245000,
+            "recordCount": 1,
+            "measuredCount": 1,
+            "costOnlyCount": 0,
+            "multiMonthExcludedCount": 0,
+            "unitTotals": [],
+            "categories": [],
+            "entries": [],
+            "monthlySeries": [],
+            "trendEligible": false,
+            "trendUnit": null,
+            "seriesTruncated": false,
+            "measurementKind": "USAGE"
+        })).unwrap()),
+            ..Default::default()
+        };
+
+        s.logout();
+
+        assert_eq!(s.spending_mode, 0);
+        assert!(s.spending_review.is_none());
+        assert!(s.review_category.is_empty());
+        assert!(s.review_start.text.is_empty());
+        assert!(s.review_end.text.is_empty());
+        assert!(s.review_currency.is_empty());
+        assert!(s.review_error.is_none());
+        assert!(!s.review_loading);
+        assert!(s.review_req_id > 7);
+    }
+
+    #[test]
     fn history_year_req_id_ignores_stale_overlapping_responses() {
-        let mut s = State::default();
-        s.mode = Mode::Live;
+        let mut s = State {
+            mode: Mode::Live,
+            ..Default::default()
+        };
         s.session_token = Some("tok-1".into());
         s.history_year = Some(2025);
         s.history_loading_year = Some(2025);
@@ -3592,8 +3919,8 @@ mod tests {
     fn money_formatting_handles_zero_and_negatives() {
         assert_eq!(format_money(0, "PHP"), "₱0.00");
         assert_eq!(format_money(-5_025, "PHP"), "-₱50.25");
-        assert_eq!(format_short_money(15_000_00, "PHP"), "₱15k");
-        assert_eq!(format_short_money(-2_500_00, "USD"), "-$2.5k");
+        assert_eq!(format_short_money(1_500_000, "PHP"), "₱15k");
+        assert_eq!(format_short_money(-250_000, "USD"), "-$2.5k");
     }
 
     #[test]
@@ -3609,6 +3936,9 @@ mod tests {
             kind: "EXPENSE".into(),
             occurred_on: "2026-07-19".into(),
             payment_method: "GCash".into(),
+            note: String::new(),
+            destination_id: None,
+            to_destination_id: None,
             quantity: Some("0".into()),
             unit: Some("kWh".into()),
             billing_period_start: Some("2026-07-01".into()),
@@ -3628,5 +3958,126 @@ mod tests {
         assert_eq!(edited.category, "Custom Legacy Cat");
         assert_eq!(edited.quantity.as_deref(), Some("0"));
         assert_eq!(edited.unit.as_deref(), Some("kWh"));
+    }
+
+    #[test]
+    fn editing_review_expense_saves_untouched_note_destination_and_meta() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = thread::spawn(move || {
+            let mut captured_put = None;
+            // Expect PUT /api/v1/transactions/777 then GET /api/v1/sync
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut raw = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let header_end = loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0, "unexpected EOF before headers");
+                    raw.extend_from_slice(&chunk[..n]);
+                    if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break pos + 4;
+                    }
+                };
+                let headers = String::from_utf8_lossy(&raw[..header_end]).into_owned();
+                let content_len = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (k, v) = line.split_once(':')?;
+                        k.eq_ignore_ascii_case("content-length")
+                            .then(|| v.trim().parse::<usize>().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                while raw.len() < header_end + content_len {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0, "unexpected EOF before body");
+                    raw.extend_from_slice(&chunk[..n]);
+                }
+                if headers.starts_with("PUT /api/v1/transactions/777 ") {
+                    let body = &raw[header_end..header_end + content_len];
+                    captured_put = Some(serde_json::from_slice::<serde_json::Value>(body).unwrap());
+                    let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+                    stream.write_all(resp.as_bytes()).unwrap();
+                } else {
+                    let resp = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n";
+                    stream.write_all(resp.as_bytes()).unwrap();
+                }
+            }
+            captured_put.expect("PUT request captured")
+        });
+
+        let mut s = State {
+            mode: Mode::Live,
+            ..Default::default()
+        };
+        s.session_origin = Some(format!("http://127.0.0.1:{port}"));
+        s.session_token = Some("tok-review-edit".into());
+        s.budget_id = Some(99);
+        s.expenses.clear();
+        s.spending_review = Some(serde_json::from_value(serde_json::json!({
+            "currency": "USD",
+            "availableCurrencies": ["USD"],
+            "hasMixedCurrencies": false,
+            "selectedCategory": "Electricity",
+            "availableCategories": ["Electricity"],
+            "totalExpenses": 245000,
+            "totalRefunds": 0,
+            "netRecorded": 245000,
+            "budgetIncludedNet": 245000,
+            "excludedNet": 0,
+            "recordCount": 1,
+            "measuredCount": 1,
+            "costOnlyCount": 0,
+            "multiMonthExcludedCount": 0,
+            "unitTotals": [],
+            "categories": [],
+            "entries": [{
+                "id": 777,
+                "type": "EXPENSE",
+                "amount": 245000,
+                "currency": "USD",
+                "category": "Electricity",
+                "merchant": "Old Utility",
+                "note": "Keep untouched memo",
+                "destinationId": 7,
+                "toDestinationId": 9,
+                "paymentMethod": "GCash",
+                "quantity": "185.5",
+                "unit": "kWh",
+                "billingPeriodStart": "2026-09-01",
+                "billingPeriodEnd": "2026-09-30",
+                "budgetId": 12,
+                "routeItemId": 42,
+                "occurredOn": "2026-09-15",
+                "revision": 3
+            }],
+            "monthlySeries": [],
+            "trendEligible": false,
+            "trendUnit": null,
+            "seriesTruncated": false,
+            "measurementKind": "USAGE"
+        })).unwrap());
+
+        s.start_edit_expense(777);
+        s.exp_amount_input = TextEdit::new("2500.00");
+        s.add_expense();
+
+        let put_body = handle.join().unwrap();
+        assert_eq!(put_body["amount"], 250000);
+        assert_eq!(put_body["note"], "Keep untouched memo");
+        assert_eq!(put_body["destinationId"], 7);
+        assert_eq!(put_body["toDestinationId"], 9);
+        assert_eq!(put_body["budgetId"], 12);
+        assert_eq!(put_body["routeItemId"], 42);
+        assert_eq!(put_body["occurredOn"], "2026-09-15");
+        assert_eq!(put_body["expectedRevision"], 3);
+        assert_eq!(put_body["quantity"], "185.5");
+        assert_eq!(put_body["unit"], "kWh");
+        assert_eq!(put_body["billingPeriodStart"], "2026-09-01");
+        assert_eq!(put_body["billingPeriodEnd"], "2026-09-30");
     }
 }

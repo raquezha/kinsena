@@ -93,15 +93,29 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .items_center()
                 .child(text("Spending").font(theme::PAGE_TITLE).color(t.ink))
                 .child(el().grow(1.0))
-                .child(pill_action("toggle-spending-mode", if s.spending_by_category { "Entries" } else { "Categories" }, false, t, |s| {
-                    s.spending_by_category = !s.spending_by_category;
-                })),
+                .child(
+                    row()
+                        .gap(6.0)
+                        .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == 0, t, |s| {
+                            s.spending_mode = 0;
+                            s.spending_by_category = false;
+                        }))
+                        .child(pill_action("spending-mode-categories", "Categories", s.spending_mode == 1, t, |s| {
+                            s.spending_mode = 1;
+                            s.spending_by_category = true;
+                        }))
+                        .child(pill_action("spending-mode-review", "Review", s.spending_mode == 2, t, |s| {
+                            s.spending_mode = 2;
+                            s.fetch_spending_review();
+                        })),
+                ),
         )
         .child(hero);
 
-    if s.show_recap {
-        if let Some(recap) = &s.recap {
-            let mut recap_card = col()
+    if s.show_recap
+        && let Some(recap) = &s.recap
+    {
+        let mut recap_card = col()
                 .w_full()
                 .px(20.0)
                 .py(18.0)
@@ -150,9 +164,10 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                     );
                 }
             }
-            if let Some(pv) = &recap.payday_variance {
-                if !pv.bills.is_empty() {
-                    let var_label = if pv.variance == 0 {
+            if let Some(pv) = &recap.payday_variance
+                && !pv.bills.is_empty()
+            {
+                let var_label = if pv.variance == 0 {
                         "On plan".to_string()
                     } else if pv.variance < 0 {
                         format!("{} saved", money_str(-pv.variance))
@@ -180,10 +195,8 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                                 .child(text(money_str(bill.actual_amount)).font(theme::ENTRY_AMOUNT).color(t.ink)),
                         );
                     }
-                }
             }
             page = page.child(recap_card);
-        }
     }
 
     if s.show_budget_form {
@@ -387,7 +400,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             }
         }
         let mut sorted: Vec<(String, i64)> = totals.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|a| std::cmp::Reverse(a.1));
         if sorted.is_empty() {
             list = list.child(empty_state(
                 &icons::WALLET,
@@ -455,7 +468,450 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         }
     }
 
-    let section = if s.spending_by_category { "By category" } else { "Entries" };
+    if s.spending_mode == 2 {
+        let mut cat_bar = row().w_full().gap(6.0).items_center().child(
+            pill_action("rev-cat-all", "All", s.review_category.is_empty(), t, |s| {
+                s.review_category.clear();
+                s.fetch_spending_review();
+            }),
+        );
+        if let Some(ref rev) = s.spending_review {
+            for cat in &rev.available_categories {
+                let c_key = format!("rev-cat-{}", cat.to_lowercase().replace(' ', "-"));
+                let c_val = cat.clone();
+                let c_lbl = cat.clone();
+                let active = s.review_category == *cat;
+                cat_bar = cat_bar.child(
+                    row()
+                        .key(c_key)
+                        .px(12.0)
+                        .h(28.0)
+                        .items_center()
+                        .radius(14.0)
+                        .fill(if active { t.accent } else { t.surface })
+                        .border(if active { 0.0 } else { 1.0 }, t.line)
+                        .focusable(true)
+                        .on_press(move |s: &mut State| {
+                            s.review_category = c_val.clone();
+                            s.fetch_spending_review();
+                        })
+                        .child(text(c_lbl).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary })),
+                );
+            }
+        }
+
+        let filter_bar = row()
+            .w_full()
+            .gap(8.0)
+            .items_center()
+            .child(
+                text_input(&s.review_start, theme::INPUT_TEXT)
+                    .key("rev-start")
+                    .label("Start date")
+                    .placeholder("From YYYY-MM-DD", t.ink_muted)
+                    .color(t.ink)
+                    .grow(1.0)
+                    .h(34.0)
+                    .px(12.0)
+                    .py(7.0)
+                    .radius(12.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .on_edit(|s: &mut State| &mut s.review_start),
+            )
+            .child(
+                text_input(&s.review_end, theme::INPUT_TEXT)
+                    .key("rev-end")
+                    .label("End date")
+                    .placeholder("To YYYY-MM-DD", t.ink_muted)
+                    .color(t.ink)
+                    .grow(1.0)
+                    .h(34.0)
+                    .px(12.0)
+                    .py(7.0)
+                    .radius(12.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .on_edit(|s: &mut State| &mut s.review_end),
+            )
+            .child(pill_action("rev-apply", "Apply", true, t, |s| {
+                s.fetch_spending_review();
+            }));
+
+        let mut rev_card = col()
+            .w_full()
+            .px(20.0)
+            .py(18.0)
+            .gap(12.0)
+            .radius(22.0)
+            .fill(t.surface)
+            .border(1.0, t.line)
+            .child(text("Spending review").font(theme::ENTRY_NAME).color(t.ink))
+            .child(
+                col()
+                    .w_full()
+                    .gap(2.0)
+                    .child(
+                        text("Includes excluded and Payday-linked expenses.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    )
+                    .child(
+                        text("Filters by entry date; groups by single-month billing period when set.")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    ),
+            )
+            .child(cat_bar)
+            .child(filter_bar);
+
+        if let Some(err) = &s.review_error {
+            rev_card = rev_card.child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .items_center()
+                    .child(error_banner(err.clone(), t))
+                    .child(pill_action("rev-retry", "Retry", false, t, |s| {
+                        s.fetch_spending_review();
+                    })),
+            );
+        }
+
+        if let Some(rev) = &s.spending_review {
+            if rev.has_mixed_currencies {
+                let mut cur_bar = row()
+                    .w_full()
+                    .gap(6.0)
+                    .items_center()
+                    .child(text("Currencies kept separate:").font(theme::ENTRY_META).color(t.ink_muted));
+                for cur in &rev.available_currencies {
+                    let c_key = format!("rev-cur-{}", cur.to_lowercase());
+                    let c_val = cur.clone();
+                    let c_lbl = cur.clone();
+                    let active = rev.currency == *cur;
+                    cur_bar = cur_bar.child(
+                        row()
+                            .key(c_key)
+                            .px(10.0)
+                            .h(26.0)
+                            .items_center()
+                            .radius(13.0)
+                            .fill(if active { t.accent } else { t.surface })
+                            .border(if active { 0.0 } else { 1.0 }, t.line)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| {
+                                s.review_currency = c_val.clone();
+                                s.fetch_spending_review();
+                            })
+                            .child(text(c_lbl).font(theme::CHIP_LABEL).color(if active { t.accent_ink } else { t.ink_secondary })),
+                    );
+                }
+                rev_card = rev_card.child(cur_bar);
+            }
+            if s.budget_id.is_some() {
+                let rev_scope = if !s.review_start.text.trim().is_empty() || !s.review_end.text.trim().is_empty() {
+                    format!(
+                        "{} to {}",
+                        if s.review_start.text.trim().is_empty() { "Any" } else { s.review_start.text.trim() },
+                        if s.review_end.text.trim().is_empty() { "Any" } else { s.review_end.text.trim() }
+                    )
+                } else {
+                    "All recorded dates".to_string()
+                };
+                rev_card = rev_card.child(
+                    row()
+                        .w_full()
+                        .gap(12.0)
+                        .px(14.0)
+                        .py(10.0)
+                        .radius(12.0)
+                        .fill(t.subtle)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .child(text("Budget spending").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(text(money_str(spent)).font(theme::ENTRY_AMOUNT).color(t.ink))
+                                .child(text(format!("{} to {}", s.budget_start, s.budget_end)).font(theme::ENTRY_META).color(t.ink_muted)),
+                        )
+                        .child(el().w(1.0).h(44.0).fill(t.line))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(2.0)
+                                .child(text("Recorded expenses").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                                .child(text(if masked { "••••".to_string() } else { format_money(rev.net_recorded, &rev.currency) }).font(theme::ENTRY_AMOUNT).color(t.ink))
+                                .child(text(rev_scope).font(theme::ENTRY_META).color(t.ink_muted)),
+                        ),
+                );
+            }
+            let qty_heading = match rev.measurement_kind.as_str() {
+                "USAGE" => "Recorded usage",
+                "PURCHASED" => "Recorded purchases",
+                _ => "Recorded quantities",
+            };
+            let usage_val = if rev.unit_totals.len() == 1 {
+                format!("{} {}", rev.unit_totals[0].net_quantity, rev.unit_totals[0].unit)
+            } else if rev.unit_totals.len() > 1 {
+                rev.unit_totals
+                    .iter()
+                    .map(|u| format!("{} {}", u.net_quantity, u.unit))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            } else {
+                "Not recorded".to_string()
+            };
+            let coverage_lbl = if rev.cost_only_count > 0 {
+                format!("{} of {} measured · {} cost-only", rev.measured_count, rev.record_count, rev.cost_only_count)
+            } else {
+                format!("{} of {} measured", rev.measured_count, rev.record_count)
+            };
+            let rec_meta = if rev.total_refunds > 0 {
+                format!("{} records · {} refunded", rev.record_count, if masked { "••••".to_string() } else { format_money(rev.total_refunds, &rev.currency) })
+            } else {
+                format!("{} records", rev.record_count)
+            };
+            let kpis = row()
+                .w_full()
+                .gap(12.0)
+                .px(16.0)
+                .py(12.0)
+                .radius(14.0)
+                .fill(t.subtle)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(text("Recorded cost").font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(if masked { "••••".to_string() } else { format_money(rev.net_recorded, &rev.currency) }).font(theme::BRAND_WORDMARK).color(t.ink))
+                        .child(text(rec_meta).font(theme::ENTRY_META).color(t.ink_muted)),
+                )
+                .child(el().w(1.0).h(52.0).fill(t.line))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(text(qty_heading).font(theme::SUMMARY_LABEL).color(t.ink_muted))
+                        .child(text(usage_val).font(theme::BRAND_WORDMARK).color(t.ink))
+                        .child(text(coverage_lbl).font(theme::ENTRY_META).color(t.ink_muted)),
+                );
+            rev_card = rev_card.child(kpis);
+
+            if rev.multi_month_excluded_count > 0 {
+                rev_card = rev_card.child(
+                    text(format!(
+                        "{} multi-month period(s) included in totals and records, not assigned to one month.",
+                        rev.multi_month_excluded_count
+                    ))
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+                );
+            }
+
+            if rev.trend_eligible
+                && let Some(ref unit) = rev.trend_unit
+            {
+                let max_abs = rev
+                        .monthly_series
+                        .iter()
+                        .filter_map(|m| m.net_quantity.as_deref().and_then(|q| q.parse::<f32>().ok()))
+                        .map(f32::abs)
+                        .fold(0.001_f32, f32::max);
+                    let trend_title = if rev.measurement_kind == "USAGE" {
+                        "Recorded usage by month"
+                    } else {
+                        "Recorded purchases by month"
+                    };
+                    let mut series_col = col()
+                        .w_full()
+                        .gap(6.0)
+                        .child(text(trend_title).font(theme::FORM_LABEL).color(t.ink_muted));
+                    for m in &rev.monthly_series {
+                        let q_num = m.net_quantity.as_deref().and_then(|q| q.parse::<f32>().ok());
+                        let is_partial = m.measured_count > 0 && m.cost_only_count > 0;
+                        let val_lbl = match &m.net_quantity {
+                            Some(q) => format!("{q} {unit}"),
+                            None => "Unknown".to_string(),
+                        };
+                        let label_col = if is_partial {
+                            col()
+                                .w(52.0)
+                                .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary))
+                                .child(text(format!("{}/{} meas.", m.measured_count, m.record_count)).font(rune::tok::TextStyle::new(8.5, 500.0)).color(t.ink_muted))
+                        } else {
+                            col()
+                                .w(52.0)
+                                .child(text(m.label.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary))
+                        };
+                        let bar_track = if let Some(q) = q_num {
+                            let frac = (q.abs() / max_abs).clamp(0.0, 1.0);
+                            let left_side = if q < 0.0 {
+                                let w = frac.max(0.04);
+                                row()
+                                    .grow(1.0)
+                                    .h(18.0)
+                                    .child(el().h(18.0).grow((1.0 - w).max(0.0)))
+                                    .child(el().h(18.0).grow(w).radius(4.0).fill(t.danger))
+                            } else {
+                                row().grow(1.0).h(18.0)
+                            };
+                            let right_side = if q > 0.0 {
+                                let w = frac.max(0.04);
+                                row()
+                                    .grow(1.0)
+                                    .h(18.0)
+                                    .child(el().h(18.0).grow(w).radius(4.0).fill(t.accent))
+                                    .child(el().h(18.0).grow((1.0 - w).max(0.0)))
+                            } else {
+                                row().grow(1.0).h(18.0)
+                            };
+                            let center = if q == 0.0 {
+                                row().w(8.0).h(18.0).center().child(el().size(7.0, 7.0).radius(4.0).fill(t.ink))
+                            } else {
+                                row().w(8.0).h(18.0).center().child(el().w(1.0).h(18.0).fill(t.line))
+                            };
+                            row().grow(1.0).h(18.0).items_center().child(left_side).child(center).child(right_side)
+                        } else {
+                            row()
+                                .grow(1.0)
+                                .h(18.0)
+                                .center()
+                                .radius(5.0)
+                                .fill(t.surface)
+                                .border(1.0, t.line)
+                                .child(text("Not recorded").font(theme::ENTRY_META).color(t.ink_muted))
+                        };
+                        series_col = series_col.child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(10.0)
+                                .child(label_col)
+                                .child(bar_track)
+                                .child(text(val_lbl).font(theme::LEGEND_VALUE).color(t.ink).w(88.0)),
+                        );
+                    }
+                    let footer = if rev.series_truncated {
+                        "Zero stays on the center line. Returns extend left. Missing months are gaps, not zero. Showing the latest 36 months."
+                    } else {
+                        "Zero stays on the center line. Returns extend left. Missing months are gaps, not zero."
+                    };
+                    series_col = series_col.child(
+                        text(footer)
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    );
+                    rev_card = rev_card.child(series_col);
+            }
+
+            if s.review_category.is_empty() && !rev.categories.is_empty() {
+                rev_card = rev_card
+                    .child(el().w_full().h(1.0).fill(t.line))
+                    .child(text("By category").font(theme::FORM_LABEL).color(t.ink_muted));
+                for cat in &rev.categories {
+                    let qty_part = if cat.unit_totals.len() == 1 {
+                        format!(" · {} {}", cat.unit_totals[0].net_quantity, cat.unit_totals[0].unit)
+                    } else {
+                        String::new()
+                    };
+                    let meta = format!("{} record(s) · {} measured{}", cat.record_count, cat.measured_count, qty_part);
+                    let cat_val = cat.category.clone();
+                    let cat_key = format!("rev-row-{}", cat.category.to_lowercase().replace(' ', "-"));
+                    rev_card = rev_card.child(
+                        row()
+                            .key(cat_key)
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .focusable(true)
+                            .on_press(move |s: &mut State| {
+                                s.review_category = cat_val.clone();
+                                s.fetch_spending_review();
+                            })
+                            .child(icons::category_badge(&cat.category, t))
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .child(text(cat.category.clone()).font(theme::ENTRY_NAME).color(t.ink))
+                                    .child(text(meta).font(theme::ENTRY_META).color(t.ink_muted)),
+                            )
+                            .child(text(if masked { "••••".to_string() } else { format_money(cat.net_recorded, &rev.currency) }).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                    );
+                }
+            }
+
+            rev_card = rev_card
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(text("Records").font(theme::FORM_LABEL).color(t.ink_muted));
+            if rev.entries.is_empty() {
+                rev_card = rev_card.child(
+                    text("No recorded expenses match these filters.")
+                        .font(theme::ENTRY_META)
+                        .color(t.ink_muted),
+                );
+            } else {
+                for re in &rev.entries {
+                    let mut parts = vec![re.occurred_on.clone()];
+                    if let (Some(q), Some(u)) = (&re.quantity, &re.unit) {
+                        parts.push(format!("{q} {u}"));
+                    } else {
+                        parts.push("Quantity not recorded".to_string());
+                    }
+                    if let (Some(ps), Some(pe)) = (&re.billing_period_start, &re.billing_period_end) {
+                        parts.push(format!("{ps} to {pe}"));
+                    }
+                    if let Some(pm) = &re.payment_method {
+                        parts.push(pm.clone());
+                    }
+                    parts.push(if re.budget_id.is_some() { "In budget" } else { "Not in budget" }.to_string());
+                    if re.tx_type == "REFUND" {
+                        parts.push("Refund".to_string());
+                    }
+                    let sign = if re.tx_type == "REFUND" { "+" } else { "-" };
+                    let title = if re.merchant.trim().is_empty() {
+                        re.category.clone()
+                    } else {
+                        re.merchant.clone()
+                    };
+                    let re_id = re.id;
+                    rev_card = rev_card.child(
+                        row()
+                            .key(format!("rev-entry-{re_id}"))
+                            .w_full()
+                            .items_center()
+                            .gap(10.0)
+                            .focusable(true)
+                            .label("Edit reviewed expense")
+                            .on_press(move |s: &mut State| {
+                                s.start_edit_expense(re_id);
+                            })
+                            .child(icons::category_badge(&re.category, t))
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .gap(2.0)
+                                    .child(text(title).font(theme::ENTRY_NAME).color(t.ink))
+                                    .child(text(parts.join(" · ")).font(theme::ENTRY_META).color(t.ink_muted)),
+                            )
+                            .child(text(if masked { "••••".to_string() } else { format!("{sign}{}", format_money(re.amount, &re.currency)) }).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                    );
+                }
+            }
+        } else if s.review_loading {
+            rev_card = rev_card.child(text("Loading review...").font(theme::ENTRY_META).color(t.ink_muted));
+        } else {
+            rev_card = rev_card.child(
+                text("Sign in to a live workspace to load recorded-expense review.")
+                    .font(theme::ENTRY_META)
+                    .color(t.ink_muted),
+            );
+        }
+        return page.child(rev_card);
+    }
+
+    let section = if s.spending_by_category { "By category (budget-included only)" } else { "Entries" };
     page.child(text(section).font(theme::FORM_LABEL).color(t.ink_muted)).child(list)
 }
 

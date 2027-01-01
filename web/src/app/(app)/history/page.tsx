@@ -420,7 +420,7 @@ export default function HistoryPage() {
 
   const detailsFor = useCallback(
     (list: Payday[]) => list.map((p) => closedDetails[p.id]).filter((d): d is PaydayDetail => Boolean(d)),
-    [closedDetails, summaryRowById],
+    [closedDetails],
   );
   const liveDetails = useMemo(() => detailsFor(latestPaydays(insightPaydays, 24)), [detailsFor, insightPaydays]);
   const yearSummary = useMemo(() => summarizeYear(detailsFor(yearClosed)), [detailsFor, yearClosed]);

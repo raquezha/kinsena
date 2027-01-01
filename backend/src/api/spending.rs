@@ -1,9 +1,10 @@
 use crate::{
 	auth::{AuthSession, now_ms},
 	error::AppError,
+	services::spending::{self as review_service, SpendingReview, SpendingReviewQuery},
 	state::AppState,
 };
-use axum::{Json, extract::Path, http::StatusCode};
+use axum::{Json, extract::{Path, Query}, http::StatusCode};
 use chrono::NaiveDate;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -325,7 +326,7 @@ pub async fn budget_recap(
 							        t.amount AS actual
 							 FROM route_items r
 							 INNER JOIN transactions t
-							   ON t.route_item_id = r.id AND t.deleted_at IS NULL
+							   ON t.route_item_id = r.id AND t.deleted_at IS NULL AND t.type = 'EXPENSE'
 							 WHERE r.payday_id = ?1 AND r.decision != 'SKIPPED'
 							 ORDER BY r.sort_order ASC, r.id ASC",
 						)
@@ -467,10 +468,65 @@ pub async fn carryover_budget(
 	})))
 }
 
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewParams {
+	pub category: Option<String>,
+	pub start_date: Option<String>,
+	pub end_date: Option<String>,
+	pub payment_method: Option<String>,
+	pub currency: Option<String>,
+}
+
+#[utoipa::path(
+	get,
+	path = "/spending/review",
+	tag = "spending",
+	security(("bearer_auth" = [])),
+	params(ReviewParams),
+	responses((status = 200, description = "Recorded-expense review across budget membership, payment method, and Payday linkage", body = SpendingReview))
+)]
+pub async fn spending_review(
+	auth: SpendingSession,
+	Query(params): Query<ReviewParams>,
+) -> Result<Json<SpendingReview>, AppError> {
+	if let Some(ref s) = params.start_date
+		&& !s.trim().is_empty()
+		&& !date_valid(s.trim())
+	{
+		return Err(AppError::bad_request("Enter a valid YYYY-MM-DD start date"));
+	}
+	if let Some(ref e) = params.end_date
+		&& !e.trim().is_empty()
+		&& !date_valid(e.trim())
+	{
+		return Err(AppError::bad_request("Enter a valid YYYY-MM-DD end date"));
+	}
+	if let (Some(s), Some(e)) = (params.start_date.as_deref(), params.end_date.as_deref()) {
+		let s = s.trim();
+		let e = e.trim();
+		if !s.is_empty() && !e.is_empty() && s > e {
+			return Err(AppError::bad_request("Start date cannot be after end date"));
+		}
+	}
+	let review = review_service::get_spending_review(
+		auth.db_ref(),
+		&SpendingReviewQuery {
+			category: params.category,
+			start_date: params.start_date,
+			end_date: params.end_date,
+			payment_method: params.payment_method,
+			currency: params.currency,
+		},
+	)?;
+	Ok(Json(review))
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(budgets, create_budget))
 		.routes(routes!(update_budget, delete_budget))
 		.routes(routes!(budget_recap))
 		.routes(routes!(carryover_budget))
+		.routes(routes!(spending_review))
 }

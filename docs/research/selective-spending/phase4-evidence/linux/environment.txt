@@ -1,0 +1,7 @@
+Linux 7.2.11-arch1-1 x86_64
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo 1.99.1 (5f94df478 2026-08-27)
+v22.22.3
+tesseract 5.5.6
+Python 3.14.10
+ef76afaf4041abc1376a3d6fb1dcaa0e3bdcc76c

@@ -10,8 +10,9 @@ import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft,
 import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
-import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, MEASUREMENT_UNITS, formatMeasurementLabel } from "@/lib/spending";
+import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, MEASUREMENT_UNITS, formatMeasurementLabel, formatBillingPeriodLabel } from "@/lib/spending";
 import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
+import type { SpendingReview } from "@/lib/types";
 
 type Budget = { paydayTitle: string | null; id: number; name: string; amount: number; startDate: string; endDate: string; netSpent: number };
 type Entry = {
@@ -97,7 +98,21 @@ export default function SpendingPage() {
   const [phrase, setPhrase] = useState("");
   const [reviewing, setReviewing] = useState<number | null>(null);
   const drafts = demo ? previewExpenses(phrase) : null;
-  const [byCategory, setByCategory] = useState(false);
+  const [viewMode, setViewMode] = useState<"entries" | "categories" | "review">("entries");
+  const byCategory = viewMode === "categories";
+  const [reviewRaw, setReviewRaw] = useState<SpendingReview | null>(null);
+  const [reviewLoadedKey, setReviewLoadedKey] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewCategory, setReviewCategory] = useState<string>("");
+  const [reviewStart, setReviewStart] = useState<string>("");
+  const [reviewEnd, setReviewEnd] = useState<string>("");
+  const [reviewCurrency, setReviewCurrency] = useState<string>("");
+  const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
+  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const reviewReqSeq = useRef(0);
+  const reviewQueryKey = `${reviewCategory}|${reviewStart}|${reviewEnd}|${reviewCurrency}|${reviewRefreshKey}`;
+  const review = reviewLoadedKey === reviewQueryKey ? reviewRaw : null;
+  const reviewLoading = (viewMode === "review" || reviewSheetOpen) && !reviewError && reviewLoadedKey !== reviewQueryKey;
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<number | "all" | null>(null);
@@ -178,7 +193,36 @@ export default function SpendingPage() {
       if (current === "all" || (current !== null && nextBudgets.some(b => b.id === current))) return current;
       return nextBudgets.find(b => b.startDate <= localDate() && b.endDate >= localDate())?.id ?? nextBudgets[0]?.id ?? "all";
     });
-  }, []);
+    setReviewRefreshKey(k => k + 1);
+  }, [setReviewRefreshKey]);
+
+  useEffect(() => {
+    if (viewMode !== "review" && !reviewSheetOpen) return;
+    let alive = true;
+    const params = new URLSearchParams();
+    if (reviewCategory.trim()) params.set("category", reviewCategory.trim());
+    if (reviewStart.trim()) params.set("startDate", reviewStart.trim());
+    if (reviewEnd.trim()) params.set("endDate", reviewEnd.trim());
+    if (reviewCurrency.trim()) params.set("currency", reviewCurrency.trim());
+    const qs = params.toString();
+    const seq = ++reviewReqSeq.current;
+    api.get<SpendingReview>(`/api/v1/spending/review${qs ? `?${qs}` : ""}`)
+      .then(data => {
+        if (alive && seq === reviewReqSeq.current) {
+          setReviewRaw(data);
+          setReviewLoadedKey(reviewQueryKey);
+          setReviewError("");
+        }
+      })
+      .catch(err => {
+        if (alive && seq === reviewReqSeq.current) {
+          setReviewRaw(null);
+          setReviewLoadedKey(null);
+          setReviewError(err instanceof Error ? err.message : "Could not load recorded-expense review.");
+        }
+      });
+    return () => { alive = false; };
+  }, [viewMode, reviewSheetOpen, reviewCategory, reviewStart, reviewEnd, reviewCurrency, reviewRefreshKey, reviewQueryKey]);
 
   useEffect(() => {
     let active = true;
@@ -801,13 +845,368 @@ export default function SpendingPage() {
       </ResponsiveSheet>
 
       <section className="space-y-2">
-        <div className="flex items-center gap-1" role="group" aria-label="View">
-          {["Entries", "Categories"].map((label, index) => (
-            <button key={label} aria-pressed={byCategory === (index === 1)}
-              className="min-h-11 rounded-full px-4 text-sm font-semibold text-[var(--ink-muted)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)]"
-              onClick={() => setByCategory(index === 1)}>{label}</button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1" role="group" aria-label="View">
+            {([
+              ["entries", "Entries"],
+              ["categories", "Categories"],
+              ["review", "Review"],
+            ] as const).map(([mode, label]) => (
+              <button key={mode} aria-pressed={viewMode === mode}
+                className="min-h-11 rounded-full px-4 text-sm font-semibold text-[var(--ink-muted)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)]"
+                onClick={() => setViewMode(mode)}>{label}</button>
+            ))}
+          </div>
+          {current && viewMode !== "review" && (
+            <p className="text-xs text-[var(--ink-muted)]">
+              {viewMode === "categories" ? "Budget-included items only" : "Includes linked Payday items"}
+            </p>
+          )}
         </div>
+        {viewMode === "review" ? (
+          <div className="space-y-3">
+            {current && review && (
+              <div className="surface-card grid grid-cols-2 gap-3 p-4 sm:p-5">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[var(--ink-muted)]">Budget spending</p>
+                  <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
+                    {formatMoney(current.netSpent, currency)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                    {current.name} · {formatShortDate(current.startDate)} to {formatShortDate(current.endDate)}
+                  </p>
+                </div>
+                <div className="min-w-0 border-l border-[var(--line)] pl-3">
+                  <p className="text-xs font-medium text-[var(--ink-muted)]">Recorded expenses</p>
+                  <p className="font-display tabular mt-1 text-xl font-bold text-[var(--ink)]">
+                    {formatMoney(review.netRecorded, review.currency)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                    {reviewStart || reviewEnd
+                      ? `${reviewStart || "Any"} to ${reviewEnd || "Any"}`
+                      : "All recorded dates"}
+                    {reviewCategory ? ` · ${reviewCategory}` : ""}
+                  </p>
+                </div>
+                <p className="col-span-2 text-xs text-[var(--ink-muted)]">
+                  These totals answer different questions and can cover different date ranges. Budget spending counts only items in this budget. Recorded review includes excluded and Payday-linked expenses.
+                </p>
+              </div>
+            )}
+
+            <div className="surface-card space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-[var(--ink)]">Spending review</h2>
+                {(reviewStart || reviewEnd) && (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    {reviewStart || "Any"} to {reviewEnd || "Any"}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Category filter">
+                <button
+                  type="button"
+                  aria-pressed={reviewCategory === ""}
+                  onClick={() => {
+                    if (reviewCategory === "") return;
+                    setReviewError("");
+                    setReviewCategory("");
+                  }}
+                  className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
+                >
+                  All
+                </button>
+                {(review?.availableCategories ?? []).map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={reviewCategory === cat}
+                    onClick={() => {
+                      if (reviewCategory === cat) return;
+                      setReviewError("");
+                      setReviewCategory(cat);
+                    }}
+                    className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block min-w-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+                  From
+                  <input
+                    type="date"
+                    aria-label="Review start date"
+                    value={reviewStart}
+                    onChange={e => {
+                      setReviewError("");
+                      setReviewStart(e.target.value);
+                    }}
+                    className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
+                  />
+                </label>
+                <label className="block min-w-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+                  To
+                  <input
+                    type="date"
+                    aria-label="Review end date"
+                    value={reviewEnd}
+                    onChange={e => {
+                      setReviewError("");
+                      setReviewEnd(e.target.value);
+                    }}
+                    className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
+                  />
+                </label>
+              </div>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                Date filter uses entry date. Monthly grouping uses single-month billing period when set, otherwise entry date.
+              </p>
+
+              {reviewError && (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] p-3 text-xs text-[var(--danger)]">
+                  <span>{reviewError}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewError("");
+                      setReviewRefreshKey(k => k + 1);
+                    }}
+                    className="shrink-0 rounded-full border border-[var(--danger)] px-3 py-1 font-semibold"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {reviewLoading && !review && (
+                <p className="text-xs text-[var(--ink-muted)]">Loading review...</p>
+              )}
+
+              {review && (
+                <>
+                  {review.hasMixedCurrencies && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--ink-muted)]">
+                      <span>Currencies are kept separate.</span>
+                      <select
+                        aria-label="Review currency"
+                        value={reviewCurrency || review.currency}
+                        onChange={e => {
+                          setReviewError("");
+                          setReviewCurrency(e.target.value);
+                        }}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-xs font-semibold text-[var(--ink)]"
+                      >
+                        {review.availableCurrencies.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[var(--bg-canvas)] p-4">
+                    <div className="min-w-0">
+                      <p className="text-xs text-[var(--ink-muted)]">Recorded cost</p>
+                      <p className="font-display tabular mt-1 text-2xl font-bold text-[var(--ink)]">
+                        {formatMoney(review.netRecorded, review.currency)}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                        {review.recordCount} {review.recordCount === 1 ? "record" : "records"}
+                        {review.totalRefunds > 0 ? ` · ${formatMoney(review.totalRefunds, review.currency)} refunded` : ""}
+                      </p>
+                    </div>
+                    <div className="min-w-0 border-l border-[var(--line)] pl-3">
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {review.measurementKind === "USAGE"
+                          ? "Recorded usage"
+                          : review.measurementKind === "PURCHASED"
+                            ? "Recorded purchases"
+                            : "Recorded quantities"}
+                      </p>
+                      {review.unitTotals.length === 1 ? (
+                        <p className="font-display tabular mt-1 text-2xl font-bold text-[var(--ink)]">
+                          {review.unitTotals[0].netQuantity} {review.unitTotals[0].unit}
+                        </p>
+                      ) : review.unitTotals.length > 1 ? (
+                        <div className="mt-1 space-y-0.5 text-sm font-semibold text-[var(--ink)]">
+                          {review.unitTotals.map(u => (
+                            <p key={u.unit} className="tabular">{u.netQuantity} {u.unit}</p>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="font-display mt-1 text-lg font-semibold text-[var(--ink-muted)]">Not recorded</p>
+                      )}
+                      <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                        {review.measuredCount} of {review.recordCount} measured
+                        {review.costOnlyCount > 0 ? ` · ${review.costOnlyCount} cost-only` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  {review.multiMonthExcludedCount > 0 && (
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {review.multiMonthExcludedCount} multi-month {review.multiMonthExcludedCount === 1 ? "period is" : "periods are"} included in totals and records, not assigned to one month.
+                    </p>
+                  )}
+
+                  {review.trendEligible && review.trendUnit && (
+                    <div className="space-y-2.5">
+                      <p className="text-xs font-semibold text-[var(--ink-muted)]">
+                        {review.measurementKind === "USAGE"
+                          ? "Recorded usage by month"
+                          : "Recorded purchases by month"}
+                      </p>
+                      {(() => {
+                        const maxAbs = Math.max(
+                          ...review.monthlySeries.map(m => (m.netQuantity !== null ? Math.abs(Number(m.netQuantity)) : 0)),
+                          0.001,
+                        );
+                        return (
+                          <div className="space-y-2">
+                            {review.monthlySeries.map(m => {
+                              const qtyNum = m.netQuantity !== null ? Number(m.netQuantity) : null;
+                              const isPartial = m.measuredCount > 0 && m.costOnlyCount > 0;
+                              const frac = qtyNum !== null ? Math.min(100, (Math.abs(qtyNum) / maxAbs) * 100) : 0;
+                              return (
+                                <div key={m.key} className="flex items-center gap-3 text-xs">
+                                  <span className="w-14 shrink-0">
+                                    <span className="block text-[var(--ink-muted)]">{m.label}</span>
+                                    {isPartial && (
+                                      <span className="block text-[10px] text-[var(--ink-muted)]">
+                                        {m.measuredCount}/{m.recordCount} meas.
+                                      </span>
+                                    )}
+                                  </span>
+                                  {qtyNum === null ? (
+                                    <div className="flex h-6 flex-1 items-center justify-center rounded-md border border-dashed border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-[11px] text-[var(--ink-muted)]">
+                                      Not recorded
+                                    </div>
+                                  ) : (
+                                    <div className="relative flex h-6 flex-1 items-center">
+                                      <div className="flex h-full w-1/2 justify-end pr-0.5">
+                                        {qtyNum < 0 && (
+                                          <div
+                                            className="h-full rounded-l-md bg-[var(--danger)]"
+                                            style={{ width: `${Math.max(4, frac)}%` }}
+                                          />
+                                        )}
+                                      </div>
+                                      <div className="relative h-full w-px shrink-0 bg-[var(--line-strong)]">
+                                        {qtyNum === 0 && (
+                                          <span
+                                            aria-label="Zero"
+                                            className="absolute top-1/2 left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--ink)]"
+                                          />
+                                        )}
+                                      </div>
+                                      <div className="flex h-full w-1/2 justify-start pl-0.5">
+                                        {qtyNum > 0 && (
+                                          <div
+                                            className="h-full rounded-r-md bg-[var(--accent)]"
+                                            style={{ width: `${Math.max(4, frac)}%` }}
+                                          />
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+                                  <span className="tabular w-24 shrink-0 whitespace-nowrap text-right font-semibold text-[var(--ink)]">
+                                    {qtyNum === null ? "Unknown" : `${m.netQuantity} ${review.trendUnit}`}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                      <p className="text-[11px] text-[var(--ink-muted)]">
+                        Zero stays on the center line. Returns extend left. Missing months are gaps, not zero.
+                        {review.seriesTruncated ? " Showing the latest 36 months." : ""}
+                      </p>
+                    </div>
+                  )}
+
+                  {!reviewCategory && review.categories.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold text-[var(--ink-muted)]">By category</p>
+                      <ul className="divide-y divide-[var(--line)]">
+                        {review.categories.map(cat => (
+                          <li key={cat.category}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReviewError("");
+                                setReviewCategory(cat.category);
+                                setReviewSheetOpen(true);
+                              }}
+                              className="flex min-h-14 w-full items-center gap-3 py-3 text-left"
+                            >
+                              <CategoryIcon name={cat.category} size={36} fallback="tag" />
+                              <span className="min-w-0 flex-1">
+                                <span className="entry-name block">{cat.category}</span>
+                                <span className="block text-xs text-[var(--ink-muted)]">
+                                  {cat.recordCount} {cat.recordCount === 1 ? "record" : "records"}
+                                  {cat.measuredCount > 0 ? ` · ${cat.measuredCount} measured` : " · cost-only"}
+                                  {cat.unitTotals.length === 1 ? ` · ${cat.unitTotals[0].netQuantity} ${cat.unitTotals[0].unit}` : ""}
+                                </span>
+                              </span>
+                              <span className="entry-amount text-right">{formatMoney(cat.netRecorded, review.currency)}</span>
+                              <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-[var(--ink-muted)]">Records</p>
+                    {review.entries.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-[var(--ink-muted)]">No recorded expenses match these filters.</p>
+                    ) : (
+                      <ul className="divide-y divide-[var(--line)]">
+                        {review.entries.map(re => {
+                          const qtyLabel = formatMeasurementLabel(re);
+                          const periodLabel = formatBillingPeriodLabel(re);
+                          return (
+                            <li key={re.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const match = entries.find(e => e.id === re.id);
+                                  if (match) editEntry(match);
+                                }}
+                                className="flex min-h-14 w-full items-center gap-3 py-3 text-left"
+                              >
+                                <CategoryIcon name={re.category} size={36} fallback="tag" />
+                                <span className="min-w-0 flex-1 space-y-0.5 break-words">
+                                  <span className="entry-name block">{re.merchant || re.category}</span>
+                                  <span className="block text-xs text-[var(--ink-muted)]">
+                                    {[
+                                      formatShortDate(re.occurredOn),
+                                      qtyLabel ?? "Quantity not recorded",
+                                      periodLabel,
+                                      re.paymentMethod,
+                                      re.budgetId !== null ? "In budget" : "Not in budget",
+                                      re.type === "REFUND" ? "Refund" : null,
+                                    ].filter(Boolean).join(" · ")}
+                                  </span>
+                                </span>
+                                <span className="entry-amount text-right">
+                                  {re.type === "REFUND" ? "+" : "−"}{formatMoney(re.amount, re.currency)}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="surface-card px-5 sm:px-6">
           {visible.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-5 py-9 text-center">
@@ -837,7 +1236,7 @@ export default function SpendingPage() {
                   <span className="min-w-0 flex-1 space-y-1 break-words leading-snug">
                     <span className="entry-name block">{e.merchant || e.category}</span>
                     <span className="block text-xs leading-snug text-[var(--ink-muted)]">
-                      {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, formatMeasurementLabel(e), spendingProvenanceLabel(e), e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
+                      {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, formatMeasurementLabel(e), formatBillingPeriodLabel(e), spendingProvenanceLabel(e), e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
                     </span>
                     {e.note && <span className="block text-xs leading-snug text-[var(--ink-muted)]">{e.note}</span>}
                   </span>
@@ -850,7 +1249,62 @@ export default function SpendingPage() {
             ))}
           </ul>}
         </div>
+        )}
       </section>
+
+      <ResponsiveSheet
+        open={reviewSheetOpen}
+        onOpenChange={open => { if (!open) setReviewSheetOpen(false); }}
+        title={reviewCategory || "Category review"}
+        description={review ? `${review.recordCount} ${review.recordCount === 1 ? "record" : "records"} · ${review.measuredCount} measured` : undefined}
+      >
+        {review && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 rounded-[14px] bg-[var(--bg-canvas)] p-4">
+              <div>
+                <p className="text-xs text-[var(--ink-muted)]">Recorded cost</p>
+                <p className="tabular mt-1 text-lg font-bold text-[var(--ink)]">{formatMoney(review.netRecorded, review.currency)}</p>
+              </div>
+              <div className="border-l border-[var(--line)] pl-3">
+                <p className="text-xs text-[var(--ink-muted)]">Measured</p>
+                <p className="tabular mt-1 text-sm font-semibold text-[var(--ink)]">
+                  {review.unitTotals.length > 0
+                    ? review.unitTotals.map(u => `${u.netQuantity} ${u.unit}`).join(", ")
+                    : "None"}
+                </p>
+              </div>
+            </div>
+            <ul className="divide-y divide-[var(--line)]">
+              {review.entries.map(re => (
+                <li key={re.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const match = entries.find(e => e.id === re.id);
+                      if (match) {
+                        setReviewSheetOpen(false);
+                        editEntry(match);
+                      }
+                    }}
+                    className="flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left text-sm"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-[var(--ink)]">{re.merchant || re.category}</p>
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {[formatShortDate(re.occurredOn), formatMeasurementLabel(re) ?? "Quantity not recorded", formatBillingPeriodLabel(re), re.paymentMethod].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    <span className="tabular shrink-0 font-semibold text-[var(--ink)]">
+                      {re.type === "REFUND" ? "+" : "−"}{formatMoney(re.amount, re.currency)}
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </ResponsiveSheet>
     </div>
   );
 }

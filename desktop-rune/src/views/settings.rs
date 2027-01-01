@@ -115,7 +115,7 @@ pub(crate) fn palette_section(s: &State, t: &KinsenaTheme) -> Vec<El> {
     let mut els = Vec::new();
     if s.palette_picker_open {
         let per_page = 8usize;
-        let total_pages = (palettes::PALETTES.len() + per_page - 1) / per_page;
+        let total_pages = palettes::PALETTES.len().div_ceil(per_page);
         let page_idx = s.palette_page.min(total_pages.saturating_sub(1));
         let start = page_idx * per_page;
         let slice = &palettes::PALETTES[start..(start + per_page).min(palettes::PALETTES.len())];

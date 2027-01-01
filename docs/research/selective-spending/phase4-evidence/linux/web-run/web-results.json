@@ -1,0 +1,10 @@
+[
+  {
+    "action": "Web mobile/tablet/desktop Review + History + Two-user isolation",
+    "beforeReviewPhpCount": 11,
+    "beforeReviewUsdCount": 1,
+    "hasMixedCurrencies": true,
+    "multiMonthExcludedCount": 1,
+    "isolatedUserBVerified": true
+  }
+]

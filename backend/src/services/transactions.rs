@@ -302,6 +302,11 @@ pub fn validate_tx(input: &TransactionInput) -> Result<(), AppError> {
 			"Only expenses and refunds may attach to a spending budget",
 		));
 	}
+	if input.route_item_id.is_some() && input.tx_type != "EXPENSE" {
+		return Err(AppError::bad_request(
+			"Only expense entries may be linked to a Payday item",
+		));
+	}
 	if let Some(src) = &input.source
 		&& !matches!(src.as_str(), "MANUAL" | "PAYDAY" | "IMPORT" | "AI")
 	{
@@ -554,6 +559,9 @@ pub fn update_transaction(
 		// Preserve existing route_item_id when omitted so editing a linked expense cannot
 		// accidentally break its Payday association. Detaching uses /items/{id}/undo-pay.
 		let resolved_route_item_id = input.route_item_id.or(prev.route_item_id);
+		if resolved_route_item_id.is_some() && input.tx_type != "EXPENSE" {
+			return Err("VALIDATION:Only expense entries may remain linked to a Payday item".to_string());
+		}
 		// Preserve existing budget membership and payment_method when omitted by older clients.
 		// When auto_budget is explicitly requested for an EXPENSE, resolve the covering budget by date.
 		let resolved_budget = if !matches!(input.tx_type.as_str(), "EXPENSE" | "REFUND") {
@@ -740,7 +748,7 @@ pub fn record_bill_payment(
 			// Idempotent retry: if an active linked transaction with matching amount already exists, return it.
 			let sql = format!(
 				"SELECT {SELECT_COLS} FROM transactions
-				 WHERE route_item_id = ?1 AND deleted_at IS NULL LIMIT 1"
+				 WHERE route_item_id = ?1 AND deleted_at IS NULL AND type = 'EXPENSE' LIMIT 1"
 			);
 			if let Some(existing) = tx
 				.query_row(&sql, params![item_id], tx_row)
@@ -757,7 +765,7 @@ pub fn record_bill_payment(
 			let kept_amount: Option<i64> = tx
 				.query_row(
 					"SELECT amount FROM transactions
-					 WHERE detached_from_route_item_id = ?1 AND deleted_at IS NULL
+					 WHERE detached_from_route_item_id = ?1 AND deleted_at IS NULL AND type = 'EXPENSE'
 					 ORDER BY id DESC LIMIT 1",
 					params![item_id],
 					|r| r.get(0),

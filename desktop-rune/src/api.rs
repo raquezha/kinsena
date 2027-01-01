@@ -333,6 +333,12 @@ pub struct SpendingEntry {
     pub category: String,
     pub merchant: String,
     #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
+    #[serde(default)]
+    pub to_destination_id: Option<i64>,
+    #[serde(default)]
     pub payment_method: Option<String>,
     #[serde(default)]
     pub quantity: Option<String>,
@@ -606,10 +612,10 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         None => None,
     };
 
-    if let Some(detail) = &payday_detail {
-        if open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed {
-            return Err("Selected payday changed. Refresh again.".into());
-        }
+    if let Some(detail) = &payday_detail
+        && (open.is_none_or(|p| p.id != detail.payday.id) || detail.payday.is_closed)
+    {
+        return Err("Selected payday changed. Refresh again.".into());
     }
     // Single authoritative History summary request on workspace init.
     // Do NOT bulk-fetch 120 payday details or every year's summary eagerly.
@@ -687,6 +693,187 @@ pub fn fetch_workspace_for(origin: &str, token: &str, selected_id: Option<i64>) 
         budgets,
         entries,
     })
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewUnitTotal {
+    pub unit: String,
+    #[allow(dead_code)]
+    pub expense_quantity: String,
+    #[allow(dead_code)]
+    pub return_quantity: String,
+    pub net_quantity: String,
+    #[allow(dead_code)]
+    pub measured_count: usize,
+    #[allow(dead_code)]
+    pub return_count: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCategorySummary {
+    pub category: String,
+    #[allow(dead_code)]
+    pub total_expenses: i64,
+    #[allow(dead_code)]
+    pub total_refunds: i64,
+    pub net_recorded: i64,
+    #[allow(dead_code)]
+    pub budget_included_net: i64,
+    #[allow(dead_code)]
+    pub excluded_net: i64,
+    pub record_count: usize,
+    #[allow(dead_code)]
+    pub expense_count: usize,
+    #[allow(dead_code)]
+    pub refund_count: usize,
+    pub measured_count: usize,
+    #[allow(dead_code)]
+    pub cost_only_count: usize,
+    #[serde(default)]
+    pub unit_totals: Vec<ReviewUnitTotal>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub measurement_kind: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewEntry {
+    pub id: i64,
+    #[serde(rename = "type")]
+    pub tx_type: String,
+    pub amount: i64,
+    pub currency: String,
+    pub category: String,
+    pub merchant: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub destination_id: Option<i64>,
+    #[serde(default)]
+    pub to_destination_id: Option<i64>,
+    pub payment_method: Option<String>,
+    pub quantity: Option<String>,
+    pub unit: Option<String>,
+    pub billing_period_start: Option<String>,
+    pub billing_period_end: Option<String>,
+    pub budget_id: Option<i64>,
+    #[allow(dead_code)]
+    pub route_item_id: Option<i64>,
+    pub occurred_on: String,
+    #[serde(default)]
+    pub revision: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewMonthlyBucket {
+    #[allow(dead_code)]
+    pub key: String,
+    pub label: String,
+    #[allow(dead_code)]
+    pub is_gap: bool,
+    #[serde(default)]
+    pub record_count: usize,
+    #[serde(default)]
+    pub measured_count: usize,
+    #[serde(default)]
+    pub cost_only_count: usize,
+    pub net_quantity: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpendingReview {
+    pub currency: String,
+    #[serde(default)]
+    pub available_currencies: Vec<String>,
+    pub has_mixed_currencies: bool,
+    #[allow(dead_code)]
+    pub selected_category: Option<String>,
+    #[serde(default)]
+    pub available_categories: Vec<String>,
+    #[allow(dead_code)]
+    pub total_expenses: i64,
+    pub total_refunds: i64,
+    pub net_recorded: i64,
+    #[allow(dead_code)]
+    pub budget_included_net: i64,
+    #[allow(dead_code)]
+    pub excluded_net: i64,
+    pub record_count: usize,
+    pub measured_count: usize,
+    pub cost_only_count: usize,
+    pub multi_month_excluded_count: usize,
+    #[serde(default)]
+    pub unit_totals: Vec<ReviewUnitTotal>,
+    #[serde(default)]
+    pub categories: Vec<ReviewCategorySummary>,
+    #[serde(default)]
+    pub entries: Vec<ReviewEntry>,
+    #[serde(default)]
+    pub monthly_series: Vec<ReviewMonthlyBucket>,
+    pub trend_eligible: bool,
+    pub trend_unit: Option<String>,
+    #[serde(default)]
+    pub series_truncated: bool,
+    #[serde(default)]
+    pub measurement_kind: String,
+}
+
+pub fn fetch_spending_review(
+    origin: &str,
+    token: &str,
+    category: Option<&str>,
+    start_date: Option<&str>,
+    end_date: Option<&str>,
+    currency: Option<&str>,
+) -> Result<SpendingReview, String> {
+    let mut params: Vec<(&str, &str)> = Vec::new();
+    if let Some(c) = category.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(("category", c));
+    }
+    if let Some(s) = start_date.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(("startDate", s));
+    }
+    if let Some(e) = end_date.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(("endDate", e));
+    }
+    if let Some(cur) = currency.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(("currency", cur));
+    }
+    let mut url = format!("{origin}/api/v1/spending/review");
+    if !params.is_empty() {
+        let query = params
+            .into_iter()
+            .map(|(k, v)| {
+                let enc: String = v
+                    .bytes()
+                    .flat_map(|b| match b {
+                        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                            vec![b as char]
+                        }
+                        b' ' => vec!['+'],
+                        _ => format!("%{b:02X}").chars().collect(),
+                    })
+                    .collect();
+                format!("{k}={enc}")
+            })
+            .collect::<Vec<_>>()
+            .join("&");
+        url.push('?');
+        url.push_str(&query);
+    }
+    agent()
+        .get(&url)
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load spending review: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| format!("Invalid spending review JSON: {e}"))
 }
 
 #[allow(dead_code)]
@@ -1417,6 +1604,10 @@ struct UpdateEntryBody<'a> {
     merchant: &'a str,
     note: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    destination_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to_destination_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     payment_method: Option<Option<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quantity: Option<Option<&'a str>>,
@@ -1487,6 +1678,9 @@ pub fn update_expense(
     amount_cents: i64,
     category: &str,
     merchant: &str,
+    note: &str,
+    destination_id: Option<i64>,
+    to_destination_id: Option<i64>,
     occurred_on: &str,
     payment_method: Option<&str>,
     quantity: Option<&str>,
@@ -1511,7 +1705,9 @@ pub fn update_expense(
             amount: amount_cents,
             category,
             merchant,
-            note: "",
+            note,
+            destination_id,
+            to_destination_id,
             payment_method: pm,
             quantity: qty,
             unit: unit_val,

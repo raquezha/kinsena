@@ -721,8 +721,9 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             .child(col().w(272.0).h_full().py(12.0).pr(12.0).child(sheet));
     }
 
-    if let Some(sel_id) = s.selected_bill_id {
-        if let Some(sel) = s.bills.iter().find(|b| b.id == sel_id) {
+    if let Some(sel_id) = s.selected_bill_id
+        && let Some(sel) = s.bills.iter().find(|b| b.id == sel_id)
+    {
         let sheet = col()
                 .w(260.0)
                 .h_full()
@@ -929,18 +930,19 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
                         .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
                         .on_edit(|s: &mut State| &mut s.actual_bill_amount));
-                if let Some(actual) = actual_parsed {
-                    if planned_cents > 0 && actual != planned_cents {
-                        let diff = actual - planned_cents;
-                        let variance_label = if diff < 0 {
-                            format!("{} less than planned", format_money(-diff, &s.currency))
-                        } else {
-                            format!("{} more than planned", format_money(diff, &s.currency))
-                        };
-                        payment_sheet = payment_sheet.child(
-                            text(variance_label).font(theme::SMALL_LABEL).color(t.ink_muted),
-                        );
-                    }
+                if let Some(actual) = actual_parsed
+                    && planned_cents > 0
+                    && actual != planned_cents
+                {
+                    let diff = actual - planned_cents;
+                    let variance_label = if diff < 0 {
+                        format!("{} less than planned", format_money(-diff, &s.currency))
+                    } else {
+                        format!("{} more than planned", format_money(diff, &s.currency))
+                    };
+                    payment_sheet = payment_sheet.child(
+                        text(variance_label).font(theme::SMALL_LABEL).color(t.ink_muted),
+                    );
                 }
                 payment_sheet = payment_sheet
                     .child(text("Payment method (optional)").font(theme::FORM_LABEL).color(t.ink_muted))
@@ -1160,7 +1162,6 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .gap(8.0)
                 .child(content)
                 .child(col().w(272.0).h_full().py(12.0).pr(12.0).child(sheet));
-        }
     }
 
     content

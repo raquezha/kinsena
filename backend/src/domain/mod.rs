@@ -1,5 +1,6 @@
 pub mod history;
 pub mod measurements;
+pub mod spending;
 
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
