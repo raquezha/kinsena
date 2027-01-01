@@ -77,7 +77,7 @@ function YearFilter({
         data-year-pills=""
         value={year}
         onChange={(e) => onSelect(e.target.value)}
-        className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         {years.map((y) => (
           <option key={y} value={y}>

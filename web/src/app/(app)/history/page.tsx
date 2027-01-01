@@ -666,40 +666,71 @@ export default function HistoryPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-1 py-0.5 sm:gap-1.5">
-                      {(
-                        [
-                          { id: "trends", label: "Trends" },
-                          { id: "spending", label: "Bills" },
-                          { id: "income", label: "Income" },
-                          { id: "goals", label: "Goals" },
-                          { id: "all", label: "All" },
-                        ] as const
-                      ).map((g) => {
-                        const active = insightGroup === g.id;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setInsightGroup(g.id)}
-                            className={`relative flex-1 rounded-full px-2 py-1.5 text-center text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:flex-none sm:px-3.5 sm:text-[12.5px] ${
-                              active
-                                ? "text-[var(--accent-ink)]"
-                                : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]"
-                            }`}
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center justify-between sm:hidden">
+                        <span className="text-[14px] font-semibold text-[var(--ink)]">Insights</span>
+                        {insightGroup !== "goals" && insightYear && insightYears.length > 1 && (
+                          <Select
+                            aria-label="Filter insights by year"
+                            value={insightYear}
+                            onChange={(e) => setInsightYearPick(e.target.value)}
+                            className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                           >
-                            {active && (
-                              <motion.span
-                                layoutId="insight-group-pill"
-                                transition={timing.selection}
-                                className="absolute inset-0 rounded-full bg-[var(--accent)]"
-                              />
-                            )}
-                            <span className="relative z-10">{g.label}</span>
-                          </button>
-                        );
-                      })}
+                            {insightYears.map((y) => (
+                              <option key={y} value={y}>{y}</option>
+                            ))}
+                          </Select>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {(
+                          [
+                            { id: "trends", label: "Trends" },
+                            { id: "spending", label: "Bills" },
+                            { id: "income", label: "Income" },
+                            { id: "goals", label: "Goals" },
+                            { id: "all", label: "All" },
+                          ] as const
+                        ).map((g) => {
+                          const active = insightGroup === g.id;
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setInsightGroup(g.id)}
+                              className={`relative h-8 shrink-0 rounded-full px-3.5 text-[12.5px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                                active
+                                  ? "text-[var(--accent-ink)]"
+                                  : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:text-[var(--ink)]"
+                              }`}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId="insight-group-pill"
+                                  transition={timing.selection}
+                                  className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                                />
+                              )}
+                              <span className="relative z-10">{g.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {insightGroup !== "goals" && insightYear && insightYears.length > 1 && (
+                        <div className="hidden shrink-0 sm:block">
+                          <Select
+                            aria-label="Filter insights by year"
+                            value={insightYear}
+                            onChange={(e) => setInsightYearPick(e.target.value)}
+                            className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                          >
+                            {insightYears.map((y) => (
+                              <option key={y} value={y}>{y}</option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
                     </div>
 
                     <AnimatePresence initial={false}>
@@ -708,7 +739,7 @@ export default function HistoryPage() {
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                         className="flex flex-col gap-5"
                       >
-                        {insightGroup !== "goals" && insightYear && (
+                        {insightGroup === "all" && insightYear && (
                           <YearInReview
                             years={insightYears}
                             year={insightYear}
@@ -716,7 +747,7 @@ export default function HistoryPage() {
                             summary={yearSummary}
                             deltas={yearDeltas}
                             currency={currency}
-                            showSummary={insightGroup === "all"}
+                            showSummary
                           />
                         )}
 
@@ -845,7 +876,7 @@ export default function HistoryPage() {
                     aria-label="Filter finished paydays by year"
                     value={selectedHistoryYear}
                     onChange={(e) => selectHistoryYear(e.target.value)}
-                    className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="tabular h-8 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] pr-8 pl-3 text-[12px] font-semibold text-[var(--ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   >
                     {historyYears.map((y) => (
                       <option key={y} value={y}>
