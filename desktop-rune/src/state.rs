@@ -1,7 +1,9 @@
 //! Cohesive feature state structures composed inside the root `State`.
 
 use crate::api;
+use crate::{HistoryRow, HistoryTab, InsightGroup};
 use rune::TextEdit;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Current desktop self-update lifecycle state.
@@ -88,5 +90,47 @@ impl ReviewState {
         self.currency.clear();
         self.error = None;
         self.loading = false;
+    }
+}
+
+/// History and Insights state, year summary cache, and stale-response guard.
+pub(crate) struct HistoryState {
+    pub(crate) rows: Vec<HistoryRow>,
+    pub(crate) summary: Option<api::HistorySummary>,
+    pub(crate) summary_by_year: HashMap<u16, api::HistorySummary>,
+    pub(crate) loading_year: Option<u16>,
+    pub(crate) year_req_id: u64,
+    pub(crate) error: Option<String>,
+    pub(crate) tab: HistoryTab,
+    pub(crate) insight_group: InsightGroup,
+    pub(crate) year: Option<u16>,
+    pub(crate) selected_idx: Option<usize>,
+}
+
+impl HistoryState {
+    pub(crate) fn new(rows: Vec<HistoryRow>) -> Self {
+        Self {
+            rows,
+            summary: None,
+            summary_by_year: HashMap::new(),
+            loading_year: None,
+            year_req_id: 0,
+            error: None,
+            tab: HistoryTab::Overview,
+            insight_group: InsightGroup::Trends,
+            year: None,
+            selected_idx: None,
+        }
+    }
+
+    /// Invalidates any in-flight year summary request and replaces cached history rows.
+    pub(crate) fn reset_with_rows(&mut self, rows: Vec<HistoryRow>) {
+        self.rows = rows;
+        self.summary = None;
+        self.summary_by_year.clear();
+        self.loading_year = None;
+        self.year_req_id = self.year_req_id.wrapping_add(1);
+        self.error = None;
+        self.selected_idx = None;
     }
 }

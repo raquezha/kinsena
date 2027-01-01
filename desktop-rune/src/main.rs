@@ -14,7 +14,7 @@ mod updater;
 mod views;
 
 use format::{format_money, format_short_money, funding_label};
-use state::{ReviewState, SessionState, UpdateStage, UpdaterState};
+use state::{HistoryState, ReviewState, SessionState, UpdateStage, UpdaterState};
 use types::{BudgetParticipation, SpendingMode};
 
 use api::WorkspaceSnapshot;
@@ -410,16 +410,7 @@ struct State {
     editing_expense_meta: Option<EditExpenseMeta>,
 
     // History / Insights state.
-    history: Vec<HistoryRow>,
-    history_summary: Option<api::HistorySummary>,
-    history_summary_by_year: std::collections::HashMap<u16, api::HistorySummary>,
-    history_loading_year: Option<u16>,
-    history_year_req_id: u64,
-    history_error: Option<String>,
-    history_tab: HistoryTab,
-    insight_group: InsightGroup,
-    history_year: Option<u16>,
-    selected_history_idx: Option<usize>,
+    history: HistoryState,
 
     // Defaults state.
     defaults: Vec<DefaultTemplateRow>,
@@ -606,7 +597,7 @@ impl Default for State {
             editing_expense_id: None,
             editing_expense_meta: None,
 
-            history: vec![
+            history: HistoryState::new(vec![
                 HistoryRow { id: None, year: 2026, pay_date: "2026-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_920_000, routed_cents: 3_480_000, is_closed: true },
                 HistoryRow { id: None, year: 2026, pay_date: "2026-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_400_000, routed_cents: 3_650_000, is_closed: true },
                 HistoryRow { id: None, year: 2026, pay_date: "2026-11-30".into(), title: "November 30 Payday".into(), date_label: "Pay date Nov 30".into(), money_in_cents: 4_900_000, routed_cents: 3_450_000, is_closed: true },
@@ -633,16 +624,7 @@ impl Default for State {
                 HistoryRow { id: None, year: 2026, pay_date: "2026-01-15".into(), title: "January 15 Payday".into(), date_label: "Pay date Jan 15".into(), money_in_cents: 4_720_000, routed_cents: 3_060_000, is_closed: true },
                 HistoryRow { id: None, year: 2025, pay_date: "2025-12-30".into(), title: "December 30 Payday".into(), date_label: "Pay date Dec 30".into(), money_in_cents: 4_700_000, routed_cents: 3_050_000, is_closed: true },
                 HistoryRow { id: None, year: 2025, pay_date: "2025-12-15".into(), title: "December 15 Payday".into(), date_label: "Pay date Dec 15".into(), money_in_cents: 5_200_000, routed_cents: 3_600_000, is_closed: true },
-            ],
-            history_summary: None,
-            history_summary_by_year: std::collections::HashMap::new(),
-            history_loading_year: None,
-            history_year_req_id: 0,
-            history_error: None,
-            history_tab: HistoryTab::Overview,
-            insight_group: InsightGroup::Trends,
-            history_year: None,
-            selected_history_idx: None,
+            ]),
 
             defaults: vec![
                 DefaultTemplateRow { id: 1, name: "Rent".into(), destination: "Landlord".into(), amount_cents: 1_200_000, fund_from: "EVERY", due_day: Some(1), installments: None, balance_cents: None, active: true, icon: Some("home".into()) },
@@ -1073,7 +1055,7 @@ impl State {
 
         {
             if let Some(ref hs) = snap.history_summary {
-                self.history = hs
+                self.history.rows = hs
                     .paydays
                     .iter()
                     .map(|hp| HistoryRow {
@@ -1088,20 +1070,20 @@ impl State {
                     })
                     .collect();
             } else {
-                self.history.clear();
+                self.history.rows.clear();
             }
-            self.history_summary = snap.history_summary;
-            self.history_summary_by_year = snap.history_summary_by_year;
-            self.history_loading_year = None;
+            self.history.summary = snap.history_summary;
+            self.history.summary_by_year = snap.history_summary_by_year;
+            self.history.loading_year = None;
             self.review.req_id = self.review.req_id.wrapping_add(1);
             self.review.data = None;
             if self.spending_mode == SpendingMode::Review {
                 self.fetch_spending_review();
             }
-            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-            self.history_error = None;
+            self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+            self.history.error = None;
             let _ = snap.history;
-            if let Some(active_year) = self.history_year {
+            if let Some(active_year) = self.history.year {
                 self.fetch_history_year_summary(active_year);
             }
         }
@@ -1279,17 +1261,17 @@ impl State {
     }
 
     fn select_history_year(&mut self, year: Option<u16>) {
-        self.history_year = year;
-        self.history_error = None;
-        self.selected_history_idx = None;
+        self.history.year = year;
+        self.history.error = None;
+        self.history.selected_idx = None;
         let Some(y) = year else {
-            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-            self.history_loading_year = None;
+            self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+            self.history.loading_year = None;
             return;
         };
-        if self.mode == Mode::Demo || self.history_summary_by_year.contains_key(&y) {
-            self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-            self.history_loading_year = None;
+        if self.mode == Mode::Demo || self.history.summary_by_year.contains_key(&y) {
+            self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+            self.history.loading_year = None;
             return;
         }
         self.fetch_history_year_summary(y);
@@ -1346,10 +1328,10 @@ impl State {
         let (Some(origin), Some(token)) = (self.session.origin.clone(), self.session.token.clone()) else {
             return;
         };
-        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-        let req_id = self.history_year_req_id;
-        self.history_loading_year = Some(year);
-        self.history_error = None;
+        self.history.year_req_id = self.history.year_req_id.wrapping_add(1);
+        let req_id = self.history.year_req_id;
+        self.history.loading_year = Some(year);
+        self.history.error = None;
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         thread::spawn(move || {
@@ -1376,21 +1358,21 @@ impl State {
         if self.session.token.as_deref() != Some(token) {
             return;
         }
-        if req_id != self.history_year_req_id {
+        if req_id != self.history.year_req_id {
             // Stale overlapping response from an earlier year selection.
             return;
         }
-        self.history_loading_year = None;
+        self.history.loading_year = None;
         match result {
             Ok(summary) => {
-                self.history_summary_by_year.insert(year, summary);
-                if self.history_year == Some(year) {
-                    self.history_error = None;
+                self.history.summary_by_year.insert(year, summary);
+                if self.history.year == Some(year) {
+                    self.history.error = None;
                 }
             }
             Err(e) => {
-                if self.history_year == Some(year) {
-                    self.history_error = Some(e);
+                if self.history.year == Some(year) {
+                    self.history.error = Some(e);
                 }
             }
         }
@@ -1439,7 +1421,7 @@ impl State {
 
     fn reopen_payday(&mut self, id: i64) {
         if self.mode != Mode::Live
-            || self.history_summary.as_ref().and_then(api::HistorySummary::latest_closed_id) != Some(id)
+            || self.history.summary.as_ref().and_then(api::HistorySummary::latest_closed_id) != Some(id)
         {
             return;
         }
@@ -1971,12 +1953,7 @@ impl State {
         self.days_left = fresh.days_left;
         self.expenses = fresh.expenses;
         self.recap = fresh.recap;
-        self.history = fresh.history;
-        self.history_summary = None;
-        self.history_summary_by_year.clear();
-        self.history_loading_year = None;
-        self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
-        self.history_error = None;
+        self.history.reset_with_rows(fresh.history.rows);
         self.reset_spending_review();
         self.defaults = fresh.defaults;
         self.destinations = fresh.destinations;
@@ -2106,7 +2083,7 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
                         s.workspace_needs_refresh = false;
                         s.apply_snapshot(snapshot);
                         if focus_payday.is_some() && s.payday_id == focus_payday && s.tab == Tab::History {
-                            s.selected_history_idx = None;
+                            s.history.selected_idx = None;
                             s.tab = Tab::Payday;
                         }
                     }
@@ -2278,7 +2255,7 @@ fn main() {
             ("history", |s| s.tab = Tab::History),
             ("history-insights", |s| {
                 s.tab = Tab::History;
-                s.history_tab = HistoryTab::Insights;
+                s.history.tab = HistoryTab::Insights;
             }),
             ("defaults", |s| s.tab = Tab::Defaults),
             ("calendar", |s| s.tab = Tab::Calendar),
@@ -2896,9 +2873,9 @@ mod tests {
             ..Default::default()
         };
         s.session.token = Some("tok-1".into());
-        s.history_year = Some(2025);
-        s.history_loading_year = Some(2025);
-        s.history_year_req_id = 2;
+        s.history.year = Some(2025);
+        s.history.loading_year = Some(2025);
+        s.history.year_req_id = 2;
 
         let make_summary = |year: i32, received: i64| api::HistorySummary {
             selected_year: Some(year),
@@ -2921,19 +2898,19 @@ mod tests {
 
         // Stale response (req_id = 1 for 2026) MUST be ignored and must not clear 2025 loading state.
         s.apply_history_year_loaded("tok-1", 2026, 1, Ok(make_summary(2026, 9_900_000)));
-        assert!(!s.history_summary_by_year.contains_key(&2026));
-        assert_eq!(s.history_loading_year, Some(2025));
+        assert!(!s.history.summary_by_year.contains_key(&2026));
+        assert_eq!(s.history.loading_year, Some(2025));
 
         // Stale error (req_id = 1) MUST NOT show an error for the newer 2025 selection.
         s.apply_history_year_loaded("tok-1", 2025, 1, Err("timeout".into()));
-        assert_eq!(s.history_error, None);
-        assert_eq!(s.history_loading_year, Some(2025));
+        assert_eq!(s.history.error, None);
+        assert_eq!(s.history.loading_year, Some(2025));
 
         // Current response (req_id = 2 for 2025) MUST be applied and clear loading state.
         s.apply_history_year_loaded("tok-1", 2025, 2, Ok(make_summary(2025, 1_500_000)));
-        assert_eq!(s.history_summary_by_year[&2025].received_total, 1_500_000);
-        assert_eq!(s.history_loading_year, None);
-        assert_eq!(s.history_error, None);
+        assert_eq!(s.history.summary_by_year[&2025].received_total, 1_500_000);
+        assert_eq!(s.history.loading_year, None);
+        assert_eq!(s.history.error, None);
     }
 
     #[test]
