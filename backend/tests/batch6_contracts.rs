@@ -256,6 +256,27 @@ fn destination_opening_balance_stays_separate_from_confirmed_currency_balances()
     transactions::create_transaction(&db, &make_tx("PHP", 500_000)).unwrap();
     transactions::create_transaction(&db, &make_tx("USD", 10_000)).unwrap();
 
+    // Zero opening balance + single confirmed currency gives an exact current_balance.
+    let zero_dest = destinations::create_destination(
+        &db,
+        CreateDestinationInput {
+            name: "Zero Opening PHP".into(),
+            kind: DestinationKind::Account,
+            opening_balance: Some(0),
+        },
+    )
+    .unwrap();
+    let mut ztx = make_tx("PHP", 500_000);
+    ztx.destination_id = Some(zero_dest.id);
+    transactions::create_transaction(&db, &ztx).unwrap();
+    let zero_got = destinations::list_destinations(&db)
+        .unwrap()
+        .into_iter()
+        .find(|d| d.id == zero_dest.id)
+        .unwrap();
+    assert_eq!(zero_got.current_balance, Some(500_000));
+    assert_eq!(zero_got.current_balance_currency.as_deref(), Some("PHP"));
+
     let got = destinations::list_destinations(&db)
         .unwrap()
         .into_iter()
@@ -353,6 +374,8 @@ fn history_summary_never_blends_mixed_or_unknown_currencies_and_preserves_counts
     assert_eq!(mixed.free_rate_pct, None);
     assert!(mixed.destination_ranking.is_empty());
     assert!(mixed.cutoff_comparison.is_empty());
+    assert!(mixed.monthly_totals.is_empty());
+    assert!(mixed.yearly_totals.is_empty());
     // Nonmonetary counts stay intact.
     assert_eq!(mixed.finished_count, 3);
     assert_eq!(mixed.coverage.included_payday_count, 3);

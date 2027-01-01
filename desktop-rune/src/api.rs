@@ -203,16 +203,10 @@ pub struct HistoryPaydayRow {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(dead_code)]
 pub struct HistoryCurrencyTotal {
     pub currency: String,
     pub received_total: i64,
-    pub checked_allocation_total: i64,
-    pub actual_paid_total: Option<i64>,
-    pub free_total: Option<i64>,
     pub payday_count: usize,
-    pub finished_count: usize,
-    pub free_rate_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -287,6 +281,13 @@ pub struct PaydayDetail {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DestinationCurrencyBalance {
+    pub currency: String,
+    pub balance: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Destination {
     pub id: i64,
     pub name: String,
@@ -295,6 +296,10 @@ pub struct Destination {
     pub opening_balance: i64,
     #[serde(default)]
     pub current_balance: Option<i64>,
+    #[serde(default)]
+    pub current_balance_currency: Option<String>,
+    #[serde(default)]
+    pub balances_by_currency: Vec<DestinationCurrencyBalance>,
 }
 
 fn null_as_zero<'de, D>(deserializer: D) -> Result<i64, D::Error>

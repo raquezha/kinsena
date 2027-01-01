@@ -110,16 +110,20 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
     let latest_closed = s.history.summary.as_ref().and_then(crate::api::HistorySummary::latest_closed_id);
     let average_free = active_summary.and_then(|summary| summary.average_free)
         .or_else(|| (!is_live).then_some(avg_free));
-    let avg_free_label = average_free.map_or_else(|| "Unknown".into(), |free| format_short_money(free, &s.currency));
+    let history_currency = active_summary
+        .filter(|hs| hs.available_currencies.len() == 1 && hs.unknown_currency_count == 0)
+        .map(|hs| hs.available_currencies[0].as_str())
+        .unwrap_or(&s.currency);
+    let avg_free_label = average_free.map_or_else(|| "Unknown".into(), |free| format_short_money(free, history_currency));
     let total_received_label = match active_summary {
         Some(hs) => match hs.received_total {
-            Some(total) => format_money(total, &s.currency),
+            Some(total) => format_money(total, history_currency),
             None if hs.has_mixed_currencies => "Mixed".into(),
             None => "Unconfirmed".into(),
         },
         None if is_live && s.history.loading_year.is_some() => "Loading...".into(),
         None if is_live => "Unavailable".into(),
-        None => format_money(total_in, &s.currency),
+        None => format_money(total_in, history_currency),
     };
     let finished_label = match active_summary {
         Some(hs) => format!("{}", hs.finished_count),
@@ -172,6 +176,41 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
         )
         .child(summary_strip);
 
+    if let Some(hs) = active_summary
+        && (hs.has_mixed_currencies || hs.unknown_currency_count > 0)
+    {
+        let mut parts: Vec<String> = hs
+            .currency_totals
+            .iter()
+            .map(|c| {
+                format!(
+                    "{} {} ({} paydays)",
+                    c.currency,
+                    format_money(c.received_total, &c.currency),
+                    c.payday_count
+                )
+            })
+            .collect();
+        if hs.unknown_currency_count > 0 {
+            parts.push(format!("{} unconfirmed", hs.unknown_currency_count));
+        }
+        let line = if parts.is_empty() {
+            "Confirm payday currency to view combined totals.".to_string()
+        } else {
+            parts.join(" · ")
+        };
+        page = page.child(
+            row()
+                .w_full()
+                .px(16.0)
+                .py(8.0)
+                .radius(12.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .child(text(line).font(theme::ENTRY_META).color(t.ink_muted)),
+        );
+    }
+
     if let Some(err) = &s.error {
         page = page.child(super::error_banner(err.clone(), t));
     }
@@ -213,7 +252,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 }
                 let free = free_for(h).map_or_else(
                     || "Free amount unknown".into(),
-                    |free| format!("{} free", format_short_money(free, &s.currency)),
+                    |free| format!("{} free", format_short_money(free, history_currency)),
                 );
                 let selected = s.history.selected_idx == Some(idx);
                 list = list.child(
@@ -237,12 +276,12 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                 .grow(1.0)
                                 .gap(2.0)
                                 .child(text(h.title.clone()).font(theme::ENTRY_NAME).color(t.ink))
-                                .child(text(format!("{} · {} · {} checked off", h.year, h.date_label, format_short_money(h.routed_cents, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(format!("{} · {} · {} checked off", h.year, h.date_label, format_short_money(h.routed_cents, history_currency))).font(theme::ENTRY_META).color(t.ink_muted)),
                         )
                         .child(
                             col()
                                 .gap(2.0)
-                                .child(text(format_money(h.money_in_cents, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink))
+                                .child(text(format_money(h.money_in_cents, history_currency)).font(theme::ENTRY_AMOUNT).color(t.ink))
                                 .child(text(free).font(theme::ENTRY_META).color(t.ink_muted)),
                         ),
                 );
@@ -262,7 +301,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                 && let Some(h) = scoped.get(sel_idx)
             {
                 let free = free_for(h).map_or_else(|| "Unknown".into(), |free| {
-                        let money = format_money(free, &s.currency);
+                        let money = format_money(free, history_currency);
                         if h.money_in_cents > 0 {
                             let rate = ((free as f64 / h.money_in_cents as f64) * 100.0).round() as i64;
                             format!("{money} ({rate}%)")
@@ -305,9 +344,9 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         )
                         .child(el().w_full().h(1.0).fill(t.line))
                         .child(text("Money in").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(format_money(h.money_in_cents, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
+                        .child(text(format_money(h.money_in_cents, history_currency)).font(theme::PAGE_TITLE).color(t.ink))
                         .child(text("Checked off").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(format_money(h.routed_cents, &s.currency)).font(theme::BRAND_WORDMARK).color(t.accent))
+                        .child(text(format_money(h.routed_cents, history_currency)).font(theme::BRAND_WORDMARK).color(t.accent))
                         .child(text("Unallocated").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(free).font(theme::BRAND_WORDMARK).color(t.positive_bar_soft));
                     if let Some(id) = h.id.filter(|id| Some(*id) == latest_closed)
@@ -419,7 +458,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                 .child(row().gap(4.0).items_center().child(el().size(7.0, 7.0).radius(4.0).fill(t.hover)).child(text("Free").font(theme::LEGEND_LABEL).color(t.ink_muted))),
                         ),
                 )
-                .child(text(format!("Avg {} per payday", format_short_money(avg_in, &s.currency))).font(theme::ENTRY_META).color(t.ink_muted))
+                .child(text(format!("Avg {} per payday", format_short_money(avg_in, history_currency))).font(theme::ENTRY_META).color(t.ink_muted))
                 .child(bars)
                 .child(bar_labels);
 
@@ -485,8 +524,8 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                     };
                     let rem_frac = (1.0 - r_frac - f_frac).max(0.0);
                     let total_lbl = match m.free {
-                        Some(_) => format_short_money(m.received, &s.currency),
-                        None => format!("{} (partial)", format_short_money(m.received, &s.currency)),
+                        Some(_) => format_short_money(m.received, history_currency),
+                        None => format!("{} (partial)", format_short_money(m.received, history_currency)),
                     };
                     monthly_rows = monthly_rows.child(
                         row()
@@ -547,7 +586,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                     .child(el().h(10.0).grow(f_frac).radius(4.0).fill(t.hover))
                                     .child(el().h(10.0).grow(rem_frac)),
                             )
-                            .child(text(format_short_money(*m_in, &s.currency)).font(theme::LEGEND_VALUE).color(t.ink)),
+                            .child(text(format_short_money(*m_in, history_currency)).font(theme::LEGEND_VALUE).color(t.ink)),
                     );
                 }
             }
@@ -574,7 +613,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .child(text(h.title.clone()).font(theme::SMALL_LABEL).color(t.ink_secondary))
                         .child(el().grow(1.0))
                         .child(
-                            text(format!("{sign}{}", format_short_money(diff.abs(), &s.currency)))
+                            text(format!("{sign}{}", format_short_money(diff.abs(), history_currency)))
                                 .font(theme::LEGEND_VALUE)
                                 .color(if diff >= 0 { t.positive_bar_soft } else { t.danger }),
                         ),
@@ -619,7 +658,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                                 .w_full()
                                                 .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
                                                 .child(el().grow(1.0))
-                                                .child(text(format_money(d.amount, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
+                                                .child(text(format_money(d.amount, history_currency)).font(theme::ENTRY_AMOUNT).color(t.ink)),
                                         )
                                         .child(el().h(6.0).w(w).radius(3.0).fill(t.accent)),
                                 ),
@@ -685,7 +724,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .fill(t.surface)
                         .border(1.0, t.line)
                         .child(text("15th cutoff avg").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(format_money(avg_15, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
+                        .child(text(format_money(avg_15, history_currency)).font(theme::PAGE_TITLE).color(t.ink))
                         .child(text(format!("{cnt_15} paydays")).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
                 .child(
@@ -698,7 +737,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                         .fill(t.surface)
                         .border(1.0, t.line)
                         .child(text("30th cutoff avg").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(format_money(avg_30, &s.currency)).font(theme::PAGE_TITLE).color(t.ink))
+                        .child(text(format_money(avg_30, history_currency)).font(theme::PAGE_TITLE).color(t.ink))
                         .child(text(format!("{cnt_30} paydays")).font(theme::ENTRY_META).color(t.ink_muted)),
                 );
 
@@ -737,7 +776,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                             .items_center()
                             .child(text(d.name.clone()).font(theme::ENTRY_NAME).color(t.ink))
                             .child(el().grow(1.0))
-                            .child(text(format_money(bal, &s.currency)).font(theme::ENTRY_AMOUNT).color(t.positive_bar_soft)),
+                            .child(text(format_money(bal, history_currency)).font(theme::ENTRY_AMOUNT).color(t.positive_bar_soft)),
                     );
                 }
             }
@@ -786,7 +825,7 @@ pub(crate) fn view_history(s: &State, t: &KinsenaTheme) -> El {
                                 .fill(t.surface)
                                 .border(1.0, t.line)
                                 .child(text("13th month estimate").font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                                .child(text(format_money(est_13th, &s.currency)).font(theme::BRAND_WORDMARK).color(t.ink))
+                                .child(text(format_money(est_13th, history_currency)).font(theme::BRAND_WORDMARK).color(t.ink))
                                 .child(text("Based on semi-monthly avg").font(theme::ENTRY_META).color(t.ink_muted)),
                         )
                         .child(

@@ -94,7 +94,7 @@ import { ImportPayslipsSheet } from "@/components/import-payslips-sheet";
 import { PayslipBreakdownSheet } from "@/components/payslip-breakdown-sheet";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { fetchHistoryBootstrap } from "@/features/history/history-data";
-import { api, effectiveItemAmount, effectivePaydayReceived, formatMoney, formatShortDate } from "@/lib/api";
+import { api, effectiveItemAmount, effectivePaydayReceived, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
 import type {
   ActivityEvent,
   Destination,
@@ -401,19 +401,47 @@ export default function HistoryPage() {
       : closed.map((p) => ({
           id: p.id,
           payDate: p.payDate,
+          currency: p.currency,
           received: effectivePaydayReceived(p, closedDetails[p.id]?.incomes),
         }));
     const filtered = scopeYear === null
       ? closedSource
       : closedSource.filter((p) => p.payDate.startsWith(`${scopeYear}-`));
+    const byCurrency = new Map<string, { currency: string; receivedTotal: number; paydayCount: number }>();
+    let unknownCurrencyCount = 0;
+    for (const row of filtered) {
+      const c = row.currency?.trim().toUpperCase() || null;
+      if (!c) {
+        unknownCurrencyCount += 1;
+        continue;
+      }
+      const prev = byCurrency.get(c);
+      if (prev) {
+        prev.receivedTotal += row.received;
+        prev.paydayCount += 1;
+      } else {
+        byCurrency.set(c, { currency: c, receivedTotal: row.received, paydayCount: 1 });
+      }
+    }
+    const currencyTotals = Array.from(byCurrency.values()).sort((a, b) => a.currency.localeCompare(b.currency));
+    const hasMixedCurrencies = currencyTotals.length > 1;
+    const singleCurrency = !hasMixedCurrencies && unknownCurrencyCount === 0 && currencyTotals.length === 1
+      ? currencyTotals[0].currency
+      : null;
     return {
       scopeLabel: scopeYear === null ? "All time" : scopeYear,
       received: filtered.reduce((sum, p) => sum + p.received, 0),
       finished: filtered.length,
+      currencyTotals,
+      unknownCurrencyCount,
+      hasMixedCurrencies,
+      singleCurrency,
     };
   }, [tab, insightYear, selectedHistoryYear, historySummary, closed, closedDetails]);
   const totalReceived = kpiPaydays.received;
   const finishedCount = kpiPaydays.finished;
+  const isMixedOrUnknownHistory = kpiPaydays.hasMixedCurrencies || kpiPaydays.unknownCurrencyCount > 0;
+  const displayCurrency = kpiPaydays.singleCurrency ?? currency;
   const prevInsightYear = previousInsightYear(insightYears, insightYear);
   const yearClosed = useMemo(() => scopePaydaysToYear(insightPaydays, insightYear), [insightPaydays, insightYear]);
   const chartPoints = useMemo(() => buildPoints(yearClosed), [buildPoints, yearClosed]);
@@ -613,21 +641,19 @@ export default function HistoryPage() {
                 Total received · {kpiPaydays.scopeLabel}
               </p>
               <p className="font-display tabular mt-1 text-[28px] font-bold leading-tight text-[var(--ink)] sm:text-[24px]">
-                {historySummary && historySummary.receivedTotal === null
-                  ? historySummary.hasMixedCurrencies
+                {isMixedOrUnknownHistory
+                  ? kpiPaydays.hasMixedCurrencies
                     ? "Mixed currencies"
                     : "Unconfirmed currency"
-                  : formatMoney(totalReceived, currency)}
+                  : formatMoney(totalReceived, displayCurrency)}
               </p>
-              {historySummary &&
-                historySummary.receivedTotal === null &&
-                historySummary.currencyTotals.length > 0 && (
+              {isMixedOrUnknownHistory && kpiPaydays.currencyTotals.length > 0 && (
                   <p className="tabular mt-1 text-[11px] text-[var(--ink-muted)]">
-                    {historySummary.currencyTotals
+                    {kpiPaydays.currencyTotals
                       .map((c) => `${c.currency} ${formatMoney(c.receivedTotal, c.currency)}`)
                       .join(" · ")}
-                    {historySummary.unknownCurrencyCount > 0
-                      ? ` · ${historySummary.unknownCurrencyCount} unconfirmed`
+                    {kpiPaydays.unknownCurrencyCount > 0
+                      ? ` · ${kpiPaydays.unknownCurrencyCount} unconfirmed`
                       : ""}
                   </p>
                 )}
@@ -756,6 +782,28 @@ export default function HistoryPage() {
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing.fade}
                         className="flex flex-col gap-5"
                       >
+                        {isMixedOrUnknownHistory ? (
+                          <EmptyState
+                            icon={<Activity className="h-5 w-5" strokeWidth={1.9} />}
+                            title={
+                              kpiPaydays.hasMixedCurrencies
+                                ? "Mixed currencies in this period"
+                                : "Unconfirmed currency in this period"
+                            }
+                            description={
+                              kpiPaydays.currencyTotals.length > 0
+                                ? `Charts are paused so currencies are never blended. ${kpiPaydays.currencyTotals
+                                    .map((c) => `${c.currency}: ${formatMoney(c.receivedTotal, c.currency)} (${c.paydayCount} ${c.paydayCount === 1 ? "payday" : "paydays"})`)
+                                    .join(" · ")}${
+                                    kpiPaydays.unknownCurrencyCount > 0
+                                      ? ` · ${kpiPaydays.unknownCurrencyCount} unconfirmed`
+                                      : ""
+                                  }`
+                                : `${kpiPaydays.unknownCurrencyCount} finished payday(s) have no confirmed currency yet. Confirm currency before combining totals.`
+                            }
+                          />
+                        ) : (
+                        <>
                         {insightGroup === "all" && insightYear && (
                           <YearInReview
                             years={insightYears}
@@ -763,7 +811,7 @@ export default function HistoryPage() {
                             onSelect={setInsightYearPick}
                             summary={yearSummary}
                             deltas={yearDeltas}
-                            currency={currency}
+                            currency={displayCurrency}
                             showSummary
                           />
                         )}
@@ -772,27 +820,27 @@ export default function HistoryPage() {
                           <div className="grid empty:hidden min-w-0 gap-5 lg:grid-cols-[1.35fr_1fr] lg:has-[>:only-child]:grid-cols-1">
                             <PaydayTrendChart
                               points={chartPoints}
-                              currency={currency}
+                              currency={displayCurrency}
                               onSelect={(p) => void openDetail(p)}
                             />
-                            <FreeRateChart points={routedPoints} currency={currency} />
+                            <FreeRateChart points={routedPoints} currency={displayCurrency} />
                           </div>
                         )}
 
                         {insightGroup === "trends" && (
                           <>
-                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={displayCurrency} />
                             <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
-                              <DivergingVarianceChart points={chartPoints} currency={currency} />
-                              <ExpectedVarianceCard points={chartPoints} currency={currency} />
+                              <DivergingVarianceChart points={chartPoints} currency={displayCurrency} />
+                              <ExpectedVarianceCard points={chartPoints} currency={displayCurrency} />
                             </div>
                           </>
                         )}
 
                         {insightGroup === "all" && (
                           <>
-                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={currency} />
-                            <DivergingVarianceChart points={chartPoints} currency={currency} />
+                            <MonthlyTotalsCard points={chartPoints} authoritativeMonths={yearMonthlyTotals} currency={displayCurrency} />
+                            <DivergingVarianceChart points={chartPoints} currency={displayCurrency} />
                           </>
                         )}
 
@@ -802,20 +850,20 @@ export default function HistoryPage() {
                               points={chartPoints}
                               allPoints={incomePoints}
                               year={insightYear}
-                              currency={currency}
+                              currency={displayCurrency}
                             />
                             <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
-                              <CutoffCompareCard points={routedPoints} currency={currency} />
-                              <IncomeMixCard details={allocationDetails} currency={currency} />
+                              <CutoffCompareCard points={routedPoints} currency={displayCurrency} />
+                              <IncomeMixCard details={allocationDetails} currency={displayCurrency} />
                             </div>
                             <ThirteenthMonthCard
                               details={allocationDetails}
-                              currency={currency}
+                              currency={displayCurrency}
                               showEstimate={insightYear === insightYears[0]}
                             />
-                            <PayslipBreakdownCard details={allocationDetails} currency={currency} />
-                            <PunctualityCard details={allocationDetails} currency={currency} />
-                            <SalaryHealthCard details={allocationDetails} currency={currency} />
+                            <PayslipBreakdownCard details={allocationDetails} currency={displayCurrency} />
+                            <PunctualityCard details={allocationDetails} currency={displayCurrency} />
+                            <SalaryHealthCard details={allocationDetails} currency={displayCurrency} />
                           </>
                         )}
 
@@ -840,30 +888,30 @@ export default function HistoryPage() {
                             <div className="grid empty:hidden gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                               <AllocationChart
                                 segments={allocationSegments}
-                                currency={currency}
+                                currency={displayCurrency}
                                 title="Income allocation"
                                 subtitle={`${insightYear ?? "Latest"} · ${routedPoints.length} routed ${routedPoints.length === 1 ? "payday" : "paydays"}`}
                               />
                               <DestinationRankingChart
                                 details={routedDetails}
                                 destinations={destinations}
-                                currency={currency}
+                                currency={displayCurrency}
                               />
                             </div>
-                            <BillVolatilityChart details={routedDetails} currency={currency} />
+                            <BillVolatilityChart details={routedDetails} currency={displayCurrency} />
                             <div className="flex flex-wrap empty:hidden gap-5 *:min-w-[240px] *:flex-1">
                               <AccountsVsBillersCard
                                 details={routedDetails}
                                 destinations={destinations}
-                                currency={currency}
+                                currency={displayCurrency}
                               />
                               <RecurringVsOneOffCard
                                 details={routedDetails}
-                                currency={currency}
+                                currency={displayCurrency}
                               />
                               <DecisionHabitsCard details={routedDetails} />
                               {insightGroup === "all" && (
-                                <ExpectedVarianceCard points={chartPoints} currency={currency} />
+                                <ExpectedVarianceCard points={chartPoints} currency={displayCurrency} />
                               )}
                             </div>
                           </>
@@ -871,6 +919,8 @@ export default function HistoryPage() {
 
                         {insightGroup === "all" && hasRightNow && <RightNowHeader />}
                         {(insightGroup === "all" || insightGroup === "goals") && rightNowCards}
+                        </>
+                        )}
                       </motion.div>
                     </AnimatePresence>
                   </>
@@ -949,9 +999,9 @@ export default function HistoryPage() {
                           <span className="tabular text-[14px] font-semibold text-[var(--ink)]">
                             {(() => {
                               const rec = effectivePaydayReceived(p, closedDetails[p.id]?.incomes);
-                              return p.receivedAmount !== null || rec > 0
-                                ? formatMoney(rec, currency)
-                                : "None";
+                              if (p.receivedAmount === null && rec <= 0) return "None";
+                              if (p.currency) return formatMoney(rec, p.currency);
+                              return `${formatCentsInput(rec)} (unconfirmed)`;
                             })()}
                           </span>
                           <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />

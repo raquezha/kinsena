@@ -91,14 +91,24 @@ pub fn list_destinations(db: &Db) -> Result<Vec<Destination>, AppError> {
                         });
                     }
                 }
+                let opening_balance: i64 = r.get(3)?;
+                let (current_balance, current_balance_currency) = if opening_balance == 0 {
+                    match balances_by_currency.as_slice() {
+                        [] => (Some(0), None),
+                        [single] => (Some(single.balance), Some(single.currency.clone())),
+                        _ => (None, None),
+                    }
+                } else {
+                    (None, None)
+                };
                 Ok(Destination {
                     id,
                     name: r.get(1)?,
                     kind: DestinationKind::from_db(&r.get::<_, String>(2)?),
-                    opening_balance: r.get(3)?,
+                    opening_balance,
                     opening_balance_currency_known: false,
-                    // Never blend an unknown-currency opening balance with confirmed transactions.
-                    current_balance: None,
+                    current_balance,
+                    current_balance_currency,
                     balances_by_currency,
                     is_archived: r.get::<_, i64>(4)? != 0,
                     created_at: r.get(5)?,

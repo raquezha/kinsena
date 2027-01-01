@@ -624,8 +624,16 @@ pub fn compute_history_summary(
 			income_only_count,
 			missing_routing_count,
 		},
-		monthly_totals: monthly_map.into_values().collect(),
-		yearly_totals: yearly_map.into_values().collect(),
+		monthly_totals: if single_currency_safe {
+			monthly_map.into_values().collect()
+		} else {
+			Vec::new()
+		},
+		yearly_totals: if single_currency_safe {
+			yearly_map.into_values().collect()
+		} else {
+			Vec::new()
+		},
 		destination_ranking,
 		cutoff_comparison,
 		paydays: payday_rows,

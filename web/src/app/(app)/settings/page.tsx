@@ -1025,9 +1025,31 @@ export default function SettingsPage() {
                         </p>
                       </div>
                       {d.kind === "ACCOUNT" && (
-                        <p className="tabular shrink-0 text-[13px] font-semibold text-[var(--ink)]">
-                          {formatMoney(d.currentBalance ?? 0, settings?.currency ?? "PHP")}
-                        </p>
+                        <div className="shrink-0 text-right">
+                          {d.currentBalance !== null && d.currentBalance !== undefined ? (
+                            <p className="tabular text-[13px] font-semibold text-[var(--ink)]">
+                              {d.currentBalanceCurrency
+                                ? formatMoney(d.currentBalance, d.currentBalanceCurrency)
+                                : formatCentsInput(d.currentBalance)}
+                            </p>
+                          ) : (
+                            <>
+                              {(d.balancesByCurrency ?? []).map((b) => (
+                                <p key={b.currency} className="tabular text-[12px] font-semibold text-[var(--ink)]">
+                                  {b.currency} {formatMoney(b.balance, b.currency)}
+                                </p>
+                              ))}
+                              {(d.openingBalance ?? 0) !== 0 && (
+                                <p className="tabular text-[11px] text-[var(--ink-muted)]">
+                                  Opening {formatCentsInput(d.openingBalance ?? 0)} · unconfirmed
+                                </p>
+                              )}
+                              {(d.balancesByCurrency ?? []).length === 0 && (d.openingBalance ?? 0) === 0 && (
+                                <p className="tabular text-[13px] font-semibold text-[var(--ink-muted)]">0.00</p>
+                              )}
+                            </>
+                          )}
+                        </div>
                       )}
                       <div className="flex items-center gap-1">
                         <button

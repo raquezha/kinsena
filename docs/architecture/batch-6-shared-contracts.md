@@ -100,6 +100,14 @@ flowchart LR
 | `cargo +1.99.1 clippy --manifest-path desktop-rune/Cargo.toml --locked --offline --all-targets -- -D warnings` | **PASS** (0 warnings) |
 | `cargo +1.99.1 test --manifest-path desktop-rune/Cargo.toml --locked --offline` | **PASS** (45/45 passed) |
 | `cargo +1.99.1 build --manifest-path desktop-rune/Cargo.toml --release --locked --offline` | **PASS** |
+| Authenticated Web runtime checks (PHP records under USD settings, mixed 2027 History, zero & nonzero opening balance Destinations) | **PASS** (6/6 assertions, 4 checksummed screenshots in `docs/architecture/batch-6-evidence/SHA256SUMS.txt`) |
+
+## 6. Post-Review Corrections (PR #18)
+
+- **Authoritative currency presentation (Web & Rune):** Derived `historyCurrency` from the active year's confirmed records instead of global `settings.currency`. Verified `2026` PHP records show `₱50,000.00` / `₱50k` across KPI, `PaydayTrendChart`, `DivergingVarianceChart`, and `ExpectedVarianceCard` even after switching settings to `USD`.
+- **No blended History nested aggregates:** Cleared `monthly_totals` and `yearly_totals` on mixed/unknown sets in `backend/src/domain/history.rs`. Web pauses Insights charts and displays per-currency totals instead of blending.
+- **Usable Destination balances:** Zero opening balance accounts with one confirmed currency return exact `current_balance` and `current_balance_currency`. Nonzero opening balance accounts preserve `opening_balance` separately (`unconfirmed`, no false symbol) alongside `balances_by_currency` in both Web and Rune.
+- **Dead-code suppression cleanup:** Removed the newly introduced `#[allow(dead_code)]` on `HistoryCurrencyTotal` and the existing `#[allow(dead_code)]` on `DestinationRow.opening_balance` in Rune now that both are actively rendered.
 
 ## 6. Remaining Technical Debt and Deferred Items
 

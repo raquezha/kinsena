@@ -35,6 +35,7 @@ export interface Destination {
   openingBalance?: number;
   openingBalanceCurrencyKnown?: boolean;
   currentBalance?: number | null;
+  currentBalanceCurrency?: string | null;
   balancesByCurrency?: DestinationCurrencyBalance[];
   isArchived: boolean;
   createdAt: number;

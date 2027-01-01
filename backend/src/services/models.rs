@@ -20,8 +20,11 @@ pub struct Destination {
 	pub opening_balance: i64,
 	/// False because `destinations` does not store an opening balance currency column.
 	pub opening_balance_currency_known: bool,
-	/// None whenever opening balance currency is unknown so confirmed and unknown amounts are never blended.
+	/// None whenever nonzero opening balance currency is unknown or multiple currencies exist.
 	pub current_balance: Option<i64>,
+	/// Confirmed currency of `current_balance` when single-currency and unambiguous.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub current_balance_currency: Option<String>,
 	/// Confirmed per-currency net balances derived strictly from non-deleted transactions.
 	#[serde(default)]
 	pub balances_by_currency: Vec<DestinationCurrencyBalance>,

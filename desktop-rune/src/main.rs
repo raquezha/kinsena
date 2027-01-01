@@ -66,9 +66,10 @@ struct DestinationRow {
     id: i64,
     name: String,
     kind: &'static str, // "ACCOUNT" or "BILLER"
-    #[allow(dead_code)]
     opening_balance: i64,
     current_balance: Option<i64>,
+    current_balance_currency: Option<String>,
+    balances_by_currency: Vec<api::DestinationCurrencyBalance>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -660,11 +661,11 @@ impl Default for State {
             first_payday_day: 15,
             second_payday_day: 30,
             destinations: vec![
-                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: Some(8_500_000) },
-                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: Some(1_500_000) },
-                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0) },
-                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0) },
-                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0) },
+                DestinationRow { id: 1, name: "High-yield savings".into(), kind: "ACCOUNT", opening_balance: 8_500_000, current_balance: Some(8_500_000), current_balance_currency: Some("PHP".into()), balances_by_currency: vec![] },
+                DestinationRow { id: 5, name: "BPI Checking".into(), kind: "ACCOUNT", opening_balance: 1_500_000, current_balance: Some(1_500_000), current_balance_currency: Some("PHP".into()), balances_by_currency: vec![] },
+                DestinationRow { id: 2, name: "Landlord".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0), current_balance_currency: None, balances_by_currency: vec![] },
+                DestinationRow { id: 3, name: "Meralco".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0), current_balance_currency: None, balances_by_currency: vec![] },
+                DestinationRow { id: 4, name: "Fiber Internet".into(), kind: "BILLER", opening_balance: 0, current_balance: Some(0), current_balance_currency: None, balances_by_currency: vec![] },
             ],
             dest_filter: "ALL",
             dest_name_input: TextEdit::new(""),
@@ -1033,6 +1034,8 @@ impl State {
                 kind: if d.kind == "BILLER" { "BILLER" } else { "ACCOUNT" },
                 opening_balance: d.opening_balance,
                 current_balance: d.current_balance,
+                current_balance_currency: d.current_balance_currency,
+                balances_by_currency: d.balances_by_currency,
             })
             .collect();
 
@@ -1659,7 +1662,9 @@ impl State {
                 name,
                 kind,
                 opening_balance: 0,
-                current_balance: None,
+                current_balance: Some(0),
+                current_balance_currency: None,
+                balances_by_currency: vec![],
             });
             return;
         }
