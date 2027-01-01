@@ -1,12 +1,18 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod format;
 mod icons;
 mod palette_icons;
 mod palettes;
+mod prefs;
 mod theme;
+mod types;
 mod updater;
 mod views;
+
+use format::{format_money, format_short_money, funding_label};
+use types::{BudgetParticipation, SpendingMode};
 
 use api::WorkspaceSnapshot;
 use rune::{AppSpec, Cx, El, TextEdit, Tx, Waker, row};
@@ -388,7 +394,7 @@ struct State {
     days_left: i64,
     expenses: Vec<ExpenseRow>,
     spending_by_category: bool,
-    spending_mode: u8, // 0 = Entries, 1 = Categories (budget), 2 = Review (all recorded)
+    spending_mode: SpendingMode,
     spending_review: Option<api::SpendingReview>,
     review_category: String,
     review_start: TextEdit,
@@ -412,8 +418,7 @@ struct State {
     exp_unit_idx: usize,
     exp_period_start: TextEdit,
     exp_period_end: TextEdit,
-    /// 0 = Automatic (omit budgetId), 1 = Excluded (explicit null), 2 = Current budget (explicit ID).
-    exp_budget_mode: u8,
+    exp_budget_mode: BudgetParticipation,
     exp_is_refund: bool,
     editing_expense_id: Option<i64>,
     editing_expense_meta: Option<EditExpenseMeta>,
@@ -599,7 +604,7 @@ impl Default for State {
                 ExpenseRow { id: 3, revision: 0, name: "Coffee & lunch".into(), category: "Food".into(), meta: "Food · Jul 18".into(), amount_cents: 155_000, currency: "PHP".into(), kind: "EXPENSE".into(), occurred_on: "2026-07-18".into(), payment_method: String::new(), note: String::new(), destination_id: None, to_destination_id: None, quantity: None, unit: None, billing_period_start: None, billing_period_end: None, budget_id: Some(1), route_item_id: None, detached_from_route_item_id: None, in_budget: true },
             ],
             spending_by_category: false,
-            spending_mode: 0,
+            spending_mode: SpendingMode::Entries,
             spending_review: None,
             review_category: String::new(),
             review_start: TextEdit::default(),
@@ -622,7 +627,7 @@ impl Default for State {
             exp_unit_idx: 0,
             exp_period_start: TextEdit::new(""),
             exp_period_end: TextEdit::new(""),
-            exp_budget_mode: 0,
+            exp_budget_mode: BudgetParticipation::Auto,
             exp_is_refund: false,
             editing_expense_id: None,
             editing_expense_meta: None,
@@ -1120,7 +1125,7 @@ impl State {
             self.history_loading_year = None;
             self.review_req_id = self.review_req_id.wrapping_add(1);
             self.spending_review = None;
-            if self.spending_mode == 2 {
+            if self.spending_mode == SpendingMode::Review {
                 self.fetch_spending_review();
             }
             self.history_year_req_id = self.history_year_req_id.wrapping_add(1);
@@ -1556,7 +1561,7 @@ impl State {
 
     fn reset_spending_review(&mut self) {
         self.review_req_id = self.review_req_id.wrapping_add(1);
-        self.spending_mode = 0;
+        self.spending_mode = SpendingMode::Entries;
         self.spending_review = None;
         self.review_category.clear();
         self.review_start = TextEdit::default();
@@ -2050,7 +2055,11 @@ impl State {
             || unit.is_some()
             || p_start.is_some()
             || p_end.is_some();
-        self.exp_budget_mode = if meta.original_budget_id.is_some() { 2 } else { 1 };
+        self.exp_budget_mode = if meta.original_budget_id.is_some() {
+            BudgetParticipation::CurrentBudget
+        } else {
+            BudgetParticipation::Excluded
+        };
         self.editing_expense_meta = Some(meta);
         self.error = None;
     }
@@ -2068,7 +2077,7 @@ impl State {
         self.exp_period_start = TextEdit::new("");
         self.exp_period_end = TextEdit::new("");
         self.exp_is_refund = false;
-        self.exp_budget_mode = 0;
+        self.exp_budget_mode = BudgetParticipation::Auto;
         self.error = None;
     }
 
@@ -2119,9 +2128,9 @@ impl State {
             let pe_opt = if p_end.is_empty() { None } else { Some(p_end) };
             if let Some(edit_id) = self.editing_expense_id {
                 let budget_id = match self.exp_budget_mode {
-                    1 => None,
-                    2 => self.budget_id,
-                    _ => if self.exp_is_refund { None } else { self.budget_id },
+                    BudgetParticipation::Excluded => None,
+                    BudgetParticipation::CurrentBudget => self.budget_id,
+                    BudgetParticipation::Auto => if self.exp_is_refund { None } else { self.budget_id },
                 };
                 if let Some(e) = self.expenses.iter_mut().find(|x| x.id == edit_id) {
                     e.name = display_name;
@@ -2140,9 +2149,9 @@ impl State {
             } else {
                 let id = self.alloc_id();
                 let budget_id = match self.exp_budget_mode {
-                    1 => None,
-                    2 => self.budget_id,
-                    _ => if self.exp_is_refund { None } else { self.budget_id },
+                    BudgetParticipation::Excluded => None,
+                    BudgetParticipation::CurrentBudget => self.budget_id,
+                    BudgetParticipation::Auto => if self.exp_is_refund { None } else { self.budget_id },
                 };
                 self.expenses.push(ExpenseRow {
                     id,
@@ -2190,18 +2199,18 @@ impl State {
             })
         });
         let (budget_id, auto_budget) = match self.exp_budget_mode {
-            1 => (Some(None), Some(false)),
+            BudgetParticipation::Excluded => (Some(None), Some(false)),
             // Preserve the edited expense's original budget ID so editing a historical-budget
             // entry from Review never silently reassigns it to the active budget.
-            2 => {
+            BudgetParticipation::CurrentBudget => {
                 let target_bid = existing_meta
                     .as_ref()
                     .and_then(|m| m.original_budget_id)
                     .or(self.budget_id);
                 (target_bid.map(Some), Some(false))
             }
-            _ if self.exp_is_refund => (Some(None), Some(false)),
-            _ => (None, edit_id.is_some().then_some(true)),
+            BudgetParticipation::Auto if self.exp_is_refund => (Some(None), Some(false)),
+            BudgetParticipation::Auto => (None, edit_id.is_some().then_some(true)),
         };
         let cat = category;
         self.cancel_edit_expense();
@@ -2671,82 +2680,34 @@ impl State {
         self.save_appearance_prefs();
     }
 
-    fn appearance_prefs_path() -> Option<std::path::PathBuf> {
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
-            && !xdg.trim().is_empty()
-        {
-            return Some(std::path::PathBuf::from(xdg).join("kinsena").join("appearance.json"));
-        }
-        if let Ok(appdata) = std::env::var("APPDATA")
-            && !appdata.trim().is_empty()
-        {
-            return Some(std::path::PathBuf::from(appdata).join("kinsena").join("appearance.json"));
-        }
-        std::env::var("HOME")
-            .ok()
-            .filter(|h| !h.trim().is_empty())
-            .map(|h| std::path::PathBuf::from(h).join(".config").join("kinsena").join("appearance.json"))
-    }
-
+    #[cfg(test)]
     fn encode_appearance_prefs(&self) -> String {
-        let theme = match self.theme_pref {
-            ThemePref::System => "system",
-            ThemePref::Light => "light",
-            ThemePref::Dark => "dark",
-        };
-        serde_json::json!({
-            "theme": theme,
-            "palette": self.palette_id,
-        })
-        .to_string()
+        prefs::encode_appearance_prefs(self.theme_pref, &self.palette_id)
     }
 
     fn apply_appearance_json(&mut self, raw: &str) {
-        let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        let Some((theme, palette)) = prefs::parse_appearance_json(raw) else {
             return;
         };
-        if let Some(t) = val.get("theme").and_then(|v| v.as_str()) {
+        if let Some(t) = theme {
+            self.theme_pref = t;
             match t {
-                "light" => {
-                    self.theme_pref = ThemePref::Light;
-                    self.dark = false;
-                }
-                "dark" => {
-                    self.theme_pref = ThemePref::Dark;
-                    self.dark = true;
-                }
-                "system" => {
-                    self.theme_pref = ThemePref::System;
-                }
-                _ => {}
+                ThemePref::Light => self.dark = false,
+                ThemePref::Dark => self.dark = true,
+                ThemePref::System => {}
             }
         }
-        if let Some(p) = val.get("palette").and_then(|v| v.as_str()) {
-            self.palette_id = palettes::palette_by_id(p).id.to_string();
+        if let Some(p) = palette {
+            self.palette_id = p;
         }
     }
 
     fn save_appearance_prefs(&self) {
-        if cfg!(test) || std::env::args().any(|a| a == "--scene" || a == "--snap") {
-            return;
-        }
-        let Some(path) = Self::appearance_prefs_path() else {
-            return;
-        };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::write(path, self.encode_appearance_prefs());
+        prefs::save_appearance_prefs(self.theme_pref, &self.palette_id);
     }
 
     fn load_appearance_prefs(&mut self) {
-        if cfg!(test) || std::env::args().any(|a| a == "--scene" || a == "--snap") {
-            return;
-        }
-        let Some(path) = Self::appearance_prefs_path() else {
-            return;
-        };
-        if let Ok(raw) = std::fs::read_to_string(path) {
+        if let Some(raw) = prefs::read_appearance_prefs() {
             self.apply_appearance_json(&raw);
         }
     }
@@ -2912,66 +2873,6 @@ impl State {
         self.status.clear();
         self.error = None;
     }
-}
-
-fn funding_label(fund_from: &str) -> &'static str {
-    // Exact funding label invariants matching web/src/lib/types.ts & AGENTS.md
-    match fund_from {
-        "EVERY" => "Split monthly",
-        "BEFORE_DUE" => "Before due date",
-        "MID_MONTH" => "Mid month",
-        "MONTH_END" => "End of month",
-        _ => "Before due date",
-    }
-}
-
-fn currency_symbol(currency: &str) -> &'static str {
-    match currency {
-        "USD" => "$",
-        "EUR" => "€",
-        "GBP" => "£",
-        "JPY" => "¥",
-        _ => "₱",
-    }
-}
-
-fn group_digits(whole: u64) -> String {
-    let digits = whole.to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, ch) in digits.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    grouped.chars().rev().collect()
-}
-
-fn format_money(cents: i64, currency: &str) -> String {
-    let sym = currency_symbol(currency);
-    let neg = cents < 0;
-    let abs = cents.unsigned_abs();
-    let whole = group_digits(abs / 100);
-    let frac = abs % 100;
-    if neg {
-        format!("-{sym}{whole}.{frac:02}")
-    } else {
-        format!("{sym}{whole}.{frac:02}")
-    }
-}
-
-fn format_short_money(cents: i64, currency: &str) -> String {
-    let sym = currency_symbol(currency);
-    let neg = cents < 0;
-    let abs = cents.unsigned_abs() as f64 / 100.0;
-    let body = if abs >= 1000.0 {
-        let s = format!("{:.1}", abs / 1000.0);
-        let trimmed = s.strip_suffix(".0").unwrap_or(&s);
-        format!("{sym}{trimmed}k")
-    } else {
-        format!("{sym}{}", abs.round() as u64)
-    };
-    if neg { format!("-{body}") } else { body }
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3848,7 +3749,7 @@ mod tests {
         assert_eq!(s.exp_period_start.text, "2026-09-01");
         assert_eq!(s.exp_period_end.text, "2026-09-30");
         assert!(s.exp_show_details);
-        assert_eq!(s.exp_budget_mode, 2);
+        assert_eq!(s.exp_budget_mode, BudgetParticipation::CurrentBudget);
         let meta = s.editing_expense_meta.as_ref().expect("meta preserved");
         assert_eq!(meta.original_budget_id, Some(12));
         assert_eq!(meta.route_item_id, Some(42));
@@ -3860,7 +3761,7 @@ mod tests {
     fn logout_and_reset_clear_spending_review_and_invalidate_inflight_requests() {
         let mut s = State {
             session_token: Some("user-a-token".into()),
-            spending_mode: 2,
+            spending_mode: SpendingMode::Review,
             review_category: "Electricity".into(),
             review_start: TextEdit::new("2026-10-01"),
             review_end: TextEdit::new("2026-12-31"),
@@ -3897,7 +3798,7 @@ mod tests {
 
         s.logout();
 
-        assert_eq!(s.spending_mode, 0);
+        assert_eq!(s.spending_mode, SpendingMode::Entries);
         assert!(s.spending_review.is_none());
         assert!(s.review_category.is_empty());
         assert!(s.review_start.text.is_empty());

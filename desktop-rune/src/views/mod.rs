@@ -17,9 +17,9 @@ pub(crate) use settings::view_settings;
 pub(crate) use spending::view_spending;
 
 use crate::{
-    icons, theme, Mode, State, TOBY_QUIPS, Tab, currency_symbol, group_digits, toby_pixels,
-    KinsenaTheme,
+    icons, theme, Mode, State, TOBY_QUIPS, Tab, toby_pixels, KinsenaTheme,
 };
+use crate::format::{currency_symbol, group_digits};
 use rune::{El, col, el, row, text};
 
 pub(crate) fn brand_logo(size: f32, t: &KinsenaTheme) -> El {

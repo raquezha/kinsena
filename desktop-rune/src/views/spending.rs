@@ -1,6 +1,7 @@
 use crate::{
     EXPENSE_CATEGORIES, MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
 };
+use crate::types::{BudgetParticipation, SpendingMode};
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
 use rune::{El, Tx, col, el, row, text, text_input};
@@ -143,16 +144,16 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .child(
                     row()
                         .gap(6.0)
-                        .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == 0, t, |s| {
-                            s.spending_mode = 0;
+                        .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == SpendingMode::Entries, t, |s| {
+                            s.spending_mode = SpendingMode::Entries;
                             s.spending_by_category = false;
                         }))
-                        .child(pill_action("spending-mode-categories", "Categories", s.spending_mode == 1, t, |s| {
-                            s.spending_mode = 1;
+                        .child(pill_action("spending-mode-categories", "Categories", s.spending_mode == SpendingMode::Categories, t, |s| {
+                            s.spending_mode = SpendingMode::Categories;
                             s.spending_by_category = true;
                         }))
-                        .child(pill_action("spending-mode-review", "Review", s.spending_mode == 2, t, |s| {
-                            s.spending_mode = 2;
+                        .child(pill_action("spending-mode-review", "Review", s.spending_mode == SpendingMode::Review, t, |s| {
+                            s.spending_mode = SpendingMode::Review;
                             s.fetch_spending_review();
                         })),
                 ),
@@ -372,9 +373,9 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .child(pill_action("add-expense-btn", if s.editing_expense_id.is_some() { "Save changes" } else if s.exp_is_refund { "Add refund" } else { "Add expense" }, true, t, |s| s.add_expense()));
 
     let budget_mode_label = match s.exp_budget_mode {
-        1 => "Excluded",
-        2 => "This budget",
-        _ => "Auto budget",
+        BudgetParticipation::Excluded => "Excluded",
+        BudgetParticipation::CurrentBudget => "This budget",
+        BudgetParticipation::Auto => "Auto budget",
     };
     let mut options_bar = row()
         .w_full()
@@ -399,9 +400,8 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .child(pill_action("toggle-exp-kind", if s.exp_is_refund { "Refund" } else { "Expense" }, s.exp_is_refund, t, |s| {
             s.exp_is_refund = !s.exp_is_refund;
         }))
-        .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == 1, t, |s| {
-            let max_mode = if s.budget_id.is_some() { 3 } else { 2 };
-            s.exp_budget_mode = (s.exp_budget_mode + 1) % max_mode;
+        .child(pill_action("cycle-budget-mode", budget_mode_label, s.exp_budget_mode == BudgetParticipation::Excluded, t, |s| {
+            s.exp_budget_mode = s.exp_budget_mode.cycle(s.budget_id.is_some());
         }))
         .child(pill_action("toggle-exp-details", if s.exp_show_details { "Hide details" } else { "Additional details" }, s.exp_show_details, t, |s| {
             s.exp_show_details = !s.exp_show_details;
@@ -558,7 +558,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         }
     }
 
-    if s.spending_mode == 2 {
+    if s.spending_mode == SpendingMode::Review {
         let mut cat_bar = row().w_full().gap(6.0).items_center().child(
             pill_action("rev-cat-all", "All", s.review_category.is_empty(), t, |s| {
                 s.review_category.clear();
