@@ -1177,7 +1177,11 @@ impl State {
                 } else {
                     e.merchant
                 };
-                let mut meta = format!("{} · {}", e.category, e.occurred_on);
+                let mut meta = format!(
+                    "{} · {}",
+                    e.category,
+                    crate::format::format_readable_date(&e.occurred_on, true)
+                );
                 let pm = e.payment_method.clone().unwrap_or_default();
                 if !pm.is_empty() {
                     meta.push_str(" · ");

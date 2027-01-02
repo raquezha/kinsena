@@ -1906,8 +1906,37 @@ pub fn check_desktop_update(current_version: &str) -> Result<Option<String>, Str
     Ok(best.map(|(_, tag)| tag))
 }
 
-/// Returns today's UTC date formatted as `YYYY-MM-DD` without extra crates.
+/// Returns today's local calendar date formatted as `YYYY-MM-DD` without extra crates,
+/// falling back to UTC if the OS local date query is unavailable.
 pub fn today_iso() -> String {
+    if let Some(local) = local_today_iso() {
+        return local;
+    }
+    utc_today_iso()
+}
+
+fn local_today_iso() -> Option<String> {
+    #[cfg(unix)]
+    let out = std::process::Command::new("date")
+        .arg("+%Y-%m-%d")
+        .output()
+        .ok()?;
+    #[cfg(windows)]
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", "Get-Date -Format yyyy-MM-dd"])
+        .output()
+        .ok()?;
+    #[cfg(not(any(unix, windows)))]
+    return None;
+
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    crate::format::parse_iso_date(&s).map(|_| s)
+}
+
+fn utc_today_iso() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
