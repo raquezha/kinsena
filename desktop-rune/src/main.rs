@@ -300,7 +300,7 @@ const EXPENSE_CATEGORIES: &[&str] = &[
     "Food", "Groceries", "Transport", "Fuel", "Bills", "Electricity", "Water",
     "Home", "Pet", "Shopping", "Entertainment", "Health", "Other",
 ];
-const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L"];
+const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L", "Custom"];
 const BUDGET_CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -368,6 +368,7 @@ struct State {
     bill_show_details: bool,
     bill_quantity: TextEdit,
     bill_unit_idx: usize,
+    bill_unit_custom: TextEdit,
     bill_period_start: TextEdit,
     bill_period_end: TextEdit,
     record_bill_tx: bool,
@@ -405,6 +406,7 @@ struct State {
     exp_show_details: bool,
     exp_quantity: TextEdit,
     exp_unit_idx: usize,
+    exp_unit_custom: TextEdit,
     exp_period_start: TextEdit,
     exp_period_end: TextEdit,
     exp_budget_mode: BudgetParticipation,
@@ -556,6 +558,7 @@ impl Default for State {
             bill_show_details: false,
             bill_quantity: TextEdit::new(""),
             bill_unit_idx: 0,
+            bill_unit_custom: TextEdit::new(""),
             bill_period_start: TextEdit::new(""),
             bill_period_end: TextEdit::new(""),
             record_bill_tx: true,
@@ -595,6 +598,7 @@ impl Default for State {
             exp_show_details: false,
             exp_quantity: TextEdit::new(""),
             exp_unit_idx: 0,
+            exp_unit_custom: TextEdit::new(""),
             exp_period_start: TextEdit::new(""),
             exp_period_end: TextEdit::new(""),
             exp_budget_mode: BudgetParticipation::Auto,
@@ -2285,6 +2289,98 @@ fn main() {
                 s.tab = Tab::Spending;
                 s.toggle_recap();
             }),
+            ("spending-review", |s| {
+                s.tab = Tab::Spending;
+                s.spending_mode = SpendingMode::Review;
+                s.review.preset = state::ReviewDatePreset::ThisWeek;
+                s.review.start = TextEdit::new("2026-12-28");
+                s.review.end = TextEdit::new("2027-01-03");
+                s.review.data = serde_json::from_value(serde_json::json!({
+                    "currency": "PHP",
+                    "availableCurrencies": ["PHP"],
+                    "hasMixedCurrencies": false,
+                    "selectedCategory": null,
+                    "availableCategories": ["Utilities", "Groceries"],
+                    "totalExpenses": 226722221,
+                    "totalRefunds": 0,
+                    "netRecorded": 226722221,
+                    "budgetIncludedNet": 123456789,
+                    "excludedNet": 103265432,
+                    "recordCount": 3,
+                    "measuredCount": 3,
+                    "costOnlyCount": 0,
+                    "multiMonthExcludedCount": 1,
+                    "unitTotals": [
+                        { "unit": "kWh", "expenseQuantity": "1234.567", "returnQuantity": "0", "netQuantity": "1234.567", "measuredCount": 1, "returnCount": 0 },
+                        { "unit": "m³", "expenseQuantity": "42.25", "returnQuantity": "0", "netQuantity": "42.25", "measuredCount": 1, "returnCount": 0 },
+                        { "unit": "pack", "expenseQuantity": "20", "returnQuantity": "0", "netQuantity": "20", "measuredCount": 1, "returnCount": 0 }
+                    ],
+                    "categories": [
+                        {
+                            "category": "Utilities",
+                            "totalExpenses": 222222221,
+                            "totalRefunds": 0,
+                            "netRecorded": 222222221,
+                            "budgetIncludedNet": 123456789,
+                            "excludedNet": 98765432,
+                            "recordCount": 2,
+                            "expenseCount": 2,
+                            "refundCount": 0,
+                            "measuredCount": 2,
+                            "costOnlyCount": 0,
+                            "unitTotals": [],
+                            "measurementKind": "USAGE"
+                        }
+                    ],
+                    "entries": [
+                        {
+                            "id": 1,
+                            "type": "EXPENSE",
+                            "amount": 123456789,
+                            "currency": "PHP",
+                            "category": "Utilities",
+                            "merchant": "Metro Electric Power Corp",
+                            "note": "",
+                            "paymentMethod": "Credit card",
+                            "quantity": "1234.567",
+                            "unit": "kWh",
+                            "billingPeriodStart": "2026-11-28",
+                            "billingPeriodEnd": "2027-01-05",
+                            "destinationId": null,
+                            "toDestinationId": null,
+                            "budgetId": 1,
+                            "routeItemId": null,
+                            "occurredOn": "2027-01-02",
+                            "revision": 0
+                        },
+                        {
+                            "id": 2,
+                            "type": "EXPENSE",
+                            "amount": 4500000,
+                            "currency": "PHP",
+                            "category": "Groceries",
+                            "merchant": "Solar Battery Credit",
+                            "note": "",
+                            "paymentMethod": "GCash",
+                            "quantity": "20",
+                            "unit": "pack",
+                            "billingPeriodStart": "2026-12-01",
+                            "billingPeriodEnd": "2026-12-31",
+                            "destinationId": null,
+                            "toDestinationId": null,
+                            "budgetId": null,
+                            "routeItemId": null,
+                            "occurredOn": "2027-01-02",
+                            "revision": 0
+                        }
+                    ],
+                    "monthlySeries": [],
+                    "trendEligible": false,
+                    "trendUnit": null,
+                    "seriesTruncated": false,
+                    "measurementKind": "MIXED"
+                })).ok();
+            }),
             ("history", |s| s.tab = Tab::History),
             ("history-insights", |s| {
                 s.tab = Tab::History;
@@ -2852,6 +2948,7 @@ mod tests {
             spending_mode: SpendingMode::Review,
             review: ReviewState {
                 category: "Electricity".into(),
+                preset: state::ReviewDatePreset::Custom,
                 start: TextEdit::new("2026-10-01"),
                 end: TextEdit::new("2026-12-31"),
                 currency: "USD".into(),
@@ -2891,8 +2988,10 @@ mod tests {
         assert_eq!(s.spending_mode, SpendingMode::Entries);
         assert!(s.review.data.is_none());
         assert!(s.review.category.is_empty());
-        assert!(s.review.start.text.is_empty());
-        assert!(s.review.end.text.is_empty());
+        let today = api::today_iso();
+        assert_eq!(s.review.preset, state::ReviewDatePreset::Today);
+        assert_eq!(s.review.start.text, today);
+        assert_eq!(s.review.end.text, today);
         assert!(s.review.currency.is_empty());
         assert!(s.review.error.is_none());
         assert!(!s.review.loading);

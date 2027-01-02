@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { formatMoney, formatShortDate } from "@/lib/api";
+import { formatMoney, formatReadableDate } from "@/lib/api";
 import { formatBillingPeriodLabel, formatMeasurementLabel } from "@/lib/spending";
 import type { SpendingReview } from "@/lib/types";
 
@@ -36,22 +36,28 @@ export function CategoryReviewSheet({
     >
       {review && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 rounded-[14px] bg-[var(--bg-canvas)] p-4">
-            <div>
+          <div className="grid grid-cols-1 gap-3 rounded-[14px] bg-[var(--bg-canvas)] p-4 sm:grid-cols-2">
+            <div className="min-w-0">
               <p className="text-xs text-[var(--ink-muted)]">Recorded cost</p>
-              <p className="tabular mt-1 text-lg font-bold text-[var(--ink)]">
+              <p className="tabular mt-1 break-words text-lg font-bold text-[var(--ink)]">
                 {formatMoney(review.netRecorded, review.currency)}
               </p>
             </div>
-            <div className="border-l border-[var(--line)] pl-3">
+            <div className="min-w-0 border-t border-[var(--line)] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
               <p className="text-xs text-[var(--ink-muted)]">Measured</p>
-              <p className="tabular mt-1 text-sm font-semibold text-[var(--ink)]">
-                {review.unitTotals.length > 0
-                  ? review.unitTotals
-                      .map((u) => `${u.netQuantity} ${u.unit}`)
-                      .join(", ")
-                  : "None"}
-              </p>
+              {review.unitTotals.length > 0 ? (
+                <div className="mt-1 space-y-0.5 text-sm font-semibold text-[var(--ink)]">
+                  {review.unitTotals.map((u) => (
+                    <p key={u.unit} className="tabular break-words">
+                      {u.netQuantity} {u.unit}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-sm font-semibold text-[var(--ink-muted)]">
+                  None
+                </p>
+              )}
             </div>
           </div>
           <ul className="divide-y divide-[var(--line)]">
@@ -63,12 +69,12 @@ export function CategoryReviewSheet({
                   className="flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left text-sm"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[var(--ink)]">
+                    <p className="break-words font-medium text-[var(--ink)]">
                       {re.merchant || re.category}
                     </p>
-                    <p className="text-xs text-[var(--ink-muted)]">
+                    <p className="break-words text-xs leading-relaxed text-[var(--ink-muted)]">
                       {[
-                        formatShortDate(re.occurredOn),
+                        formatReadableDate(re.occurredOn, { short: true }),
                         formatMeasurementLabel(re) ?? "Quantity not recorded",
                         formatBillingPeriodLabel(re),
                         re.paymentMethod,

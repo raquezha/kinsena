@@ -16,7 +16,14 @@ All authoritative financial rules live in pure modules under `backend/src/domain
 - `domain/paydays.rs`: `effective_allocation_amount`, `compute_payday_summary` (with nullable `actual_paid_total` and `mismatched_payment_count`), `compute_available_balance`, and payday slot scheduling.
 - `domain/budgets.rs`: `compute_budget_totals`, `compute_payday_variance`, top categories, `LEGACY_UNKNOWN` vs `CONFIRMED` status, and three state `resolve_budget_participation`.
 - `domain/history.rs`: `compute_history_summary` with optional `currency` filter, `available_currencies`, `has_mixed_currencies`, `unknown_currency_count`, and per currency `currency_totals`. Scalar totals and nested aggregates clear to `None` / empty when currencies are mixed or unconfirmed.
-- `domain/currency.rs`, `domain/money.rs`, `domain/dates.rs`, `domain/measurements.rs`: ISO 4217 validation, `MAX_AMOUNT_CENTS`, canonical `YYYY-MM-DD` validation, and exact thousandths quantity parsing.
+- `domain/currency.rs`, `domain/money.rs`, `domain/dates.rs`, `domain/measurements.rs`: ISO 4217 validation, `MAX_AMOUNT_CENTS`, canonical `YYYY-MM-DD` validation, exact thousandths quantity parsing, preset unit normalization (`kWh`, `m³`, `kg`, `L`), and validated custom unit labels (max 24 characters, trimmed with collapsed whitespace, no control characters).
+
+## Spending Review Date Presets and Unit Normalization
+
+- Review presets (`Today`, `This week`, `This month`, `Custom`) use inclusive local calendar days (`startDate` and `endDate` on `GET /api/v1/spending/review`). The default preset is `Today`. Weeks start on Monday (ISO 8601) across Web and Desktop Rune.
+- Display dates use readable local calendar formatting (`January 1, 2027` or `Jan 1, 2027` in dense rows) and collapsed ranges (`Nov 28, 2026 to Jan 5, 2027`, `Dec 1 to 31, 2026`). Stored dates, API serialization, and native date input values remain ISO `YYYY-MM-DD`.
+- Custom measurement units are optional and share the existing nullable `transactions.unit` column (no destructive migration). Equivalent labels group case-insensitively after trimming and collapsing whitespace. Unlike units are never converted or summed together, and recorded quantities are never treated as consumption.
+- `measurementKind` returns `"USAGE"` (only `kWh`/`m³`), `"PURCHASED"` (only `kg`/`L`), `"CUSTOM"` (only custom units), `"MIXED"`, or `"NONE"`.
 
 ## AI-Readable Documentation
 

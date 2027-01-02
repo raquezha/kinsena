@@ -71,7 +71,7 @@ pub struct ReviewCategorySummary {
 	pub measured_count: usize,
 	pub cost_only_count: usize,
 	pub unit_totals: Vec<ReviewUnitTotal>,
-	/// "USAGE" (kWh/m³), "PURCHASED" (kg/L), "MIXED", or "NONE".
+	/// "USAGE" (kWh/m³), "PURCHASED" (kg/L), "CUSTOM", "MIXED", or "NONE".
 	pub measurement_kind: String,
 }
 
@@ -162,7 +162,7 @@ pub struct SpendingReview {
 	pub trend_threshold: usize,
 	pub measured_period_count: usize,
 	pub series_truncated: bool,
-	/// "USAGE" (kWh/m³), "PURCHASED" (kg/L), "MIXED", or "NONE".
+	/// "USAGE" (kWh/m³), "PURCHASED" (kg/L), "CUSTOM", "MIXED", or "NONE".
 	pub measurement_kind: String,
 }
 
@@ -172,17 +172,20 @@ fn classify_measurement_kind(unit_totals: &[ReviewUnitTotal]) -> &'static str {
 	}
 	let mut has_usage = false;
 	let mut has_purchased = false;
+	let mut has_custom = false;
 	for u in unit_totals {
 		match u.unit.as_str() {
 			"kWh" | "m³" => has_usage = true,
-			_ => has_purchased = true,
+			"kg" | "L" => has_purchased = true,
+			_ => has_custom = true,
 		}
 	}
-	match (has_usage, has_purchased) {
-		(true, false) => "USAGE",
-		(false, true) => "PURCHASED",
-		(true, true) => "MIXED",
-		(false, false) => "NONE",
+	match (has_usage, has_purchased, has_custom) {
+		(true, false, false) => "USAGE",
+		(false, true, false) => "PURCHASED",
+		(false, false, true) => "CUSTOM",
+		(false, false, false) => "NONE",
+		_ => "MIXED",
 	}
 }
 
@@ -262,6 +265,7 @@ fn classify_monthly_basis(tx: &ReviewTransactionInput) -> (Option<String>, &'sta
 
 #[derive(Default)]
 struct UnitAccum {
+	display_unit: String,
 	expense_scaled: i64,
 	return_scaled: i64,
 	measured_count: usize,
@@ -269,7 +273,10 @@ struct UnitAccum {
 }
 
 impl UnitAccum {
-	fn add(&mut self, tx_type: &str, qty_scaled: i64) {
+	fn add(&mut self, display_unit: &str, tx_type: &str, qty_scaled: i64) {
+		if self.display_unit.is_empty() {
+			self.display_unit = display_unit.to_string();
+		}
 		self.measured_count += 1;
 		if tx_type == "REFUND" {
 			self.return_scaled += qty_scaled;
@@ -279,10 +286,10 @@ impl UnitAccum {
 		}
 	}
 
-	fn into_output(self, unit: String) -> ReviewUnitTotal {
+	fn into_output(self) -> ReviewUnitTotal {
 		let net = self.expense_scaled - self.return_scaled;
 		ReviewUnitTotal {
-			unit,
+			unit: self.display_unit,
 			expense_quantity: measurements::format_quantity_scaled(self.expense_scaled),
 			return_quantity: measurements::format_quantity_scaled(self.return_scaled),
 			net_quantity: format_signed_quantity_scaled(net),
@@ -293,8 +300,8 @@ impl UnitAccum {
 }
 
 fn build_unit_totals(map: BTreeMap<String, UnitAccum>) -> Vec<ReviewUnitTotal> {
-	map.into_iter()
-		.map(|(unit, acc)| acc.into_output(unit))
+	map.into_values()
+		.map(UnitAccum::into_output)
 		.collect()
 }
 
@@ -446,8 +453,9 @@ pub fn compute_spending_review(
 			acc.excluded_net += signed_amt;
 		}
 		if let (Some(q), Some(u)) = (tx.quantity_scaled, tx.unit.as_deref()) {
+			let unit_key = measurements::unit_aggregation_key(u);
 			acc.measured_count += 1;
-			acc.units.entry(u.to_string()).or_default().add(&tx.tx_type, q);
+			acc.units.entry(unit_key).or_default().add(u, &tx.tx_type, q);
 		} else {
 			acc.cost_only_count += 1;
 		}
@@ -533,11 +541,12 @@ pub fn compute_spending_review(
 			}
 		}
 		if let (Some(q), Some(u)) = (tx.quantity_scaled, tx.unit.as_deref()) {
+			let unit_key = measurements::unit_aggregation_key(u);
 			measured_count += 1;
 			overall_units
-				.entry(u.to_string())
+				.entry(unit_key)
 				.or_default()
-				.add(&tx.tx_type, q);
+				.add(u, &tx.tx_type, q);
 		} else {
 			cost_only_count += 1;
 		}
@@ -550,8 +559,9 @@ pub fn compute_spending_review(
 				m.total_expenses += tx.amount;
 			}
 			if let (Some(q), Some(u)) = (tx.quantity_scaled, tx.unit.as_deref()) {
+				let unit_key = measurements::unit_aggregation_key(u);
 				m.measured_count += 1;
-				m.units.entry(u.to_string()).or_default().add(&tx.tx_type, q);
+				m.units.entry(unit_key).or_default().add(u, &tx.tx_type, q);
 			} else {
 				m.cost_only_count += 1;
 			}
@@ -613,7 +623,8 @@ pub fn compute_spending_review(
 			let label = month_label(y, m, multi_year);
 			if let Some(acc) = month_map.remove(&key) {
 				let (unit_opt, net_qty_opt) = if let Some(ref u) = single_unit {
-					if let Some(uacc) = acc.units.get(u) {
+					let unit_key = measurements::unit_aggregation_key(u);
+					if let Some(uacc) = acc.units.get(&unit_key) {
 						measured_period_count += 1;
 						(
 							Some(u.clone()),
@@ -856,5 +867,33 @@ mod tests {
 		);
 		assert_eq!(filtered.net_recorded, r.categories[0].net_recorded);
 		assert_eq!(filtered.record_count, r.categories[0].record_count);
+	}
+
+	#[test]
+	fn custom_units_group_equivalent_labels_and_never_mix_unlike_units() {
+		let mut a = tx(1, "EXPENSE", 100_000, "Supplies", "2026-12-01");
+		a.quantity_scaled = Some(2_500);
+		a.unit = Some("pack".into());
+		let mut b = tx(2, "EXPENSE", 200_000, "Supplies", "2026-12-02");
+		b.quantity_scaled = Some(1_500);
+		b.unit = Some("  PACK ".into());
+		let mut c = tx(3, "REFUND", 50_000, "Supplies", "2026-12-03");
+		c.quantity_scaled = Some(1_000);
+		c.unit = Some("Pack".into());
+		let mut d = tx(4, "EXPENSE", 75_000, "Supplies", "2026-12-04");
+		d.quantity_scaled = Some(3_000);
+		d.unit = Some("box".into());
+
+		let r = compute_spending_review(vec![a, b, c, d], &SpendingReviewQuery::default(), "PHP");
+		assert_eq!(r.measurement_kind, "CUSTOM");
+		assert_eq!(r.unit_totals.len(), 2);
+		let box_total = r.unit_totals.iter().find(|u| u.unit.eq_ignore_ascii_case("box")).unwrap();
+		assert_eq!(box_total.net_quantity, "3");
+		let pack_total = r.unit_totals.iter().find(|u| u.unit.eq_ignore_ascii_case("pack")).unwrap();
+		assert_eq!(pack_total.net_quantity, "3");
+		assert_eq!(pack_total.expense_quantity, "4");
+		assert_eq!(pack_total.return_quantity, "1");
+		assert_eq!(pack_total.measured_count, 3);
+		assert_eq!(pack_total.return_count, 1);
 	}
 }

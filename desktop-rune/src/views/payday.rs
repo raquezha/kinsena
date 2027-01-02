@@ -459,7 +459,7 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             let due_warning = !bill.paid && !bill.skipped && bill.due_date.as_deref().is_some_and(|d| api::is_due_or_overdue(d, &today));
             let row_ink = if bill.paid || bill.skipped { t.ink_muted } else { t.ink };
             let subtitle = if due_warning {
-                format!("Due {}", bill.due_date.as_deref().unwrap_or(""))
+                format!("Due {}", crate::format::format_readable_date(bill.due_date.as_deref().unwrap_or(""), true))
             } else {
                 bill.subtitle.clone()
             };
@@ -1078,7 +1078,8 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                             .child(icons::render(if s.bill_show_details { &icons::X } else { &icons::PLUS }, 14.0, t.ink_muted)),
                     );
                 if s.bill_show_details {
-                    let b_unit_label = match crate::MEASUREMENT_UNITS[s.bill_unit_idx % crate::MEASUREMENT_UNITS.len()] {
+                    let selected_b_unit = crate::MEASUREMENT_UNITS[s.bill_unit_idx % crate::MEASUREMENT_UNITS.len()];
+                    let b_unit_label = match selected_b_unit {
                         "" => "No unit",
                         u => u,
                     };
@@ -1112,7 +1113,19 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                                         })
                                         .child(text(b_unit_label).font(theme::SMALL_LABEL).color(if s.bill_unit_idx != 0 { t.accent_ink } else { t.ink_muted })),
                                 ),
-                        )
+                        );
+                    if selected_b_unit == "Custom" {
+                        payment_sheet = payment_sheet.child(
+                            text_input(&s.bill_unit_custom, theme::INPUT_TEXT)
+                                .key("bill-unit-custom")
+                                .label("Custom unit")
+                                .placeholder("Custom unit (e.g. pack)", t.ink_muted)
+                                .color(t.ink).w_full().h(34.0).px(10.0).py(7.0)
+                                .radius(10.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
+                                .on_edit(|s: &mut State| &mut s.bill_unit_custom),
+                        );
+                    }
+                    payment_sheet = payment_sheet
                         .child(
                             row()
                                 .w_full()

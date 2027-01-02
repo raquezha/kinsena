@@ -1,7 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { Select } from "@/components/ui-select";
-import { MEASUREMENT_UNITS } from "@/lib/spending";
+import {
+  CUSTOM_UNIT_MAX_LENGTH,
+  CUSTOM_UNIT_SENTINEL,
+  isPresetUnit,
+  MEASUREMENT_UNITS,
+} from "@/lib/spending";
 
 export interface MeasurementDraft {
   quantity: string;
@@ -26,6 +32,13 @@ export function MeasurementFields({
   onChange,
   variant = "spending",
 }: MeasurementFieldsProps) {
+  const [customMode, setCustomMode] = useState(
+    () => Boolean(value.unit) && !isPresetUnit(value.unit),
+  );
+  const effectiveCustomMode =
+    customMode || (Boolean(value.unit) && !isPresetUnit(value.unit));
+  const selectValue = effectiveCustomMode ? CUSTOM_UNIT_SENTINEL : value.unit;
+
   const inputClass =
     variant === "payday"
       ? "h-11 w-full rounded-[12px] bg-[var(--bg-canvas)] px-3 text-[14px] text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
@@ -59,8 +72,17 @@ export function MeasurementFields({
             name="unit"
             aria-label="Unit"
             wrapperClassName={variant === "spending" ? "mt-1" : undefined}
-            value={value.unit}
-            onChange={(e) => onChange({ unit: e.target.value })}
+            value={selectValue}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === CUSTOM_UNIT_SENTINEL) {
+                setCustomMode(true);
+                if (isPresetUnit(value.unit)) onChange({ unit: "" });
+              } else {
+                setCustomMode(false);
+                onChange({ unit: next });
+              }
+            }}
             className={selectClass}
           >
             <option value="">None</option>
@@ -69,9 +91,27 @@ export function MeasurementFields({
                 {u}
               </option>
             ))}
+            <option value={CUSTOM_UNIT_SENTINEL}>Custom</option>
           </Select>
         </label>
       </div>
+      {effectiveCustomMode && (
+        <label className="block">
+          <span className={labelClass}>Custom unit</span>
+          <input
+            name="customUnit"
+            type="text"
+            maxLength={CUSTOM_UNIT_MAX_LENGTH}
+            placeholder="e.g. pack, bag, hr"
+            value={isPresetUnit(value.unit) ? "" : value.unit}
+            onChange={(e) => onChange({ unit: e.target.value })}
+            className={inputClass}
+          />
+          <span className="mt-1 block text-[11px] text-[var(--ink-muted)]">
+            Up to {CUSTOM_UNIT_MAX_LENGTH} characters. Totals group matching labels only.
+          </span>
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
           <span className={labelClass}>Period start</span>

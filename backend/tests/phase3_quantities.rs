@@ -100,11 +100,28 @@ fn phase3_quantity_precision_zero_units_and_billing_periods() {
     no_qty.unit = Some(Some("L".into()));
     assert_eq!(transactions::create_transaction(&db, &no_qty).unwrap_err().status, StatusCode::BAD_REQUEST);
 
-    // Invalid: custom/unsupported unit
-    let mut bad_unit = base_tx("EXPENSE", 10_000);
-    bad_unit.quantity = Some(Some("5".into()));
-    bad_unit.unit = Some(Some("gallons".into()));
-    assert_eq!(transactions::create_transaction(&db, &bad_unit).unwrap_err().status, StatusCode::BAD_REQUEST);
+    // Valid custom unit (trimmed, whitespace-collapsed) is accepted
+    let mut custom_unit = base_tx("EXPENSE", 10_000);
+    custom_unit.quantity = Some(Some("5".into()));
+    custom_unit.unit = Some(Some("  fl   oz  ".into()));
+    let custom_created = transactions::create_transaction(&db, &custom_unit).unwrap();
+    assert_eq!(custom_created.unit.as_deref(), Some("fl oz"));
+
+    // Invalid custom units: overlong, control chars, disallowed punctuation
+    let mut long_unit = base_tx("EXPENSE", 10_000);
+    long_unit.quantity = Some(Some("5".into()));
+    long_unit.unit = Some(Some("a".repeat(25)));
+    assert_eq!(transactions::create_transaction(&db, &long_unit).unwrap_err().status, StatusCode::BAD_REQUEST);
+
+    let mut ctrl_unit = base_tx("EXPENSE", 10_000);
+    ctrl_unit.quantity = Some(Some("5".into()));
+    ctrl_unit.unit = Some(Some("pack\nbox".into()));
+    assert_eq!(transactions::create_transaction(&db, &ctrl_unit).unwrap_err().status, StatusCode::BAD_REQUEST);
+
+    let mut sym_unit = base_tx("EXPENSE", 10_000);
+    sym_unit.quantity = Some(Some("5".into()));
+    sym_unit.unit = Some(Some("unit<script>".into()));
+    assert_eq!(transactions::create_transaction(&db, &sym_unit).unwrap_err().status, StatusCode::BAD_REQUEST);
 
     // Invalid: >3 decimal places
     let mut too_precise = base_tx("EXPENSE", 10_000);

@@ -46,7 +46,7 @@ export const api = {
 };
 
 export { currencySymbol, formatCentsInput, formatMoney, formatMoneyOrUnconfirmed } from "./currency";
-export { formatShortDate } from "./dates";
+export { formatDateRange, formatReadableDate, formatShortDate } from "./dates";
 export { effectiveItemAmount } from "./item-amount";
 
 export function effectivePaydayReceived(

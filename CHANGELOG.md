@@ -4,6 +4,13 @@ All notable changes are recorded here.
 
 ## Unreleased
 
+### Readable Dates and Spending Review Follow-ups (Issue #19)
+
+- Replaced raw ISO dates and en dash ranges across Web and Desktop Rune Spending review, billing periods, budget selectors, recap sheets, and Payday due labels with readable calendar dates and collapsed ranges (`January 1, 2027`, `Dec 1 to 31, 2026`, `Nov 28, 2026 to Jan 5, 2027`). Stored dates, API serialization, and native date inputs remain ISO `YYYY-MM-DD`.
+- Made Spending review summary cards and the CategoryReviewSheet summary stack vertically on narrow phone layouts while preserving side by side layout on tablet and desktop, with wrapping for large amounts and multiple unit totals.
+- Added Spending review date presets (`Today`, `This week`, `This month`, `Custom`) on Web and Desktop Rune, defaulting to `Today` and revealing `From` and `To` only when `Custom` is selected. Weeks start on Monday (ISO 8601).
+- Added optional validated custom measurement units (up to 24 characters, trimmed with collapsed whitespace, no control characters) alongside presets (`kWh`, `m³`, `kg`, `L`) across backend validation, Web and Rune Spending and Payday entry/edit flows, and review aggregation. Equivalent unit labels group case insensitively without inferring conversions.
+
 ### Selective Spending (Phases 1 to 4)
 
 - **Phase 1 (financial correctness):** Centralized History summary aggregation on the backend (`/api/v1/history/summary`), restored persisted `payment_method` on `transactions` (`0018_transaction_payment_method`), added linked expense uncheck choices (keep expense, remove expense, or cancel), preserved one tap payday checks, and fixed Rune payday reopening.

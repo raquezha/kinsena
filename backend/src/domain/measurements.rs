@@ -2,6 +2,7 @@ use crate::domain::dates::is_valid_iso_date as date_valid;
 
 pub const PRESET_UNITS: &[&str] = &["kWh", "m³", "kg", "L"];
 pub const MAX_QUANTITY_SCALED: i64 = 1_000_000_000; // 1,000,000.000
+pub const MAX_CUSTOM_UNIT_LEN: usize = 24;
 
 /// Parses a non-negative decimal quantity string with up to 3 decimal places into integer
 /// thousandths (`quantity_scaled`). Preserves explicit `"0"` as `Ok(0)`.
@@ -60,20 +61,77 @@ pub fn format_quantity_scaled(scaled: i64) -> String {
 	format!("{whole}.{trimmed}")
 }
 
-/// Normalizes allowed preset units only: `kWh`, `m³`, `kg`, `L`.
-pub fn normalize_unit(raw: &str) -> Result<&'static str, String> {
-	let trimmed = raw.trim();
-	if trimmed.eq_ignore_ascii_case("kwh") {
-		Ok("kWh")
-	} else if trimmed == "m³" || trimmed.eq_ignore_ascii_case("m3") {
-		Ok("m³")
-	} else if trimmed.eq_ignore_ascii_case("kg") {
-		Ok("kg")
-	} else if trimmed.eq_ignore_ascii_case("l") {
-		Ok("L")
+/// Collapses consecutive whitespace into single ASCII spaces and trims ends.
+pub fn collapse_unit_whitespace(raw: &str) -> String {
+	raw.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Returns the canonical aggregation key for a unit label so equivalent labels
+/// (case differences or repeated whitespace) group together without inferring conversions.
+pub fn unit_aggregation_key(raw: &str) -> String {
+	let collapsed = collapse_unit_whitespace(raw);
+	if collapsed.eq_ignore_ascii_case("kwh") {
+		"kwh".to_string()
+	} else if collapsed == "m³" || collapsed.eq_ignore_ascii_case("m3") {
+		"m³".to_string()
+	} else if collapsed.eq_ignore_ascii_case("kg") {
+		"kg".to_string()
+	} else if collapsed.eq_ignore_ascii_case("l") {
+		"l".to_string()
 	} else {
-		Err("Unit must be one of: kWh, m³, kg, L".into())
+		collapsed.to_lowercase()
 	}
+}
+
+fn is_allowed_custom_unit_char(ch: char) -> bool {
+	if ch.is_alphanumeric() || ch == ' ' {
+		return true;
+	}
+	matches!(
+		ch,
+		'/' | '·' | '^' | '°' | '²' | '³' | 'µ' | 'μ' | '-' | '_' | '.' | '%' | '(' | ')'
+	)
+}
+
+/// Normalizes preset units (`kWh`, `m³`, `kg`, `L`) and validates optional custom unit labels.
+///
+/// Normalization policy:
+/// - Trims leading/trailing whitespace and collapses internal runs to a single space.
+/// - Matches preset aliases case-insensitively (`kwh` -> `kWh`, `m3`/`m³` -> `m³`, `kg` -> `kg`, `l` -> `L`).
+/// - Custom units must be non-empty, at most `MAX_CUSTOM_UNIT_LEN` (24) characters, contain no
+///   control characters, and use only letters, digits, spaces, or common unit punctuation.
+pub fn normalize_unit(raw: &str) -> Result<String, String> {
+	if raw.chars().any(char::is_control) {
+		return Err("Unit cannot contain control characters.".into());
+	}
+	let collapsed = collapse_unit_whitespace(raw);
+	if collapsed.is_empty() {
+		return Err("Unit cannot be empty.".into());
+	}
+	if collapsed.eq_ignore_ascii_case("kwh") {
+		return Ok("kWh".to_string());
+	}
+	if collapsed == "m³" || collapsed.eq_ignore_ascii_case("m3") {
+		return Ok("m³".to_string());
+	}
+	if collapsed.eq_ignore_ascii_case("kg") {
+		return Ok("kg".to_string());
+	}
+	if collapsed.eq_ignore_ascii_case("l") {
+		return Ok("L".to_string());
+	}
+	if collapsed.chars().count() > MAX_CUSTOM_UNIT_LEN {
+		return Err(format!(
+			"Custom unit must be {MAX_CUSTOM_UNIT_LEN} characters or fewer."
+		));
+	}
+	if !collapsed.chars().all(is_allowed_custom_unit_char) {
+		return Err(
+			"Custom unit can only include letters, numbers, spaces, and common unit symbols."
+				.into(),
+		);
+	}
+	Ok(collapsed)
 }
 
 /// Validates that quantity and unit are either both present or both absent.
@@ -135,7 +193,7 @@ mod tests {
 	}
 
 	#[test]
-	fn normalizes_only_approved_preset_units() {
+	fn normalizes_preset_and_custom_units() {
 		assert_eq!(normalize_unit("kwh").unwrap(), "kWh");
 		assert_eq!(normalize_unit("kWh").unwrap(), "kWh");
 		assert_eq!(normalize_unit("m3").unwrap(), "m³");
@@ -144,9 +202,27 @@ mod tests {
 		assert_eq!(normalize_unit("KG").unwrap(), "kg");
 		assert_eq!(normalize_unit("l").unwrap(), "L");
 		assert_eq!(normalize_unit("L").unwrap(), "L");
-		assert!(normalize_unit("oz").is_err());
-		assert!(normalize_unit("gallons").is_err());
+
+		// Custom units preserve user casing while trimming and collapsing whitespace
+		assert_eq!(normalize_unit("  oz  ").unwrap(), "oz");
+		assert_eq!(normalize_unit("fl   oz").unwrap(), "fl oz");
+		assert_eq!(normalize_unit("gallons").unwrap(), "gallons");
+		assert_eq!(normalize_unit("mg/dL").unwrap(), "mg/dL");
+		assert_eq!(normalize_unit("°C").unwrap(), "°C");
+		assert_eq!(normalize_unit("pack").unwrap(), "pack");
+
+		// Aggregation keys group equivalent labels
+		assert_eq!(unit_aggregation_key("pack"), unit_aggregation_key("  PACK "));
+		assert_eq!(unit_aggregation_key("fl  oz"), unit_aggregation_key("FL OZ"));
+		assert_eq!(unit_aggregation_key("m3"), unit_aggregation_key("m³"));
+
+		// Invalid units
 		assert!(normalize_unit("").is_err());
+		assert!(normalize_unit("   ").is_err());
+		assert!(normalize_unit("bad\nunit").is_err());
+		assert!(normalize_unit("unit<script>").is_err());
+		assert!(normalize_unit(&"a".repeat(MAX_CUSTOM_UNIT_LEN + 1)).is_err());
+		assert!(normalize_unit(&"a".repeat(MAX_CUSTOM_UNIT_LEN)).is_ok());
 	}
 
 	#[test]

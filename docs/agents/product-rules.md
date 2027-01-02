@@ -34,6 +34,13 @@ Condensed durable behavior. Prefer these over session notes.
 - Client never bundles `simple-icons`; use `/api/v1/icons/resolve` and `/api/v1/icons/search` (backed by `backend/assets/brands.json`) when the UI needs live lookup.
 - Interactive OpenAPI 3.1 docs are served at `/docs` (Scalar UI) and `/openapi.json`.
 
+## Dates and Spending review
+
+- Week start convention across Web and Desktop Rune: Monday (ISO 8601).
+- Spending review starts on `Today` and offers `Today`, `This week`, `This month`, and `Custom`. Selecting `Custom` reveals the `From` and `To` date inputs. All presets use inclusive local calendar days via `GET /api/v1/spending/review`.
+- User facing dates display as readable calendar dates (`January 1, 2027` or `Jan 1, 2027` in compact rows) and collapsed ranges (`Dec 1 to 31, 2026`, `Nov 28, 2026 to Jan 5, 2027`). Stored dates, API date fields, and native date inputs remain `YYYY-MM-DD`.
+- Measurement units keep the four presets (`kWh`, `m³`, `kg`, `L`) and allow an optional custom label up to 24 characters (trimmed, collapsed whitespace, no control characters). Totals group only equivalent labels (case insensitive). Unlike units are never converted or added together.
+
 ## History activity
 
 - Newest-first Activity section on `/history`.

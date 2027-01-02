@@ -65,7 +65,8 @@ pub struct TransactionInput {
 	#[serde(default, deserialize_with = "deserialize_double_option")]
 	#[schema(value_type = Option<String>)]
 	pub quantity: Option<Option<String>>,
-	/// Tri-state preset unit ("kWh", "m³", "kg", "L"). Required when quantity is set.
+	/// Tri-state unit: preset ("kWh", "m³", "kg", "L") or validated custom label (max 24 chars).
+	/// Required when quantity is set.
 	#[serde(default, deserialize_with = "deserialize_double_option")]
 	#[schema(value_type = Option<String>)]
 	pub unit: Option<Option<String>>,
@@ -251,7 +252,7 @@ fn resolve_unit_field(
 		Some(None) => Ok(None),
 		Some(Some(raw)) if raw.trim().is_empty() => Ok(None),
 		Some(Some(raw)) => measurements::normalize_unit(raw)
-			.map(|u| Some(u.to_string()))
+			.map(Some)
 			.map_err(AppError::bad_request),
 	}
 }
@@ -778,7 +779,7 @@ pub fn record_bill_payment(
 		None => None,
 	};
 	let unit = match input.unit.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-		Some(raw) => Some(measurements::normalize_unit(raw).map_err(AppError::bad_request)?.to_string()),
+		Some(raw) => Some(measurements::normalize_unit(raw).map_err(AppError::bad_request)?),
 		None => None,
 	};
 	let billing_period_start = normalize_opt_date(input.billing_period_start.as_deref());

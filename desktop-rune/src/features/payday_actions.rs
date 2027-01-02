@@ -118,7 +118,18 @@ impl State {
         let dest_id = bill.destination_id;
         let pm = self.bill_payment_method.text.trim().to_string();
         let b_qty = self.bill_quantity.text.trim().to_string();
-        let b_unit = MEASUREMENT_UNITS[self.bill_unit_idx % MEASUREMENT_UNITS.len()].to_string();
+        let selected_b_unit = MEASUREMENT_UNITS[self.bill_unit_idx % MEASUREMENT_UNITS.len()];
+        let b_unit = if selected_b_unit == "Custom" {
+            match crate::format::validate_unit_label(&self.bill_unit_custom.text) {
+                Ok(u) => u,
+                Err(msg) => {
+                    self.error = Some(msg.into());
+                    return;
+                }
+            }
+        } else {
+            selected_b_unit.to_string()
+        };
         let b_p_start = self.bill_period_start.text.trim().to_string();
         let b_p_end = self.bill_period_end.text.trim().to_string();
         self.selected_bill_id = None;
@@ -126,6 +137,7 @@ impl State {
         self.bill_show_details = false;
         self.bill_quantity = TextEdit::new("");
         self.bill_unit_idx = 0;
+        self.bill_unit_custom = TextEdit::new("");
         self.bill_period_start = TextEdit::new("");
         self.bill_period_end = TextEdit::new("");
         self.error = None;
