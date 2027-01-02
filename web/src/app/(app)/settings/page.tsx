@@ -14,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -62,6 +63,29 @@ export default function SettingsPage() {
   const [savingPref, setSavingPref] = useState(false);
   const tobyOn = useTobyEnabled();
   const [tab, setTab] = useState<SettingsTab>(readInitialTab);
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
+
+  const ensureTabVisible = useCallback((target: SettingsTab) => {
+    const strip = tabStripRef.current;
+    const btn = tabRefs.current[target];
+    if (!strip || !btn) return;
+    const stripRect = strip.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const pad = 4;
+    if (btnRect.left < stripRect.left + pad) {
+      strip.scrollLeft -= stripRect.left + pad - btnRect.left;
+    } else if (btnRect.right > stripRect.right - pad) {
+      strip.scrollLeft += btnRect.right - (stripRect.right - pad);
+    }
+  }, []);
+
+  useEffect(() => {
+    ensureTabVisible(tab);
+    const onResize = () => ensureTabVisible(tab);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [tab, ensureTabVisible]);
 
   useEffect(() => {
     const onSettingsTab = (event: Event) => {
@@ -386,17 +410,24 @@ export default function SettingsPage() {
           </h1>
         </div>
 
-        <div className="surface-card flex w-full rounded-full p-1 sm:inline-flex sm:w-auto">
+        <div
+          ref={tabStripRef}
+          className="surface-card flex max-w-full items-center overflow-x-auto overscroll-x-contain scroll-px-1 rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:inline-flex sm:w-auto"
+        >
           {tabs.map((item) => {
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  tabRefs.current[item.id] = el;
+                }}
                 type="button"
                 aria-pressed={active}
                 onClick={() => setTab(item.id)}
+                onFocus={() => ensureTabVisible(item.id)}
                 className={cn(
-                  "relative flex-1 whitespace-nowrap rounded-full px-3 py-1.5 text-center text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:flex-none sm:px-5",
+                  "relative shrink-0 flex-1 whitespace-nowrap rounded-full px-3 py-1.5 text-center text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] sm:flex-none sm:px-5",
                   active
                     ? "text-[var(--accent-ink)]"
                     : "text-[var(--ink-secondary)] hover:text-[var(--ink)]",
