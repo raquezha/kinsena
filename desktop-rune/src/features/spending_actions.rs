@@ -187,10 +187,22 @@ impl State {
             self.exp_custom_category = Some(category);
         }
         self.exp_quantity = TextEdit::new(qty.clone().unwrap_or_default());
-        self.exp_unit_idx = unit
-            .as_deref()
-            .and_then(|u| MEASUREMENT_UNITS.iter().position(|p| *p == u))
-            .unwrap_or(0);
+        match unit.as_deref() {
+            Some(u) if !u.is_empty() => {
+                if let Some(pos) = MEASUREMENT_UNITS.iter().position(|p| *p == u) {
+                    self.exp_unit_idx = pos;
+                    self.exp_unit_custom = TextEdit::new("");
+                } else {
+                    // Non-preset custom unit
+                    self.exp_unit_idx = MEASUREMENT_UNITS.len() - 1;
+                    self.exp_unit_custom = TextEdit::new(u);
+                }
+            }
+            _ => {
+                self.exp_unit_idx = 0;
+                self.exp_unit_custom = TextEdit::new("");
+            }
+        }
         self.exp_period_start = TextEdit::new(p_start.clone().unwrap_or_default());
         self.exp_period_end = TextEdit::new(p_end.clone().unwrap_or_default());
         self.exp_show_details = qty.is_some()
@@ -216,6 +228,7 @@ impl State {
         self.exp_show_details = false;
         self.exp_quantity = TextEdit::new("");
         self.exp_unit_idx = 0;
+        self.exp_unit_custom = TextEdit::new("");
         self.exp_period_start = TextEdit::new("");
         self.exp_period_end = TextEdit::new("");
         self.exp_is_refund = false;
@@ -244,7 +257,18 @@ impl State {
         let kind = if self.exp_is_refund { "REFUND" } else { "EXPENSE" };
         let signed_cents = if self.exp_is_refund { -cents } else { cents };
         let qty_str = self.exp_quantity.text.trim().to_string();
-        let unit_str = MEASUREMENT_UNITS[self.exp_unit_idx % MEASUREMENT_UNITS.len()].to_string();
+        let selected_unit = MEASUREMENT_UNITS[self.exp_unit_idx % MEASUREMENT_UNITS.len()];
+        let unit_str = if selected_unit == "Custom" {
+            match crate::format::validate_unit_label(&self.exp_unit_custom.text) {
+                Ok(u) => u,
+                Err(msg) => {
+                    self.error = Some(msg.into());
+                    return;
+                }
+            }
+        } else {
+            selected_unit.to_string()
+        };
         let p_start = self.exp_period_start.text.trim().to_string();
         let p_end = self.exp_period_end.text.trim().to_string();
 

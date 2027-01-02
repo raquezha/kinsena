@@ -52,10 +52,21 @@ impl Default for UpdaterState {
     }
 }
 
+/// Inclusive local calendar preset for Spending review. Weeks start Monday (ISO 8601).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum ReviewDatePreset {
+    #[default]
+    Today,
+    ThisWeek,
+    ThisMonth,
+    Custom,
+}
+
 /// Spending Review tab state, filters, error banner, and stale-response guard.
 pub(crate) struct ReviewState {
     pub(crate) data: Option<api::SpendingReview>,
     pub(crate) category: String,
+    pub(crate) preset: ReviewDatePreset,
     pub(crate) start: TextEdit,
     pub(crate) end: TextEdit,
     pub(crate) currency: String,
@@ -66,11 +77,13 @@ pub(crate) struct ReviewState {
 
 impl Default for ReviewState {
     fn default() -> Self {
+        let today = api::today_iso();
         Self {
             data: None,
             category: String::new(),
-            start: TextEdit::new(""),
-            end: TextEdit::new(""),
+            preset: ReviewDatePreset::Today,
+            start: TextEdit::new(&today),
+            end: TextEdit::new(&today),
             currency: String::new(),
             error: None,
             loading: false,
@@ -82,11 +95,13 @@ impl Default for ReviewState {
 impl ReviewState {
     /// Invalidates any in-flight review request and clears cached data and filters.
     pub(crate) fn clear(&mut self) {
+        let today = api::today_iso();
         self.req_id = self.req_id.wrapping_add(1);
         self.data = None;
         self.category.clear();
-        self.start = TextEdit::new("");
-        self.end = TextEdit::new("");
+        self.preset = ReviewDatePreset::Today;
+        self.start = TextEdit::new(&today);
+        self.end = TextEdit::new(&today);
         self.currency.clear();
         self.error = None;
         self.loading = false;

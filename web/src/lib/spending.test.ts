@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetEnd, cents, formatMeasurementLabel, isDailySpending, isVisibleSpending, MEASUREMENT_UNITS, spendingProvenanceLabel } from "./spending.ts";
+import {
+  budgetEnd,
+  cents,
+  CUSTOM_UNIT_MAX_LENGTH,
+  formatBillingPeriodLabel,
+  formatMeasurementLabel,
+  isDailySpending,
+  isPresetUnit,
+  isVisibleSpending,
+  MEASUREMENT_UNITS,
+  normalizeMeasurementUnit,
+  spendingProvenanceLabel,
+  validateMeasurementUnit,
+} from "./spending.ts";
 
 test("end the budget before the nearest later pay date", () => {
   assert.equal(budgetEnd("2028-02-15", ["2028-03-15", "2028-02-15", "2028-03-01"]), "2028-02-29");
@@ -63,4 +76,34 @@ test("formatMeasurementLabel preserves explicit zero and hides missing quantitie
   assert.equal(formatMeasurementLabel({ quantity: null, unit: "kWh" }), null);
   assert.equal(formatMeasurementLabel({ quantity: "", unit: "kg" }), null);
   assert.equal(formatMeasurementLabel({ quantity: "5", unit: null }), null);
+});
+
+test("custom unit normalization, validation, and readable billing periods", () => {
+  assert.equal(isPresetUnit("kWh"), true);
+  assert.equal(isPresetUnit("pack"), false);
+  assert.equal(normalizeMeasurementUnit("kwh"), "kWh");
+  assert.equal(normalizeMeasurementUnit("m3"), "m³");
+  assert.equal(normalizeMeasurementUnit("  fl   oz  "), "fl oz");
+
+  assert.equal(validateMeasurementUnit("pack"), null);
+  assert.equal(validateMeasurementUnit("mg/dL"), null);
+  assert.ok(validateMeasurementUnit("") !== null);
+  assert.ok(validateMeasurementUnit("   ") !== null);
+  assert.ok(validateMeasurementUnit("a".repeat(CUSTOM_UNIT_MAX_LENGTH + 1)) !== null);
+  assert.equal(validateMeasurementUnit("a".repeat(CUSTOM_UNIT_MAX_LENGTH)), null);
+  assert.ok(validateMeasurementUnit("bad\nunit") !== null);
+  assert.ok(validateMeasurementUnit("bad<unit>") !== null);
+
+  assert.equal(
+    formatBillingPeriodLabel({ billingPeriodStart: "2026-11-28", billingPeriodEnd: "2027-01-05" }),
+    "Nov 28, 2026 to Jan 5, 2027",
+  );
+  assert.equal(
+    formatBillingPeriodLabel({ billingPeriodStart: "2026-12-01", billingPeriodEnd: "2026-12-31" }),
+    "Dec 1 to 31, 2026",
+  );
+  assert.equal(
+    formatBillingPeriodLabel({ billingPeriodStart: null, billingPeriodEnd: "2026-12-31" }),
+    null,
+  );
 });

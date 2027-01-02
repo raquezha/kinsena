@@ -22,7 +22,7 @@ import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summary
 import { useSpendingPreference } from "@/lib/spending-pref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { budgetEnd, cents } from "@/lib/spending";
+import { budgetEnd, cents, normalizeMeasurementUnit, validateMeasurementUnit } from "@/lib/spending";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { EmptyRoutedArt } from "@/components/empty-routed-art";
@@ -523,6 +523,23 @@ export default function ActivePage() {
       setPayDraft({ ...payDraft, error: "Enter an amount greater than zero." });
       return;
     }
+    const normalizedUnit = payDraft.unit.trim() === "" ? "" : normalizeMeasurementUnit(payDraft.unit);
+    if (payDraft.recordTransaction && (payDraft.quantity.trim() !== "" || normalizedUnit !== "")) {
+      if (normalizedUnit !== "") {
+        const unitErr = validateMeasurementUnit(normalizedUnit);
+        if (unitErr) {
+          setPayDraft({ ...payDraft, error: unitErr });
+          return;
+        }
+      } else {
+        setPayDraft({ ...payDraft, error: "Select a unit for the quantity." });
+        return;
+      }
+      if (payDraft.quantity.trim() === "") {
+        setPayDraft({ ...payDraft, error: "Enter a quantity for the selected unit." });
+        return;
+      }
+    }
     setSavingPay(true);
     try {
       if (payDraft.recordTransaction) {
@@ -533,7 +550,7 @@ export default function ActivePage() {
           txType: "EXPENSE",
           destinationId: payDraft.destinationId ? Number(payDraft.destinationId) : null,
           quantity: payDraft.quantity.trim() || undefined,
-          unit: payDraft.unit.trim() || undefined,
+          unit: normalizedUnit || undefined,
           billingPeriodStart: payDraft.billingPeriodStart.trim() || undefined,
           billingPeriodEnd: payDraft.billingPeriodEnd.trim() || undefined,
           occurredOn: today,

@@ -439,34 +439,54 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .child(options_bar)
         .child(text(budget_mode_helper).font(theme::SMALL_LABEL).color(t.ink_muted));
     if s.exp_show_details {
-        let unit_label = match MEASUREMENT_UNITS[s.exp_unit_idx % MEASUREMENT_UNITS.len()] {
+        let selected_unit = MEASUREMENT_UNITS[s.exp_unit_idx % MEASUREMENT_UNITS.len()];
+        let unit_label = match selected_unit {
             "" => "No unit",
             u => u,
         };
+        let mut details_row = row()
+            .w_full()
+            .gap(8.0)
+            .items_center()
+            .child(
+                text_input(&s.exp_quantity, theme::INPUT_TEXT)
+                    .key("exp-quantity")
+                    .label("Quantity")
+                    .placeholder("Qty (e.g. 185.5)", t.ink_muted)
+                    .color(t.ink)
+                    .w(128.0)
+                    .h(34.0)
+                    .px(12.0)
+                    .py(7.0)
+                    .radius(12.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .focus_border(t.accent)
+                    .on_edit(|s: &mut State| &mut s.exp_quantity),
+            )
+            .child(pill_action("cycle-exp-unit", unit_label, s.exp_unit_idx != 0, t, |s| {
+                s.exp_unit_idx = (s.exp_unit_idx + 1) % MEASUREMENT_UNITS.len();
+            }));
+        if selected_unit == "Custom" {
+            details_row = details_row.child(
+                text_input(&s.exp_unit_custom, theme::INPUT_TEXT)
+                    .key("exp-unit-custom")
+                    .label("Custom unit")
+                    .placeholder("Unit (e.g. pack)", t.ink_muted)
+                    .color(t.ink)
+                    .w(128.0)
+                    .h(34.0)
+                    .px(12.0)
+                    .py(7.0)
+                    .radius(12.0)
+                    .fill(t.surface)
+                    .border(1.0, t.line)
+                    .focus_border(t.accent)
+                    .on_edit(|s: &mut State| &mut s.exp_unit_custom),
+            );
+        }
         page = page.child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .items_center()
-                .child(
-                    text_input(&s.exp_quantity, theme::INPUT_TEXT)
-                        .key("exp-quantity")
-                        .label("Quantity")
-                        .placeholder("Qty (e.g. 185.5)", t.ink_muted)
-                        .color(t.ink)
-                        .w(128.0)
-                        .h(34.0)
-                        .px(12.0)
-                        .py(7.0)
-                        .radius(12.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.exp_quantity),
-                )
-                .child(pill_action("cycle-exp-unit", unit_label, s.exp_unit_idx != 0, t, |s| {
-                    s.exp_unit_idx = (s.exp_unit_idx + 1) % MEASUREMENT_UNITS.len();
-                }))
+            details_row
                 .child(
                     text_input(&s.exp_period_start, theme::INPUT_TEXT)
                         .key("exp-period-start")
@@ -584,6 +604,35 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     }
 
     if s.spending_mode == SpendingMode::Review {
+        let preset_bar = row()
+            .w_full()
+            .gap(6.0)
+            .items_center()
+            .child(pill_action("rev-preset-today", "Today", s.review.preset == crate::state::ReviewDatePreset::Today, t, |s| {
+                let today = crate::api::today_iso();
+                s.review.preset = crate::state::ReviewDatePreset::Today;
+                s.review.start = rune::TextEdit::new(&today);
+                s.review.end = rune::TextEdit::new(&today);
+                s.fetch_spending_review();
+            }))
+            .child(pill_action("rev-preset-week", "This week", s.review.preset == crate::state::ReviewDatePreset::ThisWeek, t, |s| {
+                let (start, end) = crate::format::week_range_monday(&crate::api::today_iso());
+                s.review.preset = crate::state::ReviewDatePreset::ThisWeek;
+                s.review.start = rune::TextEdit::new(&start);
+                s.review.end = rune::TextEdit::new(&end);
+                s.fetch_spending_review();
+            }))
+            .child(pill_action("rev-preset-month", "This month", s.review.preset == crate::state::ReviewDatePreset::ThisMonth, t, |s| {
+                let (start, end) = crate::format::month_range(&crate::api::today_iso());
+                s.review.preset = crate::state::ReviewDatePreset::ThisMonth;
+                s.review.start = rune::TextEdit::new(&start);
+                s.review.end = rune::TextEdit::new(&end);
+                s.fetch_spending_review();
+            }))
+            .child(pill_action("rev-preset-custom", "Custom", s.review.preset == crate::state::ReviewDatePreset::Custom, t, |s| {
+                s.review.preset = crate::state::ReviewDatePreset::Custom;
+            }));
+
         let mut cat_bar = row().w_full().gap(6.0).items_center().child(
             pill_action("rev-cat-all", "All", s.review.category.is_empty(), t, |s| {
                 s.review.category.clear();
@@ -653,6 +702,11 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 s.fetch_spending_review();
             }));
 
+        let rev_range_label = crate::format::format_date_range(
+            Some(s.review.start.text.trim()),
+            Some(s.review.end.text.trim()),
+            false,
+        );
         let mut rev_card = col()
             .w_full()
             .px(20.0)
@@ -661,7 +715,14 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             .radius(22.0)
             .fill(t.surface)
             .border(1.0, t.line)
-            .child(text("Spending review").font(theme::ENTRY_NAME).color(t.ink))
+            .child(
+                row()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .child(text("Spending review").font(theme::ENTRY_NAME).color(t.ink))
+                    .child(text(rev_range_label).font(theme::ENTRY_META).color(t.ink_muted)),
+            )
             .child(
                 col()
                     .w_full()
@@ -672,13 +733,21 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                             .color(t.ink_muted),
                     )
                     .child(
-                        text("Filters by entry date; groups by single-month billing period when set.")
+                        text("Date filter uses entry date (weeks start Monday).")
+                            .font(theme::ENTRY_META)
+                            .color(t.ink_muted),
+                    )
+                    .child(
+                        text("Monthly grouping uses single-month billing period when set.")
                             .font(theme::ENTRY_META)
                             .color(t.ink_muted),
                     ),
             )
-            .child(cat_bar)
-            .child(filter_bar);
+            .child(preset_bar)
+            .child(cat_bar);
+        if s.review.preset == crate::state::ReviewDatePreset::Custom {
+            rev_card = rev_card.child(filter_bar);
+        }
 
         if let Some(err) = &s.review.error {
             rev_card = rev_card.child(
@@ -725,15 +794,16 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 rev_card = rev_card.child(cur_bar);
             }
             if s.budget_id.is_some() {
-                let rev_scope = if !s.review.start.text.trim().is_empty() || !s.review.end.text.trim().is_empty() {
-                    format!(
-                        "{} to {}",
-                        if s.review.start.text.trim().is_empty() { "Any" } else { s.review.start.text.trim() },
-                        if s.review.end.text.trim().is_empty() { "Any" } else { s.review.end.text.trim() }
-                    )
-                } else {
-                    "All recorded dates".to_string()
-                };
+                let rev_scope = crate::format::format_date_range(
+                    Some(s.review.start.text.trim()),
+                    Some(s.review.end.text.trim()),
+                    true,
+                );
+                let budget_scope = crate::format::format_date_range(
+                    Some(s.budget_start.as_str()),
+                    Some(s.budget_end.as_str()),
+                    true,
+                );
                 rev_card = rev_card.child(
                     row()
                         .w_full()
@@ -748,7 +818,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                                 .gap(2.0)
                                 .child(text("Budget spending").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                                 .child(text(money_str(spent)).font(theme::ENTRY_AMOUNT).color(t.ink))
-                                .child(text(format!("{} to {}", s.budget_start, s.budget_end)).font(theme::ENTRY_META).color(t.ink_muted)),
+                                .child(text(budget_scope).font(theme::ENTRY_META).color(t.ink_muted)),
                         )
                         .child(el().w(1.0).h(44.0).fill(t.line))
                         .child(
@@ -766,17 +836,6 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 "PURCHASED" => "Recorded purchases",
                 _ => "Recorded quantities",
             };
-            let usage_val = if rev.unit_totals.len() == 1 {
-                format!("{} {}", rev.unit_totals[0].net_quantity, rev.unit_totals[0].unit)
-            } else if rev.unit_totals.len() > 1 {
-                rev.unit_totals
-                    .iter()
-                    .map(|u| format!("{} {}", u.net_quantity, u.unit))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            } else {
-                "Not recorded".to_string()
-            };
             let coverage_lbl = if rev.cost_only_count > 0 {
                 format!("{} of {} measured · {} cost-only", rev.measured_count, rev.record_count, rev.cost_only_count)
             } else {
@@ -787,30 +846,45 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
             } else {
                 format!("{} records", rev.record_count)
             };
-            let kpis = row()
+            let mut qty_col = col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(text(qty_heading).font(theme::SUMMARY_LABEL).color(t.ink_muted));
+            if rev.unit_totals.len() == 1 {
+                qty_col = qty_col.child(
+                    text(format!("{} {}", rev.unit_totals[0].net_quantity, rev.unit_totals[0].unit))
+                        .font(theme::ENTRY_AMOUNT)
+                        .color(t.ink),
+                );
+            } else if rev.unit_totals.len() > 1 {
+                for u in &rev.unit_totals {
+                    qty_col = qty_col.child(
+                        text(format!("{} {}", u.net_quantity, u.unit))
+                            .font(theme::ENTRY_NAME)
+                            .color(t.ink),
+                    );
+                }
+            } else {
+                qty_col = qty_col.child(text("Not recorded").font(theme::ENTRY_NAME).color(t.ink_muted));
+            }
+            qty_col = qty_col.child(text(coverage_lbl).font(theme::ENTRY_META).color(t.ink_muted));
+            let kpis = col()
                 .w_full()
-                .gap(12.0)
+                .gap(10.0)
                 .px(16.0)
                 .py(12.0)
                 .radius(14.0)
                 .fill(t.subtle)
                 .child(
                     col()
-                        .grow(1.0)
+                        .w_full()
                         .gap(2.0)
                         .child(text("Recorded cost").font(theme::SUMMARY_LABEL).color(t.ink_muted))
                         .child(text(if masked { "••••".to_string() } else { format_money(rev.net_recorded, &rev.currency) }).font(theme::BRAND_WORDMARK).color(t.ink))
                         .child(text(rec_meta).font(theme::ENTRY_META).color(t.ink_muted)),
                 )
-                .child(el().w(1.0).h(52.0).fill(t.line))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .gap(2.0)
-                        .child(text(qty_heading).font(theme::SUMMARY_LABEL).color(t.ink_muted))
-                        .child(text(usage_val).font(theme::BRAND_WORDMARK).color(t.ink))
-                        .child(text(coverage_lbl).font(theme::ENTRY_META).color(t.ink_muted)),
-                );
+                .child(el().w_full().h(1.0).fill(t.line))
+                .child(qty_col);
             rev_card = rev_card.child(kpis);
 
             if rev.multi_month_excluded_count > 0 {
@@ -968,14 +1042,14 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 );
             } else {
                 for re in &rev.entries {
-                    let mut parts = vec![re.occurred_on.clone()];
+                    let mut parts = vec![crate::format::format_readable_date(&re.occurred_on, true)];
                     if let (Some(q), Some(u)) = (&re.quantity, &re.unit) {
                         parts.push(format!("{q} {u}"));
                     } else {
                         parts.push("Quantity not recorded".to_string());
                     }
                     if let (Some(ps), Some(pe)) = (&re.billing_period_start, &re.billing_period_end) {
-                        parts.push(format!("{ps} to {pe}"));
+                        parts.push(crate::format::format_billing_period(ps, pe));
                     }
                     if let Some(pm) = &re.payment_method {
                         parts.push(pm.clone());

@@ -1,7 +1,7 @@
 "use client";
 
 import { ResponsiveSheet } from "@/components/responsive-sheet";
-import { formatMoney, formatShortDate } from "@/lib/api";
+import { formatDateRange, formatMoney } from "@/lib/api";
 
 export interface RecapBill {
   routeItemId: number;
@@ -79,7 +79,7 @@ export function RecapSheet({
       title={recap ? `${recap.name} recap` : "Spending recap"}
       description={
         recap
-          ? `${formatShortDate(recap.startDate)} to ${formatShortDate(recap.endDate)}`
+          ? formatDateRange(recap.startDate, recap.endDate)
           : undefined
       }
     >

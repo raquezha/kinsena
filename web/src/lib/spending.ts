@@ -1,3 +1,5 @@
+import { formatDateRange } from "./dates.ts";
+
 export function cents(value: string): number | null {
   const match = /^(\d{1,10})(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) return null;
@@ -80,6 +82,43 @@ export function spendingProvenanceLabel(tx: {
 }
 
 export const MEASUREMENT_UNITS = ["kWh", "m³", "kg", "L"] as const;
+export const CUSTOM_UNIT_MAX_LENGTH = 24;
+export const CUSTOM_UNIT_SENTINEL = "__custom__";
+
+const ALLOWED_CUSTOM_UNIT_RE = /^[\p{L}\p{N} /·^°²³µμ\-_.%()]+$/u;
+
+export function isPresetUnit(unit: string): boolean {
+  return (MEASUREMENT_UNITS as readonly string[]).includes(unit);
+}
+
+/**
+ * Normalizes preset aliases and custom unit labels to match backend validation rules.
+ */
+export function normalizeMeasurementUnit(raw: string): string {
+  const collapsed = raw.trim().replace(/\s+/g, " ");
+  if (!collapsed) return "";
+  const lower = collapsed.toLowerCase();
+  if (lower === "kwh") return "kWh";
+  if (lower === "m3" || collapsed === "m³") return "m³";
+  if (lower === "kg") return "kg";
+  if (lower === "l") return "L";
+  return collapsed;
+}
+
+export function validateMeasurementUnit(raw: string): string | null {
+  if (/[\u0000-\u001f\u007f]/.test(raw)) {
+    return "Unit cannot contain control characters.";
+  }
+  const normalized = normalizeMeasurementUnit(raw);
+  if (!normalized) return "Enter a unit label or choose None.";
+  if ([...normalized].length > CUSTOM_UNIT_MAX_LENGTH) {
+    return `Custom unit must be ${CUSTOM_UNIT_MAX_LENGTH} characters or fewer.`;
+  }
+  if (!ALLOWED_CUSTOM_UNIT_RE.test(normalized)) {
+    return "Custom unit can only include letters, numbers, spaces, and common unit symbols.";
+  }
+  return null;
+}
 
 // Preserves explicit zero ("0 kWh") while returning null for missing quantities.
 export function formatMeasurementLabel(tx: {
@@ -95,5 +134,5 @@ export function formatBillingPeriodLabel(tx: {
   billingPeriodEnd?: string | null;
 }): string | null {
   if (!tx.billingPeriodStart || !tx.billingPeriodEnd) return null;
-  return `${tx.billingPeriodStart} to ${tx.billingPeriodEnd}`;
+  return formatDateRange(tx.billingPeriodStart, tx.billingPeriodEnd, { short: true });
 }

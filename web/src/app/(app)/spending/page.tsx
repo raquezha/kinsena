@@ -7,14 +7,14 @@ import { CategoryIcon } from "@/components/category-icon";
 import { CategoryReviewSheet } from "@/features/spending/category-review-sheet";
 import { RecapSheet } from "@/features/spending/recap-sheet";
 import { BUDGET_CURRENCIES } from "@/lib/currency";
-import { localTodayIso as localDate } from "@/lib/dates";
+import { formatDateRange, localTodayIso as localDate, presetDateRange, type ReviewDatePreset } from "@/lib/dates";
 import { spendingCategories as categories } from "@/lib/icon-catalog";
 import { Plus, Pencil, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft,
   Tag, CalendarDays, Store, Wallet, CreditCard, NotebookPen, Trash2, ListPlus, Ruler } from "lucide-react";
-import { api, currencySymbol, formatMoney, formatShortDate } from "@/lib/api";
+import { api, currencySymbol, formatMoney, formatReadableDate } from "@/lib/api";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { dashboardClass, dashboardSkeleton, summaryAmount, summaryClass, summaryLabelClass } from "@/lib/dashboard";
-import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, formatMeasurementLabel, formatBillingPeriodLabel } from "@/lib/spending";
+import { cents, previewExpenses, isVisibleSpending, spendingProvenanceLabel, formatMeasurementLabel, formatBillingPeriodLabel, normalizeMeasurementUnit, validateMeasurementUnit } from "@/lib/spending";
 import { serializeBudgetChoice, type BudgetMode } from "@/lib/phase1-rules";
 import type { SpendingReview } from "@/lib/types";
 
@@ -111,8 +111,9 @@ export default function SpendingPage() {
   const [reviewLoadedKey, setReviewLoadedKey] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [reviewCategory, setReviewCategory] = useState<string>("");
-  const [reviewStart, setReviewStart] = useState<string>("");
-  const [reviewEnd, setReviewEnd] = useState<string>("");
+  const [reviewPreset, setReviewPreset] = useState<ReviewDatePreset>("today");
+  const [reviewStart, setReviewStart] = useState<string>(() => presetDateRange("today").start);
+  const [reviewEnd, setReviewEnd] = useState<string>(() => presetDateRange("today").end);
   const [reviewCurrency, setReviewCurrency] = useState<string>("");
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
@@ -370,10 +371,28 @@ export default function SpendingPage() {
       amountRef.current?.focus();
       return;
     }
+    const normalizedUnit = entry.unit.trim() === "" ? "" : normalizeMeasurementUnit(entry.unit);
+    if (entry.quantity.trim() !== "" || normalizedUnit !== "") {
+      if (normalizedUnit !== "") {
+        const unitErr = validateMeasurementUnit(normalizedUnit);
+        if (unitErr) {
+          setError(unitErr);
+          return;
+        }
+      } else {
+        setError("Select a unit for the quantity.");
+        return;
+      }
+      if (entry.quantity.trim() === "") {
+        setError("Enter a quantity for the selected unit.");
+        return;
+      }
+    }
     setSaving(true); setError("");
     try {
-      if (entryId === null) await api.post("/api/v1/transactions", toTx(entry, amount, false));
-      else await api.put(`/api/v1/transactions/${entryId}`, toTx(entry, amount, true));
+      const payload = normalizedUnit !== entry.unit ? { ...entry, unit: normalizedUnit } : entry;
+      if (entryId === null) await api.post("/api/v1/transactions", toTx(payload, amount, false));
+      else await api.put(`/api/v1/transactions/${entryId}`, toTx(payload, amount, true));
       const pending = reviewing !== null && drafts ? drafts.filter((_, i) => i !== reviewing) : [];
       setReviewing(null);
       if (pending.length) {
@@ -445,7 +464,7 @@ export default function SpendingPage() {
             <select aria-label="Period" className="surface-card h-12 w-full appearance-none rounded-full pl-4 pr-11 text-sm font-semibold forced-colors:appearance-auto"
               value={selected ?? "all"} onChange={e => setSelected(e.target.value === "all" ? "all" : Number(e.target.value))}>
               {budgets.map(b => (
-                <option key={b.id} value={b.id}>{formatShortDate(b.startDate)} – {formatShortDate(b.endDate)}{b.endDate.slice(0,4) !== localDate().slice(0,4) ? " " + b.endDate.slice(0,4) : ""}</option>
+                <option key={b.id} value={b.id}>{formatDateRange(b.startDate, b.endDate, { short: true })}</option>
               ))}
               <option value="all">All entries</option>
             </select>
@@ -872,8 +891,8 @@ export default function SpendingPage() {
           <div className="space-y-3">
             {current && review && (
               <p className="px-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                Recorded review includes excluded and Payday-linked entries across{" "}
-                {reviewStart || reviewEnd ? `${reviewStart || "any"} to ${reviewEnd || "any"}` : "all recorded dates"}.
+                Recorded review includes excluded and Payday-linked entries for{" "}
+                {formatDateRange(reviewStart, reviewEnd)}.
                 {" "}Budget spending ({current.currency !== null && current.netSpent !== null ? formatMoney(current.netSpent, current.currency) : "Unavailable"}) counts only items inside {current.name}.
               </p>
             )}
@@ -881,11 +900,36 @@ export default function SpendingPage() {
             <div className="surface-card space-y-4 p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-[var(--ink)]">Spending review</h2>
-                {(reviewStart || reviewEnd) && (
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    {reviewStart || "Any"} to {reviewEnd || "Any"}
-                  </p>
-                )}
+                <p className="text-xs text-[var(--ink-muted)]">
+                  {formatDateRange(reviewStart, reviewEnd)}
+                </p>
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Review date range">
+                {([
+                  ["today", "Today"],
+                  ["this_week", "This week"],
+                  ["this_month", "This month"],
+                  ["custom", "Custom"],
+                ] as const).map(([preset, label]) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={reviewPreset === preset}
+                    onClick={() => {
+                      setReviewError("");
+                      setReviewPreset(preset);
+                      if (preset !== "custom") {
+                        const range = presetDateRange(preset, localDate());
+                        setReviewStart(range.start);
+                        setReviewEnd(range.end);
+                      }
+                    }}
+                    className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] aria-pressed:bg-[var(--bg-subtle)] aria-pressed:text-[var(--ink)] aria-pressed:ring-transparent"
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Category filter">
@@ -918,36 +962,38 @@ export default function SpendingPage() {
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block min-w-0 text-[11px] font-semibold text-[var(--ink-muted)]">
-                  From
-                  <input
-                    type="date"
-                    aria-label="Review start date"
-                    value={reviewStart}
-                    onChange={e => {
-                      setReviewError("");
-                      setReviewStart(e.target.value);
-                    }}
-                    className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
-                  />
-                </label>
-                <label className="block min-w-0 text-[11px] font-semibold text-[var(--ink-muted)]">
-                  To
-                  <input
-                    type="date"
-                    aria-label="Review end date"
-                    value={reviewEnd}
-                    onChange={e => {
-                      setReviewError("");
-                      setReviewEnd(e.target.value);
-                    }}
-                    className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
-                  />
-                </label>
-              </div>
+              {reviewPreset === "custom" && (
+                <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+                  <label className="block min-w-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+                    From
+                    <input
+                      type="date"
+                      aria-label="Review start date"
+                      value={reviewStart}
+                      onChange={e => {
+                        setReviewError("");
+                        setReviewStart(e.target.value);
+                      }}
+                      className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
+                    />
+                  </label>
+                  <label className="block min-w-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+                    To
+                    <input
+                      type="date"
+                      aria-label="Review end date"
+                      value={reviewEnd}
+                      onChange={e => {
+                        setReviewError("");
+                        setReviewEnd(e.target.value);
+                      }}
+                      className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs font-normal text-[var(--ink)]"
+                    />
+                  </label>
+                </div>
+              )}
               <p className="text-[11px] text-[var(--ink-muted)]">
-                Date filter uses entry date. Monthly grouping uses single-month billing period when set, otherwise entry date.
+                Date filter uses entry date (weeks start Monday). Monthly grouping uses single-month billing period when set, otherwise entry date.
               </p>
 
               {reviewError && (
@@ -989,10 +1035,10 @@ export default function SpendingPage() {
                       </select>
                     </div>
                   )}
-                  <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[var(--bg-canvas)] p-4">
+                  <div className="grid grid-cols-1 gap-3 rounded-[16px] bg-[var(--bg-canvas)] p-4 sm:grid-cols-2">
                     <div className="min-w-0">
                       <p className="text-xs text-[var(--ink-muted)]">Recorded cost</p>
-                      <p className="font-display tabular mt-1 text-2xl font-bold text-[var(--ink)]">
+                      <p className="font-display tabular mt-1 break-words text-2xl font-bold text-[var(--ink)]">
                         {formatMoney(review.netRecorded, review.currency)}
                       </p>
                       <p className="mt-1 text-xs text-[var(--ink-muted)]">
@@ -1000,7 +1046,7 @@ export default function SpendingPage() {
                         {review.totalRefunds > 0 ? ` · ${formatMoney(review.totalRefunds, review.currency)} refunded` : ""}
                       </p>
                     </div>
-                    <div className="min-w-0 border-l border-[var(--line)] pl-3">
+                    <div className="min-w-0 border-t border-[var(--line)] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
                       <p className="text-xs text-[var(--ink-muted)]">
                         {review.measurementKind === "USAGE"
                           ? "Recorded usage"
@@ -1009,13 +1055,13 @@ export default function SpendingPage() {
                             : "Recorded quantities"}
                       </p>
                       {review.unitTotals.length === 1 ? (
-                        <p className="font-display tabular mt-1 text-2xl font-bold text-[var(--ink)]">
+                        <p className="font-display tabular mt-1 break-words text-2xl font-bold text-[var(--ink)]">
                           {review.unitTotals[0].netQuantity} {review.unitTotals[0].unit}
                         </p>
                       ) : review.unitTotals.length > 1 ? (
                         <div className="mt-1 space-y-0.5 text-sm font-semibold text-[var(--ink)]">
                           {review.unitTotals.map(u => (
-                            <p key={u.unit} className="tabular">{u.netQuantity} {u.unit}</p>
+                            <p key={u.unit} className="tabular break-words">{u.netQuantity} {u.unit}</p>
                           ))}
                         </div>
                       ) : (
@@ -1094,7 +1140,7 @@ export default function SpendingPage() {
                                       </div>
                                     </div>
                                   )}
-                                  <span className="tabular w-24 shrink-0 whitespace-nowrap text-right font-semibold text-[var(--ink)]">
+                                  <span className="tabular max-w-[40%] shrink-0 break-words text-right font-semibold text-[var(--ink)]">
                                     {qtyNum === null ? "Unknown" : `${m.netQuantity} ${review.trendUnit}`}
                                   </span>
                                 </div>
@@ -1169,7 +1215,7 @@ export default function SpendingPage() {
                                   <span className="entry-name block">{re.merchant || re.category}</span>
                                   <span className="block text-xs text-[var(--ink-muted)]">
                                     {[
-                                      formatShortDate(re.occurredOn),
+                                      formatReadableDate(re.occurredOn, { short: true }),
                                       qtyLabel ?? "Quantity not recorded",
                                       periodLabel,
                                       re.paymentMethod,
@@ -1222,7 +1268,7 @@ export default function SpendingPage() {
                   <span className="min-w-0 flex-1 space-y-1 break-words leading-snug">
                     <span className="entry-name block">{e.merchant || e.category}</span>
                     <span className="block text-xs leading-snug text-[var(--ink-muted)]">
-                      {[e.merchant && e.category, formatShortDate(e.occurredOn), e.paymentMethod, formatMeasurementLabel(e), formatBillingPeriodLabel(e), spendingProvenanceLabel(e), e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
+                      {[e.merchant && e.category, formatReadableDate(e.occurredOn, { short: true }), e.paymentMethod, formatMeasurementLabel(e), formatBillingPeriodLabel(e), spendingProvenanceLabel(e), e.kind === "REFUND" && "Refund"].filter(Boolean).join(" · ")}
                     </span>
                     {e.note && <span className="block text-xs leading-snug text-[var(--ink-muted)]">{e.note}</span>}
                   </span>
