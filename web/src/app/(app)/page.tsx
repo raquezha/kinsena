@@ -32,6 +32,7 @@ import { MeasurementFields } from "@/components/measurement-fields";
 import { Select } from "@/components/ui-select";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
+import { AmountField } from "@/components/amount-editor";
 import { DraggableItemRow, ItemRow } from "@/features/payday/item-row";
 import { PaydayCurrencyConfirm } from "@/components/payday-currency-confirm";
 import { api, ApiError, effectiveItemAmount, formatCentsInput, formatMoneyOrUnconfirmed, formatShortDate } from "@/lib/api";
@@ -1578,13 +1579,17 @@ export default function ActivePage() {
                 Custom amount
               </label>
               <div className="flex gap-2">
-                <input
-                  id="custom-amount-input"
-                  inputMode="decimal"
-                  value={customAmount}
-                  onChange={(e) => setCustomAmount(e.target.value)}
-                  className="tabular h-11 flex-1 rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
-                />
+                <div className="flex-1">
+                  <AmountField
+                    id="custom-amount-input"
+                    compact
+                    currency={currency}
+                    value={customAmount}
+                    onChange={setCustomAmount}
+                    label="Custom amount"
+                    subtitle={editingItem.name}
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={busy || !canWrite}
@@ -1633,26 +1638,34 @@ export default function ActivePage() {
                   </Field>
                   <div className="grid grid-cols-2 gap-2.5">
                     <Field label="Full amount">
-                      <input
-                        inputMode="decimal"
+                      <AmountField
+                        compact
+                        allowEmpty
+                        allowZero
+                        currency={currency}
                         value={editAmount}
-                        onChange={(e) => {
-                          setEditAmount(e.target.value);
+                        onChange={(next) => {
+                          setEditAmount(next);
                           if (editItemError) setEditItemError(null);
                         }}
-                        className="tabular h-10 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                        label="Full amount"
+                        subtitle={editName || "Payday item"}
                       />
                     </Field>
                     <Field label="Minimum">
-                      <input
-                        inputMode="decimal"
+                      <AmountField
+                        compact
+                        allowEmpty
+                        allowZero
+                        currency={currency}
                         value={editMin}
-                        onChange={(e) => {
-                          setEditMin(e.target.value);
+                        onChange={(next) => {
+                          setEditMin(next);
                           if (editItemError) setEditItemError(null);
                         }}
                         placeholder="Optional"
-                        className="tabular h-10 w-full rounded-[10px] bg-[var(--bg-subtle)] px-3 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                        label="Minimum amount"
+                        subtitle={editName || "Payday item"}
                       />
                     </Field>
                   </div>
@@ -1728,28 +1741,36 @@ export default function ActivePage() {
             />
           </Field>
           <Field label="Full amount">
-            <input
-              inputMode="decimal"
+            <AmountField
+              compact
+              allowEmpty
+              allowZero
+              currency={currency}
               value={itemAmount}
-              onChange={(e) => {
-                setItemAmount(e.target.value);
+              onChange={(next) => {
+                setItemAmount(next);
                 if (addItemError && !uncertainAdd) setAddItemError(null);
               }}
               placeholder="0.00"
-              className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              label="Full amount"
+              subtitle={itemName || "New payday item"}
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Minimum (optional)">
-              <input
-                inputMode="decimal"
+              <AmountField
+                compact
+                allowEmpty
+                allowZero
+                currency={currency}
                 value={itemMin}
-                onChange={(e) => {
-                  setItemMin(e.target.value);
+                onChange={(next) => {
+                  setItemMin(next);
                   if (addItemError && !uncertainAdd) setAddItemError(null);
                 }}
                 placeholder="Optional"
-                className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                label="Minimum amount"
+                subtitle={itemName || "New payday item"}
               />
             </Field>
             <Field label="Due date">
@@ -2036,15 +2057,15 @@ export default function ActivePage() {
             <form onSubmit={(e) => void confirmBillPayment(e)} className="space-y-4">
               {payDraft.recordTransaction && <>
               <Field label="Actual payment">
-                <input
-                  inputMode="decimal"
-                  autoFocus
+                <AmountField
+                  currency={currency}
                   value={payDraft.amount}
-                  onChange={(e) =>
-                    setPayDraft({ ...payDraft, amount: e.target.value, error: "" })
+                  onChange={(next) =>
+                    setPayDraft({ ...payDraft, amount: next, error: "" })
                   }
                   placeholder="0.00"
-                  className="tabular h-12 w-full rounded-[14px] bg-[var(--bg-canvas)] px-4 text-[16px] font-semibold text-[var(--ink)] outline-none ring-1 ring-[var(--border)] focus:ring-2 focus:ring-[var(--accent)]"
+                  label="Actual payment"
+                  subtitle={payDraft.item.name}
                 />
               </Field>
               {diff !== null && diff !== 0 && (
@@ -2340,12 +2361,16 @@ export default function ActivePage() {
       >
         <form onSubmit={saveCycleDetails} className="space-y-4">
           <Field label="Expected amount (optional)">
-            <input
-              inputMode="decimal"
+            <AmountField
+              compact
+              allowEmpty
+              allowZero
+              currency={currency}
               value={cycleExpected}
-              onChange={(e) => setCycleExpected(e.target.value)}
+              onChange={setCycleExpected}
               placeholder="0.00"
-              className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              label="Expected amount"
+              subtitle={detail?.payday.title ?? "Payday details"}
             />
           </Field>
           <Field label="Note (optional)">
@@ -2409,12 +2434,16 @@ export default function ActivePage() {
               />
             </Field>
             <Field label="Expected (optional)">
-              <input
-                inputMode="decimal"
+              <AmountField
+                compact
+                allowEmpty
+                allowZero
+                currency={currency}
                 value={otherExpected}
-                onChange={(e) => setOtherExpected(e.target.value)}
+                onChange={setOtherExpected}
                 placeholder="0.00"
-                className="tabular h-11 w-full rounded-[14px] bg-[var(--bg-subtle)] px-3.5 text-[14px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                label="Expected amount"
+                subtitle={otherTitle || "Off-cycle payday"}
               />
             </Field>
           </div>

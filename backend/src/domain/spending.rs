@@ -34,6 +34,8 @@ pub struct ReviewTransactionInput {
 	pub source: String,
 	pub occurred_on: String,
 	pub revision: i64,
+	pub purchase_group_id: Option<i64>,
+	pub purchase_group_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -102,6 +104,8 @@ pub struct ReviewEntry {
 	pub is_measured: bool,
 	/// One of: "BILLING_PERIOD", "OCCURRED_ON", "MULTI_MONTH_EXCLUDED".
 	pub monthly_basis: String,
+	pub purchase_group_id: Option<i64>,
+	pub purchase_group_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -589,6 +593,8 @@ pub fn compute_spending_review(
 			revision: tx.revision,
 			is_measured,
 			monthly_basis: basis.to_string(),
+			purchase_group_id: tx.purchase_group_id,
+			purchase_group_title: tx.purchase_group_title,
 		});
 	}
 
@@ -749,6 +755,8 @@ mod tests {
 			source: "MANUAL".into(),
 			occurred_on: date.into(),
 			revision: 0,
+			purchase_group_id: None,
+			purchase_group_title: None,
 		}
 	}
 

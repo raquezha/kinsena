@@ -19,6 +19,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { PaletteIcon } from "@/components/palette-icon";
+import { AmountField } from "@/components/amount-editor";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { usePalette } from "@/components/palette-provider";
 import { Select } from "@/components/ui-select";
@@ -965,14 +966,18 @@ export default function SettingsPage() {
                         </option>
                       ))}
                   </Select>
-                  <input
-                    inputMode="decimal"
-                    value={transferAmount}
-                    onChange={(e) => setTransferAmount(e.target.value)}
-                    placeholder="Amount"
-                    aria-label="Transfer amount"
-                    className="tabular h-9 w-28 rounded-[10px] bg-[var(--bg-surface)] px-3 text-[12px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--accent)] focus:outline-none"
-                  />
+                  <div className="w-36">
+                    <AmountField
+                      compact
+                      currency={settings?.currency ?? "PHP"}
+                      value={transferAmount}
+                      onChange={setTransferAmount}
+                      placeholder="0.00"
+                      label="Transfer amount"
+                      subtitle="Account transfer"
+                      aria-label="Transfer amount"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={transferBusy}
@@ -1010,14 +1015,20 @@ export default function SettingsPage() {
                           <option value="BILLER">Biller</option>
                         </Select>
                         {editDestKind === "ACCOUNT" && (
-                          <input
-                            inputMode="decimal"
-                            value={editDestOpening}
-                            onChange={(e) => setEditDestOpening(e.target.value)}
-                            placeholder="Opening balance"
-                            aria-label="Opening balance"
-                            className="tabular h-10 w-28 rounded-[12px] bg-[var(--bg-subtle)] px-3 text-[13px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
-                          />
+                          <div className="w-36">
+                            <AmountField
+                              compact
+                              allowEmpty
+                              allowZero
+                              currency={settings?.currency ?? "PHP"}
+                              value={editDestOpening}
+                              onChange={setEditDestOpening}
+                              placeholder="0.00"
+                              label="Opening balance"
+                              subtitle={editDestName || "Account"}
+                              aria-label="Opening balance"
+                            />
+                          </div>
                         )}
                         <button
                           type="button"

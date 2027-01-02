@@ -40,6 +40,11 @@ Condensed durable behavior. Prefer these over session notes.
 - Spending review starts on `Today` and offers `Today`, `This week`, `This month`, and `Custom`. Selecting `Custom` reveals the `From` and `To` date inputs. All presets use inclusive local calendar days via `GET /api/v1/spending/review`.
 - User facing dates display as readable calendar dates (`January 1, 2027` or `Jan 1, 2027` in compact rows) and collapsed ranges (`Dec 1 to 31, 2026`, `Nov 28, 2026 to Jan 5, 2027`). Stored dates, API date fields, and native date inputs remain `YYYY-MM-DD`.
 - Measurement units keep the four presets (`kWh`, `m³`, `kg`, `L`) and allow an optional custom label up to 24 characters (trimmed, collapsed whitespace, no control characters). Totals group only equivalent labels (case insensitive). Unlike units are never converted or added together.
+- Spending review uses a compact searchable category selector and a payment method filter instead of an unbounded horizontal chip strip. Suggestions come only from recorded Spending entries (never unused default categories).
+- Category management provides safe rename (HTTP 409 on collision, directing the user to Merge) and explicit merge across active `EXPENSE` and `REFUND` transactions in one SQLite transaction, preserving amounts, dates, units, budget links, and Payday links.
+- Monetary inputs across Web and Desktop Rune open the dedicated Amount Editor keypad (`+`, `-`, decimals, backspace, AC, exact integer centavo math) instead of raising a system keyboard on mobile/tablet. Normal keyboards remain for text fields and search.
+- Grouped purchases (`purchase_groups`, migration `0024_purchase_groups_and_payment_methods`) store shared date, payment method, optional note, optional non-counted `checkout_total`, and optional private receipt (JPEG, PNG, WebP, or PDF up to 5 MB inside the user's SQLite database; no OCR). Each tracked item is a regular `transactions` row with its own category, amount, measurement, and budget participation. `checkout_total` is context only and is never summed into totals.
+- Payment method suggestions come from recorded history and can be retired without deleting or rewriting past transaction labels. Payment methods describe purchases and stay separate from Payday destinations.
 
 ## History activity
 

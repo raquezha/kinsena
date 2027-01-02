@@ -999,7 +999,7 @@ fn phase2_migration_0020_upgrades_populated_v19_database_safely() {
     let version = upgraded
         .with_conn(|c| kinsena_server::db::migrations::applied_version(c))
         .unwrap();
-    assert_eq!(version, 23);
+    assert_eq!(version, 24);
 
     // Existing rows survive intact.
     let all = transactions::list_transactions(&upgraded).unwrap();

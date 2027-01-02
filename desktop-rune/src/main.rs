@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod amount_editor;
 mod api;
 mod features;
 mod format;
@@ -449,6 +450,7 @@ struct State {
     transfer_from_idx: usize,
     transfer_to_idx: usize,
     transfer_amount_input: TextEdit,
+    amount_editor: amount_editor::AmountEditorState,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
     user_panel: UserPanel,
@@ -683,6 +685,7 @@ impl Default for State {
             transfer_from_idx: 0,
             transfer_to_idx: 1,
             transfer_amount_input: TextEdit::new(""),
+            amount_editor: amount_editor::AmountEditorState::default(),
             profile_username: TextEdit::new(""),
             profile_display_name: TextEdit::new(""),
             user_panel: UserPanel::List,
@@ -1301,6 +1304,44 @@ impl State {
         self.review.clear();
     }
 
+    fn confirm_amount_editor(&mut self) {
+        let Some(target) = self.amount_editor.target else {
+            self.amount_editor.close();
+            return;
+        };
+        let evaluated = amount_editor::eval_expression(
+            &self.amount_editor.expr,
+            self.amount_editor.allow_zero,
+            self.amount_editor.allow_empty,
+        );
+        let plain = match evaluated {
+            Ok(Some(cents)) => api::format_cents_plain(cents),
+            Ok(None) => String::new(),
+            Err(msg) => {
+                self.amount_editor.error = Some(msg.to_string());
+                return;
+            }
+        };
+        match target {
+            amount_editor::AmountEditorTarget::BudgetAmount => {
+                self.budget_amount_input = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::ExpenseAmount => {
+                self.exp_amount_input = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::ActualBillAmount => {
+                self.actual_bill_amount = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::EditBillAmount => {
+                self.edit_bill_amount = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::TransferAmount => {
+                self.transfer_amount_input = TextEdit::new(&plain);
+            }
+        }
+        self.amount_editor.close();
+    }
+
     fn fetch_spending_review(&mut self) {
         if self.mode != Mode::Live {
             return;
@@ -1315,6 +1356,7 @@ impl State {
         self.review.loading = true;
         self.review.error = None;
         let category = self.review.category.clone();
+        let payment_method = self.review.payment_method.clone();
         let start = self.review.start.text.trim().to_string();
         let end = self.review.end.text.trim().to_string();
         let currency = self.review.currency.clone();
@@ -1328,6 +1370,7 @@ impl State {
                 (!start.is_empty()).then_some(start.as_str()),
                 (!end.is_empty()).then_some(end.as_str()),
                 (!currency.is_empty()).then_some(currency.as_str()),
+                (!payment_method.is_empty()).then_some(payment_method.as_str()),
             );
             let _ = tx.send(WorkerEvent::SpendingReviewLoaded {
                 token,
@@ -2027,6 +2070,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.tab == Tab::Admin {
         return views::view_admin(s, &t);
+    }
+    if s.amount_editor.open {
+        return amount_editor::view_amount_editor(s, &t);
     }
     let body = match s.tab {
         Tab::Payday => views::view_payday(s, &t),
@@ -2951,6 +2997,8 @@ mod tests {
             },
             spending_mode: SpendingMode::Review,
             review: ReviewState {
+                category_search: TextEdit::new(""),
+                payment_method: String::new(),
                 category: "Electricity".into(),
                 preset: state::ReviewDatePreset::Custom,
                 start: TextEdit::new("2026-10-01"),

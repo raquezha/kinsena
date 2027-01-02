@@ -12,6 +12,7 @@ pub mod destinations;
 pub mod history;
 pub mod models;
 pub mod paydays;
+pub mod purchase_groups;
 pub mod route_items;
 pub mod settings;
 pub mod spending;

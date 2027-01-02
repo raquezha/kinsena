@@ -274,7 +274,7 @@ currency: None,
         .unwrap();
     assert!(bak.exists());
     let upgraded_v = db.with_conn(|c| migrations::applied_version(c)).unwrap();
-    assert_eq!(upgraded_v, 23);
+    assert_eq!(upgraded_v, 24);
 }
 
 #[test]
@@ -322,7 +322,7 @@ fn phase3_migration_0021_upgrades_populated_v20_database_with_null_fields() {
     drop(db);
 
     let upgraded = Db::open(&db_path).unwrap();
-    assert_eq!(upgraded.with_conn(|c| migrations::applied_version(c)).unwrap(), 23);
+    assert_eq!(upgraded.with_conn(|c| migrations::applied_version(c)).unwrap(), 24);
     let rows = transactions::list_transactions(&upgraded).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, 42);

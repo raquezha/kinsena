@@ -862,23 +862,24 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 )
                 .child(el().w_full().h(1.0).fill(t.line))
                 .child(text("Full planned amount").font(theme::FORM_LABEL).color(t.ink_muted))
-                .child(
-                    text_input(&s.edit_bill_amount, theme::INPUT_TEXT)
-                        .key("edit-bill-amount")
-                        .label("Amount")
-                        .placeholder("0.00", t.ink_muted)
-                        .color(t.ink)
-                        .w_full()
-                        .h(40.0)
-                        .px(12.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(t.subtle)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.edit_bill_amount)
-                        .on_submit(move |s: &mut State, _: &mut Tx| s.save_bill_amount(sel_id)),
-                )
+                .child(crate::amount_editor::amount_button(
+                    "edit-bill-amount",
+                    &s.edit_bill_amount.text,
+                    &s.currency,
+                    "0.00",
+                    t,
+                    |s: &mut State| {
+                        let initial = s.edit_bill_amount.text.clone();
+                        s.amount_editor.open_for(
+                            crate::amount_editor::AmountEditorTarget::EditBillAmount,
+                            "Full planned amount",
+                            "Payday item",
+                            &initial,
+                            true,
+                            true,
+                        );
+                    },
+                ))
                 .child(
                     row()
                         .key("save-bill-amount")
@@ -1024,13 +1025,24 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
             }
             if checked {
                 payment_sheet = payment_sheet.child(text("Actual amount").font(theme::FORM_LABEL).color(t.ink_muted))
-                    .child(text_input(&s.actual_bill_amount, theme::INPUT_TEXT)
-                        .key("actual-bill-amount")
-                        .label("Actual payment amount")
-                        .placeholder("0.00", t.ink_muted)
-                        .color(t.ink).w_full().h(40.0).px(12.0).py(10.0)
-                        .radius(12.0).fill(t.subtle).border(1.0, t.line).focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.actual_bill_amount));
+                    .child(crate::amount_editor::amount_button(
+                        "actual-bill-amount",
+                        &s.actual_bill_amount.text,
+                        &s.currency,
+                        "0.00",
+                        t,
+                        |s: &mut State| {
+                            let initial = s.actual_bill_amount.text.clone();
+                            s.amount_editor.open_for(
+                                crate::amount_editor::AmountEditorTarget::ActualBillAmount,
+                                "Actual payment",
+                                "Payday bill payment",
+                                &initial,
+                                false,
+                                false,
+                            );
+                        },
+                    ));
                 if let Some(actual) = actual_parsed
                     && planned_cents > 0
                     && actual != planned_cents

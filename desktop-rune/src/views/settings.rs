@@ -708,21 +708,24 @@ pub(crate) fn view_settings(s: &State, t: &KinsenaTheme) -> El {
                                 .child(text(to_name).font(theme::CHIP_LABEL).color(t.ink)),
                         )
                         .child(
-                            text_input(&s.transfer_amount_input, theme::INPUT_TEXT)
-                                .key("transfer-amount-input")
-                                .label("Transfer amount")
-                                .placeholder("0.00", t.ink_muted)
-                                .color(t.ink)
-                                .grow(1.0)
-                                .h(34.0)
-                                .px(10.0)
-                                .py(6.0)
-                                .radius(10.0)
-                                .fill(t.surface)
-                                .border(1.0, t.line)
-                                .focus_border(t.accent)
-                                .on_edit(|s: &mut State| &mut s.transfer_amount_input)
-                                .on_submit(|s: &mut State, _: &mut Tx| s.record_transfer()),
+                            el().grow(1.0).child(crate::amount_editor::amount_button(
+                                "transfer-amount-input",
+                                &s.transfer_amount_input.text,
+                                &s.currency,
+                                "0.00",
+                                t,
+                                |s: &mut State| {
+                                    let initial = s.transfer_amount_input.text.clone();
+                                    s.amount_editor.open_for(
+                                        crate::amount_editor::AmountEditorTarget::TransferAmount,
+                                        "Transfer amount",
+                                        "Account transfer",
+                                        &initial,
+                                        false,
+                                        false,
+                                    );
+                                },
+                            )),
                         )
                         .child(pill_action("transfer-submit-btn", "Transfer", true, t, |s| s.record_transfer())),
                 )

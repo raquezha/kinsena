@@ -325,6 +325,8 @@ export interface ReviewEntry {
   revision: number;
   isMeasured: boolean;
   monthlyBasis: "BILLING_PERIOD" | "OCCURRED_ON" | "MULTI_MONTH_EXCLUDED";
+  purchaseGroupId?: number | null;
+  purchaseGroupTitle?: string | null;
 }
 
 export interface ReviewMonthlyBucket {
@@ -385,3 +387,82 @@ export const FUND_FROM_LABELS: Record<FundFrom, string> = {
   MONTH_END: "Month end",
   EVERY: "Split monthly",
 };
+
+export interface CategorySummary {
+  name: string;
+  entryCount: number;
+  expenseCount: number;
+  refundCount: number;
+  netRecorded: number;
+  lastOccurredOn: string;
+  currency: string;
+}
+
+export interface MerchantSuggestion {
+  label: string;
+  category: string;
+  paymentMethod: string | null;
+  lastOccurredOn: string;
+  entryCount: number;
+}
+
+export interface PaymentMethodSummary {
+  name: string;
+  entryCount: number;
+  netRecorded: number;
+  lastOccurredOn: string;
+  lastCurrency: string;
+  retired: boolean;
+}
+
+export interface SpendingSuggestions {
+  categories: CategorySummary[];
+  merchants: MerchantSuggestion[];
+  paymentMethods: PaymentMethodSummary[];
+}
+
+export interface PurchaseGroupReceiptMeta {
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: number;
+}
+
+export interface PurchaseGroupItem {
+  id: number;
+  type: "EXPENSE" | "REFUND";
+  amount: number;
+  currency: string;
+  budgetId: number | null;
+  purchaseGroupId: number | null;
+  category: string;
+  merchant: string;
+  note: string;
+  paymentMethod: string | null;
+  quantity: string | null;
+  unit: string | null;
+  billingPeriodStart: string | null;
+  billingPeriodEnd: string | null;
+  occurredOn: string;
+  revision: number;
+}
+
+export interface PurchaseGroup {
+  id: number;
+  title: string;
+  occurredOn: string;
+  paymentMethod: string | null;
+  note: string;
+  checkoutTotal: number | null;
+  currency: string;
+  itemCount: number;
+  totalExpenses: number;
+  totalRefunds: number;
+  netRecorded: number;
+  budgetIncludedNet: number;
+  excludedNet: number;
+  receipt: PurchaseGroupReceiptMeta | null;
+  items: PurchaseGroupItem[];
+  createdAt: number;
+  updatedAt: number;
+}

@@ -848,6 +848,8 @@ pub struct SpendingReview {
     pub selected_category: Option<String>,
     #[serde(default)]
     pub available_categories: Vec<String>,
+    #[serde(default)]
+    pub available_payment_methods: Vec<String>,
     #[allow(dead_code)]
     pub total_expenses: i64,
     pub total_refunds: i64,
@@ -883,10 +885,14 @@ pub fn fetch_spending_review(
     start_date: Option<&str>,
     end_date: Option<&str>,
     currency: Option<&str>,
+    payment_method: Option<&str>,
 ) -> Result<SpendingReview, String> {
     let mut params: Vec<(&str, &str)> = Vec::new();
     if let Some(c) = category.map(str::trim).filter(|s| !s.is_empty()) {
         params.push(("category", c));
+    }
+    if let Some(pm) = payment_method.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(("paymentMethod", pm));
     }
     if let Some(s) = start_date.map(str::trim).filter(|s| !s.is_empty()) {
         params.push(("startDate", s));

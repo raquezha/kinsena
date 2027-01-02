@@ -25,26 +25,27 @@ pub struct ParsedAmount {
 
 #[derive(Debug, Clone)]
 struct ScaledTerm {
+	sign: i128,
 	digits: i128,
 	scale: usize,
 }
 
-fn parse_term(raw: &str) -> Result<ScaledTerm, String> {
+fn parse_term(raw: &str, sign: i128) -> Result<ScaledTerm, String> {
 	let term = raw.trim();
 	if term.is_empty() {
-		return Err("Enter an amount or add amounts with +".into());
+		return Err("Enter an amount or use + and -".into());
 	}
 	let (whole_raw, frac) = match term.split_once('.') {
 		Some((w, f)) => {
 			if f.is_empty() || !f.chars().all(|c| c.is_ascii_digit()) {
-				return Err("Enter an amount or add amounts with +".into());
+				return Err("Enter an amount or use + and -".into());
 			}
 			(w, f)
 		}
 		None => (term, ""),
 	};
 	if !is_valid_whole(whole_raw) {
-		return Err("Enter an amount or add amounts with +".into());
+		return Err("Enter an amount or use + and -".into());
 	}
 	let whole_clean: String = whole_raw.chars().filter(|&c| c != ',').collect();
 	let combined = format!("{whole_clean}{frac}");
@@ -52,6 +53,7 @@ fn parse_term(raw: &str) -> Result<ScaledTerm, String> {
 		.parse::<i128>()
 		.map_err(|_| "Amount is too large".to_string())?;
 	Ok(ScaledTerm {
+		sign,
 		digits,
 		scale: frac.len(),
 	})
@@ -92,19 +94,45 @@ fn sum_to_cents(terms: &[ScaledTerm]) -> Result<i64, String> {
 			.checked_mul(factor)
 			.ok_or_else(|| "Amount is too large".to_string())?;
 		total = total
-			.checked_add(scaled)
+			.checked_add(term.sign * scaled)
 			.ok_or_else(|| "Amount is too large".to_string())?;
 	}
 	let divisor = 10_i128
 		.checked_pow((scale - 2) as u32)
 		.ok_or_else(|| "Amount is too large".to_string())?;
-	let remainder = total % divisor;
-	let round_up = divisor > 1 && remainder * 2 >= divisor;
-	let cents = total / divisor + if round_up { 1 } else { 0 };
-	if cents > i128::from(MAX_CENTS) {
+	let neg = total < 0;
+	let abs_total = total.unsigned_abs();
+	let abs_div = divisor as u128;
+	let remainder = abs_total % abs_div;
+	let round_up = abs_div > 1 && remainder * 2 >= abs_div;
+	let abs_cents = abs_total / abs_div + if round_up { 1 } else { 0 };
+	let cents = if neg { -(abs_cents as i128) } else { abs_cents as i128 };
+	if cents.unsigned_abs() > MAX_CENTS as u128 {
 		return Err("Amount is too large".into());
 	}
+	if cents < 0 {
+		return Err("Amount cannot be negative".into());
+	}
 	Ok(cents as i64)
+}
+
+fn split_signed_terms(expression: &str) -> Result<Vec<(i128, &str)>, String> {
+	let mut parts = Vec::new();
+	let mut start = 0usize;
+	let mut sign = 1_i128;
+	let bytes = expression.as_bytes();
+	for (i, &b) in bytes.iter().enumerate() {
+		if b == b'+' || b == b'-' {
+			let slice = expression[start..i].trim();
+			if !slice.is_empty() || i > 0 {
+				parts.push((sign, slice));
+			}
+			sign = if b == b'-' { -1 } else { 1 };
+			start = i + 1;
+		}
+	}
+	parts.push((sign, expression[start..].trim()));
+	Ok(parts)
 }
 
 pub fn parse_amount(raw: Option<&str>) -> Result<ParsedAmount, String> {
@@ -119,9 +147,9 @@ pub fn parse_amount(raw: Option<&str>) -> Result<ParsedAmount, String> {
 		return Err("Amount is too long".into());
 	}
 	let expression = input.trim().to_string();
-	let terms: Vec<ScaledTerm> = expression
-		.split('+')
-		.map(parse_term)
+	let terms: Vec<ScaledTerm> = split_signed_terms(&expression)?
+		.into_iter()
+		.map(|(sign, part)| parse_term(part, sign))
 		.collect::<Result<_, _>>()?;
 	let cents = sum_to_cents(&terms)?;
 	Ok(ParsedAmount { cents, expression })
@@ -600,6 +628,9 @@ mod tests {
 		assert_eq!(parse_amount(Some("10,538.91 + 3403")).unwrap().cents, 1_394_191);
 		assert_eq!(parse_amount(Some("0.10 + 0.20")).unwrap().cents, 30);
 		assert_eq!(parse_amount(Some("0.005")).unwrap().cents, 1);
+		assert_eq!(parse_amount(Some("500 - 80")).unwrap().cents, 42_000);
+		assert_eq!(parse_amount(Some("300 + 120 - 20.50")).unwrap().cents, 39_950);
+		assert!(parse_amount(Some("10 - 20")).is_err());
 		assert_eq!(parse_optional_amount(Some("  ")).unwrap(), None);
 		assert!(parse_amount(Some("abc")).is_err());
 	}

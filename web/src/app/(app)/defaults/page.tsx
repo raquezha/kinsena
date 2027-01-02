@@ -10,6 +10,7 @@ import { CategoryIcon } from "@/components/category-icon";
 import { IconPicker } from "@/components/icon-picker";
 import { Select } from "@/components/ui-select";
 import { Field } from "@/components/form-field";
+import { AmountField } from "@/components/amount-editor";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { SyncDefaultsButton } from "@/components/sync-defaults-sheet";
 import { api, formatCentsInput, formatMoney, formatShortDate } from "@/lib/api";
@@ -385,22 +386,30 @@ export default function DefaultsPage() {
             />
           </Field>
           <Field label={isEvery && isInstallment && perPayday ? "Amount per payday" : isEvery ? "Monthly amount" : "Default amount"}>
-            <input
-              inputMode="decimal"
+            <AmountField
+              compact
+              allowEmpty
+              allowZero
+              currency={currency}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
               placeholder="Blank if varies"
-              className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+              label={isEvery && isInstallment && perPayday ? "Amount per payday" : isEvery ? "Monthly amount" : "Default amount"}
+              subtitle={name || "Default template"}
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={isEvery && !(isInstallment && perPayday) ? "Monthly minimum" : "Minimum"}>
-              <input
-                inputMode="decimal"
+              <AmountField
+                compact
+                allowEmpty
+                allowZero
+                currency={currency}
                 value={minAmount}
-                onChange={(e) => setMinAmount(e.target.value)}
+                onChange={setMinAmount}
                 placeholder="Optional"
-                className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                label={isEvery && !(isInstallment && perPayday) ? "Monthly minimum" : "Minimum"}
+                subtitle={name || "Default template"}
               />
             </Field>
             <Field label="Due day">
@@ -458,12 +467,16 @@ export default function DefaultsPage() {
           )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Balance snapshot">
-              <input
-                inputMode="decimal"
+              <AmountField
+                compact
+                allowEmpty
+                allowZero
+                currency={currency}
                 value={balanceSnapshot}
-                onChange={(e) => setBalanceSnapshot(e.target.value)}
+                onChange={setBalanceSnapshot}
                 placeholder="Optional"
-                className="tabular h-11 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3.5 text-[15px] text-[var(--ink)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                label="Balance snapshot"
+                subtitle={name || "Default template"}
               />
             </Field>
             <Field label="As of date">
