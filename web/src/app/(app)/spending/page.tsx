@@ -461,13 +461,23 @@ export default function SpendingPage() {
       <div className="flex items-center gap-3">
         {budgets.length > 0 && (
           <div className="relative min-w-0 flex-1">
-            <select aria-label="Period" className="surface-card h-12 w-full appearance-none rounded-full pl-4 pr-11 text-sm font-semibold forced-colors:appearance-auto"
+            <select aria-label="Period" className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 forced-colors:static forced-colors:opacity-100"
               value={selected ?? "all"} onChange={e => setSelected(e.target.value === "all" ? "all" : Number(e.target.value))}>
               {budgets.map(b => (
                 <option key={b.id} value={b.id}>{formatDateRange(b.startDate, b.endDate, { short: true })}</option>
               ))}
               <option value="all">All entries</option>
             </select>
+            <div aria-hidden="true" className="surface-card pointer-events-none flex h-12 w-full items-center rounded-full pl-4 pr-11 text-sm font-semibold text-[var(--ink)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ink)] forced-colors:hidden">
+              <span className="min-w-0 truncate">
+                {selected === "all" || selected === null
+                  ? "All entries"
+                  : (() => {
+                      const b = budgets.find(item => item.id === selected);
+                      return b ? formatDateRange(b.startDate, b.endDate, { short: true }) : "All entries";
+                    })()}
+              </span>
+            </div>
             <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[var(--ink-muted)] forced-colors:hidden" />
           </div>
         )}
@@ -780,11 +790,16 @@ export default function SpendingPage() {
               <div className="divide-y divide-[var(--line-strong)]">
                 <label className="expense-row">
                   <CategoryIcon name={entry.category} inline fallback="tag" /> Category
-                  <select name="category" className="appearance-none forced-colors:appearance-auto" value={custom ? "" : entry.category}
-                    onChange={e => { setCustom(!e.target.value); setEntry({ ...entry, category: e.target.value }); }}>
-                    {categories.map(c => <option key={c}>{c}</option>)}
-                    <option value="">Custom…</option>
-                  </select>
+                  <div className="relative flex min-h-11 min-w-0 flex-1 items-center justify-end rounded-lg px-1">
+                    <select name="category" className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 forced-colors:static forced-colors:opacity-100" value={custom ? "" : entry.category}
+                      onChange={e => { setCustom(!e.target.value); setEntry({ ...entry, category: e.target.value }); }}>
+                      {categories.map(c => <option key={c}>{c}</option>)}
+                      <option value="">Custom…</option>
+                    </select>
+                    <span aria-hidden="true" className="pointer-events-none truncate rounded-lg px-1 text-right text-base font-normal text-[var(--ink)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ink)] forced-colors:hidden">
+                      {custom ? "Custom…" : entry.category}
+                    </span>
+                  </div>
                   <ChevronDown aria-hidden className="pointer-events-none size-4 forced-colors:hidden" />
                 </label>
                 {custom && <label className="expense-row">
@@ -805,21 +820,30 @@ export default function SpendingPage() {
                     <ChevronDown aria-hidden className="ml-auto size-4 group-open:rotate-180" />
                   </summary>
                   <label className="expense-row"><Wallet aria-hidden /> Budget
-                    <select
-                      name="budgetParticipation"
-                      className="appearance-none forced-colors:appearance-auto"
-                      value={entry.budgetMode === "budget" && entry.budgetId !== null ? String(entry.budgetId) : entry.budgetMode}
-                      onChange={e => {
-                        const v = e.target.value;
-                        if (v === "auto") setEntry({ ...entry, budgetMode: "auto", budgetId: null });
-                        else if (v === "excluded") setEntry({ ...entry, budgetMode: "excluded", budgetId: null });
-                        else setEntry({ ...entry, budgetMode: "budget", budgetId: Number(v) });
-                      }}
-                    >
-                      <option value="auto">Automatic</option>
-                      <option value="excluded">Excluded</option>
-                      {budgets.map(b => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
-                    </select>
+                    <div className="relative flex min-h-11 min-w-0 flex-1 items-center justify-end rounded-lg px-1">
+                      <select
+                        name="budgetParticipation"
+                        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 forced-colors:static forced-colors:opacity-100"
+                        value={entry.budgetMode === "budget" && entry.budgetId !== null ? String(entry.budgetId) : entry.budgetMode}
+                        onChange={e => {
+                          const v = e.target.value;
+                          if (v === "auto") setEntry({ ...entry, budgetMode: "auto", budgetId: null });
+                          else if (v === "excluded") setEntry({ ...entry, budgetMode: "excluded", budgetId: null });
+                          else setEntry({ ...entry, budgetMode: "budget", budgetId: Number(v) });
+                        }}
+                      >
+                        <option value="auto">Automatic</option>
+                        <option value="excluded">Excluded</option>
+                        {budgets.map(b => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
+                      </select>
+                      <span aria-hidden="true" className="pointer-events-none truncate rounded-lg px-1 text-right text-base font-normal text-[var(--ink)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ink)] forced-colors:hidden">
+                        {entry.budgetMode === "auto"
+                          ? "Automatic"
+                          : entry.budgetMode === "excluded"
+                            ? "Excluded"
+                            : (budgets.find(b => b.id === entry.budgetId)?.name ?? "Automatic")}
+                      </span>
+                    </div>
                     <ChevronDown aria-hidden className="pointer-events-none size-4 forced-colors:hidden" />
                   </label>
                   <label className="expense-row"><CreditCard aria-hidden /> Payment method

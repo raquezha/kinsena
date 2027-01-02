@@ -3219,4 +3219,53 @@ mod tests {
         assert_eq!(put_body["billingPeriodStart"], "2026-09-01");
         assert_eq!(put_body["billingPeriodEnd"], "2026-09-30");
     }
+
+    #[test]
+    fn snapshot_expense_meta_formats_readable_calendar_date() {
+        let mut s = State::default();
+        let today = api::today_iso();
+        let entry: api::SpendingEntry = serde_json::from_value(serde_json::json!({
+            "id": 91,
+            "revision": 1,
+            "type": "EXPENSE",
+            "amount": 50000,
+            "currency": "PHP",
+            "category": "Groceries",
+            "merchant": "Pantry Co",
+            "note": "",
+            "paymentMethod": null,
+            "quantity": "7.5",
+            "unit": "bottle",
+            "billingPeriodStart": null,
+            "billingPeriodEnd": null,
+            "budgetId": null,
+            "routeItemId": null,
+            "detachedFromRouteItemId": null,
+            "occurredOn": today
+        }))
+        .unwrap();
+        let snap = WorkspaceSnapshot {
+            currency: "PHP".into(),
+            spending_enabled: true,
+            pay_days: (15, 30),
+            payday_detail: None,
+            open_paydays: vec![],
+            history: vec![],
+            history_summary: None,
+            history_summary_by_year: std::collections::HashMap::new(),
+            defaults: vec![],
+            destinations: vec![],
+            holidays: vec![],
+            budgets: vec![],
+            entries: vec![entry],
+        };
+        s.apply_snapshot(snap);
+        assert_eq!(s.expenses.len(), 1);
+        let expected_date = crate::format::format_readable_date(&today, true);
+        assert_eq!(
+            s.expenses[0].meta,
+            format!("Groceries · {expected_date} · 7.5 bottle")
+        );
+        assert!(!s.expenses[0].meta.contains(&today));
+    }
 }

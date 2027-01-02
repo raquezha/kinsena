@@ -1907,12 +1907,41 @@ pub fn check_desktop_update(current_version: &str) -> Result<Option<String>, Str
 }
 
 /// Returns today's local calendar date formatted as `YYYY-MM-DD` without extra crates,
+/// caching per minute so immediate-mode UI render loops never shell out per frame, and
 /// falling back to UTC if the OS local date query is unavailable.
 pub fn today_iso() -> String {
-    if let Some(local) = local_today_iso() {
-        return local;
+    use std::sync::Mutex;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static CACHE: Mutex<Option<(i64, String)>> = Mutex::new(None);
+
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let minute = secs.div_euclid(60);
+
+    if let Ok(guard) = CACHE.lock()
+        && let Some((cached_min, cached_date)) = guard.as_ref()
+        && *cached_min == minute
+    {
+        return cached_date.clone();
     }
-    utc_today_iso()
+
+    let resolved = resolve_today_iso(local_today_iso, || utc_today_iso_from_secs(secs));
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = Some((minute, resolved.clone()));
+    }
+    resolved
+}
+
+fn resolve_today_iso(
+    fetch_local: impl FnOnce() -> Option<String>,
+    fallback_utc: impl FnOnce() -> String,
+) -> String {
+    fetch_local()
+        .filter(|s| crate::format::parse_iso_date(s).is_some())
+        .unwrap_or_else(fallback_utc)
 }
 
 fn local_today_iso() -> Option<String> {
@@ -1936,12 +1965,7 @@ fn local_today_iso() -> Option<String> {
     crate::format::parse_iso_date(&s).map(|_| s)
 }
 
-fn utc_today_iso() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+fn utc_today_iso_from_secs(secs: i64) -> String {
     let z = secs.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);
     let doe = (z - era * 146_097) as u64;
@@ -2359,4 +2383,25 @@ fn typed_request_structs_preserve_omitted_null_zero_and_revisions() {
     assert_eq!(clear_json["quantity"], serde_json::Value::Null);
     assert_eq!(clear_json["unit"], serde_json::Value::Null);
     assert_eq!(clear_json["expectedRevision"], 5);
+}
+
+#[test]
+fn today_iso_prefers_valid_local_date_and_falls_back_to_utc() {
+    assert_eq!(
+        resolve_today_iso(|| Some("2027-01-03".into()), || "2027-01-02".into()),
+        "2027-01-03"
+    );
+    assert_eq!(
+        resolve_today_iso(|| None, || "2027-01-02".into()),
+        "2027-01-02"
+    );
+    assert_eq!(
+        resolve_today_iso(|| Some("not-a-date".into()), || "2027-01-02".into()),
+        "2027-01-02"
+    );
+    // 2026-12-31T23:59:59Z -> 2027-01-01T00:00:00Z boundary
+    assert_eq!(utc_today_iso_from_secs(1_798_761_599), "2026-12-31");
+    assert_eq!(utc_today_iso_from_secs(1_798_761_600), "2027-01-01");
+    // Leap day 2024-02-29T00:00:00Z
+    assert_eq!(utc_today_iso_from_secs(1_709_164_800), "2024-02-29");
 }
