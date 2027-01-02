@@ -1,10 +1,10 @@
 use crate::{
-    EXPENSE_CATEGORIES, MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
+    MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
 };
 use crate::types::{BudgetParticipation, SpendingMode};
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
 use rune::tok::motion;
-use rune::{El, Tx, col, el, row, text, text_input};
+use rune::{El, col, el, row, text, text_input};
 use std::collections::BTreeMap;
 
 pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
@@ -18,10 +18,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     } else {
         0.0
     };
-    let cat_label = s
-        .exp_custom_category
-        .clone()
-        .unwrap_or_else(|| EXPENSE_CATEGORIES[s.exp_category_idx % EXPENSE_CATEGORIES.len()].to_string());
+    let used_cats = s.used_categories();
 
     let masked = s.hide_money;
     let money_str = |v: i64| {
@@ -171,6 +168,12 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .child(
                     row()
                         .gap(6.0)
+                        .child(pill_action("spending-group-btn", "Group purchase", false, t, |s| {
+                            s.open_grouped_purchase();
+                        }))
+                        .child(pill_action("spending-cat-manage-btn", "Manage categories", false, t, |s| {
+                            s.open_category_manager();
+                        }))
                         .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == SpendingMode::Entries, t, |s| {
                             s.spending_mode = SpendingMode::Entries;
                             s.spending_by_category = false;
@@ -314,21 +317,24 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .gap(10.0)
                 .items_center()
                 .child(
-                    text_input(&s.budget_amount_input, theme::INPUT_TEXT)
-                        .key("budget-amount-input")
-                        .label("Budget amount")
-                        .placeholder("New budget amount (e.g. 15000.00)", t.ink_muted)
-                        .color(t.ink)
-                        .grow(1.0)
-                        .h(40.0)
-                        .px(14.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.budget_amount_input)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.save_budget()),
+                    el().grow(1.0).child(crate::amount_editor::amount_button(
+                        "budget-amount-input",
+                        &s.budget_amount_input.text,
+                        &s.currency,
+                        "New budget amount (e.g. 15000.00)",
+                        t,
+                        |s: &mut State| {
+                            let initial = s.budget_amount_input.text.clone();
+                            s.amount_editor.open_for(
+                                crate::amount_editor::AmountEditorTarget::BudgetAmount,
+                                "Budget amount",
+                                "Spending budget",
+                                &initial,
+                                true,
+                                false,
+                            );
+                        },
+                    )),
                 )
                 .child(pill_action("save-budget-btn", "Save budget", true, t, |s| s.save_budget())),
         );
@@ -355,9 +361,25 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .on_edit(|s: &mut State| &mut s.exp_name_input),
         )
         .child(
+            text_input(&s.exp_category_input, theme::INPUT_TEXT)
+                .key("exp-category")
+                .label("Category")
+                .placeholder("Category", t.ink_muted)
+                .color(t.ink)
+                .w(128.0)
+                .h(40.0)
+                .px(12.0)
+                .py(10.0)
+                .radius(14.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focus_border(t.accent)
+                .on_edit(|s: &mut State| &mut s.exp_category_input),
+        )
+        .child(if !used_cats.is_empty() {
             row()
                 .key("cycle-category")
-                .px(12.0)
+                .px(10.0)
                 .h(34.0)
                 .center()
                 .radius(999.0)
@@ -365,27 +387,45 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .border(1.0, t.line)
                 .focusable(true)
                 .on_press(|s: &mut State| {
-                    s.exp_custom_category = None;
-                    s.exp_category_idx = (s.exp_category_idx + 1) % EXPENSE_CATEGORIES.len();
+                    let used = s.used_categories();
+                    if !used.is_empty() {
+                        let cur = s.exp_category_input.text.trim();
+                        let next_idx = used
+                            .iter()
+                            .position(|c| c.eq_ignore_ascii_case(cur))
+                            .map(|i| (i + 1) % used.len())
+                            .unwrap_or(0);
+                        s.exp_category_input = rune::TextEdit::new(used[next_idx].clone());
+                    }
                 })
-                .child(text(cat_label).font(theme::SMALL_LABEL).color(t.ink)),
-        )
+                .child(text("Used").font(theme::SMALL_LABEL).color(t.ink_secondary))
+        } else {
+            el()
+        })
         .child(
-            text_input(&s.exp_amount_input, theme::INPUT_TEXT)
-                .key("exp-amount")
-                .label("Amount")
-                .placeholder("180.00", t.ink_muted)
-                .color(t.ink)
-                .w(108.0)
-                .h(40.0)
-                .px(14.0)
-                .py(10.0)
-                .radius(14.0)
-                .fill(t.surface)
-                .border(1.0, t.line)
-                .focus_border(t.accent)
-                .on_edit(|s: &mut State| &mut s.exp_amount_input)
-                .on_submit(|s: &mut State, _: &mut Tx| s.add_expense()),
+            el().w(140.0).child(crate::amount_editor::amount_button(
+                "exp-amount",
+                &s.exp_amount_input.text,
+                &s.currency,
+                "0.00",
+                t,
+                |s: &mut State| {
+                    let initial = s.exp_amount_input.text.clone();
+                    let sub = if s.exp_is_refund {
+                        "Refund"
+                    } else {
+                        "Recorded expense"
+                    };
+                    s.amount_editor.open_for(
+                        crate::amount_editor::AmountEditorTarget::ExpenseAmount,
+                        "Enter amount",
+                        sub,
+                        &initial,
+                        false,
+                        false,
+                    );
+                },
+            )),
         )
         .child(pill_action("add-expense-btn", if s.editing_expense_id.is_some() { "Save changes" } else if s.exp_is_refund { "Add refund" } else { "Add expense" }, true, t, |s| s.add_expense()));
 
@@ -399,20 +439,27 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .gap(8.0)
         .items_center()
         .child(
-            text_input(&s.exp_payment_method, theme::INPUT_TEXT)
-                .key("exp-payment-method")
-                .label("Payment method")
-                .placeholder("Payment method (optional)", t.ink_muted)
-                .color(t.ink)
-                .grow(1.0)
-                .h(34.0)
+            row()
+                .key("exp-pm-picker-btn")
                 .px(12.0)
-                .py(7.0)
-                .radius(12.0)
+                .h(34.0)
+                .items_center()
+                .radius(999.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
-                .focus_border(t.accent)
-                .on_edit(|s: &mut State| &mut s.exp_payment_method),
+                .focusable(true)
+                .on_press(|s: &mut State| {
+                    s.open_payment_method_picker(crate::spending_sheets::PmPickerTarget::SingleExpense);
+                })
+                .child(
+                    text(if s.exp_payment_method.text.trim().is_empty() {
+                        "Payment method".to_string()
+                    } else {
+                        s.exp_payment_method.text.trim().to_string()
+                    })
+                    .font(theme::SMALL_LABEL)
+                    .color(if s.exp_payment_method.text.trim().is_empty() { t.ink_muted } else { t.ink }),
+                ),
         )
         .child(pill_action("toggle-exp-kind", if s.exp_is_refund { "Refund" } else { "Expense" }, s.exp_is_refund, t, |s| {
             s.exp_is_refund = !s.exp_is_refund;
@@ -633,19 +680,31 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 s.review.preset = crate::state::ReviewDatePreset::Custom;
             }));
 
-        let mut cat_bar = row().w_full().gap(6.0).items_center().child(
+        let cat_needle = s.review.category_search.text.trim().to_ascii_lowercase();
+        let pm_label = if s.review.payment_method.is_empty() {
+            "All methods".to_string()
+        } else {
+            s.review.payment_method.clone()
+        };
+        let mut cat_matches = row().w_full().gap(6.0).items_center().child(
             pill_action("rev-cat-all", "All", s.review.category.is_empty(), t, |s| {
                 s.review.category.clear();
+                s.review.category_search = rune::TextEdit::new("");
                 s.fetch_spending_review();
             }),
         );
         if let Some(ref rev) = s.review.data {
-            for cat in &rev.available_categories {
+            for cat in rev
+                .available_categories
+                .iter()
+                .filter(|c| cat_needle.is_empty() || c.to_ascii_lowercase().contains(&cat_needle))
+                .take(8)
+            {
                 let c_key = format!("rev-cat-{}", cat.to_lowercase().replace(' ', "-"));
                 let c_val = cat.clone();
                 let c_lbl = cat.clone();
                 let active = s.review.category == *cat;
-                cat_bar = cat_bar.child(
+                cat_matches = cat_matches.child(
                     row()
                         .key(c_key)
                         .px(12.0)
@@ -663,6 +722,67 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 );
             }
         }
+        let cat_bar = col()
+            .w_full()
+            .gap(8.0)
+            .child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .items_center()
+                    .child(
+                        text_input(&s.review.category_search, theme::INPUT_TEXT)
+                            .key("rev-cat-search")
+                            .label("Search categories")
+                            .placeholder("Search categories", t.ink_muted)
+                            .color(t.ink)
+                            .grow(1.0)
+                            .h(34.0)
+                            .px(12.0)
+                            .py(7.0)
+                            .radius(12.0)
+                            .fill(t.surface)
+                            .border(1.0, t.line)
+                            .on_edit(|s: &mut State| &mut s.review.category_search),
+                    )
+                    .child(
+                        row()
+                            .key("rev-pm-cycle")
+                            .px(12.0)
+                            .h(34.0)
+                            .items_center()
+                            .radius(12.0)
+                            .fill(t.surface)
+                            .border(1.0, t.line)
+                            .focusable(true)
+                            .on_press(|s: &mut State| {
+                                let methods = s
+                                    .review
+                                    .data
+                                    .as_ref()
+                                    .map(|r| r.available_payment_methods.clone())
+                                    .unwrap_or_default();
+                                if methods.is_empty() {
+                                    s.review.payment_method.clear();
+                                    return;
+                                }
+                                if s.review.payment_method.is_empty() {
+                                    s.review.payment_method = methods[0].clone();
+                                } else if let Some(pos) = methods.iter().position(|m| *m == s.review.payment_method) {
+                                    if pos + 1 < methods.len() {
+                                        s.review.payment_method = methods[pos + 1].clone();
+                                    } else {
+                                        s.review.payment_method.clear();
+                                    }
+                                } else {
+                                    s.review.payment_method.clear();
+                                }
+                                s.fetch_spending_review();
+                            })
+                            .child(text(pm_label).font(theme::CHIP_LABEL).color(t.ink)),
+                    ),
+            )
+            .child(cat_matches);
 
         let filter_bar = row()
             .w_full()

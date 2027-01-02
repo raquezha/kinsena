@@ -3,7 +3,7 @@ use crate::{
     KinsenaTheme,
 };
 use crate::views::{empty_state, error_banner, pill_action};
-use rune::{El, Tx, col, el, row, text, text_input};
+use rune::{El, col, el, row, text, text_input};
 
 pub(crate) fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
     let mut page = col()
@@ -51,21 +51,29 @@ pub(crate) fn view_defaults(s: &State, t: &KinsenaTheme) -> El {
                     s.def_fund_idx = (s.def_fund_idx + 1) % FUND_OPTIONS.len();
                 }))
                 .child(
-                    text_input(&s.def_amount_input, theme::INPUT_TEXT)
-                        .key("def-amount")
-                        .label("Default amount")
-                        .placeholder("1200.00", t.ink_muted)
-                        .color(t.ink)
-                        .w(108.0)
-                        .h(40.0)
-                        .px(14.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.def_amount_input)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.add_default()),
+                    el().w(140.0).child(crate::amount_editor::amount_button(
+                        "def-amount",
+                        &s.def_amount_input.text,
+                        &s.currency,
+                        "Blank if varies",
+                        t,
+                        |s: &mut State| {
+                            let initial = s.def_amount_input.text.clone();
+                            let sub = if s.def_name_input.text.trim().is_empty() {
+                                "Default template".to_string()
+                            } else {
+                                s.def_name_input.text.trim().to_string()
+                            };
+                            s.amount_editor.open_for(
+                                crate::amount_editor::AmountEditorTarget::DefaultTemplateAmount,
+                                "Default amount",
+                                sub,
+                                &initial,
+                                true,
+                                true,
+                            );
+                        },
+                    )),
                 )
                 .child(pill_action("save-default-btn", "Save default", true, t, |s| s.add_default())),
         );

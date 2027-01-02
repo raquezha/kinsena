@@ -189,7 +189,7 @@ fn legacy_v22_db_upgrades_to_v23_preserves_records_and_supports_confirm_and_life
 			 );
 			 DROP TABLE paydays;
 			 ALTER TABLE paydays_v22 RENAME TO paydays;
-			 DELETE FROM schema_migrations WHERE id = 23;
+			 DELETE FROM schema_migrations WHERE id >= 23;
 			 UPDATE settings SET currency = 'USD' WHERE id = 1;
 			 INSERT INTO paydays (id, title, cadence, scheduled_date, pay_date, expected_amount, received_amount, is_closed, created_at)
 			   VALUES (1, 'Legacy Payday', 'MID_MONTH', '2026-07-15', '2026-07-15', 500000, 500000, 0, 1700000000000);
@@ -214,7 +214,7 @@ fn legacy_v22_db_upgrades_to_v23_preserves_records_and_supports_confirm_and_life
 		let ver: i64 = conn
 			.query_row("SELECT MAX(id) FROM schema_migrations", [], |r| r.get(0))
 			.unwrap();
-		assert_eq!(ver, 23);
+		assert!(ver >= 23);
 		// Legacy payday currency MUST remain NULL (never guessed from settings.currency = 'USD').
 		let cur: Option<String> = conn
 			.query_row("SELECT currency FROM paydays WHERE id = 1", [], |r| r.get(0))

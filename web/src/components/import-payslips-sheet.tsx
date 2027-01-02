@@ -6,6 +6,7 @@ import { ArrowRight, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { ScalingMoneyInput } from "@/components/scaling-money-input";
+import { AmountField } from "@/components/amount-editor";
 import { Select } from "@/components/ui-select";
 import { api, formatMoney } from "@/lib/api";
 import type {
@@ -451,12 +452,16 @@ export function ImportPayslipsSheet({
                               <option value="DEDUCTION">Deduction</option>
                               <option value="SAVINGS">Savings</option>
                             </Select>
-                            <input
-                              inputMode="decimal"
+                            <AmountField
+                              compact
+                              allowEmpty
+                              allowZero
+                              currency={currency}
                               value={line.amount}
-                              onChange={(e) => updateLine(line.id, { amount: e.target.value })}
+                              onChange={(next) => updateLine(line.id, { amount: next })}
                               placeholder="0.00"
-                              className="tabular h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-right text-[14px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                              label={line.label || "Payslip line"}
+                              subtitle={line.kind}
                             />
                           </div>
                           {line.label.trim().toLowerCase() === "late/undertime" && (

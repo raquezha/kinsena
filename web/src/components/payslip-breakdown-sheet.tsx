@@ -3,6 +3,7 @@
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { AmountField } from "@/components/amount-editor";
 import { Select } from "@/components/ui-select";
 import { api, formatMoney, formatShortDate } from "@/lib/api";
 import { payslipQuickChips, isPresetPayslipLabel } from "@/lib/payslip-chips";
@@ -268,15 +269,16 @@ export function PayslipBreakdownSheet({
                     <option value="DEDUCTION">Deduction</option>
                     <option value="SAVINGS">Savings</option>
                   </Select>
-                  <input
-                    ref={(el) => {
-                      amountRefs.current[line.id] = el;
-                    }}
-                    inputMode="decimal"
+                  <AmountField
+                    compact
+                    allowEmpty
+                    allowZero
+                    currency={currency}
                     value={line.amount}
-                    onChange={(e) => updateLine(line.id, { amount: e.target.value })}
+                    onChange={(next) => updateLine(line.id, { amount: next })}
                     placeholder="0.00"
-                    className="tabular h-10 w-full rounded-[12px] bg-[var(--bg-subtle)] px-3 text-right text-[14px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:ring-2 focus:ring-[var(--ink)] focus:outline-none"
+                    label={line.label || "Payslip line"}
+                    subtitle={line.kind}
                   />
                 </div>
                 {line.label.trim().toLowerCase() === "late/undertime" && (

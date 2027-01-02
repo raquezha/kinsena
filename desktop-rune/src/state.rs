@@ -66,6 +66,8 @@ pub(crate) enum ReviewDatePreset {
 pub(crate) struct ReviewState {
     pub(crate) data: Option<api::SpendingReview>,
     pub(crate) category: String,
+    pub(crate) category_search: TextEdit,
+    pub(crate) payment_method: String,
     pub(crate) preset: ReviewDatePreset,
     pub(crate) start: TextEdit,
     pub(crate) end: TextEdit,
@@ -81,6 +83,8 @@ impl Default for ReviewState {
         Self {
             data: None,
             category: String::new(),
+            category_search: TextEdit::new(""),
+            payment_method: String::new(),
             preset: ReviewDatePreset::Today,
             start: TextEdit::new(&today),
             end: TextEdit::new(&today),
@@ -99,6 +103,8 @@ impl ReviewState {
         self.req_id = self.req_id.wrapping_add(1);
         self.data = None;
         self.category.clear();
+        self.category_search = TextEdit::new("");
+        self.payment_method.clear();
         self.preset = ReviewDatePreset::Today;
         self.start = TextEdit::new(&today);
         self.end = TextEdit::new(&today);

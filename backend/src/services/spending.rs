@@ -24,15 +24,17 @@ pub fn get_spending_review(
 
 		let mut stmt = conn
 			.prepare(
-				"SELECT id, type, amount, currency, destination_id, to_destination_id, budget_id, route_item_id,
-				        detached_from_route_item_id, category, merchant, note,
-				        payment_method, quantity_scaled, unit,
-				        billing_period_start, billing_period_end,
-				        source, occurred_on, revision
-				 FROM transactions
-				 WHERE deleted_at IS NULL
-				   AND type IN ('EXPENSE', 'REFUND')
-				 ORDER BY occurred_on DESC, id DESC",
+				"SELECT t.id, t.type, t.amount, t.currency, t.destination_id, t.to_destination_id, t.budget_id, t.route_item_id,
+				        t.detached_from_route_item_id, t.category, t.merchant, t.note,
+				        t.payment_method, t.quantity_scaled, t.unit,
+				        t.billing_period_start, t.billing_period_end,
+				        t.source, t.occurred_on, t.revision,
+				        t.purchase_group_id, pg.title
+				 FROM transactions t
+				 LEFT JOIN purchase_groups pg ON pg.id = t.purchase_group_id AND pg.deleted_at IS NULL
+				 WHERE t.deleted_at IS NULL
+				   AND t.type IN ('EXPENSE', 'REFUND')
+				 ORDER BY t.occurred_on DESC, t.id DESC",
 			)
 			.map_err(|e| e.to_string())?;
 		let rows = stmt
@@ -58,6 +60,8 @@ pub fn get_spending_review(
 					source: r.get(17)?,
 					occurred_on: r.get(18)?,
 					revision: r.get(19)?,
+					purchase_group_id: r.get(20)?,
+					purchase_group_title: r.get(21)?,
 				})
 			})
 			.map_err(|e| e.to_string())?

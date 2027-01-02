@@ -1,7 +1,7 @@
 //! Spending recap, budget, expense, refund, and measurement actions.
 
 use crate::{
-    BUDGET_CURRENCIES, EXPENSE_CATEGORIES, EditExpenseMeta, ExpenseRow,
+    BUDGET_CURRENCIES, EditExpenseMeta, ExpenseRow,
     MEASUREMENT_UNITS, Mode, State, WorkerEvent, api,
     types::BudgetParticipation,
 };
@@ -179,13 +179,7 @@ impl State {
         self.exp_amount_input = TextEdit::new(api::format_cents_plain(abs_cents));
         self.exp_payment_method = TextEdit::new(pm);
         self.exp_is_refund = kind == "REFUND";
-        if let Some(pos) = EXPENSE_CATEGORIES.iter().position(|c| *c == category) {
-            self.exp_category_idx = pos;
-            self.exp_custom_category = None;
-        } else {
-            self.exp_category_idx = 0;
-            self.exp_custom_category = Some(category);
-        }
+        self.exp_category_input = TextEdit::new(category);
         self.exp_quantity = TextEdit::new(qty.clone().unwrap_or_default());
         match unit.as_deref() {
             Some(u) if !u.is_empty() => {
@@ -224,7 +218,7 @@ impl State {
         self.exp_name_input = TextEdit::new("");
         self.exp_amount_input = TextEdit::new("");
         self.exp_payment_method = TextEdit::new("");
-        self.exp_custom_category = None;
+        self.exp_category_input = TextEdit::new("");
         self.exp_show_details = false;
         self.exp_quantity = TextEdit::new("");
         self.exp_unit_idx = 0;
@@ -250,10 +244,15 @@ impl State {
         } else {
             label
         };
-        let category = self
-            .exp_custom_category
-            .clone()
-            .unwrap_or_else(|| EXPENSE_CATEGORIES[self.exp_category_idx % EXPENSE_CATEGORIES.len()].to_string());
+        let trimmed_cat = self.exp_category_input.text.trim();
+        let category = if !trimmed_cat.is_empty() {
+            trimmed_cat.to_string()
+        } else {
+            self.used_categories()
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| "Other".to_string())
+        };
         let kind = if self.exp_is_refund { "REFUND" } else { "EXPENSE" };
         let signed_cents = if self.exp_is_refund { -cents } else { cents };
         let qty_str = self.exp_quantity.text.trim().to_string();

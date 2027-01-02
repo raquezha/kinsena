@@ -123,6 +123,11 @@ const MIGRATIONS: &[Migration] = &[
 		name: "0023_payday_currency",
 		run: migrate_0023_payday_currency,
 	},
+	Migration {
+		id: 24,
+		name: "0024_purchase_groups_and_payment_methods",
+		run: migrate_0024_purchase_groups_and_payment_methods,
+	},
 ];
 
 pub fn latest_version() -> i64 {
@@ -316,6 +321,13 @@ fn verify_and_repair_columns(conn: &Connection) -> Result<(), String> {
 		"spending_budgets",
 		"payday_id",
 		"INTEGER REFERENCES paydays(id) ON DELETE SET NULL",
+	)?;
+
+	ensure_column(
+		conn,
+		"transactions",
+		"purchase_group_id",
+		"INTEGER REFERENCES purchase_groups(id) ON DELETE SET NULL",
 	)?;
 
 	Ok(())
@@ -1038,4 +1050,78 @@ fn migrate_0023_payday_currency(conn: &Connection) -> Result<(), String> {
     // Additive nullable payday currency. Existing historical paydays remain NULL
     // (unknown) and are never guessed from current settings or attached transactions.
     ensure_column(conn, "paydays", "currency", "TEXT")
+}
+
+fn migrate_0024_purchase_groups_and_payment_methods(conn: &Connection) -> Result<(), String> {
+    // Additive grouped purchases, private receipts, and retired payment method suggestions.
+    // All existing transactions remain standalone (purchase_group_id = NULL).
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS purchase_groups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL DEFAULT '',
+            occurred_on TEXT NOT NULL,
+            payment_method TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            checkout_total INTEGER CHECK (checkout_total IS NULL OR checkout_total >= 0),
+            currency TEXT NOT NULL DEFAULT 'PHP',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS purchase_groups_occurred_on_idx
+            ON purchase_groups(occurred_on)
+            WHERE deleted_at IS NULL;
+
+        CREATE TABLE IF NOT EXISTS purchase_group_receipts (
+            group_id INTEGER PRIMARY KEY NOT NULL REFERENCES purchase_groups(id) ON DELETE CASCADE,
+            filename TEXT NOT NULL,
+            mime_type TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+            data BLOB NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS retired_payment_methods (
+            name_key TEXT PRIMARY KEY NOT NULL,
+            display_name TEXT NOT NULL,
+            retired_at INTEGER NOT NULL
+        );
+        ",
+    )
+    .map_err(|e| format!("Failed creating purchase_groups tables for 0024: {e}"))?;
+
+    ensure_column(
+        conn,
+        "transactions",
+        "purchase_group_id",
+        "INTEGER REFERENCES purchase_groups(id) ON DELETE SET NULL",
+    )?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS transactions_purchase_group_idx
+         ON transactions(purchase_group_id)
+         WHERE purchase_group_id IS NOT NULL AND deleted_at IS NULL",
+        [],
+    )
+    .map_err(|e| format!("Failed creating transactions_purchase_group_idx: {e}"))?;
+
+    conn.execute_batch(
+        "DROP TRIGGER IF EXISTS transaction_revision;
+         CREATE TRIGGER transaction_revision
+             AFTER UPDATE OF type, amount, currency, destination_id, to_destination_id,
+                             budget_id, route_item_id, category, merchant, note,
+                             payment_method, occurred_on, deleted_at,
+                             detached_from_route_item_id,
+                             quantity_scaled, unit, billing_period_start, billing_period_end,
+                             purchase_group_id
+             ON transactions
+             BEGIN
+                 UPDATE transactions
+                 SET revision = OLD.revision + 1
+                 WHERE id = NEW.id;
+             END;",
+    )
+    .map_err(|e| format!("Failed updating transaction_revision trigger for 0024: {e}"))?;
+
+    Ok(())
 }
