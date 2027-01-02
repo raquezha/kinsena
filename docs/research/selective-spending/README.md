@@ -1,5 +1,7 @@
 # Kinsena: Independent product model review
 
+**Follow-up, January 2, 2027:** [Payday and Spending product boundary](product-boundary.md): current decision study on standalone Payday, selective Spending, credit-card settlement, and payment-method autocomplete. This follow-up does not supersede approved lifecycle behavior or authorize implementation.
+
 **Historical research, December 30, 2026.** Audited revision: [`73ba65b00d6b8e87bd7e001feabb4169492dd444`](https://github.com/raquezha/kinsena/commit/73ba65b00d6b8e87bd7e001feabb4169492dd444). The original independent review is reproduced below with durable repository links replacing conversation-specific links. The evidence captures the historical audit, not a fresh build or current main. Main had advanced to `1074ede71a24948334bf44bbe786998350f2020e` at documentation time. Reproduce each finding on current main before modifying code. Phase issues track execution; this document is the research reference. All examples and images use illustrative or demo data. The UI concepts are proposals, not approved production designs.
 
 [Reproduction instructions](evidence/REPRODUCE.md) | [Evidence manifest](evidence/SHA256SUMS.txt) | [Concept image manifest](images/SHA256SUMS.txt) | [Existing Rune demo screenshot](evidence/Rune-spending-existing.png)
