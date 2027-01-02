@@ -23,7 +23,8 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/showcase.gif" alt="Kinsena Payday, Spending, History, Defaults, and Settings" width="100%" />
+  <img src="docs/screenshots/showcase.gif" alt="Kinsena Payday, Spending, and History across desktop, tablet, and mobile" width="100%" />
+  <p><sub><a href="docs/screenshots/showcase.mp4">Watch the 60 fps MP4 (1.6 MB)</a></sub></p>
 </div>
 
 Kinsena answers one question every payday: *where does this paycheck go?*
