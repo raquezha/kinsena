@@ -1,5 +1,5 @@
 use crate::{
-    EXPENSE_CATEGORIES, MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
+    MEASUREMENT_UNITS, State, format_money, icons, theme, KinsenaTheme,
 };
 use crate::types::{BudgetParticipation, SpendingMode};
 use crate::views::{empty_state, error_banner, pill_action, summary_amount};
@@ -18,10 +18,7 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
     } else {
         0.0
     };
-    let cat_label = s
-        .exp_custom_category
-        .clone()
-        .unwrap_or_else(|| EXPENSE_CATEGORIES[s.exp_category_idx % EXPENSE_CATEGORIES.len()].to_string());
+    let used_cats = s.used_categories();
 
     let masked = s.hide_money;
     let money_str = |v: i64| {
@@ -171,6 +168,12 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .child(
                     row()
                         .gap(6.0)
+                        .child(pill_action("spending-group-btn", "Group purchase", false, t, |s| {
+                            s.open_grouped_purchase();
+                        }))
+                        .child(pill_action("spending-cat-manage-btn", "Manage categories", false, t, |s| {
+                            s.open_category_manager();
+                        }))
                         .child(pill_action("spending-mode-entries", "Entries", s.spending_mode == SpendingMode::Entries, t, |s| {
                             s.spending_mode = SpendingMode::Entries;
                             s.spending_by_category = false;
@@ -358,9 +361,25 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .on_edit(|s: &mut State| &mut s.exp_name_input),
         )
         .child(
+            text_input(&s.exp_category_input, theme::INPUT_TEXT)
+                .key("exp-category")
+                .label("Category")
+                .placeholder("Category", t.ink_muted)
+                .color(t.ink)
+                .w(128.0)
+                .h(40.0)
+                .px(12.0)
+                .py(10.0)
+                .radius(14.0)
+                .fill(t.surface)
+                .border(1.0, t.line)
+                .focus_border(t.accent)
+                .on_edit(|s: &mut State| &mut s.exp_category_input),
+        )
+        .child(if !used_cats.is_empty() {
             row()
                 .key("cycle-category")
-                .px(12.0)
+                .px(10.0)
                 .h(34.0)
                 .center()
                 .radius(999.0)
@@ -368,11 +387,21 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
                 .border(1.0, t.line)
                 .focusable(true)
                 .on_press(|s: &mut State| {
-                    s.exp_custom_category = None;
-                    s.exp_category_idx = (s.exp_category_idx + 1) % EXPENSE_CATEGORIES.len();
+                    let used = s.used_categories();
+                    if !used.is_empty() {
+                        let cur = s.exp_category_input.text.trim();
+                        let next_idx = used
+                            .iter()
+                            .position(|c| c.eq_ignore_ascii_case(cur))
+                            .map(|i| (i + 1) % used.len())
+                            .unwrap_or(0);
+                        s.exp_category_input = rune::TextEdit::new(used[next_idx].clone());
+                    }
                 })
-                .child(text(cat_label).font(theme::SMALL_LABEL).color(t.ink)),
-        )
+                .child(text("Used").font(theme::SMALL_LABEL).color(t.ink_secondary))
+        } else {
+            el()
+        })
         .child(
             el().w(140.0).child(crate::amount_editor::amount_button(
                 "exp-amount",
@@ -410,20 +439,27 @@ pub(crate) fn view_spending(s: &State, t: &KinsenaTheme) -> El {
         .gap(8.0)
         .items_center()
         .child(
-            text_input(&s.exp_payment_method, theme::INPUT_TEXT)
-                .key("exp-payment-method")
-                .label("Payment method")
-                .placeholder("Payment method (optional)", t.ink_muted)
-                .color(t.ink)
-                .grow(1.0)
-                .h(34.0)
+            row()
+                .key("exp-pm-picker-btn")
                 .px(12.0)
-                .py(7.0)
-                .radius(12.0)
+                .h(34.0)
+                .items_center()
+                .radius(999.0)
                 .fill(t.surface)
                 .border(1.0, t.line)
-                .focus_border(t.accent)
-                .on_edit(|s: &mut State| &mut s.exp_payment_method),
+                .focusable(true)
+                .on_press(|s: &mut State| {
+                    s.open_payment_method_picker(crate::spending_sheets::PmPickerTarget::SingleExpense);
+                })
+                .child(
+                    text(if s.exp_payment_method.text.trim().is_empty() {
+                        "Payment method".to_string()
+                    } else {
+                        s.exp_payment_method.text.trim().to_string()
+                    })
+                    .font(theme::SMALL_LABEL)
+                    .color(if s.exp_payment_method.text.trim().is_empty() { t.ink_muted } else { t.ink }),
+                ),
         )
         .child(pill_action("toggle-exp-kind", if s.exp_is_refund { "Refund" } else { "Expense" }, s.exp_is_refund, t, |s| {
             s.exp_is_refund = !s.exp_is_refund;

@@ -33,7 +33,7 @@ All authoritative financial rules live in pure modules under `backend/src/domain
 ## Key Frontend Views
 
 - **Payday (`/`)**: Checklist routing, money in, segmented hero progress bar (`LEFT AFTER ALLOCATIONS` / `PLANNED ALLOCATIONS`), drag and keyboard reorder, legacy payday currency confirmation, and optional linked Spending flows.
-- **Spending (`/spending`)**: Optional tracker with `Entries`, `Categories`, and `Review` tabs, `RecapSheet`, `CategoryReviewSheet` (with focus restoration), payment method, quantity/unit/billing period fields, and legacy budget currency confirmation.
+- **Spending (`/spending`)**: Optional tracker with `Entries`, `Categories`, and `Review` tabs, searchable category selector, payment method filter, `CategoryManagerSheet` (safe rename and merge), `GroupedPurchaseSheet` (shared context, multi-item budget participation, optional non-counted checkout total, and private receipt attachment), `PaymentMethodSheet` (history and retirement), `AmountEditor` keypad, `RecapSheet`, `CategoryReviewSheet`, and legacy budget currency confirmation.
 - **History & Insights (`/history`)**:
   - `Overview`: Finished payday snapshots, activity log (human readable labels), and reopen latest payday.
   - `Insights`: Server summarized charts (`PaydayTrendChart` discrete stacked bars, `FreeRateChart`, `MonthlyTotals`, `DivergingVarianceChart`, `ExpectedVarianceCard`, `AllocationChart`, `DestinationRankingChart`, and `InstallmentProgressCard`) driven by shared year `<Select>` state and authoritative currency.
@@ -50,10 +50,10 @@ backend/
   src/api/            Axum v1 handlers, utoipa schemas, Scalar /docs
   src/auth/           default admin/admin bootstrap, Argon2 hashes, sessions, rate limit, 3-year demo seed
   assets/             brands.json and lucide-icons.json (single source of truth for Web and Rune)
-  src/db/             SQLite pool, idempotent migrations (v1 to v23), self-healing column repair
+  src/db/             SQLite pool, idempotent migrations (v1 to v24), self-healing column repair
   src/domain/         pure paydays, budgets, history, spending, currency, money, dates, measurements
   src/icons/          server-side brand and category icon lookup
-  src/services/       acyclic modules: paydays, route_items, defaults, destinations, budgets, transactions, history, settings, activity, common
+  src/services/       acyclic modules: paydays, route_items, defaults, destinations, budgets, purchase_groups, transactions, history, settings, activity, common
   tests/              migration (including 0022 and 0023), batch6_contracts, phase 1 to 4, and isolation tests
 web/
   src/app/            Next.js 16 App Router static pages

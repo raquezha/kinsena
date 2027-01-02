@@ -92,7 +92,12 @@ test('payday plan and checklist progress stay distinct from recorded income', as
   });
   await page.getByRole('button', { name: 'Money in', exact: true }).click();
   await page.getByRole('button', { name: 'Other', exact: true }).click();
-  await page.getByPlaceholder('0.00', { exact: true }).fill('1000');
+  await page.getByRole('button', { name: /^Enter amount:/ }).click();
+  const keypad = page.getByRole('group', { name: 'Amount keypad' });
+  await keypad.getByRole('button', { name: '1', exact: true }).click();
+  await keypad.getByRole('button', { name: '0', exact: true }).click();
+  await keypad.getByRole('button', { name: '00', exact: true }).click();
+  await page.getByRole('button', { name: /^Confirm .*1,000\.00$/ }).click();
   await page.getByPlaceholder('e.g. 13th month pay').fill('Fixture extra income');
   await page.getByRole('button', { name: 'Add money in', exact: true }).click();
   await expect(summary).toContainText('13,000.00');

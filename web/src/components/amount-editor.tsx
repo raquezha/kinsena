@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Delete } from "lucide-react";
+import { Delete, Pencil } from "lucide-react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { currencySymbol, formatMoney } from "@/lib/currency";
 import {
@@ -20,7 +20,8 @@ interface AmountEditorProps {
   subtitle?: string;
   allowZero?: boolean;
   allowEmpty?: boolean;
-  onConfirm: (formattedPlain: string, cents: number) => void;
+  preserveExpression?: boolean;
+  onConfirm: (formattedValue: string, cents: number) => void;
 }
 
 const KEY_ROWS: ReadonlyArray<ReadonlyArray<{ token: string; label: string; kind?: "op" | "util" }>> = [
@@ -59,6 +60,7 @@ export function AmountEditor({
   subtitle,
   allowZero = false,
   allowEmpty = false,
+  preserveExpression = false,
   onConfirm,
 }: AmountEditorProps) {
   return (
@@ -75,6 +77,7 @@ export function AmountEditor({
           currency={currency}
           allowZero={allowZero}
           allowEmpty={allowEmpty}
+          preserveExpression={preserveExpression}
           onConfirm={onConfirm}
           onClose={() => onOpenChange(false)}
         />
@@ -88,6 +91,7 @@ function AmountEditorBody({
   currency,
   allowZero,
   allowEmpty,
+  preserveExpression,
   onConfirm,
   onClose,
 }: {
@@ -95,7 +99,8 @@ function AmountEditorBody({
   currency: string;
   allowZero: boolean;
   allowEmpty: boolean;
-  onConfirm: (formattedPlain: string, cents: number) => void;
+  preserveExpression: boolean;
+  onConfirm: (formattedValue: string, cents: number) => void;
   onClose: () => void;
 }) {
   const [expr, setExpr] = useState(value ?? "");
@@ -127,6 +132,8 @@ function AmountEditorBody({
     }
     if (!expr.trim() && allowEmpty) {
       onConfirm("", 0);
+    } else if (preserveExpression && result.hasOperator) {
+      onConfirm(expr.trim().replaceAll("−", "-"), result.cents);
     } else {
       onConfirm(formatCentsPlain(result.cents), result.cents);
     }
@@ -168,101 +175,105 @@ function AmountEditorBody({
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const showExpression = expr.trim().length > 0 && (expr.includes("+") || expr.includes("-") || expr.includes("−") || !result.ok);
-  const confirmLabel = !expr.trim() && allowEmpty
-    ? "Clear amount"
-    : result.ok
-      ? `Confirm ${formatMoney(result.cents, currency)}`
-      : "Confirm";
+  const showExpression =
+    expr.trim().length > 0 &&
+    (expr.includes("+") || expr.includes("-") || expr.includes("−") || !result.ok);
+  const confirmLabel =
+    !expr.trim() && allowEmpty
+      ? "Clear amount"
+      : result.ok
+        ? `Confirm ${formatMoney(result.cents, currency)}`
+        : "Confirm";
 
   return (
-      <div className="space-y-4">
-        <div
-          aria-live="polite"
-          className={cn(
-            "flex min-h-[108px] flex-col items-center justify-center rounded-[18px] bg-[var(--bg-canvas)] px-4 py-5 text-center ring-1 ring-inset",
-            error ? "ring-[var(--danger)]" : "ring-[var(--line)]",
-          )}
-        >
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
-            {currency}
-          </span>
-          <span className="font-display tabular mt-1 break-all text-[34px] font-bold leading-tight tracking-tight text-[var(--ink)]">
-            {previewText}
-          </span>
-          {showExpression ? (
-            <span className="tabular mt-1 text-[13px] font-medium text-[var(--ink-muted)]">
-              {expr.trim()}
-            </span>
-          ) : (
-            <span className="mt-1 text-[12px] text-[var(--ink-muted)]">
-              Use + or − to calculate
-            </span>
-          )}
-        </div>
-
-        {error && (
-          <p
-            role="alert"
-            className="rounded-full bg-[var(--danger-soft)] px-3 py-1.5 text-center text-[12px] font-medium text-[var(--danger)]"
-          >
-            {error}
-          </p>
+    <div className="space-y-4">
+      <div
+        aria-live="polite"
+        className={cn(
+          "flex min-h-[108px] flex-col items-center justify-center rounded-[18px] bg-[var(--bg-canvas)] px-4 py-5 text-center ring-1 ring-inset",
+          error ? "ring-[var(--danger)]" : "ring-[var(--line)]",
         )}
-
-        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Amount keypad">
-          {KEY_ROWS.flat().map((key) => {
-            const isBack = key.token === "BACK";
-            return (
-              <button
-                key={key.token}
-                type="button"
-                aria-label={isBack ? "Backspace" : key.label}
-                onClick={() => press(key.token)}
-                className={cn(
-                  "flex h-14 items-center justify-center rounded-[14px] text-[20px] font-semibold transition-colors active:scale-[0.98]",
-                  key.kind === "op"
-                    ? "bg-[var(--bg-subtle)] text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--line)]/60"
-                    : key.kind === "util"
-                      ? "bg-[var(--bg-subtle)] text-[15px] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--line)]/60"
-                      : "bg-[var(--surface)] text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--bg-subtle)]",
-                )}
-              >
-                {isBack ? <Delete className="size-5" aria-hidden="true" /> : key.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-2 pt-1">
-          <button
-            type="button"
-            onClick={confirm}
-            className="flex h-12 w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 text-[15px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-95 disabled:opacity-50"
-          >
-            {confirmLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-10 w-full items-center justify-center rounded-full text-[14px] font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
-          >
-            Cancel
-          </button>
-        </div>
+      >
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+          {currency}
+        </span>
+        <span className="font-display tabular mt-1 break-all text-[34px] font-bold leading-tight tracking-tight text-[var(--ink)]">
+          {previewText}
+        </span>
+        {showExpression ? (
+          <span className="tabular mt-1 text-[13px] font-medium text-[var(--ink-muted)]">
+            {expr.trim()}
+          </span>
+        ) : (
+          <span className="mt-1 text-[12px] text-[var(--ink-muted)]">
+            Use + or − to calculate
+          </span>
+        )}
       </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="rounded-full bg-[var(--danger-soft)] px-3 py-1.5 text-center text-[12px] font-medium text-[var(--danger)]"
+        >
+          {error}
+        </p>
+      )}
+
+      <div className="grid grid-cols-4 gap-2" role="group" aria-label="Amount keypad">
+        {KEY_ROWS.flat().map((key) => {
+          const isBack = key.token === "BACK";
+          return (
+            <button
+              key={key.token}
+              type="button"
+              aria-label={isBack ? "Backspace" : key.label}
+              onClick={() => press(key.token)}
+              className={cn(
+                "flex h-14 items-center justify-center rounded-[14px] text-[20px] font-semibold transition-colors active:scale-[0.98]",
+                key.kind === "op"
+                  ? "bg-[var(--bg-subtle)] text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--line)]/60"
+                  : key.kind === "util"
+                    ? "bg-[var(--bg-subtle)] text-[15px] text-[var(--ink-secondary)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--line)]/60"
+                    : "bg-[var(--bg-surface)] text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--bg-subtle)]",
+              )}
+            >
+              {isBack ? <Delete className="size-5" aria-hidden="true" /> : key.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2 pt-1">
+        <button
+          type="button"
+          onClick={confirm}
+          className="flex h-12 w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 text-[15px] font-semibold text-[var(--accent-ink)] transition-opacity hover:opacity-95 disabled:opacity-50"
+        >
+          {confirmLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex h-10 w-full items-center justify-center rounded-full text-[14px] font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
 interface AmountFieldProps {
   value: string;
-  onChange: (nextPlain: string) => void;
+  onChange: (nextValue: string) => void;
   currency: string;
   placeholder?: string;
   label?: string;
   subtitle?: string;
   allowZero?: boolean;
   allowEmpty?: boolean;
+  preserveExpression?: boolean;
   error?: string | null;
   id?: string;
   className?: string;
@@ -283,6 +294,7 @@ export function AmountField({
   subtitle,
   allowZero = false,
   allowEmpty = false,
+  preserveExpression = false,
   error,
   id,
   className,
@@ -293,14 +305,17 @@ export function AmountField({
   const symbol = useMemo(() => currencySymbol(currency), [currency]);
   const parsed = useMemo(
     () => evaluateAmountExpression(value, { allowZero: true, allowEmpty: true }),
-    [value, allowZero, allowEmpty],
+    [value],
   );
+  const placeholderText = /^\d/.test(placeholder)
+    ? `${symbol}${placeholder}`
+    : placeholder;
   const display =
     value.trim().length > 0 && parsed.ok
       ? formatMoney(parsed.cents, currency)
       : value.trim().length > 0
         ? `${symbol}${value.trim()}`
-        : `${symbol}${placeholder}`;
+        : placeholderText;
   const isEmpty = value.trim().length === 0;
 
   return (
@@ -308,8 +323,7 @@ export function AmountField({
       <button
         id={id}
         type="button"
-        aria-label={ariaLabel ?? `${label}: ${isEmpty ? "empty" : display}`}
-        aria-invalid={error ? true : undefined}
+        aria-label={ariaLabel ? `${ariaLabel}: ${display}` : `${label}: ${display}`}
         onClick={() => setOpen(true)}
         className={cn(
           compact
@@ -329,12 +343,16 @@ export function AmountField({
         >
           {display}
         </span>
-        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-          Edit
-        </span>
+        <Pencil
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-[var(--ink-muted)]"
+        />
       </button>
       {error && (
-        <p className="mt-1 inline-flex items-center rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--danger)]">
+        <p
+          role="alert"
+          className="mt-1 inline-flex items-center rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--danger)]"
+        >
           {error}
         </p>
       )}
@@ -347,7 +365,8 @@ export function AmountField({
         subtitle={subtitle}
         allowZero={allowZero}
         allowEmpty={allowEmpty}
-        onConfirm={(plain) => onChange(plain)}
+        preserveExpression={preserveExpression}
+        onConfirm={(next) => onChange(next)}
       />
     </>
   );

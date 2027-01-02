@@ -316,21 +316,25 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                 .gap(10.0)
                 .items_center()
                 .child(
-                    text_input(&s.income_amount_input, theme::INPUT_TEXT)
-                        .key("income-amount")
-                        .label("Income amount")
-                        .placeholder("Income amount", t.ink_muted)
-                        .color(t.ink)
-                        .grow(1.0)
-                        .h(40.0)
-                        .px(14.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.income_amount_input)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.add_income()),
+                    el().grow(1.0).child(crate::amount_editor::amount_button(
+                        "income-amount",
+                        &s.income_amount_input.text,
+                        &s.currency,
+                        "Income amount",
+                        t,
+                        |s: &mut State| {
+                            let initial = s.income_amount_input.text.clone();
+                            let sub = if s.income_other { "Other income" } else { "Salary" };
+                            s.amount_editor.open_for(
+                                crate::amount_editor::AmountEditorTarget::IncomeAmount,
+                                "Money in",
+                                sub,
+                                &initial,
+                                false,
+                                false,
+                            );
+                        },
+                    )),
                 )
                 .child(pill_action("save-income-btn", "Add income", true, t, |s| s.add_income())),
         );
@@ -374,21 +378,29 @@ pub(crate) fn view_payday(s: &State, t: &KinsenaTheme) -> El {
                         .on_edit(|s: &mut State| &mut s.item_name_input),
                 )
                 .child(
-                    text_input(&s.item_amount_input, theme::INPUT_TEXT)
-                        .key("new-item-amount")
-                        .label("Item amount")
-                        .placeholder("Amount (optional)", t.ink_muted)
-                        .color(t.ink)
-                        .w(120.0)
-                        .h(40.0)
-                        .px(14.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(t.surface)
-                        .border(1.0, t.line)
-                        .focus_border(t.accent)
-                        .on_edit(|s: &mut State| &mut s.item_amount_input)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.add_item()),
+                    el().w(140.0).child(crate::amount_editor::amount_button(
+                        "new-item-amount",
+                        &s.item_amount_input.text,
+                        &s.currency,
+                        "Amount (optional)",
+                        t,
+                        |s: &mut State| {
+                            let initial = s.item_amount_input.text.clone();
+                            let sub = if s.item_name_input.text.trim().is_empty() {
+                                "New payday item".to_string()
+                            } else {
+                                s.item_name_input.text.trim().to_string()
+                            };
+                            s.amount_editor.open_for(
+                                crate::amount_editor::AmountEditorTarget::NewItemAmount,
+                                "Full amount",
+                                sub,
+                                &initial,
+                                true,
+                                true,
+                            );
+                        },
+                    )),
                 )
                 .child(pill_action("save-item-btn", "Add item", true, t, |s| s.add_item())),
         );

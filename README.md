@@ -66,10 +66,10 @@ There is no public signup. On a fresh server:
 - Review your routing habits in **History (Insights tab)** using backend calculated summaries (`/api/v1/history/summary`): discrete stacked payday trend bars, unallocated rate curve, monthly totals, expected versus actual variance, allocation breakdown, top destinations ranking, and installment payoff progress.
 - Keep currencies honest and isolated: each payday, budget, and transaction carries its own authoritative currency. Legacy records with unknown (`NULL`) currency stay marked unconfirmed until explicitly confirmed and are never silently mixed across currencies.
 - View pay dates and one line payday summaries on the Calendar, with **Pay schedule** weekend shifts, built in Philippine national holidays, and custom local holidays.
-- Store money as exact integer centavos and enter inline sums like `10,538.91 + 3403`.
+- Store money as exact integer centavos and enter inline expressions like `10,538.91 + 3403` or `500 - 80` using the dedicated amount editor across Web and Desktop Rune (no system keyboard on mobile or tablet).
 - Switch between 42 light and dark color palettes, with theme matched icon tiles and server resolved brand marks (`POST /api/v1/icons/resolve`).
 - Sync open tabs and devices in real time over Server Sent Events (`/api/v1/sync/events`), pull to refresh on mobile, and install as a PWA on iOS, Android, and desktop.
-- Run everything from a single Rust binary backed by SQLite, with additive idempotent migrations (currently schema v23), HTTP only sessions, and rate limited logins.
+- Run everything from a single Rust binary backed by SQLite, with additive idempotent migrations (currently schema v24), HTTP only sessions, and rate limited logins.
 
 ## Spending and optional expense tracking
 
@@ -77,9 +77,11 @@ Use **Settings > Appearance > Spending** to turn the tracker off for your accoun
 
 On an open payday with money left after bills, choose **Set budget** to turn part of that amount into a budget. Even during an overage, **Spending** stays accessible so you can review existing budgets and entries. Creating a budget makes no transfer or expense, and later payday edits leave the budget unchanged.
 
-Open Spending to record expenses and refunds, with optional:
+Open Spending to record single or grouped purchases and refunds, with optional:
 
-- merchant, payment method (persisted in SQLite since migration `0018_transaction_payment_method`), and note
+- merchant, payment method history (with suggestion retirement that preserves historical labels and stays separate from Payday destinations), and note
+- grouped purchases (`0024_purchase_groups_and_payment_methods`) sharing one date, payment method, note, optional non counted checkout total, and optional private receipt attachment (JPEG, PNG, WebP, or PDF up to 5 MB inside your SQLite database, with no OCR), while each tracked item keeps its own category, amount, measurement, and budget membership
+- safe category rename (collision checked) and explicit category merge across active Spending entries, plus autocomplete from categories and items you have actually used before
 - quantity (exact integer thousandths, including explicit `0`), unit, and billing period start and end dates (`0021_expense_quantity_details`)
 - optional budget membership (with explicit three state `autoBudget` handling)
 
@@ -88,7 +90,7 @@ Reusing Spending from Payday keeps routing and spending separate:
 - Checking off a bill creates a linked expense only when you choose to record payment details.
 - Unchecking an item with a linked expense lets you keep the expense (`detached_from_route_item_id` prevents silent duplication on recheck), remove the mistaken expense, or cancel.
 - Linking an existing budgeted standalone expense to a Payday item preserves its budget membership (`0020_allow_linked_budget_membership`) as long as its currency matches the parent payday.
-- Recorded expenses can be reviewed and edited under **Spending > Review** and **Categories** (including category drill down drawers).
+- Recorded expenses can be filtered by date preset, searchable category, and payment method under **Spending > Review** and **Categories** (including category drill down drawers).
 - Budget periods cannot overlap. Totals describe the recorded spending budget, not an account balance.
 
 ## User accounts and demo

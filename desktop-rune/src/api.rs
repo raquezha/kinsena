@@ -1830,6 +1830,163 @@ pub fn update_expense(
     Ok(())
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategorySummary {
+    pub name: String,
+    pub entry_count: usize,
+    pub net_recorded: i64,
+    pub currency: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaymentMethodSummary {
+    pub name: String,
+    pub entry_count: usize,
+    pub retired: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RenameCategoryBody<'a> {
+    from_category: &'a str,
+    to_category: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MergeCategoryBody<'a> {
+    source_category: &'a str,
+    target_category: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PaymentMethodToggleBody<'a> {
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupItemPayload {
+    #[serde(rename = "type")]
+    pub tx_type: String,
+    pub amount: i64,
+    pub category: String,
+    pub merchant: String,
+    pub note: String,
+    pub budget_id: Option<i64>,
+    pub auto_budget: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePurchaseGroupPayload {
+    pub title: String,
+    pub occurred_on: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_method: Option<String>,
+    pub note: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkout_total: Option<i64>,
+    pub currency: String,
+    pub items: Vec<GroupItemPayload>,
+}
+
+pub fn fetch_categories(origin: &str, token: &str) -> Result<Vec<CategorySummary>, String> {
+    agent()
+        .get(&format!("{origin}/api/v1/spending/categories"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load categories: {e}"))?
+        .into_body()
+        .read_json()
+        .map_err(|e| format!("Could not parse categories: {e}"))
+}
+
+pub fn rename_category(
+    origin: &str,
+    token: &str,
+    from_category: &str,
+    to_category: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/spending/categories/rename"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(RenameCategoryBody {
+            from_category,
+            to_category,
+        })
+        .map_err(|e| format!("Could not rename category: {e}"))?;
+    Ok(())
+}
+
+pub fn merge_categories(
+    origin: &str,
+    token: &str,
+    source_category: &str,
+    target_category: &str,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/spending/categories/merge"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(MergeCategoryBody {
+            source_category,
+            target_category,
+        })
+        .map_err(|e| format!("Could not merge category: {e}"))?;
+    Ok(())
+}
+
+pub fn fetch_payment_methods(
+    origin: &str,
+    token: &str,
+) -> Result<Vec<PaymentMethodSummary>, String> {
+    agent()
+        .get(&format!(
+            "{origin}/api/v1/spending/payment-methods?includeRetired=true"
+        ))
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("Could not load payment methods: {e}"))?
+        .into_body()
+        .read_json()
+        .map_err(|e| format!("Could not parse payment methods: {e}"))
+}
+
+pub fn set_payment_method_retired(
+    origin: &str,
+    token: &str,
+    name: &str,
+    retire: bool,
+) -> Result<(), String> {
+    let action = if retire { "retire" } else { "restore" };
+    agent()
+        .post(&format!("{origin}/api/v1/spending/payment-methods/{action}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(PaymentMethodToggleBody { name })
+        .map_err(|e| format!("Could not update payment method: {e}"))?;
+    Ok(())
+}
+
+pub fn create_purchase_group(
+    origin: &str,
+    token: &str,
+    payload: &CreatePurchaseGroupPayload,
+) -> Result<(), String> {
+    agent()
+        .post(&format!("{origin}/api/v1/spending/groups"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .send_json(payload)
+        .map_err(|e| format!("Could not save grouped purchase: {e}"))?;
+    Ok(())
+}
+
 pub fn delete_expense(origin: &str, token: &str, entry_id: i64) -> Result<(), String> {
     agent()
         .delete(&format!("{origin}/api/v1/transactions/{entry_id}"))

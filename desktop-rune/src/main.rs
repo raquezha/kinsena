@@ -8,6 +8,7 @@ mod icons;
 mod palette_icons;
 mod palettes;
 mod prefs;
+mod spending_sheets;
 mod state;
 mod theme;
 mod types;
@@ -285,6 +286,8 @@ enum WorkerEvent {
         refreshed: Result<WorkspaceSnapshot, String>,
     },
     RecapLoaded(api::BudgetRecap),
+    CategoriesLoaded(String, Result<Vec<api::CategorySummary>, String>),
+    PaymentMethodsLoaded(String, Result<Vec<api::PaymentMethodSummary>, String>),
     AdminResult(String, Result<AdminResult, String>),
     Backups(String, Result<Vec<api::Backup>, String>),
     ServerSettings(String, Result<api::AdminSettings, String>),
@@ -297,10 +300,6 @@ enum WorkerEvent {
     Error(String),
 }
 
-const EXPENSE_CATEGORIES: &[&str] = &[
-    "Food", "Groceries", "Transport", "Fuel", "Bills", "Electricity", "Water",
-    "Home", "Pet", "Shopping", "Entertainment", "Health", "Other",
-];
 const MEASUREMENT_UNITS: &[&str] = &["", "kWh", "m³", "kg", "L", "Custom"];
 const BUDGET_CURRENCIES: &[&str] = &["PHP", "USD", "EUR", "GBP", "JPY", "SGD", "AUD", "CAD", "HKD", "KRW", "MYR", "THB", "TWD", "VND", "IDR", "INR", "CNY", "NZD", "CHF"];
 
@@ -398,9 +397,7 @@ struct State {
     recap: Option<api::BudgetRecap>,
     show_budget_form: bool,
     budget_amount_input: TextEdit,
-    exp_category_idx: usize,
-    /// Preserves legacy/custom categories when editing instead of resetting to index 0 (Food).
-    exp_custom_category: Option<String>,
+    exp_category_input: TextEdit,
     exp_amount_input: TextEdit,
     exp_name_input: TextEdit,
     exp_payment_method: TextEdit,
@@ -451,6 +448,9 @@ struct State {
     transfer_to_idx: usize,
     transfer_amount_input: TextEdit,
     amount_editor: amount_editor::AmountEditorState,
+    cat_manager: spending_sheets::CategoryManagerState,
+    pm_picker: spending_sheets::PaymentMethodSheetState,
+    group_editor: spending_sheets::GroupedPurchaseState,
     profile_username: TextEdit,
     profile_display_name: TextEdit,
     user_panel: UserPanel,
@@ -592,8 +592,7 @@ impl Default for State {
             recap: None,
             show_budget_form: false,
             budget_amount_input: TextEdit::new(""),
-            exp_category_idx: 0,
-            exp_custom_category: None,
+            exp_category_input: TextEdit::new(""),
             exp_amount_input: TextEdit::new(""),
             exp_name_input: TextEdit::new(""),
             exp_payment_method: TextEdit::new(""),
@@ -686,6 +685,9 @@ impl Default for State {
             transfer_to_idx: 1,
             transfer_amount_input: TextEdit::new(""),
             amount_editor: amount_editor::AmountEditorState::default(),
+            cat_manager: spending_sheets::CategoryManagerState::default(),
+            pm_picker: spending_sheets::PaymentMethodSheetState::default(),
+            group_editor: spending_sheets::GroupedPurchaseState::default(),
             profile_username: TextEdit::new(""),
             profile_display_name: TextEdit::new(""),
             user_panel: UserPanel::List,
@@ -1337,6 +1339,29 @@ impl State {
             }
             amount_editor::AmountEditorTarget::TransferAmount => {
                 self.transfer_amount_input = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::IncomeAmount => {
+                self.income_amount_input = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::NewItemAmount => {
+                // Preserve sum/difference expressions on Payday route items.
+                let trimmed = self.amount_editor.expr.trim().replace('−', "-");
+                if trimmed.contains('+') || trimmed.get(1..).is_some_and(|r| r.contains('-')) {
+                    self.item_amount_input = TextEdit::new(&trimmed);
+                } else {
+                    self.item_amount_input = TextEdit::new(&plain);
+                }
+            }
+            amount_editor::AmountEditorTarget::DefaultTemplateAmount => {
+                self.def_amount_input = TextEdit::new(&plain);
+            }
+            amount_editor::AmountEditorTarget::GroupItemAmount(idx) => {
+                if let Some(it) = self.group_editor.items.get_mut(idx) {
+                    it.amount = plain;
+                }
+            }
+            amount_editor::AmountEditorTarget::GroupCheckoutTotal => {
+                self.group_editor.checkout_total = plain;
             }
         }
         self.amount_editor.close();
@@ -2074,6 +2099,15 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.amount_editor.open {
         return amount_editor::view_amount_editor(s, &t);
     }
+    if s.pm_picker.open {
+        return spending_sheets::view_payment_method_picker(s, &t);
+    }
+    if s.cat_manager.open {
+        return spending_sheets::view_category_manager(s, &t);
+    }
+    if s.group_editor.open {
+        return spending_sheets::view_grouped_purchase(s, &t);
+    }
     let body = match s.tab {
         Tab::Payday => views::view_payday(s, &t),
         Tab::Spending => views::view_spending(s, &t),
@@ -2248,6 +2282,25 @@ fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
             }
             WorkerEvent::RecapLoaded(recap) => {
                 s.recap = Some(recap);
+            }
+            WorkerEvent::CategoriesLoaded(token, res) => {
+                if s.session.token.as_ref() == Some(&token) {
+                    match res {
+                        Ok(list) => {
+                            s.cat_manager.list = list;
+                            s.select_managed_category(0);
+                        }
+                        Err(err) => s.cat_manager.error = Some(err),
+                    }
+                }
+            }
+            WorkerEvent::PaymentMethodsLoaded(token, res) => {
+                if s.session.token.as_ref() == Some(&token) {
+                    match res {
+                        Ok(list) => s.pm_picker.methods = list,
+                        Err(err) => s.pm_picker.error = Some(err),
+                    }
+                }
             }
             WorkerEvent::UpdateChecked(msg) => {
                 s.updater.checking = false;
@@ -2488,11 +2541,129 @@ fn main() {
             ("admin-backups", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Backups; }),
             ("admin-settings", |s| { s.tab = Tab::Admin; s.admin_tab = AdminTab::Settings; }),
             ("login", |s| s.tab = Tab::Login),
+            ("amount-editor", |s| {
+                s.theme_pref = ThemePref::Light;
+                s.dark = false;
+                s.tab = Tab::Spending;
+                s.amount_editor.open_for(
+                    amount_editor::AmountEditorTarget::ExpenseAmount,
+                    "Enter amount",
+                    "Cat food · Recorded expense",
+                    "300 + 120",
+                    false,
+                    false,
+                );
+            }),
+            ("spending-categories-manage", |s| {
+                s.theme_pref = ThemePref::Light;
+                s.dark = false;
+                s.tab = Tab::Spending;
+                s.cat_manager.open = true;
+                s.cat_manager.list = vec![
+                    api::CategorySummary {
+                        name: "Cat food Iriga".into(),
+                        entry_count: 100,
+                        net_recorded: 4_200_000,
+                        currency: "PHP".into(),
+                    },
+                    api::CategorySummary {
+                        name: "Cat litter".into(),
+                        entry_count: 12,
+                        net_recorded: 420_000,
+                        currency: "PHP".into(),
+                    },
+                ];
+                s.cat_manager.selected_idx = 0;
+                s.cat_manager.rename_input = TextEdit::new("Cat food");
+            }),
+            ("spending-group-purchase", |s| {
+                s.theme_pref = ThemePref::Light;
+                s.dark = false;
+                s.tab = Tab::Spending;
+                s.group_editor = spending_sheets::GroupedPurchaseState {
+                    open: true,
+                    title: TextEdit::new("Grocery purchase"),
+                    occurred_on: TextEdit::new("2027-01-02"),
+                    payment_method: "Maya Black".into(),
+                    note: TextEdit::new(""),
+                    checkout_total: String::new(),
+                    show_context: false,
+                    items: vec![
+                        spending_sheets::GroupDraftItem::new("Cat food", "Cat food", "420.00"),
+                        spending_sheets::GroupDraftItem::new("Cat litter", "Cat litter", "350.00"),
+                    ],
+                    error: None,
+                };
+            }),
+            ("spending-payment-methods", |s| {
+                s.theme_pref = ThemePref::Light;
+                s.dark = false;
+                s.tab = Tab::Spending;
+                s.pm_picker.open = true;
+                s.pm_picker.draft = "Maya Black".into();
+                s.pm_picker.methods = vec![
+                    api::PaymentMethodSummary {
+                        name: "Maya Black".into(),
+                        entry_count: 8,
+                        retired: false,
+                    },
+                    api::PaymentMethodSummary {
+                        name: "BDO credit card".into(),
+                        entry_count: 4,
+                        retired: false,
+                    },
+                    api::PaymentMethodSummary {
+                        name: "Cash".into(),
+                        entry_count: 3,
+                        retired: false,
+                    },
+                ];
+            }),
         ],
         setup: Some(setup),
         poll: Some(poll),
+        on_key: Some(handle_key),
         ..AppSpec::new("Kinsena", (980.0, 680.0), State::default, view)
     });
+}
+
+fn handle_key(s: &mut State, ev: &rune::KeyEvent, _tx: &mut Tx) -> bool {
+    if !s.amount_editor.open {
+        return false;
+    }
+    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
+        return false;
+    }
+    match &ev.key {
+        rune::Key::Text(t) => match t.as_str() {
+            "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "+" | "-" => {
+                s.amount_editor.press(t);
+                true
+            }
+            "," => {
+                s.amount_editor.press(".");
+                true
+            }
+            "c" | "C" => {
+                s.amount_editor.press("AC");
+                true
+            }
+            _ => false,
+        },
+        rune::Key::Backspace | rune::Key::Delete => {
+            s.amount_editor.press("BACK");
+            true
+        }
+        rune::Key::Enter => {
+            s.confirm_amount_editor();
+            true
+        }
+        rune::Key::Escape => {
+            s.amount_editor.close();
+            true
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -3136,7 +3307,8 @@ mod tests {
             in_budget: false,
         });
         s.start_edit_expense(99);
-        assert_eq!(s.exp_custom_category.as_deref(), Some("Custom Legacy Cat"));
+        assert_eq!(s.exp_category_input.text, "Custom Legacy Cat");
+        assert!(!s.used_categories().iter().any(|c| c == "Fuel"));
         assert_eq!(s.exp_quantity.text, "0");
         assert_eq!(s.exp_unit_idx, 1); // kWh
         assert!(s.exp_show_details);

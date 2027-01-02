@@ -1642,6 +1642,7 @@ export default function ActivePage() {
                         compact
                         allowEmpty
                         allowZero
+                        preserveExpression
                         currency={currency}
                         value={editAmount}
                         onChange={(next) => {
@@ -1745,6 +1746,7 @@ export default function ActivePage() {
               compact
               allowEmpty
               allowZero
+              preserveExpression
               currency={currency}
               value={itemAmount}
               onChange={(next) => {

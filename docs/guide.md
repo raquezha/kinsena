@@ -25,17 +25,18 @@ When salary, a bonus, or side income arrives, tap **Add money in**. Recording yo
 - Check off routed items as you pay them (with an **Undo** toast and `Ctrl+Z` / `Cmd+Z`).
 - On mobile, swipe left on an item to delete it with undo.
 
-!!! tip "Built-in math"
-    You can type quick sums like `10,538.91 + 3403` directly into amount fields. All money values are stored as exact integer centavos and rounded half-up.
+!!! tip "Dedicated amount editor"
+    Tapping any money field opens the dedicated amount editor keypad (no system keyboard on mobile or tablet). You can enter sums and differences like `10,538.91 + 3403` or `500 - 80` with the keypad or physical keys on desktop. All money values are stored as exact integer centavos and rounded half up.
 
 ## 4. Optional Spending and measurements
 
 Enable or disable **Spending** under **Settings > Appearance**. When enabled:
 
-- Record expenses and refunds with an optional merchant, **payment method** (persisted in SQLite), and note.
+- Record single or **grouped purchases** and refunds. Grouped purchases share one date, payment method, note, optional non counted checkout total, and optional private receipt (JPEG, PNG, WebP, or PDF up to 5 MB inside your SQLite database, with no OCR), while each item keeps its own category, amount, measurement, and budget inclusion.
+- Reuse previously entered categories, items, and payment methods from your own history. Manage recorded categories with safe **Rename** and explicit **Merge**, and retire old payment method suggestions without deleting past labels.
 - Add optional measurement details: **quantity** (supports decimals and explicit `0`), **unit**, and **billing period start and end**.
 - Assign entries to a non overlapping budget period or leave them standalone. Budget participation supports explicit opt in and opt out (`autoBudget`).
-- Review recorded expenses under **Spending > Categories** and **Review**, with drill down sheets that restore keyboard focus on close.
+- Review recorded expenses under **Spending > Categories** and **Review** with date presets (`Today`, `This week`, `This month`, `Custom`), a searchable category selector, a payment method filter, and drill down sheets that restore keyboard focus on close.
 - When unchecking a Payday item that has a linked expense, choose **Uncheck only (keep expense)**, **Uncheck and remove expense**, or **Cancel**. Kept expenses remember their provenance so rechecking never duplicates them.
 
 ## 5. Currency isolation and legacy records

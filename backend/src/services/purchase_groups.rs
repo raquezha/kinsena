@@ -597,6 +597,8 @@ pub fn get_suggestions(db: &Db, query: Option<&str>) -> Result<SpendingSuggestio
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupItemInput {
+	#[serde(default)]
+	pub id: Option<i64>,
 	#[serde(default = "default_expense")]
 	#[serde(rename = "type")]
 	pub tx_type: String,
@@ -655,6 +657,10 @@ pub struct UpdatePurchaseGroupInput {
 	pub note: String,
 	#[serde(default)]
 	pub checkout_total: Option<i64>,
+	/// Optional full replacement list of items: existing items matching `id` are updated,
+	/// omitted existing items are soft-deleted, and items without `id` are inserted.
+	#[serde(default)]
+	pub items: Option<Vec<GroupItemInput>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -747,15 +753,20 @@ fn validate_group_item(item: &GroupItemInput) -> Result<(), AppError> {
 	Ok(())
 }
 
-fn insert_group_item(
+struct ResolvedGroupItem {
+	budget_id: Option<i64>,
+	quantity_scaled: Option<i64>,
+	unit: Option<String>,
+	period_start: Option<String>,
+	period_end: Option<String>,
+}
+
+fn resolve_group_item_fields(
 	tx: &rusqlite::Connection,
-	group_id: i64,
 	occurred_on: &str,
-	payment_method: Option<&str>,
 	currency: &str,
 	item: &GroupItemInput,
-	now: i64,
-) -> Result<(), String> {
+) -> Result<ResolvedGroupItem, String> {
 	let budget_opt = item.budget_id.map(Some);
 	let participation = resolve_budget_participation(
 		&item.tx_type,
@@ -813,12 +824,41 @@ fn insert_group_item(
 		Some(raw) => Some(measurements::normalize_unit(raw).map_err(|m| format!("VALIDATION:{m}"))?),
 		None => None,
 	};
-	let p_start = item.billing_period_start.as_deref().map(str::trim).filter(|s| !s.is_empty());
-	let p_end = item.billing_period_end.as_deref().map(str::trim).filter(|s| !s.is_empty());
+	let p_start = item
+		.billing_period_start
+		.as_deref()
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+		.map(ToString::to_string);
+	let p_end = item
+		.billing_period_end
+		.as_deref()
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+		.map(ToString::to_string);
 	measurements::validate_measurement_pair(quantity_scaled, unit.as_deref())
 		.map_err(|m| format!("VALIDATION:{m}"))?;
-	measurements::validate_billing_period(p_start, p_end)
+	measurements::validate_billing_period(p_start.as_deref(), p_end.as_deref())
 		.map_err(|m| format!("VALIDATION:{m}"))?;
+	Ok(ResolvedGroupItem {
+		budget_id: resolved_budget,
+		quantity_scaled,
+		unit,
+		period_start: p_start,
+		period_end: p_end,
+	})
+}
+
+fn insert_group_item(
+	tx: &rusqlite::Connection,
+	group_id: i64,
+	occurred_on: &str,
+	payment_method: Option<&str>,
+	currency: &str,
+	item: &GroupItemInput,
+	now: i64,
+) -> Result<(), String> {
+	let resolved = resolve_group_item_fields(tx, occurred_on, currency, item)?;
 
 	let category = item.category.trim();
 	let category = if category.is_empty() { "Other" } else { category };
@@ -834,16 +874,16 @@ fn insert_group_item(
 			item.tx_type,
 			item.amount,
 			currency,
-			resolved_budget,
+			resolved.budget_id,
 			group_id,
 			category,
 			item.merchant.trim(),
 			item.note.trim(),
 			payment_method,
-			quantity_scaled,
-			unit,
-			p_start,
-			p_end,
+			resolved.quantity_scaled,
+			resolved.unit,
+			resolved.period_start.as_deref(),
+			resolved.period_end.as_deref(),
 			occurred_on,
 			now,
 		],
@@ -995,7 +1035,7 @@ pub fn create_group(
 		return Err(AppError::bad_request("Payment method exceeds maximum length."));
 	}
 	if let Some(ct) = input.checkout_total
-		&& (ct < 0 || ct > MAX_AMOUNT_CENTS)
+		&& !(0..=MAX_AMOUNT_CENTS).contains(&ct)
 	{
 		return Err(AppError::bad_request("Checkout total must be non-negative."));
 	}
@@ -1088,9 +1128,19 @@ pub fn update_group(
 		return Err(AppError::bad_request("Payment method exceeds maximum length."));
 	}
 	if let Some(ct) = input.checkout_total
-		&& (ct < 0 || ct > MAX_AMOUNT_CENTS)
+		&& !(0..=MAX_AMOUNT_CENTS).contains(&ct)
 	{
 		return Err(AppError::bad_request("Checkout total must be non-negative."));
+	}
+	if let Some(ref items) = input.items {
+		if items.is_empty() {
+			return Err(AppError::bad_request(
+				"Keep at least one item in the group, or delete the group.",
+			));
+		}
+		for item in items {
+			validate_group_item(item)?;
+		}
 	}
 	let pm = input
 		.payment_method
@@ -1103,39 +1153,128 @@ pub fn update_group(
 		let tx = conn
 			.transaction_with_behavior(TransactionBehavior::Immediate)
 			.map_err(|e| e.to_string())?;
-		let n = tx
-			.execute(
-				"UPDATE purchase_groups
-				 SET title = ?1, occurred_on = ?2, payment_method = ?3, note = ?4, checkout_total = ?5, updated_at = ?6
-				 WHERE id = ?7 AND deleted_at IS NULL",
-				params![
-					input.title.trim(),
-					input.occurred_on.trim(),
-					pm,
-					input.note.trim(),
-					input.checkout_total,
-					now,
-					id,
-				],
+		let currency: Option<String> = tx
+			.query_row(
+				"SELECT currency FROM purchase_groups WHERE id = ?1 AND deleted_at IS NULL",
+				params![id],
+				|r| r.get(0),
 			)
+			.optional()
 			.map_err(|e| e.to_string())?;
-		if n == 0 {
+		let Some(currency) = currency else {
 			return Ok(None);
-		}
-		// Keep child item shared context in sync so Spending Review date and payment filters match.
+		};
+
 		tx.execute(
-			"UPDATE transactions
-			 SET occurred_on = ?1, payment_method = ?2, updated_at = ?3
-			 WHERE purchase_group_id = ?4 AND deleted_at IS NULL",
-			params![input.occurred_on.trim(), pm, now, id],
+			"UPDATE purchase_groups
+			 SET title = ?1, occurred_on = ?2, payment_method = ?3, note = ?4, checkout_total = ?5, updated_at = ?6
+			 WHERE id = ?7 AND deleted_at IS NULL",
+			params![
+				input.title.trim(),
+				input.occurred_on.trim(),
+				pm,
+				input.note.trim(),
+				input.checkout_total,
+				now,
+				id,
+			],
 		)
 		.map_err(|e| e.to_string())?;
+
+		if let Some(ref items) = input.items {
+			let mut existing_ids = Vec::new();
+			{
+				let mut stmt = tx
+					.prepare(
+						"SELECT id FROM transactions
+						 WHERE purchase_group_id = ?1 AND deleted_at IS NULL",
+					)
+					.map_err(|e| e.to_string())?;
+				let rows = stmt
+					.query_map(params![id], |r| r.get::<_, i64>(0))
+					.map_err(|e| e.to_string())?;
+				for row in rows {
+					existing_ids.push(row.map_err(|e| e.to_string())?);
+				}
+			}
+			let kept_ids: BTreeSet<i64> = items.iter().filter_map(|i| i.id).collect();
+			for ex_id in &existing_ids {
+				if !kept_ids.contains(ex_id) {
+					tx.execute(
+						"UPDATE transactions SET deleted_at = ?1, updated_at = ?1
+						 WHERE id = ?2 AND purchase_group_id = ?3 AND deleted_at IS NULL",
+						params![now, ex_id, id],
+					)
+					.map_err(|e| e.to_string())?;
+				}
+			}
+			for item in items {
+				if let Some(item_id) = item.id
+					&& existing_ids.contains(&item_id)
+				{
+					let resolved =
+						resolve_group_item_fields(&tx, input.occurred_on.trim(), &currency, item)?;
+					let category = item.category.trim();
+					let category = if category.is_empty() { "Other" } else { category };
+					tx.execute(
+						"UPDATE transactions
+						 SET type = ?1, amount = ?2, budget_id = ?3, category = ?4, merchant = ?5,
+						     note = ?6, payment_method = ?7, occurred_on = ?8, updated_at = ?9,
+						     quantity_scaled = ?10, unit = ?11, billing_period_start = ?12, billing_period_end = ?13
+						 WHERE id = ?14 AND purchase_group_id = ?15 AND deleted_at IS NULL",
+						params![
+							item.tx_type,
+							item.amount,
+							resolved.budget_id,
+							category,
+							item.merchant.trim(),
+							item.note.trim(),
+							pm,
+							input.occurred_on.trim(),
+							now,
+							resolved.quantity_scaled,
+							resolved.unit,
+							resolved.period_start.as_deref(),
+							resolved.period_end.as_deref(),
+							item_id,
+							id,
+						],
+					)
+					.map_err(|e| e.to_string())?;
+				} else {
+					insert_group_item(
+						&tx,
+						id,
+						input.occurred_on.trim(),
+						pm,
+						&currency,
+						item,
+						now,
+					)?;
+				}
+			}
+		} else {
+			// Keep child item shared context in sync so Spending Review date and payment filters match.
+			tx.execute(
+				"UPDATE transactions
+				 SET occurred_on = ?1, payment_method = ?2, updated_at = ?3
+				 WHERE purchase_group_id = ?4 AND deleted_at IS NULL",
+				params![input.occurred_on.trim(), pm, now, id],
+			)
+			.map_err(|e| e.to_string())?;
+		}
 
 		let group = load_group(&tx, id)?;
 		tx.commit().map_err(|e| e.to_string())?;
 		Ok(group)
 	})
-	.map_err(AppError::internal)?
+	.map_err(|e| {
+		if let Some(msg) = e.strip_prefix("VALIDATION:") {
+			AppError::bad_request(msg)
+		} else {
+			AppError::internal(e)
+		}
+	})?
 	.ok_or_else(|| AppError::not_found("Purchase group not found."))
 }
 
@@ -1560,6 +1699,7 @@ mod tests {
 				currency: Some("PHP".into()),
 				items: vec![
 					GroupItemInput {
+						id: None,
 						tx_type: "EXPENSE".into(),
 						amount: 42_000,
 						category: "Cat food".into(),
@@ -1573,6 +1713,7 @@ mod tests {
 						billing_period_end: None,
 					},
 					GroupItemInput {
+						id: None,
 						tx_type: "EXPENSE".into(),
 						amount: 35_000,
 						category: "Cat litter".into(),
@@ -1608,6 +1749,7 @@ mod tests {
 			&db,
 			group.id,
 			&GroupItemInput {
+				id: None,
 				tx_type: "REFUND".into(),
 				amount: 5_000,
 				category: "Cat food".into(),
@@ -1655,11 +1797,62 @@ mod tests {
 				payment_method: Some("BDO credit card".into()),
 				note: "edited".into(),
 				checkout_total: None,
+				items: None,
 			},
 		)
 		.unwrap();
 		assert!(moved.items.iter().all(|i| i.occurred_on == "2027-01-05"));
 		assert!(moved.items.iter().all(|i| i.payment_method.as_deref() == Some("BDO credit card")));
+
+		// Atomic item edit + add + remove in update_group: keep first item (edited to 400.00),
+		// remove the second item and refund, and add a new item (320.00) so net stays 720.00.
+		let first_id = moved.items[0].id;
+		let replaced = update_group(
+			&db,
+			group.id,
+			&UpdatePurchaseGroupInput {
+				title: "Updated grocery run".into(),
+				occurred_on: "2027-01-05".into(),
+				payment_method: Some("BDO credit card".into()),
+				note: "edited items".into(),
+				checkout_total: Some(150_000),
+				items: Some(vec![
+					GroupItemInput {
+						id: Some(first_id),
+						tx_type: "EXPENSE".into(),
+						amount: 40_000,
+						category: "Cat food".into(),
+						merchant: "Cat food".into(),
+						note: "".into(),
+						budget_id: Some(bid),
+						auto_budget: None,
+						quantity: Some("1.5".into()),
+						unit: Some("kg".into()),
+						billing_period_start: None,
+						billing_period_end: None,
+					},
+					GroupItemInput {
+						id: None,
+						tx_type: "EXPENSE".into(),
+						amount: 32_000,
+						category: "Cat treats".into(),
+						merchant: "Cat treats".into(),
+						note: "".into(),
+						budget_id: None,
+						auto_budget: Some(false),
+						quantity: None,
+						unit: None,
+						billing_period_start: None,
+						billing_period_end: None,
+					},
+				]),
+			},
+		)
+		.unwrap();
+		assert_eq!(replaced.item_count, 2);
+		assert_eq!(replaced.items[0].id, first_id);
+		assert_eq!(replaced.net_recorded, 72_000);
+		assert_eq!(replaced.budget_included_net, 40_000);
 
 		// Retiring a payment method hides it from suggestions but keeps historical records.
 		retire_payment_method(&db, "BDO credit card").unwrap();

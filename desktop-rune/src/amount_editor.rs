@@ -14,7 +14,12 @@ pub(crate) enum AmountEditorTarget {
     ExpenseAmount,
     ActualBillAmount,
     EditBillAmount,
+    IncomeAmount,
+    NewItemAmount,
+    DefaultTemplateAmount,
     TransferAmount,
+    GroupItemAmount(usize),
+    GroupCheckoutTotal,
 }
 
 #[derive(Clone, Debug, Default)]
